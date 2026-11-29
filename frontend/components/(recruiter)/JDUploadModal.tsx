@@ -14,7 +14,6 @@ interface ParsedJD {
   salary_range?: string | null;
   required_skills: string[];
   nice_to_have_skills: string[];
-  mustHave?: string[];
   parse_id?: string;
 }
 
@@ -22,6 +21,9 @@ interface JDUploadModalProps {
   onClose: () => void;
   onParsed?: (jd: ParsedJD) => void;
 }
+
+/** 90 s of 2 s polls. A parse that has not answered by then will not. */
+const MAX_POLLS = 45;
 
 export function JDUploadModal({ onClose, onParsed }: JDUploadModalProps) {
   const [stage, setStage] = React.useState<"drop" | "parsing" | "done" | "error">("drop");
@@ -47,7 +49,17 @@ export function JDUploadModal({ onClose, onParsed }: JDUploadModalProps) {
       formData.append("file", f);
       const { parseId } = await apiUpload<{ parseId: string }>("/api/jobs/parse-jd", formData);
 
+      // The parse runs after the upload response; a worker that is cut off
+      // never writes a result, and the API then says "processing" for a day.
+      let polls = 0;
       pollRef.current = setInterval(async () => {
+        if (++polls > MAX_POLLS) {
+          clearInterval(pollRef.current!);
+          pollRef.current = null;
+          setError("This is taking longer than it should. Try again.");
+          setStage("error");
+          return;
+        }
         try {
           const state = await apiFetch<{ status: string; result?: ParsedJD; error?: string }>(
             `/api/jobs/parse-jd/${parseId}`
@@ -115,7 +127,7 @@ export function JDUploadModal({ onClose, onParsed }: JDUploadModalProps) {
           <div style={{ marginTop: 16, padding: 14, background: "var(--surface-2)", borderRadius: 10, display: "flex", gap: 12, alignItems: "flex-start" }}>
             <Icon.Info size={16} style={{ color: "var(--primary-3)", flexShrink: 0, marginTop: 1 }} />
             <div className="small" style={{ color: "var(--text-2)", lineHeight: 1.5 }}>
-              <b style={{ color: "var(--text)" }}>What we extract:</b> role title, department, location, employment type, level, salary range, description, required and nice-to-have skills, minimum years of experience and education. Scoring weights are not set from the file — you set them in a later step. Everything is editable.
+              <b style={{ color: "var(--text)" }}>What we extract:</b> role title, department, location, employment type, level, salary range, description, required and nice-to-have skills, minimum years of experience and education. Scoring weights are not set from the file — you set them in the Scoring priorities step. Everything is editable.
             </div>
           </div>
         </div>
