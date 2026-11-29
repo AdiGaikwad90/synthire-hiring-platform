@@ -43,7 +43,7 @@ type LogRow = { company_id: string | null; recipient_email: string; status: stri
 const logsFor = async (recipient: string) =>
   (await env.DB.prepare('SELECT company_id, recipient_email, status, error_message FROM email_logs WHERE recipient_email = ? ORDER BY rowid').bind(recipient).all<LogRow>()).results
 
-type ApiLog = { id: string; recipient_email: string; email_type: string; status: string; error_message: string | null; created_at: string }
+type ApiLog = { id: string; recipient_email: string; email_type: string; status: string; reason: string | null; created_at: string } & Record<string, unknown>
 async function api(path: string, t: string | null = token) {
   const ctx = createExecutionContext()
   const res = await worker.fetch(new Request(`https://test.local${path}`, { headers: t ? authHeader(t) : {} }), testEnv(), ctx)
@@ -70,10 +70,10 @@ describe('a queued email carries its company to the log (SYN-067)', () => {
 
     const [log] = await listed('?status=skipped')
     expect(log).toMatchObject({ recipient_email: to, status: 'skipped' })
-    expect(log.error_message).toMatch(/reserved/i)
+    expect(log.reason).toMatch(/reserved/i)
   })
 
-  it('positive variants: a send that fails is logged as failed, with what the provider said', async () => {
+  it('positive variants: a send that fails is logged as failed, with a reason in plain words', async () => {
     providerAnswer = async () => new Response('{"message":"sender not verified"}', { status: 403 })
     const to = address('failed')
     await insertQueuedEmail(env.DB, { recipient_email: to, company_id: companyId, max_retries: 1 })
@@ -82,9 +82,27 @@ describe('a queued email carries its company to the log (SYN-067)', () => {
     const failed = await listed('?status=failed')
     expect(failed.length).toBeGreaterThan(0)
     expect(failed.every((l) => l.recipient_email === to)).toBe(true)
-    expect(failed[0].error_message).toMatch(/403|sender not verified/i)
+    expect(failed[0].reason).toBe('The email service refused the send')
+    // The provider's own words stay in the database, for the operator.
+    expect((await logsFor(to))[0].error_message).toMatch(/sender not verified/)
     // The filter filters: nothing here was sent.
     expect(await listed('?status=sent')).toEqual([])
+  })
+
+  // What the provider answers is written for the operator, and can name the
+  // provider account's owner. A recruiter of any company reads this list.
+  it('hostile: the provider\'s own words — an address, a key name — are not in what the recruiter gets', async () => {
+    providerAnswer = async () => new Response(JSON.stringify({ message: 'You can only send testing emails to your own email address (owner.of.account@gmail.com).' }), { status: 403 })
+    await insertQueuedEmail(env.DB, { recipient_email: address('leak'), company_id: companyId, max_retries: 1 })
+    await processEmailQueue(testEnv())
+
+    const res = await api('/api/email/logs')
+    expect(res.body.data.items.length).toBeGreaterThan(0)
+    expect(JSON.stringify(res.body)).not.toContain('owner.of.account@gmail.com')
+    expect(JSON.stringify(res.body)).not.toContain('testing emails')
+    for (const row of res.body.data.items) {
+      expect(Object.keys(row).sort()).toEqual(['created_at', 'email_type', 'id', 'reason', 'recipient_email', 'sent_at', 'status', 'subject'])
+    }
   })
 
   it('counts them for the company: the statistics are no longer all zero', async () => {
@@ -130,8 +148,14 @@ describe('GET /api/email/logs — the list itself (SYN-067)', () => {
     expect((await api('/api/email/logs?limit=100')).status).toBe(200)
   })
 
-  it('invalid input: a limit over 100, a page of 0 and a status that does not exist are refused with 422', async () => {
-    for (const query of ['?limit=101', '?limit=0', '?page=0', '?status=lost-in-the-post']) {
+  it('accepts every status a log row can have, also the one the provider\'s webhook writes for a spam complaint', async () => {
+    for (const status of ['queued', 'sent', 'delivered', 'bounced', 'complained', 'failed', 'skipped']) {
+      expect((await api(`/api/email/logs?status=${status}`)).status, status).toBe(200)
+    }
+  })
+
+  it('invalid input: a limit over 100, a page of 0 or beyond any list, and a status that does not exist are refused with 422', async () => {
+    for (const query of ['?limit=101', '?limit=0', '?page=0', '?page=1e20', '?page=10001', '?status=lost-in-the-post']) {
       expect((await api(`/api/email/logs${query}`)).status, query).toBe(422)
     }
   })
@@ -186,9 +210,18 @@ describe('a run of failures reaches the operator (SYN-067)', () => {
     expect(sent).toHaveLength(1)
     expect(sent[0].tags.where).toBe('scheduled')
     expect(sent[0].extra).toMatchObject({ task: 'processEmailQueue', failed: 2 })
+    // One issue in the tracker for "email is failing", whatever the count.
+    expect(sent[0].exception.values[0].value).toBe('Emails failed for good in a run of the queue')
     expect(String(sent[0].extra.firstReason)).toMatch(/Maximum credits exceeded|401/)
     expect(JSON.stringify(sent[0])).not.toContain(a)
     expect(JSON.stringify(sent[0])).not.toContain(b)
+  })
+
+  it('does not report an address that is not valid: that is the recruiter\'s to see, in the log', async () => {
+    await insertQueuedEmail(env.DB, { recipient_email: 'not-an-address', company_id: companyId })
+    await processEmailQueue(testEnv({ SENTRY_DSN: DSN }))
+    expect(reports()).toEqual([])
+    expect((await listed('?status=failed'))[0].reason).toBe('The address is not a valid email address')
   })
 
   it('does not report a failure that will be retried, or a run where everything was sent', async () => {

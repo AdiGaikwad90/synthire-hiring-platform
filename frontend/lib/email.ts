@@ -30,6 +30,7 @@ const STATUS: Record<string, { label: string; tone: EmailTone }> = {
   delivered: { label: 'Delivered', tone: 'success' },
   failed: { label: 'Failed', tone: 'danger' },
   bounced: { label: 'Bounced', tone: 'danger' },
+  complained: { label: 'Marked as spam', tone: 'danger' },
   // Closed without a send — a reserved test address. Not a failure, not a delivery.
   skipped: { label: 'Not sent', tone: 'warning' },
   queued: { label: 'Queued', tone: 'neutral' },

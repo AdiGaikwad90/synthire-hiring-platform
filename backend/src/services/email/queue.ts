@@ -74,7 +74,7 @@ export async function processEmailQueue(env: Env, ctx: Pick<ExecutionContext, 'w
       try {
         templateData = JSON.parse(item.template_data) as Record<string, unknown>
       } catch {
-        reportError(env, null, new Error('A queued email has template data that is not JSON'), { where: 'scheduled', extra: { task: 'processEmailQueue', emailId: item.id, emailType: item.email_type } })
+        reportError(env, ctx, new Error('A queued email has template data that is not JSON'), { where: 'scheduled', extra: { task: 'processEmailQueue', emailId: item.id, emailType: item.email_type } })
         await env.DB.prepare("UPDATE email_queue SET failed_at=?, last_error=?, status='failed' WHERE id=?")
           .bind(now, 'Corrupt template_data JSON', item.id).run()
         continue
@@ -122,7 +122,8 @@ export async function processEmailQueue(env: Env, ctx: Pick<ExecutionContext, 'w
   // One report for the run, not one per email: when email stops, it stops for
   // all of them. The reason, never the addresses.
   if (lost.length > 0) {
-    reportError(env, ctx, new Error(`${lost.length} email(s) failed for good in one run of the queue`), {
+    // A constant message: one issue in the tracker for "email is failing", however many each run loses.
+    reportError(env, ctx, new Error('Emails failed for good in a run of the queue'), {
       where: 'scheduled',
       extra: { task: 'processEmailQueue', failed: lost.length, firstReason: lost[0].slice(0, 300) },
     })

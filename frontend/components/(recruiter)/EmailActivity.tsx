@@ -5,13 +5,14 @@ import { ListLoadError } from "@/components/shared/ListLoadError";
 import { useEmailLogs } from "@/hooks/queries/useEmail";
 import { useEmailStats } from "@/hooks/queries/useAnalytics";
 import { EMAIL_LOG_FILTERS, emailStatus, emailTypeLabel } from "@/lib/email";
-import { formatDateTime } from "@/lib/utils";
+import { formatDate, formatTime } from "@/lib/utils";
 
 const PAGE_SIZE = 20;
 
 /**
- * Settings → Email activity (SYN-067): every email sent, or tried, for the
- * company, newest first, with the reason when one failed or was not sent.
+ * Settings → Email activity (SYN-067): every attempt to send an email for the
+ * company, newest first, with the reason when one failed or was not sent. A
+ * row is an attempt, not an email: one that is retried has a row per try.
  * Nothing in the app showed this before — when email stopped for months, no
  * screen said so.
  */
@@ -32,7 +33,7 @@ export function EmailActivity() {
         <div>
           <div className="h1">Email activity</div>
           <div className="small" style={{ color: "var(--muted)" }}>
-            Every email Synthire sent, or tried to send, for your company. A failed or unsent one shows the reason.
+            Every attempt to send an email for your company. A failed or unsent one shows the reason; an email that is tried again has a row for each try.
           </div>
         </div>
       </div>
@@ -40,9 +41,9 @@ export function EmailActivity() {
       {/* Counts for the whole company, all time. "—" while loading or failed: never a 0 that is not one. */}
       <div className="tsGrid tsGrid-3">
         {[
-          { label: "Emails logged", value: stats.data?.total },
+          { label: "Attempts", value: stats.data?.total },
           { label: "Sent", value: stats.data?.sent },
-          { label: "Failed", value: stats.data?.failed },
+          { label: "Failed attempts", value: stats.data?.failed },
         ].map((s) => (
           <Card key={s.label}>
             <div className="mono" style={{ fontSize: 24, fontWeight: 600 }}>{s.value ?? "—"}</div>
@@ -53,14 +54,15 @@ export function EmailActivity() {
 
       <Card padded={false}>
         <div className="tsCardHead" style={{ flexWrap: "wrap", gap: 10 }}>
-          <div className="tsTabs tsTabs-pill" role="tablist" aria-label="Filter emails by what happened">
+          {/* Filter buttons, not tabs: they change what one list shows. */}
+          <div className="tsTabs tsTabs-pill" role="group" aria-label="Filter by what happened">
             {EMAIL_LOG_FILTERS.map((f) => (
-              <button key={f.value} role="tab" aria-selected={status === f.value} className={`tsTab ${status === f.value ? "tsTab-active" : ""}`} onClick={() => pick(f.value)}>
+              <button key={f.value} aria-pressed={status === f.value} className={`tsTab ${status === f.value ? "tsTab-active" : ""}`} onClick={() => pick(f.value)}>
                 {f.label}
               </button>
             ))}
           </div>
-          {logs.data && <span className="small" style={{ color: "var(--muted)" }}>{total} {total === 1 ? "email" : "emails"}</span>}
+          {logs.data && <span className="small" style={{ color: "var(--muted)" }}>{total} {total === 1 ? "attempt" : "attempts"}{logs.isPlaceholderData ? " · loading…" : ""}</span>}
         </div>
 
         <div style={{ padding: "0 24px 12px" }}>
@@ -68,7 +70,7 @@ export function EmailActivity() {
           {logs.isError && <ListLoadError what="the emails" onRetry={() => logs.refetch()} />}
           {logs.data && items.length === 0 && (
             <div className="small" style={{ color: "var(--muted)", padding: "12px 0", borderTop: "1px solid var(--border-soft)" }}>
-              {status ? `No ${filterLabel} emails.` : "No emails yet. They appear here when an interview is scheduled, a teammate is invited or a password is reset."}
+              {status ? `No ${filterLabel} attempts.` : "No emails yet. They appear here when an interview is scheduled, a teammate is invited or a password is reset."}
             </div>
           )}
           {items.map((log) => {
@@ -79,13 +81,14 @@ export function EmailActivity() {
                   <div style={{ fontWeight: 500, fontSize: 13.5 }}>{emailTypeLabel(log.email_type)}</div>
                   <div className="small mono" style={{ color: "var(--muted)", overflowWrap: "anywhere" }}>{log.recipient_email}</div>
                   {/* The reason is the point of this screen: shown in full, not in a tooltip. */}
-                  {log.error_message && (
+                  {log.reason && (
                     <div className="small" style={{ color: what.tone === "danger" ? "var(--danger)" : "var(--text-2)", marginTop: 4, overflowWrap: "anywhere" }}>
-                      {log.error_message}
+                      {log.reason}
                     </div>
                   )}
                 </div>
-                <span className="small" style={{ color: "var(--muted)", whiteSpace: "nowrap" }}>{formatDateTime(log.created_at)}</span>
+                {/* With the year: this list has no end date. */}
+                <span className="small" style={{ color: "var(--muted)", whiteSpace: "nowrap" }}>{formatDate(log.created_at)} · {formatTime(log.created_at)}</span>
                 <Badge variant={what.tone}>{what.label}</Badge>
               </div>
             );

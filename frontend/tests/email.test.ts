@@ -35,8 +35,13 @@ describe('emailStatus — what happened to an email', () => {
     expect(emailStatus('queued')).toEqual({ label: 'Queued', tone: 'neutral' })
   })
 
+  // Written by the provider's webhook when the recipient reports the email as spam.
+  it('a spam complaint is bad news, in words', () => {
+    expect(emailStatus('complained')).toEqual({ label: 'Marked as spam', tone: 'danger' })
+  })
+
   it('invalid / empty: a status this screen does not know is neutral and readable', () => {
-    expect(emailStatus('complained')).toEqual({ label: 'Complained', tone: 'neutral' })
+    expect(emailStatus('held_back')).toEqual({ label: 'Held back', tone: 'neutral' })
     for (const v of ['', null, undefined]) expect(emailStatus(v as string), String(v)).toEqual({ label: 'Unknown', tone: 'neutral' })
   })
 })
@@ -45,7 +50,7 @@ describe('EMAIL_LOG_FILTERS', () => {
   it('offers everything first, then the two a recruiter looks for when something went wrong', () => {
     expect(EMAIL_LOG_FILTERS.map((f) => f.value)).toEqual(['', 'failed', 'skipped', 'sent'])
     // Every value but "all" is a status the API accepts (GET /api/email/logs refuses anything else with 422).
-    const accepted = ['queued', 'sent', 'delivered', 'bounced', 'failed', 'skipped']
+    const accepted = ['queued', 'sent', 'delivered', 'bounced', 'complained', 'failed', 'skipped']
     for (const f of EMAIL_LOG_FILTERS.slice(1)) expect(accepted, f.value).toContain(f.value)
   })
 })
