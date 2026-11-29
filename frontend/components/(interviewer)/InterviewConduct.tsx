@@ -474,7 +474,7 @@ function AIQuestionsTab({ candidateId, candidateName }: { candidateId: string; c
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <div className="ai-border" style={{ padding: 14, borderRadius: 12 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: questions.length > 0 ? 0 : 8 }}>
-          <AIPill>Tailored questions</AIPill>
+          <AIPill>AI questions</AIPill>
           <span className="small" style={{ color: "var(--muted)", flex: 1 }}>
             {questions.length > 0
               ? `${questions.length} questions generated for ${candidateName}${focusLabel ? ` · ${focusLabel}` : ""}`
@@ -495,14 +495,14 @@ function AIQuestionsTab({ candidateId, candidateName }: { candidateId: string; c
       {questions.length === 0 && !isPending && (
         <div style={{ padding: "32px 0", textAlign: "center", color: "var(--muted)", fontSize: 13 }}>
           <Icon.Sparkles size={28} style={{ display: "block", margin: "0 auto 10px", opacity: 0.4 }}/>
-          Click “Generate questions” to get AI-tailored interview questions<br/>based on this candidate’s resume and the job requirements.
+          Click “Generate questions” to get interview questions<br/>from this candidate’s resume and the job’s required skills.
         </div>
       )}
 
       {isPending && (
         <div style={{ padding: "32px 0", textAlign: "center", color: "var(--muted)", fontSize: 13 }}>
           <Icon.Refresh size={20} style={{ display: "block", margin: "0 auto 10px", animation: "spin 1s linear infinite" }}/>
-          Generating tailored questions…
+          Generating questions…
         </div>
       )}
 

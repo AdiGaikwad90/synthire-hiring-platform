@@ -35,11 +35,13 @@ export function questionFocus(matches: readonly SkillMatch[]): QuestionFocus {
 }
 
 /**
- * One line, bounded: resume values are data from an uploaded file. A newline
- * could start a prompt line of its own and a tag could close the data block.
+ * One line, bounded, no angle brackets: resume values are data from an
+ * uploaded file. A newline could start a prompt line of its own, and a tag
+ * could close the data block — removing the tag text is not enough, because a
+ * split tag ("</cand</candidate>idate>") rebuilds itself when stripped once.
  */
 const clean = (value: unknown, max = 80): string =>
-  String(value ?? '').replace(/<\/?candidate>/gi, '').replace(/\s+/g, ' ').trim().slice(0, max)
+  String(value ?? '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, max)
 
 const list = (values: readonly unknown[], max: number, itemMax = 60): string =>
   values.map((v) => clean(v, itemMax)).filter(Boolean).slice(0, max).join(', ')
