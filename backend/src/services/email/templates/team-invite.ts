@@ -14,6 +14,8 @@ export function renderTeamInvite(data: TeamInviteTemplateData): { subject: strin
         <p style="color: #374151; margin: 4px 0;"><strong>Role:</strong> ${escapeHtml(data.interview.jobTitle)}</p>
         <p style="color: #374151; margin: 4px 0;"><strong>Date &amp; Time:</strong> ${escapeHtml(formatInterviewTime(data.interview.scheduledAt, data.interview.timeZone))}</p>
         <p style="color: #374151; margin: 4px 0;"><strong>Duration:</strong> ${escapeHtml(data.interview.durationMinutes)} minutes</p>
+        ${data.interview.notes?.trim() ? `<p style="color: #374151; margin: 8px 0 4px;"><strong>Notes from the recruiter:</strong></p>
+        <p style="color: #374151; margin: 0;">${escapeHtml(data.interview.notes.trim()).replace(/\r?\n/g, '<br>')}</p>` : ''}
         <p style="color: #6B7280; font-size: 13px; margin: 8px 0 0;">Accept the invitation to see the candidate's resume and the meeting link.</p>
       </div>`
     : ''

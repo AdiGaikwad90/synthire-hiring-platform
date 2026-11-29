@@ -80,7 +80,7 @@ artifact page, which is no longer updated.
 | SYN-059 | P2 | In progress | AI | AI question generation fails silently |
 | SYN-064 | P2 | Done | Auth | A wrong password shows "Session expired" |
 | SYN-067 | P2 | In progress | Email | Email failures are invisible: logs carry no company |
-| SYN-071 | P2 | Open | Scheduling | Notes for the interviewer are saved but never shown |
+| SYN-071 | P2 | In progress | Scheduling | Notes for the interviewer are saved but never shown |
 | SYN-075 | P2 | Open | Analytics | The time-to-hire trend runs backwards, and Analytics labels do not match their numbers |
 | SYN-076 | P2 | Open | Landing | The landing page promises speeds, customers, plans and integrations that do not exist |
 | SYN-024 | P3 | Open | UX | Buttons that do nothing |
@@ -517,12 +517,16 @@ artifact page, which is no longer updated.
 - **PR:** pending.
 
 ### SYN-071 · Notes for the interviewer are saved but never shown
-**P2** · Scheduling · Bug · Status: **Open** · Found 2026-11-20
+**P2** · Scheduling · Bug · Status: **In progress** · Found 2026-11-20
 
 - **Problem:** The schedule form has a "Notes for interviewer" box. The text is saved on the interview (`meeting_notes`) but nothing shows it: it is not in the interviewer's email and not on the interview page. A recruiter who writes "focus on system design" is talking to nobody.
 - **Where:** `frontend/components/(recruiter)/ScheduleModal.tsx` (sends `meeting_notes`), `backend/src/services/email/templates/magic-link.ts` and `frontend/components/(interviewer)/InterviewConduct.tsx` (neither reads it).
 - **Done when:** the assigned interviewer sees the notes on the interview page (and in their email, if wanted); the candidate never does.
 - **Source:** found while fixing SYN-009.
+- **Fix (2026-11-30):** the notes now reach the interviewer in both places: in their email — the interview assignment of a team member, or the invitation of someone invited to run the interview — and on the interview page, in a "Notes from the recruiter" block above the interviewer's own notes. They are shown as the text that was typed: line breaks kept, markup not run. The schedule form says where they go ("…The candidate never sees it."). The email template already had a place for them; the route never filled it in.
+- **Tested:** 6 new integration tests in `interview-scheduling.test.ts` (3 failed before the change): the assignment email and the invitation carry the notes with their line breaks; the assigned interviewer gets them from `GET /api/interviews/:id`; no notes or only spaces means no block; markup is escaped; the candidate's invitation and reminder never contain them — the existing test for that still passes. Live, local app in Chrome: scheduled an interview through the form with two lines of notes and a `<b>` tag; the interview page showed both lines and the tag as text; of the four queued emails only the interviewer's assignment contained the notes; an interview without notes shows no block.
+- **Limits:** someone already invited (invitation still pending) is not emailed again, so they see the notes on the interview page after they join, not in an email. The interviewer's 24-hour reminder does not repeat the notes. Editing the notes after scheduling has no screen. The email itself was read from the local queue, not received.
+- **PR:** pending.
 
 ### SYN-075 · The time-to-hire trend runs backwards, and Analytics labels do not match their numbers
 **P2** · Analytics · Bug · Status: **Open** · Found 2026-11-29

@@ -277,6 +277,7 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
             onChange={(e) => setNotes(e.target.value)}
             placeholder="E.g., Focus on system design at scale. Ask about her gRPC migration."
             maxLength={500}
+            hint="Goes to the interviewer: in their email and on their interview page. The candidate never sees it."
           />
         </div>
 

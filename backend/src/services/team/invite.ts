@@ -17,7 +17,7 @@ export interface InviteOptions {
   invitedBy: { id: string; name: string }
   frontendUrl: string
   /** The interview this person is being asked to run, when the invitation comes from scheduling one. */
-  interview?: { candidateName: string; jobTitle: string; scheduledAt: string; timeZone?: string | null; durationMinutes: number }
+  interview?: { candidateName: string; jobTitle: string; scheduledAt: string; timeZone?: string | null; durationMinutes: number; /** What the recruiter wrote for the interviewer (SYN-071). */ notes?: string }
 }
 
 /** Why an address cannot be invited: who already holds it. */

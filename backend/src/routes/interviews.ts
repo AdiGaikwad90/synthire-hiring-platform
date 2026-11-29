@@ -123,6 +123,10 @@ router.post('/', recruiterOnly, zv('json', createInterviewSchema), async (c) => 
   // for an interview nobody was told about. The invitation carries the
   // interview's facts; the old email here linked to a page behind a login the
   // person could not get (SYN-003).
+  // What the recruiter wrote for whoever runs the interview (SYN-071). It goes
+  // to that person only — never into a candidate's email.
+  const recruiterNotes = body.meeting_notes?.trim() || undefined
+
   if (!interviewerId && resolvedInterviewerEmail) {
     await ensureInvited(db, {
       companyId: user.company_id,
@@ -136,6 +140,7 @@ router.post('/', recruiterOnly, zv('json', createInterviewSchema), async (c) => 
         scheduledAt: body.scheduled_at,
         timeZone: body.timezone ?? null,
         durationMinutes: body.duration_minutes ?? 60,
+        notes: recruiterNotes,
       },
     })
   }
@@ -184,6 +189,7 @@ router.post('/', recruiterOnly, zv('json', createInterviewSchema), async (c) => 
             durationMinutes,
             videoLink: videoLink ?? undefined,
             overallScore: candidate.overall_score ?? undefined,
+            recruiterNotes,
             frontendUrl,
           },
         })

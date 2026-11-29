@@ -17,9 +17,12 @@ export function renderMagicLink(data: MagicLinkTemplateData): { subject: string;
     ? `<p style="color: #374151; margin: 8px 0;"><strong>Video Link:</strong> <a href="${safeHref(data.videoLink)}" style="color: #6366F1;">${escapeHtml(data.videoLink)}</a></p>`
     : ''
 
-  const notesSection = data.recruiterNotes
+  // Escaped first, then the line breaks: what the recruiter typed, as text (SYN-071).
+  const notes = data.recruiterNotes?.trim()
+  const notesSection = notes
     ? `<div style="background: #FEF9C3; border-left: 4px solid #EAB308; padding: 12px 16px; margin: 16px 0; border-radius: 0 6px 6px 0;">
-        <p style="color: #713F12; font-size: 14px; margin: 0;"><strong>Recruiter Notes:</strong> ${escapeHtml(data.recruiterNotes)}</p>
+        <p style="color: #713F12; font-size: 14px; font-weight: 600; margin: 0 0 4px;">Notes from the recruiter</p>
+        <p style="color: #713F12; font-size: 14px; margin: 0;">${escapeHtml(notes).replace(/\r?\n/g, '<br>')}</p>
       </div>`
     : ''
 

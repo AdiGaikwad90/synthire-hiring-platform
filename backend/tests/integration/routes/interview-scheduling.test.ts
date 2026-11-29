@@ -5,7 +5,7 @@ import { createJob } from '../../../src/db/queries/jobs'
 import { renderTemplate } from '../../../src/services/email/templates'
 import type { Env } from '../../../src/types/bindings'
 import type { EmailType, TemplateData } from '../../../src/types/email'
-import { seedCompanyAndRecruiter, makeJobData, signTestToken, authHeader, insertCandidate } from '../../setup/factories'
+import { seedCompanyAndRecruiter, makeJobData, signTestToken, authHeader, insertCandidate, seedUser, testId } from '../../setup/factories'
 
 /**
  * SYN-002 / SYN-027 — scheduling stores the zone the recruiter picked, emails
@@ -254,6 +254,82 @@ describe('POST /api/interviews — invitation message, hostile input', () => {
     expect(emails).toHaveLength(2)
     for (const e of emails) {
       expect(renderTemplate(e.email_type, JSON.parse(e.template_data)).html, e.email_type).not.toContain('Probe the gap')
+    }
+  })
+})
+
+/**
+ * SYN-071. The schedule form has a "Notes for interviewer" box. The text was
+ * saved on the interview and shown to nobody: not in the interviewer's email,
+ * not on the interview page. "Focus on system design" was said to no one.
+ */
+describe('POST /api/interviews — notes for the interviewer reach the interviewer (SYN-071)', () => {
+  const NOTES = 'Focus on system design.\nAsk about the 2021 gap.'
+
+  async function interviewer() {
+    const id = await seedUser(env.DB, companyId, 'interviewer')
+    return { id, email: `${id}@test.local` }
+  }
+  const interviewerMail = async (email: string, type: EmailType) => {
+    const row = (await queuedFor(email)).find((e) => e.email_type === type)!
+    const data = JSON.parse(row.template_data) as TemplateData
+    return { data: data as unknown as Record<string, unknown>, html: renderTemplate(type, data).html }
+  }
+
+  it('happy path: the interviewer\'s email carries the notes, with their line breaks', async () => {
+    const who = await interviewer()
+    expect((await schedule({ scheduled_at: FUTURE, interviewer_id: who.id, meeting_notes: NOTES })).status).toBe(201)
+
+    const mail = await interviewerMail(who.email, 'magic_link')
+    expect(mail.data.recruiterNotes).toBe(NOTES)
+    expect(mail.html).toContain('Focus on system design.<br>Ask about the 2021 gap.')
+  })
+
+  it('positive variants: someone invited to run the interview gets the notes in the invitation', async () => {
+    const invitee = `${testId('panel')}@example.com`
+    expect((await schedule({ scheduled_at: FUTURE, interviewer_email: invitee, meeting_notes: NOTES })).status).toBe(201)
+
+    const mail = await interviewerMail(invitee, 'team_invite')
+    expect(mail.html).toContain('Focus on system design.<br>Ask about the 2021 gap.')
+  })
+
+  it('the interviewer reads them on the interview too: GET /api/interviews/:id returns them to the one assigned', async () => {
+    const who = await interviewer()
+    const created = (await (await schedule({ scheduled_at: FUTURE, interviewer_id: who.id, meeting_notes: NOTES })).json()) as { data: { id: string } }
+    const asInterviewer = await signTestToken(env.JWT_SECRET, { sub: who.id, company_id: companyId, role: 'interviewer' })
+    const ctx = createExecutionContext()
+    const res = await worker.fetch(new Request(`https://test.local/api/interviews/${created.data.id}`, { headers: authHeader(asInterviewer) }), env as unknown as Env, ctx)
+    await waitOnExecutionContext(ctx)
+    expect(res.status).toBe(200)
+    expect(((await res.json()) as { data: { meeting_notes: string } }).data.meeting_notes).toBe(NOTES)
+  })
+
+  it('empty: no notes, or only spaces, means no notes block in the email', async () => {
+    for (const meeting_notes of [undefined, '   \n  ']) {
+      const who = await interviewer()
+      await schedule({ scheduled_at: FUTURE, interviewer_id: who.id, ...(meeting_notes === undefined ? {} : { meeting_notes }) })
+      const mail = await interviewerMail(who.email, 'magic_link')
+      expect(mail.data.recruiterNotes, JSON.stringify(meeting_notes)).toBeUndefined()
+      expect(mail.html, JSON.stringify(meeting_notes)).not.toMatch(/notes from the recruiter/i)
+    }
+  })
+
+  it('hostile: markup in the notes is text in the email, not HTML', async () => {
+    const who = await interviewer()
+    await schedule({ scheduled_at: FUTURE, interviewer_id: who.id, meeting_notes: '<script>alert(1)</script> <a href="https://evil.example">x</a>' })
+    const { html } = await interviewerMail(who.email, 'magic_link')
+    for (const raw of ['<script>', '<a href="https://evil.example"']) expect(html, raw).not.toContain(raw)
+    expect(html).toContain('&lt;script&gt;')
+  })
+
+  it('error contract: the candidate still never gets them — not in the invitation, not in the reminder', async () => {
+    const who = await interviewer()
+    await schedule({ scheduled_at: FUTURE, interviewer_id: who.id, meeting_notes: NOTES })
+    const emails = await queuedFor(candidateEmail)
+    expect(emails).toHaveLength(2)
+    for (const e of emails) {
+      expect(e.template_data, e.email_type).not.toContain('system design')
+      expect(renderTemplate(e.email_type, JSON.parse(e.template_data)).html, e.email_type).not.toContain('system design')
     }
   })
 })
