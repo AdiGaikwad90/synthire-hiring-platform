@@ -465,9 +465,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P2",
    "area": "Dashboard",
    "type": "Bug",
-   "status": "open",
+   "status": "in_progress",
    "found": "2026-10-24",
-   "updated": "2026-10-24",
+   "updated": "2026-11-29",
    "problem": "Rows show raw ISO strings (`2026-10-05T12:55:49.080Z`) and every row says \"<name> moved to <status>\" even when nothing moved (the row is just the last update). \"View all\" does nothing.",
    "where": "`frontend/components/(recruiter)/Dashboard.tsx:79-82` and `:282-301`.",
    "done_when": "times go through `formatDateTime`/relative time, the verb matches the event, and \"View all\" leads somewhere or is removed.",
@@ -1340,6 +1340,14 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-29T14:05:00.000Z",
+   "text": "SYN-013 in progress: the activity feed says what happened (\"moved to Shortlisted\", \"is a new candidate\") with relative times; waiting for review. SYN-011: PR #15 opened.",
+   "ids": [
+    "SYN-013",
+    "SYN-011"
+   ]
+  },
   {
    "at": "2026-11-29T13:35:00.000Z",
    "text": "SYN-012 in progress: the dashboard's funnel, time-to-hire and today's-interviews cards now show real labels and today's interviews; waiting for review. SYN-010: PR #14 opened.",

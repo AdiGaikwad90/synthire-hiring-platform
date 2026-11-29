@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { cn, initials, formatDate, formatDateLong, formatTime, formatDateTime, localDayRange } from '@/lib/utils'
+import { cn, initials, formatDate, formatDateLong, formatTime, formatDateTime, formatRelative, localDayRange } from '@/lib/utils'
 
 /**
  * These formatters are the fix for 11 inline `toLocaleDateString()` calls in 4
@@ -161,5 +161,71 @@ describe('localDayRange', () => {
     const { from, to } = localDayRange()
     expect(Date.parse(from)).toBeLessThanOrEqual(Date.now())
     expect(Date.parse(to)).toBeGreaterThan(Date.now())
+  })
+})
+
+/**
+ * SYN-013 — the activity feed printed raw ISO strings ("2026-10-05T12:55:49.080Z").
+ */
+describe('formatRelative', () => {
+  const NOW = new Date('2026-11-29T12:00:00.000Z')
+  const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString()
+  const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR
+
+  it('happy path: minutes, hours and days ago', () => {
+    expect(formatRelative(ago(5 * MIN), NOW)).toBe('5 min ago')
+    expect(formatRelative(ago(3 * HOUR), NOW)).toBe('3 h ago')
+    expect(formatRelative(ago(2 * DAY), NOW)).toBe('2 days ago')
+  })
+
+  it('positive variants: accepts a Date, and uses the singular for one day', () => {
+    expect(formatRelative(new Date(NOW.getTime() - 90 * MIN), NOW)).toBe('1 h ago')
+    expect(formatRelative(ago(DAY), NOW)).toBe('1 day ago')
+  })
+
+  it('boundaries: under a minute is "Just now"; each unit starts exactly at its threshold', () => {
+    expect(formatRelative(ago(0), NOW)).toBe('Just now')
+    expect(formatRelative(ago(59_999), NOW)).toBe('Just now')
+    expect(formatRelative(ago(MIN), NOW)).toBe('1 min ago')
+    expect(formatRelative(ago(HOUR - 1), NOW)).toBe('59 min ago')
+    expect(formatRelative(ago(HOUR), NOW)).toBe('1 h ago')
+    expect(formatRelative(ago(DAY - 1), NOW)).toBe('23 h ago')
+    expect(formatRelative(ago(7 * DAY - 1), NOW)).toBe('6 days ago')
+  })
+
+  it('boundaries: a week or more ago is the date', () => {
+    expect(formatRelative(ago(7 * DAY), NOW)).toBe(formatDate(ago(7 * DAY)))
+    expect(formatRelative('2025-01-15T09:00:00.000Z', NOW)).toBe(formatDate('2025-01-15T09:00:00.000Z'))
+  })
+
+  it('a time in the future is shown as a date and time, never as "ago"', () => {
+    const later = new Date(NOW.getTime() + 2 * HOUR).toISOString()
+    expect(formatRelative(later, NOW)).toBe(formatDateTime(later))
+  })
+
+  it('empty and invalid input: an em dash, never "Invalid Date" or "NaN"', () => {
+    for (const bad of [null, undefined, '', 'not a date']) expect(formatRelative(bad as never, NOW), String(bad)).toBe('—')
+  })
+
+  it('defaults to the current time', () => {
+    expect(formatRelative(new Date(Date.now() - 5 * MIN))).toBe('5 min ago')
+  })
+})
+
+/**
+ * A column filled by the database default holds "2026-11-29 06:30:00" — UTC,
+ * with no zone marker. `new Date()` reads that as LOCAL time, which is wrong by
+ * the viewer's UTC offset: a job just created read "5 h ago" in India.
+ */
+describe('every formatter — a database timestamp without a zone is UTC', () => {
+  it('reads "YYYY-MM-DD HH:MM:SS" as the same instant as its ISO form', () => {
+    const NOW = new Date('2026-11-29T06:35:00.000Z')
+    expect(formatRelative('2026-11-29 06:30:00', NOW)).toBe('5 min ago')
+    expect(formatDateTime('2026-11-29 06:30:00')).toBe(formatDateTime('2026-11-29T06:30:00.000Z'))
+    expect(formatDate('2026-11-29 23:30:00')).toBe(formatDate('2026-11-29T23:30:00.000Z'))
+  })
+
+  it('leaves a string that already carries a zone alone', () => {
+    expect(formatDateTime('2026-11-29T06:30:00+05:30')).toBe(formatDateTime('2026-11-29T01:00:00.000Z'))
   })
 })

@@ -42,3 +42,18 @@ export function stageTone(stage: string | null | undefined): 'success' | 'danger
   if (stage === 'scheduled' || stage === 'inprogress' || stage === 'feedback') return 'primary'
   return 'neutral'
 }
+
+/**
+ * What a candidate's latest update was, as a phrase for an activity feed:
+ * "<name> <action> <job>". A processed candidate is only updated by a stage
+ * change, so past New the latest update is the move to that stage; a candidate
+ * in New has not moved anywhere. `type` picks the row's icon and tone (SYN-013).
+ */
+export function stageEvent(stage: string | null | undefined): { action: string; type: 'screen' | 'move' | 'offer' | 'reject' } {
+  if (!isStage(stage)) return { action: 'was updated in', type: 'move' }
+  if (stage === 'new') return { action: 'is a new candidate for', type: 'screen' }
+  return {
+    action: `moved to ${STAGE_LABELS[stage]} in`,
+    type: stage === 'hired' ? 'offer' : stage === 'rejected' ? 'reject' : 'move',
+  }
+}

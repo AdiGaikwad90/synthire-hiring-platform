@@ -628,8 +628,9 @@ const ActivityTab = ({ c }: any) => (
     <div className="tsCardHead"><div className="h3">Activity</div></div>
     <div className="tsTimeline" style={{ padding: "0 24px 22px" }}>
       {[
-        c.overall_score != null && { who: "AI", action: `scored candidate at ${c.overall_score}%`, time: c.updated_at ? new Date(c.updated_at).toLocaleString() : '', type: "ai" },
-        c.created_at && { who: c.name, action: "submitted application", time: new Date(c.created_at).toLocaleString(), type: "neutral" },
+        c.overall_score != null && { who: "AI", action: `scored candidate at ${c.overall_score}%`, // updated_at is the scoring time only until the first stage change; after that it is unknown.
+          time: c.status === "new" ? c.updated_at : null, type: "ai" },
+        c.created_at && { who: c.name, action: "submitted application", time: c.created_at, type: "neutral" },
       ].filter(Boolean).map((a, i) => <ActivityRow key={i} a={a}/>)}
     </div>
   </Card>

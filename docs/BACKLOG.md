@@ -61,7 +61,7 @@ artifact page, which is no longer updated.
 | SYN-010 | P2 | In progress | Dashboard | Dashboard header and stat cards are hardcoded |
 | SYN-011 | P2 | In progress | Dashboard | Dashboard AI Insights card is fake |
 | SYN-012 | P2 | In progress | Dashboard | Dashboard funnel, time-to-hire and today's interviews carry fake labels |
-| SYN-013 | P2 | Open | Dashboard | Activity feed shows raw timestamps and the wrong verb |
+| SYN-013 | P2 | In progress | Dashboard | Activity feed shows raw timestamps and the wrong verb |
 | SYN-014 | P2 | Open | Navigation | Sidebar "AI Credits" meter is hardcoded |
 | SYN-015 | P2 | Open | Candidates | Candidate cards show made-up details |
 | SYN-016 | P2 | Open | AI | Interview questions ignore the job's requirements and the candidate's gaps |
@@ -290,11 +290,14 @@ artifact page, which is no longer updated.
 - **Limits:** no period filter (the funnel and time-to-hire are all-time); the funnel rows are still ordered by size, not by pipeline order; the time-to-hire chart needs two months of hires before it draws.
 
 ### SYN-013 · Activity feed shows raw timestamps and the wrong verb
-**P2** · Dashboard · Bug · Status: **Open** · Found 2026-10-24
+**P2** · Dashboard · Bug · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** Rows show raw ISO strings (`2026-10-05T12:55:49.080Z`) and every row says "<name> moved to <status>" even when nothing moved (the row is just the last update). "View all" does nothing.
 - **Where:** `frontend/components/(recruiter)/Dashboard.tsx:79-82` and `:282-301`.
 - **Done when:** times go through `formatDateTime`/relative time, the verb matches the event, and "View all" leads somewhere or is removed.
+- **Fix (2026-11-29):** each row says what the candidate's latest update was (`stageEvent()` in `frontend/lib/stages.ts`): "is a new candidate for <job>" in New, "moved to <stage> in <job>" past it, with the stage named as everywhere else; hired and rejected rows get their own tone. Times read "Just now" / "5 min ago" / "3 h ago" / "2 days ago", then the date (`formatRelative()`), with the exact time as a tooltip. "View all" is removed — there is no fuller list to open. The date helpers now read a database timestamp without a zone (`2026-11-29 06:30:00`) as UTC; `new Date()` read it as local time, wrong by the viewer's offset. The candidate page's Activity tab uses the same row: its times are relative too, and "AI scored candidate" is dated only while the candidate is still in New (afterwards `updated_at` is the stage change, not the scoring).
+- **Tested:** 9 unit tests for `formatRelative` and the UTC reading, 5 for `stageEvent` (13 of the 14 failed before the code existed). Local Chrome pass on two local accounts: the feed's rows matched `GET /api/analytics/activity` row for row ("Dana Cho moved to Shortlisted in …", "Priya Raman is a new candidate for …"); after dragging a candidate on the pipeline the feed read "Marcus Lee moved to Shortlisted … Just now"; no raw ISO string, no "moved to new", no "View all".
+- **Limits:** the feed is still each candidate's latest update, not a history — a candidate moved back to New reads "is a new candidate", and interviews, uploads by others and emails are not events (SYN-056). The row does not link to the candidate.
 - **Source:** production-readiness D7 (real event history needs SYN-056).
 
 ### SYN-014 · Sidebar "AI Credits" meter is hardcoded

@@ -8,10 +8,10 @@ import { useInterviews } from "@/hooks/queries/useInterviews";
 import { useCandidates } from "@/hooks/queries/useCandidates";
 import { candidateDisplay } from "@/lib/candidate-display";
 import { ResumeBatchModal } from "./ResumeBatchModal";
-import { formatDateLong, formatTime, localDayRange } from "@/lib/utils";
+import { formatDateLong, formatDateTime, formatRelative, formatTime, localDayRange } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { STRONG_SCORE, strongUnreviewedInsight, avgDaysToHire } from "@/lib/insights";
-import { stageLabel } from "@/lib/stages";
+import { stageEvent, stageLabel } from "@/lib/stages";
 
 // Dashboard screen
 function Dashboard() {
@@ -97,10 +97,16 @@ function Dashboard() {
           <Card padded={false}>
             <div className="tsCardHead">
               <div className="h3">Recent activity</div>
-              <button className="tsBtn tsBtn-ghost tsBtn-sm">View all <Icon.ArrowRight size={13}/></button>
             </div>
             <div className="tsTimeline">
-              {(activityData ?? []).map(a => <ActivityRow key={a.candidateId} a={{ id: a.candidateId, who: a.candidateName, action: `moved to ${a.status}`, target: a.jobTitle, time: a.updatedAt, type: 'move' }}/>)}
+              {/* Each row is a candidate's latest update; stageEvent() says what that update was (SYN-013). */}
+              {(activityData ?? []).map(a => {
+                const event = stageEvent(a.status);
+                return <ActivityRow key={a.candidateId} a={{ who: candidateDisplay({ name: a.candidateName }).name, action: event.action, target: a.jobTitle, time: a.updatedAt, type: event.type }}/>;
+              })}
+              {activityData && activityData.length === 0 && (
+                <div className="small" style={{ color: "var(--muted)", padding: "8px 24px 20px" }}>No activity yet.</div>
+              )}
             </div>
           </Card>
         </div>
@@ -303,7 +309,8 @@ const ActivityRow = ({ a }: any) => {
         <div style={{ fontSize: 13 }}>
           <b>{a.who}</b> <span style={{ color: "var(--text-2)" }}>{a.action}</span> {a.target && <Badge variant={tone === "ai" ? "ai" : "primary"}>{a.target}</Badge>}
         </div>
-        <div className="small" style={{ color: "var(--muted)", marginTop: 1 }}>{a.time}</div>
+        {/* `time` is an instant; the feed shows how long ago, the tooltip the exact time. No time, no line. */}
+        {a.time && <div className="small" style={{ color: "var(--muted)", marginTop: 1 }} title={formatDateTime(a.time)}>{formatRelative(a.time)}</div>}
       </div>
     </div>
   );

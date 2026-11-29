@@ -26,9 +26,13 @@ export function initials(name: string): string {
 
 const EMPTY = "—";
 
+// What a column filled by the database default holds: UTC, with no zone marker.
+const DB_TIMESTAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
+
 function toDate(d: Date | string | null | undefined): Date | null {
   if (d === null || d === undefined || d === "") return null;
-  const date = typeof d === "string" ? new Date(d) : d;
+  // `new Date("2026-11-29 06:30:00")` would read it as LOCAL time — wrong by the viewer's UTC offset.
+  const date = typeof d === "string" ? new Date(DB_TIMESTAMP.test(d) ? `${d.replace(" ", "T")}Z` : d) : d;
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
@@ -79,4 +83,21 @@ export function localDayRange(now: Date = new Date()): { from: string; to: strin
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
   return { from: start.toISOString(), to: end.toISOString() };
+}
+
+/**
+ * "Just now", "5 min ago", "3 h ago", "2 days ago", then the date — for feeds,
+ * where how long ago matters more than the clock time. A time in the future is
+ * shown as a date and time.
+ */
+export function formatRelative(d: Date | string | null | undefined, now: Date = new Date()): string {
+  const date = toDate(d);
+  if (!date) return EMPTY;
+  const minutes = Math.floor((now.getTime() - date.getTime()) / 60_000);
+  if (minutes < 0) return formatDateTime(date);
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h ago`;
+  const days = Math.floor(minutes / (24 * 60));
+  return days < 7 ? `${days} day${days === 1 ? "" : "s"} ago` : formatDate(date);
 }

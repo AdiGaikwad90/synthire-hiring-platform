@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { STAGES, STAGE_LABELS, STAGE_FILTER_OPTIONS, stageLabel, stageTone } from '@/lib/stages'
+import { STAGES, STAGE_LABELS, STAGE_FILTER_OPTIONS, stageLabel, stageTone, stageEvent } from '@/lib/stages'
 
 /**
  * SYN-006. The Candidates page had its own list of stages for the filter —
@@ -67,5 +67,37 @@ describe('stageTone', () => {
 
   it('is neutral for a value it does not know, including the old made-up ones', () => {
     for (const v of ['interviewing', 'applied', '', null, undefined]) expect(stageTone(v), String(v)).toBe('neutral')
+  })
+})
+
+/**
+ * SYN-013 — the dashboard's activity feed said "<name> moved to <status>" for
+ * every row, including candidates that were only ever in New ("moved to new").
+ */
+describe('stageEvent', () => {
+  it('happy path: a candidate past New moved to that stage, named as every other screen names it', () => {
+    expect(stageEvent('shortlisted')).toEqual({ action: 'moved to Shortlisted in', type: 'move' })
+    expect(stageEvent('inprogress')).toEqual({ action: 'moved to In Progress in', type: 'move' })
+  })
+
+  it('positive variants: every stage past New reads "moved to <its label>"', () => {
+    for (const stage of STAGES.filter((s) => s !== 'new')) {
+      expect(stageEvent(stage).action, stage).toBe(`moved to ${STAGE_LABELS[stage]} in`)
+    }
+  })
+
+  it('a candidate in New did not move anywhere: it is a new candidate', () => {
+    expect(stageEvent('new')).toEqual({ action: 'is a new candidate for', type: 'screen' })
+  })
+
+  it('hired and rejected carry their own tone', () => {
+    expect(stageEvent('hired').type).toBe('offer')
+    expect(stageEvent('rejected').type).toBe('reject')
+  })
+
+  it('empty and invalid input: an unknown or missing stage is "was updated", not a raw value', () => {
+    for (const bad of [undefined, null, '', 'applied', 'NEW']) {
+      expect(stageEvent(bad as never), String(bad)).toEqual({ action: 'was updated in', type: 'move' })
+    }
   })
 })
