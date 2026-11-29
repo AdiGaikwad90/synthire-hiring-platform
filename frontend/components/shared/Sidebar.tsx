@@ -103,12 +103,6 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
             </div>
           </div>
         )}
-        <button className={`tsNavItem ${collapsed ? "" : "tsNavItem-thin"}`}>
-          <span className="tsNavItem-icon">
-            <Icon.Help size={17} />
-          </span>
-          {!collapsed && <span className="tsNavItem-label">Help & docs</span>}
-        </button>
       </div>
     </aside>
   );

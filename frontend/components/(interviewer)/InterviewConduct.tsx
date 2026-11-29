@@ -189,16 +189,9 @@ function InterviewConduct({ interviewId }: { interviewId?: string }) {
                   </span>
                 )}
               </div>
-              <Button variant="ai" size="sm" icon={<Icon.Sparkles size={11}/>}>Summarize</Button>
             </div>
             <div className="tsNotes-toolbar">
-              <button title="Bold"><Icon.Bold size={13}/></button>
-              <button title="Italic"><Icon.Italic size={13}/></button>
-              <div style={{ width: 1, background: "var(--border)", margin: "4px 4px" }}/>
-              <button title="Bullet list"><Icon.ListUl size={13}/></button>
-              <button title="Numbered list"><Icon.ListOl size={13}/></button>
-              <div style={{ width: 1, background: "var(--border)", margin: "4px 4px" }}/>
-              <button title="Code"><Icon.Code size={13}/></button>
+              {/* The notes are plain text: the formatting buttons that sat here did nothing (SYN-024). */}
               <div style={{ flex: 1 }}/>
               <span className="tiny" style={{ color: "var(--muted)" }}>{notes.length} chars</span>
             </div>

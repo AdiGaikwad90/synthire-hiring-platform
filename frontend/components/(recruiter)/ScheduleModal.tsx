@@ -98,7 +98,6 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button variant="secondary" icon={<Icon.Save size={13} />}>Save template</Button>
           <Button
             variant="primary"
             icon={<Icon.Send size={13} />}

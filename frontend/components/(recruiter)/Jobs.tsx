@@ -113,7 +113,6 @@ function Jobs() {
           <div className="small" style={{ color: "var(--muted)" }}>{data?.pagination?.total ?? 0} positions open</div>
         </div>
         <div className="tsPage-actions">
-          <Button variant="secondary" icon={<Icon.Download size={14}/>} size="md">Export</Button>
           <Button variant="primary" icon={<Icon.Plus size={14}/>} onClick={() => router.push("/jobs/new")}>New job</Button>
         </div>
       </div>

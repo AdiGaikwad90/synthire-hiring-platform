@@ -2,7 +2,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/lib/icons";
-import { Avatar, Button, IconButton, ScorePill, SearchInput, Select } from "@/components/ui";
+import { Avatar, Button, ScorePill, SearchInput, Select } from "@/components/ui";
 import { useAllCandidates, useUpdateCandidateStage } from "@/hooks/queries/useCandidates";
 import { ListLoadError } from "@/components/shared/ListLoadError";
 import { useJobs } from "@/hooks/queries/useJobs";
@@ -121,7 +121,7 @@ function Pipeline() {
         <div className="tsViewToggle">
           <button onClick={() => router.push("/candidates")}><Icon.Grid size={14}/></button>
           <button onClick={() => router.push("/candidates")}><Icon.List size={14}/></button>
-          <button className="active"><Icon.Kanban size={14}/></button>
+          <button className="active" aria-current="page"><Icon.Kanban size={14}/></button>
         </div>
       </div>
 
@@ -190,7 +190,6 @@ function Pipeline() {
                 <span style={{ fontWeight: 500, fontSize: 13 }}>{col.label}</span>
                 <span className="tsKanban-count mono">{(board[col.id] ?? []).length}</span>
               </div>
-              <IconButton icon={<Icon.MoreH size={13}/>} label="Column options" />
             </div>
             <div className="tsKanban-list">
               {(board[col.id] ?? []).map(c => {
@@ -232,7 +231,6 @@ function Pipeline() {
                 <div className="tsKanban-empty">Drop here</div>
               )}
             </div>
-            <button className="tsKanban-add"><Icon.Plus size={13}/> Add candidate</button>
           </div>
         ))}
       </div>

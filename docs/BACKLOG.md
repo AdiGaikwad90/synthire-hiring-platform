@@ -83,7 +83,7 @@ artifact page, which is no longer updated.
 | SYN-071 | P2 | In progress | Scheduling | Notes for the interviewer are saved but never shown |
 | SYN-075 | P2 | In progress | Analytics | The time-to-hire trend runs backwards, and Analytics labels do not match their numbers |
 | SYN-076 | P2 | In progress | Landing | The landing page promises speeds, customers, plans and integrations that do not exist |
-| SYN-024 | P3 | Open | UX | Buttons that do nothing |
+| SYN-024 | P3 | In progress | UX | Buttons that do nothing |
 | SYN-025 | P3 | Open | UX | Raw enum values shown to users |
 | SYN-026 | P3 | Open | UX | Some dates bypass the shared date formatters |
 | SYN-027 | P3 | Done | Scheduling | Scheduler allows dates in the past |
@@ -557,12 +557,16 @@ artifact page, which is no longer updated.
 ## P3
 
 ### SYN-024 · Buttons that do nothing
-**P3** · UX · No-op · Status: **Open** · Found 2026-10-24
+**P3** · UX · No-op · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** These controls have no handler: Jobs "Export" (`Jobs.tsx:111`), "Summarize" (`InterviewConduct.tsx:182`), "Save template" (`ScheduleModal.tsx:97`), kanban "Column options" and "Add candidate" (`PipelineKanban.tsx:181`, `:219`), dashboard "Dismiss" and "View all", "Help & docs". Feedback `ai_summary` therefore stays empty. ("What's new" was on this list; it was removed with SYN-019. Analytics "Export" was removed with SYN-021.)
 - **Where:** as listed.
 - **Done when:** each one works or is removed.
 - **Source:** production-readiness B14.
+- **Fix (2026-11-30):** each one is removed — none had a feature behind it: Jobs "Export", the schedule form's "Save template", the kanban's "Column options" and "Add candidate", the sidebar's "Help & docs", the interview page's "Summarize", and five formatting buttons (bold, italic, two lists, code) over the interview notes, which are plain text. The dashboard's "Dismiss" and "View all" were already gone. A new test reads every component and fails on a button or link that has nothing to do, so the next one is caught before a person clicks it.
+- **Tested:** `frontend/tests/no-dead-controls.test.ts`, 5 tests (2 failed before): every `<button>`, `<Button>`, `<IconButton>` and `<a>` under `components/` and `app/` acts or is a listed exception; no exception is stale; the scan itself accepts and refuses the right shapes. Live, local app in Chrome: Jobs shows only "New job"; the schedule form's footer is "Cancel" and "Schedule"; the kanban columns have no button in the head or the foot; the sidebar ends with the AI budget card; the interview notes still take text and count characters.
+- **Limits:** three exceptions stay: the Terms and Privacy links on the login and signup pages (SYN-053) and the kanban's own view button, which is the view already open. The scan reads source: it cannot tell whether a handler does something useful — "Move up" / "Move down" in Settings have a handler with an empty body (SYN-074). Feedback `ai_summary` still stays empty: nothing writes it.
+- **PR:** pending.
 
 ### SYN-025 · Raw enum values shown to users
 **P3** · UX · Cosmetic · Status: **Open** · Found 2026-10-24
