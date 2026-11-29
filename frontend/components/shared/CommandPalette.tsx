@@ -81,7 +81,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
 
   // The answer on screen belongs to `term`; while the typed text is ahead of
   // it (the delay, or the request), the rows are the previous answer.
-  const searching = typed !== "" && (typed !== term || found.isFetching || jobs.isPending);
+  const searching = typed !== "" && (typed !== term || found.isFetching || found.isPlaceholderData || jobs.isPending);
   // After a failed search the last answer is for another term: show none of it.
   const answer = typed && !found.isError ? found.data : undefined;
   const candidates = answer?.items ?? [];
