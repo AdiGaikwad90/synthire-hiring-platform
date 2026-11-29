@@ -66,7 +66,7 @@ artifact page, which is no longer updated.
 | SYN-014 | P2 | In progress | Navigation | Sidebar "AI Credits" meter is hardcoded |
 | SYN-015 | P2 | In progress | Candidates | Candidate cards show made-up details |
 | SYN-016 | P2 | In progress | AI | Interview questions ignore the job's requirements and the candidate's gaps |
-| SYN-017 | P2 | Open | Candidates | No way to delete a candidate or a job from the UI |
+| SYN-017 | P2 | In progress | Candidates | No way to delete a candidate or a job from the UI |
 | SYN-018 | P2 | Open | Settings | "Saved templates" in Settings are fake |
 | SYN-019 | P2 | Open | Navigation | Notification bell has a permanent unread dot and does nothing |
 | SYN-020 | P2 | Open | Upload | Upload screens promise features that don't exist |
@@ -347,11 +347,14 @@ artifact page, which is no longer updated.
 - **Limits:** a failed generation still shows nothing (SYN-059); after a job's required skills are edited, Regenerate uses the new list but the skill verdicts from when the candidate was scored — the gaps named can then be out of date until the candidate is scored again; no cooldown on Regenerate beyond the request limit and the AI budget, each generation costs 80 Neurons of the budget every company shares (SYN-046) and two KV writes; an assigned interviewer's Regenerate replaces the set the recruiter sees; the data block is prompt hygiene, not the full SYN-044 fix.
 
 ### SYN-017 · No way to delete a candidate or a job from the UI
-**P2** · Candidates · Gap · Status: **Open** · Found 2026-10-24
+**P2** · Candidates · Gap · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** The API supports deletion (and the queue purge works), but no hook or button calls it, so failed uploads and test jobs can't be cleaned up.
 - **Where:** `candidatesApi.delete` / `jobsApi.delete` in `frontend/lib/api.ts:359` and `:369` are unused.
 - **Done when:** recruiters can delete a candidate and a job with a confirmation step.
+- **Fix (2026-11-29):** the candidate page has a Delete button (recruiter and admin, any state — a failed or stuck upload is what most needs removing) and the job page a "Delete job" button, both behind a confirmation that says what is removed (`ConfirmDialog`). Two things had to change in the API first. Deleting a candidate now also removes the emails still queued for that candidate's interviews, in the same transaction — the interviews are cascaded away, and a reminder left in the queue would have reached a deleted candidate and the interviewer. `DELETE /api/jobs/:id` only set the job to "closed" while answering `deleted: true`; it now deletes the job and its JD file, but only when the job has no candidate rows at all — otherwise 409 with the count, shown in the dialog. Closing a job stays a status change.
+- **Tested:** 6 integration tests for the queued emails and 8 for the job delete (8 of the 14 failed before the change). Local Chrome pass on the local volume company: deleting a candidate asked first ("Keep" left it in place), then removed it — the API answered 404, the job's list went from 221 to 220, and in the local database the candidate's interview and its queued reminder were gone while another candidate's were untouched; deleting the job with 220 candidates was refused in the dialog with "This job has 220 candidates. Remove them first, or close the job instead."; deleting an empty job removed it (23 jobs left) and returned to the jobs list.
+- **Limits:** a job with candidates cannot be deleted in one step — delete its candidates one by one, or close it; no bulk delete of candidates; an email already claimed by the sender when the candidate is deleted still goes out; if the JD file cannot be removed the job is still deleted and the file stays in storage (logged); deletion is permanent, with no undo and no audit record (SYN-056).
 
 ### SYN-018 · "Saved templates" in Settings are fake
 **P2** · Settings · Fake content · Status: **Open** · Found 2026-10-24

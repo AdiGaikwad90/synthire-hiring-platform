@@ -3,7 +3,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/lib/icons";
 import { AIPill, Avatar, Badge, Button, Card, IconButton, Modal, ScoreBar, ScorePill, ScoreRing, StagePill } from "@/components/ui";
-import { useCandidate, useUpdateCandidateStage, useGenerateQuestions } from "@/hooks/queries/useCandidates";
+import { useCandidate, useUpdateCandidateStage, useGenerateQuestions, useDeleteCandidate } from "@/hooks/queries/useCandidates";
 import { useJob } from "@/hooks/queries/useJobs";
 import { useParams } from "next/navigation";
 import { ScheduleModal } from "./ScheduleModal";
@@ -11,7 +11,8 @@ import { ActivityRow } from "./Dashboard";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/components/ui";
 import { formatDate } from "@/lib/utils";
-import { apiFetchBlob } from "@/lib/api";
+import { apiErrorMessage, apiFetchBlob } from "@/lib/api";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { candidateDisplay } from "@/lib/candidate-display";
 import type { ApiJob } from "@/lib/api";
 import { VERDICT_META, VERDICT_ORDER, attributionRows, evaluationCoverage, parseAiAnalysis, parseAttribution, questionFocusLabel, skillsUnavailableReason, sortSkillMatches, verdictCounts } from "@/lib/scoring";
@@ -47,6 +48,9 @@ function CandidateDetail({ candidateId }: { candidateId?: string }) {
   const [tab, setTab] = useS_cd("overview");
   const [zoom, setZoom] = useS_cd(100);
   const [showSchedule, setShowSchedule] = useS_cd(false);
+  const deleteCandidate = useDeleteCandidate();
+  const [confirmDelete, setConfirmDelete] = useS_cd(false);
+  const [deleteError, setDeleteError] = useS_cd<string | null>(null);
   const [resumeBlobUrl, setResumeBlobUrl] = useS_cd<string | null>(null);
   const [resumeError, setResumeError] = useS_cd<string | null>(null);
   // Browsers can't render a Word file in a frame (and may start a download
@@ -153,8 +157,32 @@ function CandidateDetail({ candidateId }: { candidateId?: string }) {
               <Button variant="primary" icon={<Icon.Calendar size={14}/>} onClick={() => setShowSchedule(true)}>Schedule interview</Button>
             </>
           )}
+          {/* Any state: a failed upload or a stuck one is exactly what needs removing. */}
+          {user?.role !== 'interviewer' && (
+            <IconButton icon={<Icon.Trash size={15}/>} label="Delete candidate" onClick={() => { setDeleteError(null); setConfirmDelete(true); }} />
+          )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmDelete}
+        title={`Delete ${c.name}?`}
+        confirmLabel="Delete candidate"
+        cancelLabel="Keep"
+        pending={deleteCandidate.isPending}
+        error={deleteError}
+        onClose={() => setConfirmDelete(false)}
+        onConfirm={() => deleteCandidate.mutate(actualId, {
+          onSuccess: () => {
+            toast({ message: `${c.name} was deleted.` });
+            router.push(apiCandidate.job_id ? `/jobs/${apiCandidate.job_id}?tab=candidates` : "/candidates");
+          },
+          onError: (err) => setDeleteError(apiErrorMessage(err, "The candidate could not be deleted.")),
+        })}
+      >
+        The candidate, the resume file, the scores and the AI analysis are deleted, with every interview and its feedback.
+        Interview emails that have not been sent yet are cancelled. This cannot be undone.
+      </ConfirmDialog>
 
       {/* Body */}
       <div className="tsCD-body">

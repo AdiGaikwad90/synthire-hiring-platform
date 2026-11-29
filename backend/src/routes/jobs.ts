@@ -323,13 +323,28 @@ router.patch('/:id', recruiterOnly, zv('json', updateJobSchema), async (c) => {
 })
 
 // DELETE /api/jobs/:id — soft delete (set status='closed')
+// DELETE /api/jobs/:id — delete a job that has no candidates (to stop hiring, set its status)
 router.delete('/:id', recruiterOnly, async (c) => {
   const user = c.get('user')
-  const deleted = await deleteJob(c.env.DB, c.req.param('id'), user.company_id)
-  if (!deleted) {
-    throw new AppError('Job not found', 404)
+  const id = c.req.param('id')
+  const result = await deleteJob(c.env.DB, id, user.company_id)
+  if (!result.deleted) {
+    if (result.reason === 'not_found') throw new AppError('Job not found', 404)
+    const n = result.candidates
+    throw new AppError(
+      `This job has ${n} candidate${n === 1 ? '' : 's'}. Remove ${n === 1 ? 'it' : 'them'} first, or close the job instead.`,
+      409,
+    )
   }
-  return c.json(apiResponse({ deleted: true }))
+
+  // The row is gone (source of truth). A JD file left behind is storage, not a
+  // dangling reference — log it rather than fail a delete that already happened.
+  if (result.jdUrl) {
+    await deleteFromR2(c.env, result.jdUrl).catch((err) =>
+      console.error('[job-delete] JD file not removed', { jobId: id, key: result.jdUrl, err: err instanceof Error ? err.message : String(err) }))
+  }
+
+  return c.json(apiResponse({ deleted: true, id }))
 })
 
 export default router

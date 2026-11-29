@@ -57,6 +57,7 @@ PR** — see "Keeping these docs current" in the root `CLAUDE.md`.
 - **The schedule form's email preview edits the message only** (`@/lib/invitation`), sent as `candidate_message`; the details under it are read-only because the server renders them. A preview must never show text that is not sent (SYN-009).
 - **A card shows what its data carries, nothing else.** A list row has no job title, years of experience, skill verdicts or AI analysis, so a candidate card shows none of them: no ticks on skill chips, no "—" title, no "0 yr" (SYN-015). The quick view loads the candidate (`useCandidate`) for strengths and concerns, read with `parseAiAnalysis()` (`@/lib/scoring`) — the one parser of the stored analysis; never `JSON.parse` it in a component.
 - **Generated questions say what they are aimed at.** `useGenerateQuestions(id)` takes `{ regenerate: true }` when questions are already on screen — without it the API serves its 7-day cache, which is why "Regenerate" once returned the same answer. The API's `focus` (gaps found by the screening) is shown through `questionFocusLabel()` (`@/lib/scoring`); with no gaps there is no "tailored to gaps" claim (SYN-016).
+- **Deleting needs a confirmation that says what goes.** Use `ConfirmDialog` (`components/shared/`): it names what is deleted, shows the server's refusal in place (deleting a job answers 409 while it has candidates) and cannot be closed while the request runs. Candidates are deleted from the candidate page (`useDeleteCandidate`), jobs from the job page (`useDeleteJob`) (SYN-017).
 - **Icon-only buttons use `IconButton`**, which requires a `label` and applies it as `aria-label`.
 
 ---
@@ -80,7 +81,7 @@ React Query v5. Cache keys, stale times, and invalidation live inside the hooks 
 
 | Hook file | Exports |
 |---|---|
-| `useJobs.ts` | `useJobs` (every job, all pages), `useJob`, `useCreateJob`, `useUpdateJob` |
+| `useJobs.ts` | `useJobs` (every job, all pages), `useJob`, `useCreateJob`, `useUpdateJob`, `useDeleteJob` |
 | `useCandidates.ts` | `useCandidates` (one page), `useAllCandidates` (every page), `useCandidate`, `useUploadResume`, `useUploadProgress`, `useUpdateCandidateStage`, `useDeleteCandidate`, `useGenerateQuestions`, `useInterviewQuestions` |
 | `useInterviews.ts` | `useInterviews` (one page), `useAllInterviews` (every page), `useInterview`, `useScheduleInterview`, `useSubmitFeedback`, `useInterviewFeedback` |
 | `useAnalytics.ts` | `useFunnel`, `useTimeToHire`, `useAnalyticsSummary`, `useActivity`, `useEmailStats`, `useAiUsage` (sidebar AI budget meter; every 5 min, on window focus, and when a resume finishes in the upload dialog) |

@@ -42,3 +42,18 @@ export function useUpdateJob() {
     },
   })
 }
+
+/**
+ * Deletes a job. The API refuses (409) while the job has candidates — the
+ * caller shows that message. Job lists, counts and dashboard numbers follow.
+ */
+export function useDeleteJob() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => jobsApi.delete(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: jobKeys.all })
+      qc.invalidateQueries({ queryKey: ['analytics'] })
+    },
+  })
+}

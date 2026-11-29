@@ -98,7 +98,11 @@ export function useDeleteCandidate() {
   return useMutation({
     mutationFn: (id: string) => candidatesApi.delete(id),
     // Also on failure: "already removed" must leave the screen showing what is really there.
-    onSettled: () => invalidateCandidateViews(qc),
+    // The candidate's interviews go with it, so interview lists and counts follow too.
+    onSettled: () => {
+      invalidateCandidateViews(qc)
+      qc.invalidateQueries({ queryKey: ['interviews'] })
+    },
   })
 }
 

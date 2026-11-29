@@ -224,15 +224,41 @@ export async function updateJob(
 
 // ── Delete job (soft delete) ──────────────────────────────────────────────────
 
-export async function deleteJob(
-  db: D1Database,
-  id: string,
-  companyId: string
-): Promise<boolean> {
-  const result = await db
-    .prepare(`UPDATE jobs SET status = 'closed', updated_at = ? WHERE id = ? AND company_id = ?`)
-    .bind(new Date().toISOString(), id, companyId)
-    .run()
+export type DeleteJobResult =
+  | { deleted: true; jdUrl: string | null }
+  | { deleted: false; reason: 'not_found' }
+  | { deleted: false; reason: 'has_candidates'; candidates: number }
 
-  return (result.meta?.changes ?? 0) > 0
+/**
+ * Deletes a job that has no candidates. Any row counts — scored, still in
+ * processing, or a failed upload: the schema would cascade to all of them and
+ * leave their files and embeddings behind. The delete itself re-checks, so a
+ * resume uploaded between the count and the delete is not swept away (SYN-017).
+ */
+export async function deleteJob(db: D1Database, id: string, companyId: string): Promise<DeleteJobResult> {
+  const count = () =>
+    db
+      .prepare(
+        `SELECT j.jd_url, (SELECT COUNT(*) FROM candidates c WHERE c.job_id = j.id) AS candidates
+           FROM jobs j WHERE j.id = ? AND j.company_id = ? LIMIT 1`,
+      )
+      .bind(id, companyId)
+      .first<{ jd_url: string | null; candidates: number }>()
+
+  const job = await count()
+  if (!job) return { deleted: false, reason: 'not_found' }
+  if (job.candidates > 0) return { deleted: false, reason: 'has_candidates', candidates: job.candidates }
+
+  const result = await db
+    .prepare(
+      `DELETE FROM jobs WHERE id = ? AND company_id = ?
+          AND NOT EXISTS (SELECT 1 FROM candidates c WHERE c.job_id = jobs.id)`,
+    )
+    .bind(id, companyId)
+    .run()
+  if ((result.meta?.changes ?? 0) > 0) return { deleted: true, jdUrl: job.jd_url }
+
+  // Lost a race: a candidate arrived, or someone else deleted the job.
+  const now = await count()
+  return now ? { deleted: false, reason: 'has_candidates', candidates: now.candidates } : { deleted: false, reason: 'not_found' }
 }

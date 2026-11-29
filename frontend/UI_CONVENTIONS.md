@@ -76,7 +76,8 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
 │   ├── ui/                   # ← design system. Reusable, no business logic, no hooks/queries.
 │   ├── shared/               # ← cross-role composites: Sidebar, Navigation,
 │   │                         #    CommandPalette, TweaksPanel, Logo, NotificationToast,
-│   │                         #    ListLoadError ("Could not load …" + Retry)
+│   │                         #    ListLoadError ("Could not load …" + Retry),
+│   │                         #    ConfirmDialog (confirm an action that cannot be undone)
 │   ├── (auth)/ (recruiter)/ (interviewer)/    # screens, by role
 ├── hooks/queries/            # ← ALL data access. One file per domain.
 ├── context/AuthContext.tsx   # session only

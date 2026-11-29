@@ -461,10 +461,20 @@ export async function deleteCandidate(
 
   if (!row) return null
 
-  await db
-    .prepare('DELETE FROM candidates WHERE id = ? AND company_id = ?')
-    .bind(id, companyId)
-    .run()
+  // One transaction, emails first: the schema removes the candidate's interviews
+  // with it, and an email still waiting for one of them would then be sent about
+  // an interview that no longer exists — to someone who was just deleted (SYN-017).
+  await db.batch([
+    db
+      .prepare(
+        `DELETE FROM email_queue
+          WHERE status = 'pending'
+            AND CASE WHEN json_valid(template_data) THEN json_extract(template_data, '$.interviewId') END
+                IN (SELECT id FROM interviews WHERE candidate_id = ? AND company_id = ?)`,
+      )
+      .bind(id, companyId),
+    db.prepare('DELETE FROM candidates WHERE id = ? AND company_id = ?').bind(id, companyId),
+  ])
 
   return { resumeUrl: row.resume_url }
 }

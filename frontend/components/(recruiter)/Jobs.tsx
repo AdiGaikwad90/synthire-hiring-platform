@@ -3,10 +3,11 @@ import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Icon } from "@/lib/icons";
 import { Badge, Button, Card, IconButton, SearchInput, useToast } from "@/components/ui";
-import { useJobs, useJob, useUpdateJob } from "@/hooks/queries/useJobs";
+import { useJobs, useJob, useUpdateJob, useDeleteJob } from "@/hooks/queries/useJobs";
 import { ResumeBatchModal } from "./ResumeBatchModal";
 import { Candidates } from "./Candidates";
-import type { ApiJob } from "@/lib/api";
+import { apiErrorMessage, type ApiJob } from "@/lib/api";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { formatDate } from "@/lib/utils";
 import { ListLoadError } from "@/components/shared/ListLoadError";
 
@@ -200,6 +201,9 @@ function JobDetail({ jobId }: { jobId: string }) {
   const toast = useToast();
   const { data: job, isLoading } = useJob(jobId);
   const updateJob = useUpdateJob();
+  const deleteJob = useDeleteJob();
+  const [confirmDelete, setConfirmDelete] = useS_jobs(false);
+  const [deleteError, setDeleteError] = useS_jobs<string | null>(null);
   const initialTab = (searchParams.get('tab') as "overview" | "candidates" | "settings") ?? "overview";
   const [tab, setTab] = useS_jobs<"overview" | "candidates" | "settings">(initialTab);
   const [showUpload, setShowUpload] = useS_jobs(false);
@@ -222,8 +226,29 @@ function JobDetail({ jobId }: { jobId: string }) {
           <Button variant="secondary" icon={<Icon.Pencil size={14}/>} onClick={() => router.push(`/jobs/${jobId}/edit`)}>
             Edit job
           </Button>
+          <Button variant="ghost" icon={<Icon.Trash size={14}/>} onClick={() => { setDeleteError(null); setConfirmDelete(true); }}>
+            Delete job
+          </Button>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Delete this job?"
+        confirmLabel="Delete job"
+        cancelLabel="Keep it"
+        pending={deleteJob.isPending}
+        error={deleteError}
+        onClose={() => setConfirmDelete(false)}
+        onConfirm={() => deleteJob.mutate(jobId, {
+          onSuccess: () => { toast({ message: `"${job.title}" was deleted.` }); router.push("/jobs"); },
+          // 409 while the job still has candidates: the server says how many.
+          onError: (err) => setDeleteError(apiErrorMessage(err, "The job could not be deleted.")),
+        })}
+      >
+        <b>{job.title}</b> and its attached job description are deleted. This cannot be undone.
+        <br/>A job with candidates cannot be deleted: remove them first, or set the job to Closed to stop hiring and keep its history.
+      </ConfirmDialog>
 
       {/* Job header */}
       <div style={{ marginBottom: 20, padding: "18px 24px", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 12 }}>

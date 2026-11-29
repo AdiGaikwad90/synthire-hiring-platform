@@ -545,9 +545,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P2",
    "area": "Candidates",
    "type": "Gap",
-   "status": "open",
+   "status": "in_progress",
    "found": "2026-10-24",
-   "updated": "2026-10-24",
+   "updated": "2026-11-29",
    "problem": "The API supports deletion (and the queue purge works), but no hook or button calls it, so failed uploads and test jobs can't be cleaned up.",
    "where": "`candidatesApi.delete` / `jobsApi.delete` in `frontend/lib/api.ts:359` and `:369` are unused.",
    "done_when": "recruiters can delete a candidate and a job with a confirmation step.",
@@ -1356,6 +1356,14 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-29T14:10:00.000Z",
+   "text": "SYN-017 in progress: recruiters can delete a candidate and an empty job, each behind a confirmation; deleting a candidate also cancels its queued interview emails; waiting for review. SYN-016: PR #20 opened.",
+   "ids": [
+    "SYN-017",
+    "SYN-016"
+   ]
+  },
   {
    "at": "2026-11-29T13:20:00.000Z",
    "text": "SYN-016 in progress: interview questions now target the skills the screening found missing, and Regenerate really regenerates; waiting for review. New SYN-073 (P1): Workers AI removed the primary parsing model, so parsing runs on the fallback alone. SYN-014: PR #18 and SYN-015: PR #19 opened.",
