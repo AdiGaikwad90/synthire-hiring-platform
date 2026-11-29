@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest'
 import { cn, initials, formatDate, formatDateLong, formatTime, formatDateTime, formatRelative, localDayRange } from '@/lib/utils'
 
 /**
@@ -198,9 +198,18 @@ describe('formatRelative', () => {
     expect(formatRelative('2025-01-15T09:00:00.000Z', NOW)).toBe(formatDate('2025-01-15T09:00:00.000Z'))
   })
 
-  it('a time in the future is shown as a date and time, never as "ago"', () => {
-    const later = new Date(NOW.getTime() + 2 * HOUR).toISOString()
-    expect(formatRelative(later, NOW)).toBe(formatDateTime(later))
+  it('a time clearly in the future is shown as a date and time, never as "ago"', () => {
+    for (const ahead of [2 * MIN, 2 * HOUR]) {
+      const later = new Date(NOW.getTime() + ahead).toISOString()
+      expect(formatRelative(later, NOW), String(ahead)).toBe(formatDateTime(later))
+    }
+  })
+
+  it('boundaries: up to a minute ahead is clock skew between browser and server — "Just now", not a date', () => {
+    for (const ahead of [1, 1_000, 30_000, MIN]) {
+      expect(formatRelative(new Date(NOW.getTime() + ahead).toISOString(), NOW), String(ahead)).toBe('Just now')
+    }
+    expect(formatRelative(new Date(NOW.getTime() + MIN + 1).toISOString(), NOW)).not.toBe('Just now')
   })
 
   it('empty and invalid input: an em dash, never "Invalid Date" or "NaN"', () => {
@@ -213,11 +222,23 @@ describe('formatRelative', () => {
 })
 
 /**
- * A column filled by the database default holds "2026-11-29 06:30:00" — UTC,
- * with no zone marker. `new Date()` reads that as LOCAL time, which is wrong by
- * the viewer's UTC offset: a job just created read "5 h ago" in India.
+ * A column filled by the database default (`datetime('now')`: users,
+ * companies, email logs) holds "2026-11-29 06:30:00" — UTC, with no zone
+ * marker. `new Date()` reads that as LOCAL time, wrong by the viewer's UTC
+ * offset. No screen shows such a column yet; this keeps the first one that
+ * does (a team list) from being hours off.
+ *
+ * The zone is pinned: in UTC the two readings are the same instant, so the
+ * test could not fail on CI, which runs in UTC.
  */
 describe('every formatter — a database timestamp without a zone is UTC', () => {
+  beforeAll(() => { vi.stubEnv('TZ', 'Asia/Kolkata') })
+  afterAll(() => { vi.unstubAllEnvs() })
+
+  it('runs in a zone that is not UTC', () => {
+    expect(new Date('2026-11-29T00:00:00').getTimezoneOffset()).not.toBe(0)
+  })
+
   it('reads "YYYY-MM-DD HH:MM:SS" as the same instant as its ISO form', () => {
     const NOW = new Date('2026-11-29T06:35:00.000Z')
     expect(formatRelative('2026-11-29 06:30:00', NOW)).toBe('5 min ago')

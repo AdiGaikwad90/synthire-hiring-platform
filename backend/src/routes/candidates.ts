@@ -182,6 +182,11 @@ router.patch('/:id', recruiterOnly, zValidator('json', updateCandidateSchema), a
   }
   requireProcessed(current)
 
+  // The stage it is already in is not a move: writing it again would re-date
+  // the candidate, and `updated_at` is read as "when it last moved" by the
+  // activity feed and by time-to-hire (SYN-013).
+  if (current.status === status) return c.json(apiResponse(current))
+
   const candidate = await updateCandidateStatus(c.env.DB, id, payload.company_id, status)
   if (!candidate) {
     return c.json({ success: false, error: 'Candidate not found' }, 404)

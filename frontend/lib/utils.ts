@@ -87,14 +87,15 @@ export function localDayRange(now: Date = new Date()): { from: string; to: strin
 
 /**
  * "Just now", "5 min ago", "3 h ago", "2 days ago", then the date — for feeds,
- * where how long ago matters more than the clock time. A time in the future is
- * shown as a date and time.
+ * where how long ago matters more than the clock time. A time more than a
+ * minute in the future is shown as a date and time.
  */
 export function formatRelative(d: Date | string | null | undefined, now: Date = new Date()): string {
   const date = toDate(d);
   if (!date) return EMPTY;
   const minutes = Math.floor((now.getTime() - date.getTime()) / 60_000);
-  if (minutes < 0) return formatDateTime(date);
+  // Up to a minute ahead is clock skew between this browser and the server, not the future.
+  if (minutes < -1) return formatDateTime(date);
   if (minutes < 1) return "Just now";
   if (minutes < 60) return `${minutes} min ago`;
   if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h ago`;

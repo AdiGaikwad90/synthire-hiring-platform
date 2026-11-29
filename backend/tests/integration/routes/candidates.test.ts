@@ -336,3 +336,50 @@ describe('GET /api/candidates?status=&min_score= — strong candidates in a stag
     expect((await list('?status=new&min_score=80', otherToken)).body.data).toMatchObject({ items: [], pagination: { total: 0 } })
   })
 })
+
+/**
+ * SYN-013. The activity feed and the time-to-hire figure both read
+ * `updated_at` as "when the candidate last moved". Saving the stage a
+ * candidate is already in — dropping a pipeline card on its own column,
+ * clicking Shortlist twice — used to bump it, so a move made a week ago read
+ * "moved to Shortlisted · Just now".
+ */
+describe('PATCH /api/candidates/:id — the same stage is not a move (SYN-013)', () => {
+  const patch = (status: string, t = token) =>
+    SELF.fetch(`https://test.local/api/candidates/${candidateId}`, {
+      method: 'PATCH', headers: { ...authHeader(t), 'Content-Type': 'application/json' }, body: JSON.stringify({ status }),
+    })
+  const stored = () =>
+    env.DB.prepare('SELECT status, updated_at FROM candidates WHERE id = ?').bind(candidateId).first<{ status: string; updated_at: string }>()
+  const setRow = (status: string, updated_at: string) =>
+    env.DB.prepare('UPDATE candidates SET status = ?, updated_at = ? WHERE id = ?').bind(status, updated_at, candidateId).run()
+  const LAST_WEEK = '2026-01-01T09:00:00.000Z'
+
+  it('happy path: a real change of stage is saved and dated now', async () => {
+    await setRow('new', LAST_WEEK)
+    const res = await patch('shortlisted')
+    expect(res.status).toBe(200)
+    const row = await stored()
+    expect(row?.status).toBe('shortlisted')
+    expect(Date.parse(row!.updated_at)).toBeGreaterThan(Date.parse(LAST_WEEK))
+  })
+
+  it('boundaries: saving the stage the candidate is already in answers 200 with the candidate and changes nothing', async () => {
+    await setRow('shortlisted', LAST_WEEK)
+    const res = await patch('shortlisted')
+    expect(res.status).toBe(200)
+    expect(((await res.json()) as { data: { id: string; status: string } }).data).toMatchObject({ id: candidateId, status: 'shortlisted' })
+    expect(await stored()).toEqual({ status: 'shortlisted', updated_at: LAST_WEEK })
+  })
+
+  it('positive variants: the same holds in New, and the next real move is dated', async () => {
+    await setRow('new', LAST_WEEK)
+    await patch('new')
+    expect((await stored())?.updated_at).toBe(LAST_WEEK)
+    await patch('rejected')
+    expect((await stored())?.updated_at).not.toBe(LAST_WEEK)
+  })
+
+  // Invalid stage (422), unprocessed row (409), other company (404) and interviewer (403):
+  // covered by role-scoping.test.ts and failed-uploads.test.ts.
+})

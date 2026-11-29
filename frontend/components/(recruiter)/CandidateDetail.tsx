@@ -299,7 +299,8 @@ function OverviewTab({ c, job }: { c: any; job?: ApiJob }) {
         <div style={{ padding: 22, position: "relative" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}>
             <AIPill>AI score breakdown</AIPill>
-            {scored && <span className="small" style={{ color: "var(--muted)" }}>{c.updated_at ? `Scored ${formatDate(c.updated_at)}` : 'Scored recently'}</span>}
+            {/* updated_at is the scoring time only until the first stage change (SYN-013). */}
+            {scored && c.status === "new" && c.updated_at && <span className="small" style={{ color: "var(--muted)" }}>Scored {formatDate(c.updated_at)}</span>}
           </div>
           {!scored ? (
             <span className="small" style={{ color: "var(--muted)" }}>{unavailable.attribution}</span>
