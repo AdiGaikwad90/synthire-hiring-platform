@@ -1518,14 +1518,6 @@ a { color: inherit; text-decoration: none; }
 }
 .tsKanban-card:hover { transform: translateY(-1px); border-color: var(--border-strong); box-shadow: 0 4px 12px rgba(0,0,0,0.2); }
 .tsKanban-card.dragging { opacity: 0.5; cursor: grabbing; }
-.tsKanban-meta {
-  display: flex; align-items: center; gap: 4px;
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px dashed var(--border);
-  font-size: 10.5px;
-  color: var(--muted);
-}
 .tsKanban-dropZone {
   height: 60px;
   border: 2px dashed var(--primary);

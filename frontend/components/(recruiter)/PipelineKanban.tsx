@@ -209,16 +209,9 @@ function Pipeline() {
                   <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
                     {(c.technical_skills ?? []).slice(0, 3).map((s: string) => <span key={s} className="tsChip" style={{ fontSize: 10, padding: "1px 6px" }}>{s}</span>)}
                   </div>
-                  {col.id === "scheduled" && (
-                    <div className="tsKanban-meta">
-                      <Icon.Clock size={10}/> Tomorrow 2:30 PM
-                    </div>
-                  )}
-                  {col.id === "inprogress" && (
-                    <div className="tsKanban-meta">
-                      <Avatar name="John Smith" size={14}/> John Smith
-                    </div>
-                  )}
+                  {/* A card shows what a candidate row carries. An interview's time and interviewer are not
+                      on it: the two lines that stood here — a fixed time on every Scheduled card, a fixed
+                      name on every In Progress card — were true of nobody (SYN-078). */}
                 </div>
                 );
               })}

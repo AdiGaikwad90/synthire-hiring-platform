@@ -83,7 +83,7 @@ artifact page, which is no longer updated.
 | SYN-071 | P2 | In progress | Scheduling | Notes for the interviewer are saved but never shown |
 | SYN-075 | P2 | In progress | Analytics | The time-to-hire trend runs backwards, and Analytics labels do not match their numbers |
 | SYN-076 | P2 | In progress | Landing | The landing page promises speeds, customers, plans and integrations that do not exist |
-| SYN-078 | P2 | Open | Pipeline | Kanban cards show a made-up interview time and a made-up interviewer |
+| SYN-078 | P2 | In progress | Pipeline | Kanban cards show a made-up interview time and a made-up interviewer |
 | SYN-080 | P2 | Open | Interviews | Interview notes say "Auto-saved" but nothing is saved |
 | SYN-024 | P3 | In progress | UX | Buttons that do nothing |
 | SYN-025 | P3 | In progress | UX | Raw enum values shown to users |
@@ -558,12 +558,16 @@ artifact page, which is no longer updated.
 - **PR:** [#38](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/38) — open, not merged.
 
 ### SYN-078 · Kanban cards show a made-up interview time and a made-up interviewer
-**P2** · Pipeline · Fake content · Status: **Open** · Found 2026-11-30
+**P2** · Pipeline · Fake content · Status: **In progress** · Found 2026-11-30
 
 - **Problem:** On the pipeline board every card in the Scheduled column says "Tomorrow 2:30 PM", and every card in the In Progress column shows the name "John Smith" with an avatar. Both are written into the component. A recruiter reads them as the candidate's interview time and interviewer; neither is true of anybody.
 - **Where:** `frontend/components/(recruiter)/PipelineKanban.tsx` (the two `tsKanban-meta` blocks in the card).
 - **Done when:** a card shows the time and the interviewer of the candidate's real interview, or shows neither.
 - **Source:** found by the claim check of SYN-025.
+- **Fix (2026-11-30):** both lines are removed. A card shows what a candidate row carries — name, location, score, skills — and a candidate row carries no interview. A new test reads every component and fails on a person's name written into an `<Avatar>` or a clock time written into the page; the two sample cards beside the sign-in and sign-up forms are its listed exceptions (SYN-040).
+- **Tested:** `frontend/tests/no-invented-data.test.ts`, 4 tests (1 failed before): no component outside the listed illustrations names a person on an avatar or prints a clock time; each illustration has exactly the lines it is listed with; the patterns catch the two shapes and leave real data, an example in a text box and a comment alone. Live, local app in Chrome: the board's Scheduled card (one candidate) showed name, location, score and skills, and no time; no "Tomorrow" and no "John Smith" on the page. The In Progress column was empty locally.
+- **Limits:** the card now says nothing about the interview. Showing the real time and interviewer needs the candidate's interview on the board (the interview list is one request away) — not built. The test sees a literal name on an avatar and a clock time; it cannot see an invented number or sentence.
+- **PR:** pending.
 
 ### SYN-080 · Interview notes say "Auto-saved" but nothing is saved
 **P2** · Interviews · Fake content · Status: **Open** · Found 2026-11-30
