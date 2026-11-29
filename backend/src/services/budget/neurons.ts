@@ -36,6 +36,10 @@ export const NEURON_COSTS: Record<NeuronOperation, number> = {
   EMBEDDING: 3,
 }
 
+/** What processing one resume spends: a parse, the resume's and the job's embedding, a scoring. */
+export const NEURONS_PER_RESUME =
+  NEURON_COSTS.LLM_PARSE + 2 * NEURON_COSTS.EMBEDDING + NEURON_COSTS.LLM_SCORE
+
 function todayKey(): string {
   return `neurons:daily:${new Date().toISOString().slice(0, 10)}`
 }
@@ -92,7 +96,7 @@ export interface NeuronUsage {
   limit: number
   /** False when the cap is switched off: usage is counted but never blocks. */
   enforced: boolean
-  /** True when the next scoring would be refused — a new resume then waits for the reset. */
+  /** True when a resume uploaded now would not be fully processed today — it then waits for the reset. */
   exhausted: boolean
   /** The next midnight UTC, when the counter starts again. */
   resets_at: string
@@ -112,8 +116,8 @@ export async function getNeuronUsage(kv: KVNamespace, config: NeuronLimitConfig)
     used,
     limit: config.dailyLimit,
     enforced: config.enabled,
-    // Same test as checkNeuronBudget(), for the dearest single operation.
-    exhausted: config.enabled && used + NEURON_COSTS.LLM_SCORE > config.dailyLimit,
+    // Same test as checkNeuronBudget(), for everything one resume spends.
+    exhausted: config.enabled && used + NEURONS_PER_RESUME > config.dailyLimit,
     resets_at: midnight.toISOString(),
   }
 }
