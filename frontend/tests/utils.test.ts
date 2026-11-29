@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest'
-import { cn, initials, formatDate, formatDateLong, formatTime, formatDateTime, formatRelative, localDayRange } from '@/lib/utils'
+import { cn, initials, formatDate, formatDateLong, formatTime, formatDateTime, formatRelative, localDayRange, humanize } from '@/lib/utils'
 
 /**
  * These formatters are the fix for 11 inline `toLocaleDateString()` calls in 4
@@ -250,3 +250,22 @@ describe('every formatter — a database timestamp without a zone is UTC', () =>
     expect(formatDateTime('2026-11-29T06:30:00+05:30')).toBe(formatDateTime('2026-11-29T01:00:00.000Z'))
   })
 })
+
+/** One way to make a stored code readable — three files each had their own (SYN-025). */
+describe('humanize', () => {
+  it('turns a stored code into words with a capital first letter', () => {
+    expect(humanize('no_show')).toBe('No show')
+    expect(humanize('weekly-digest')).toBe('Weekly digest')
+    expect(humanize('years_relevant')).toBe('Years relevant')
+    expect(humanize('skills')).toBe('Skills')
+  })
+
+  it('boundaries and invalid input: one letter, repeated separators, nothing at all', () => {
+    expect(humanize('a')).toBe('A')
+    expect(humanize('__in__progress__')).toBe('In progress')
+    expect(humanize('')).toBe('')
+    expect(humanize(null as unknown as string)).toBe('')
+    expect(humanize(42 as unknown as string)).toBe('')
+  })
+})
+

@@ -74,6 +74,13 @@ export function formatDateTime(d: Date | string | null | undefined): string {
     : EMPTY;
 }
 
+/** "no_show" → "No show": a stored code made readable, for a value no label map knows yet. Nothing, or not text, is "". */
+export function humanize(code: string): string {
+  if (typeof code !== "string") return "";
+  const words = code.replace(/[_-]+/g, " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 /**
  * The viewer's current day as two instants: local midnight (inclusive) and the
  * next local midnight (exclusive). For asking the API about "today" — the

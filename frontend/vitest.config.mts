@@ -37,6 +37,7 @@ export default defineConfig({
         'lib/invitation.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
         'lib/paging.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
         'lib/insights.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
+        'lib/job-labels.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
       },
     },
   },

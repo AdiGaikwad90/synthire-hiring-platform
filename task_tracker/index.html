@@ -1417,9 +1417,50 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "done_when": "At 390 px wide the page reads top to bottom with nothing overlapping, and the feature cards are one column.",
    "pr": "",
    "source": "Found during the live check of SYN-076"
+  },
+  {
+   "id": "SYN-078",
+   "num": 78,
+   "title": "Kanban cards show a made-up interview time and a made-up interviewer",
+   "priority": "P2",
+   "area": "Pipeline",
+   "type": "Fake content",
+   "status": "open",
+   "found": "2026-11-30",
+   "updated": "2026-11-30",
+   "problem": "Every card in the Scheduled column says \"Tomorrow 2:30 PM\" and every card in the In Progress column shows \"John Smith\". Both are written into the component.",
+   "where": "`frontend/components/(recruiter)/PipelineKanban.tsx`",
+   "done_when": "A card shows the time and the interviewer of the candidate's real interview, or shows neither.",
+   "pr": "",
+   "source": "Found by the claim check of SYN-025"
+  },
+  {
+   "id": "SYN-079",
+   "num": 79,
+   "title": "A job's education requirement cannot be cleared once it is set",
+   "priority": "P3",
+   "area": "Jobs",
+   "type": "Gap",
+   "status": "open",
+   "found": "2026-11-30",
+   "updated": "2026-11-30",
+   "problem": "The API takes one of four values for a job's education requirement and has no way to say none is stated, so a saved requirement stays for ever.",
+   "where": "`backend/src/types/api.ts` (`createJobSchema`), `frontend/components/(recruiter)/JobEditForm.tsx`",
+   "done_when": "The edit form can set a job back to no stated requirement.",
+   "pr": "",
+   "source": "Found by the claim check of SYN-025"
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-29T20:11:00.000Z",
+   "text": "SYN-025 after review: job badges, the status message, today's interviews and upload rows also show names. New: SYN-078, kanban cards show a made-up interview time and interviewer; SYN-079, a job's education requirement cannot be cleared.",
+   "ids": [
+    "SYN-025",
+    "SYN-078",
+    "SYN-079"
+   ]
+  },
   {
    "at": "2026-11-29T20:00:00.000Z",
    "text": "SYN-025 in progress: stored values are shown by name everywhere (\"Full-time\", \"Senior\", \"Bachelor's\", \"Scheduled\") from one module, the board's columns are named like the stages, and the job edit form no longer offers values the API refuses; waiting for review.",

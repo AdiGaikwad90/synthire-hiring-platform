@@ -10,6 +10,7 @@ import { ApiError } from "@/lib/api";
 import {
   EMPLOYMENT_TYPES, EXPERIENCE_LEVELS, EDUCATION_REQUIREMENTS, employmentTypeLabel, experienceLevelLabel, educationLabel,
   normalizeEmploymentType, normalizeExperienceLevel, normalizeEducation,
+  type EmploymentType, type ExperienceLevel, type EducationRequirement,
 } from "@/lib/job-labels";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -97,15 +98,15 @@ interface FormState {
   title: string
   department: string
   location: string
-  employment_type: "full_time" | "part_time" | "contract"
-  experience_level: "junior" | "mid" | "senior" | "lead"
+  employment_type: EmploymentType
+  experience_level: ExperienceLevel
   salary_range: string
   // Step 2
   description: string
   required_skills: string[]
   nice_to_have_skills: string[]
   min_years_experience: number
-  education_requirement: "" | "none" | "bachelors" | "masters" | "phd"
+  education_requirement: EducationRequirement | ""
   // Step 3
   scoring_dimensions: ScoringDimensions
   // From JD upload

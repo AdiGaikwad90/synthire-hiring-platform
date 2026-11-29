@@ -1,3 +1,5 @@
+import { humanize } from './utils'
+
 /**
  * Words for the email log (SYN-067). The API speaks in codes; a recruiter
  * reads the log to find out what went wrong, and must not have to decode it.
@@ -12,15 +14,10 @@ const TYPE_LABELS: Record<string, string> = {
   password_reset: 'Password reset',
 }
 
-/** "weekly_digest" → "Weekly digest": a code this file does not know yet, made readable. */
-const readable = (code: string): string => {
-  const words = code.replace(/[_-]+/g, ' ').trim()
-  return words.charAt(0).toUpperCase() + words.slice(1)
-}
 
 export function emailTypeLabel(type: string | null | undefined): string {
   if (!type) return 'Email'
-  return TYPE_LABELS[type] ?? readable(type)
+  return TYPE_LABELS[type] ?? humanize(type)
 }
 
 export type EmailTone = 'success' | 'danger' | 'warning' | 'neutral'
@@ -38,7 +35,7 @@ const STATUS: Record<string, { label: string; tone: EmailTone }> = {
 
 export function emailStatus(status: string | null | undefined): { label: string; tone: EmailTone } {
   if (!status) return { label: 'Unknown', tone: 'neutral' }
-  return STATUS[status] ?? { label: readable(status), tone: 'neutral' }
+  return STATUS[status] ?? { label: humanize(status), tone: 'neutral' }
 }
 
 /** The log's filter tabs. Values are statuses `GET /api/email/logs` accepts; '' is no filter. */

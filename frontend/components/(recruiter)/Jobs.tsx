@@ -9,7 +9,7 @@ import { Candidates } from "./Candidates";
 import { apiErrorMessage, type ApiJob } from "@/lib/api";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { formatDate } from "@/lib/utils";
-import { employmentTypeLabel, experienceLevelLabel, educationLabel, jobStatusLabel } from "@/lib/job-labels";
+import { JOB_STATUSES, employmentTypeLabel, experienceLevelLabel, educationLabel, jobStatusLabel } from "@/lib/job-labels";
 import { ListLoadError } from "@/components/shared/ListLoadError";
 
 const { useState: useS_jobs, useEffect, useRef } = React;
@@ -92,7 +92,7 @@ function Jobs() {
 
   const handleStatusChange = (jobId: string, status: string) => {
     updateJob.mutate({ id: jobId, data: { status } }, {
-      onSuccess: () => toast({ message: `Job status updated to ${status}.` }),
+      onSuccess: () => toast({ message: `Job status updated to ${jobStatusLabel(status)}.` }),
       onError: () => toast({ message: "Failed to update job status.", variant: "error" }),
     });
   };
@@ -120,7 +120,7 @@ function Jobs() {
 
       <div className="tsFilterBar">
         <div className="tsTabs tsTabs-pill">
-          {(["all","active","paused","closed"] as const).map(f => (
+          {(["all", ...JOB_STATUSES.map(s => s.value)] as const).map(f => (
             <button key={f} className={`tsTab ${filter === f ? "tsTab-active" : ""}`} onClick={() => setFilter(f)}>
               {f === "all" ? "All" : jobStatusLabel(f)}{" "}
               <span className="tsTab-count">{f === "all" ? (data?.pagination?.total ?? 0) : (data?.items ?? []).filter(j => j.status === f).length}</span>
@@ -156,7 +156,7 @@ function Jobs() {
                 <div>
                   <div className="tsJobsTable-title">{j.title}</div>
                   <div className="small">
-                    <Badge variant={j.status === "active" ? "success" : j.status === "closed" ? "danger" : "warning"} dot>{j.status === "active" ? "Active" : j.status === "paused" ? "Paused" : "Closed"}</Badge>
+                    <Badge variant={j.status === "active" ? "success" : j.status === "closed" ? "danger" : "warning"} dot>{jobStatusLabel(j.status)}</Badge>
                     <span style={{ marginLeft: 8, color: "var(--muted)" }}>Posted {formatDate(j.created_at)}</span>
                   </div>
                 </div>
@@ -374,7 +374,7 @@ function JobSettingsTab({ job, onSave }: { job: ApiJob; onSave: (data: any) => v
         <div className="h3" style={{ marginBottom: 4 }}>Job status</div>
         <div className="small" style={{ color: "var(--muted)", marginBottom: 16 }}>Control whether this job is accepting applications.</div>
         <div style={{ display: "flex", gap: 8 }}>
-          {["active", "paused", "closed"].map(s => (
+          {JOB_STATUSES.map(({ value: s }) => (
             <Button key={s} variant={status === s ? "primary" : "secondary"} size="sm"
               onClick={() => handleStatus(s)}>{jobStatusLabel(s)}</Button>
           ))}
@@ -406,7 +406,7 @@ const JobCard = ({ job, onClick, onEdit, onStatusChange }: { job: ApiJob; onClic
   <Card hoverable onClick={onClick}>
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
       <Badge variant={job.status === "active" ? "success" : job.status === "closed" ? "danger" : "warning"} dot>
-        {job.status === "active" ? "Active" : job.status === "paused" ? "Paused" : "Closed"}
+        {jobStatusLabel(job.status)}
       </Badge>
       <JobContextMenu job={job} onEdit={onEdit} onStatusChange={onStatusChange} />
     </div>

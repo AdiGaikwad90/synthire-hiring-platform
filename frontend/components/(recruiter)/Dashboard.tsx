@@ -12,6 +12,7 @@ import { formatDateLong, formatDateTime, formatRelative, formatTime, localDayRan
 import { useAuth } from "@/context/AuthContext";
 import { STRONG_SCORE, strongUnreviewedInsight, avgDaysToHire, stageBreakdown, monthLabel, type StageRow } from "@/lib/insights";
 import { stageEvent, stageLabel } from "@/lib/stages";
+import { interviewStatusLabel } from "@/lib/job-labels";
 
 // Dashboard screen
 function Dashboard() {
@@ -145,7 +146,7 @@ function Dashboard() {
                 <div key={iv.id} className="tsCandRow" style={{ padding: "8px 0", borderBottom: "1px solid var(--border)" }} onClick={() => router.push(`/interviews/${iv.id}`)}>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 500 }}>{formatTime(iv.scheduled_at)} · {candidateDisplay({ name: iv.candidate_name }).name}</div>
-                    <div style={{ fontSize: 12, color: "var(--muted)" }}>{iv.status === "completed" ? "Completed" : "Scheduled"}</div>
+                    <div style={{ fontSize: 12, color: "var(--muted)" }}>{interviewStatusLabel(iv.status)}</div>
                   </div>
                 </div>
               ))}
