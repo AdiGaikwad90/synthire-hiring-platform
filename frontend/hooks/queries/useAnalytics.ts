@@ -22,9 +22,10 @@ export function useEmailStats() {
 }
 
 /**
- * Today's AI usage for the sidebar meter. Re-checked every 5 minutes, and with
- * every other ['analytics'] query after an upload — uploads are what spend it.
+ * Today's AI usage for the sidebar meter. Re-checked every 5 minutes, when the
+ * window regains focus, and with every other ['analytics'] query — which the
+ * upload dialog invalidates each time a resume finishes processing.
  */
-export function useAiUsage() {
-  return useQuery({ queryKey: ['analytics', 'ai-usage'], queryFn: analyticsApi.aiUsage, refetchInterval: 5 * 60_000 })
+export function useAiUsage(enabled = true) {
+  return useQuery({ queryKey: ['analytics', 'ai-usage'], queryFn: analyticsApi.aiUsage, refetchInterval: 5 * 60_000, enabled })
 }

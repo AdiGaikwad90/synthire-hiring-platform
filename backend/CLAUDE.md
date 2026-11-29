@@ -239,7 +239,7 @@ a hot path.
   with zero call-site changes. One aggregate upsert to `quota_usage` is flushed
   per request via `waitUntil`, using the **raw** DB handle — metering the flush
   would make the counter count itself.
-- Inspect live usage: `GET /api/analytics/r2-usage`, `GET /api/analytics/quota-usage`, and `GET /api/analytics/ai-usage` — today's Neuron count against `NEURONS_DAILY_LIMIT` as `{ used, limit, enforced, exhausted, resets_at }` (`getNeuronUsage()` in `services/budget/neurons.ts`; read-only, spends no KV write). `exhausted` uses the same test as `checkNeuronBudget()` for the dearest operation, so it turns true exactly when the next scoring would be refused. The counter is one for every company (SYN-046), so the answer is the same whoever asks; the sidebar meter shows it (SYN-014).
+- Inspect live usage: `GET /api/analytics/r2-usage`, `GET /api/analytics/quota-usage`, and `GET /api/analytics/ai-usage` — today's Neuron count against `NEURONS_DAILY_LIMIT` as `{ used, limit, enforced, exhausted, resets_at }` (`getNeuronUsage()` in `services/budget/neurons.ts`; read-only, spends no KV write). `exhausted` uses the same test as `checkNeuronBudget()` for everything one resume spends (`NEURONS_PER_RESUME`: parse + two embeddings + scoring), so it turns true exactly when a resume uploaded now would not be scored today. Smaller operations (JD parsing, questions) can still succeed after that. The counter is one for every company (SYN-046), so the answer is the same whoever asks; the sidebar meter shows it (SYN-014).
 
 ---
 

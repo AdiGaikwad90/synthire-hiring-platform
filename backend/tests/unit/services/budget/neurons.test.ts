@@ -4,6 +4,7 @@ import {
   checkNeuronBudget,
   deductNeurons,
   getNeuronUsage,
+  NEURONS_PER_RESUME,
   buildNeuronLimitConfig,
   NEURON_COSTS,
   NeuronBudgetError,
@@ -155,33 +156,48 @@ describe('getNeuronUsage — boundaries', () => {
 })
 
 describe('getNeuronUsage — exhausted', () => {
-  // "Exhausted" is the recruiter's question: would the next resume be scored?
-  // checkNeuronBudget refuses when current + cost > limit, and scoring is the
-  // dearest single operation.
-  const usageAt = async (used: number) => getNeuronUsage(stubKV({ [today()]: String(used) }).kv, { enabled: true, dailyLimit: 10000 })
+  // "Exhausted" answers the recruiter's question: would a resume uploaded now
+  // be parsed AND scored today? One resume spends a parse, two embeddings and
+  // a scoring; if the last of them would be refused, the resume waits.
+  const LIMIT = 10000
+  const config = { enabled: true, dailyLimit: LIMIT }
+  const usageAt = async (used: number) => getNeuronUsage(stubKV({ [today()]: String(used) }).kv, config)
 
-  it('is false while one more scoring still fits, exactly up to the limit', async () => {
+  it('costs one resume what the pipeline spends on it', () => {
+    expect(NEURONS_PER_RESUME).toBe(NEURON_COSTS.LLM_PARSE + 2 * NEURON_COSTS.EMBEDDING + NEURON_COSTS.LLM_SCORE)
+  })
+
+  it('is false while one more resume still fits, exactly up to the limit', async () => {
     expect((await usageAt(0)).exhausted).toBe(false)
-    expect((await usageAt(10000 - NEURON_COSTS.LLM_SCORE)).exhausted).toBe(false)
+    expect((await usageAt(LIMIT - NEURONS_PER_RESUME)).exhausted).toBe(false)
   })
 
-  it('is true as soon as one more scoring would be refused', async () => {
-    expect((await usageAt(10000 - NEURON_COSTS.LLM_SCORE + 1)).exhausted).toBe(true)
-    expect((await usageAt(10000)).exhausted).toBe(true)
-    expect((await usageAt(12000)).exhausted).toBe(true)
+  it('is true as soon as one more resume would not be fully processed', async () => {
+    expect((await usageAt(LIMIT - NEURONS_PER_RESUME + 1)).exhausted).toBe(true)
+    expect((await usageAt(LIMIT)).exhausted).toBe(true)
+    expect((await usageAt(LIMIT + 2000)).exhausted).toBe(true)
   })
 
-  it('agrees with checkNeuronBudget at the boundary', async () => {
-    for (const used of [10000 - NEURON_COSTS.LLM_SCORE, 10000 - NEURON_COSTS.LLM_SCORE + 1]) {
+  it('agrees with what the budget checks do to a resume, at the boundary', async () => {
+    // Runs a resume's four operations the way the pipeline does: check, then deduct.
+    const resumeGetsScored = async (used: number) => {
       const { kv } = stubKV({ [today()]: String(used) })
-      const refused = await checkNeuronBudget(kv, 'LLM_SCORE', { enabled: true, dailyLimit: 10000 }).then(() => false, () => true)
-      expect((await getNeuronUsage(kv, { enabled: true, dailyLimit: 10000 })).exhausted, String(used)).toBe(refused)
+      try {
+        for (const op of ['LLM_PARSE', 'EMBEDDING', 'EMBEDDING', 'LLM_SCORE'] as const) {
+          await checkNeuronBudget(kv, op, config)
+          await deductNeurons(kv, op)
+        }
+        return true
+      } catch { return false }
+    }
+    for (const used of [LIMIT - NEURONS_PER_RESUME, LIMIT - NEURONS_PER_RESUME + 1]) {
+      expect((await usageAt(used)).exhausted, String(used)).toBe(!(await resumeGetsScored(used)))
     }
   })
 
   it('is never true when the limit is switched off', async () => {
     const { kv } = stubKV({ [today()]: '99999' })
-    expect((await getNeuronUsage(kv, { enabled: false, dailyLimit: 10000 })).exhausted).toBe(false)
+    expect((await getNeuronUsage(kv, { enabled: false, dailyLimit: LIMIT })).exhausted).toBe(false)
   })
 })
 

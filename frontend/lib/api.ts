@@ -118,7 +118,7 @@ export interface AiUsage {
   used: number; limit: number
   /** False when the limit is switched off. */
   enforced: boolean
-  /** True when the next scoring would be refused; a new resume then waits for `resets_at`. */
+  /** True when a resume uploaded now would not be fully processed today; it then waits for `resets_at`. */
   exhausted: boolean
   resets_at: string
 }
