@@ -178,6 +178,12 @@ browser locale, so the same screen shows `9/6/2026` for one user and `06/09/2026
 for another. Any new format goes into `lib/utils.ts` as a named export
 (`formatDateTime`, `formatRelative`), not inline.
 
+**"Today" is the viewer's day.** To ask the API about today, send
+`localDayRange()` (`@/lib/utils`) as `from` / `to` — the two local midnights as
+instants. Never compare against `new Date().toISOString().split('T')[0]`: that
+is the UTC date, which is yesterday or tomorrow for part of every day outside
+UTC (SYN-010).
+
 Same rule for initials: `initials()` from `@/lib/utils`, or just use `Avatar`.
 
 **A time the user picks in a zone goes through `@/lib/timezones`.** Never build
