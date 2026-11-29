@@ -64,3 +64,12 @@ describe('LLM model defaults in code (SYN-073)', () => {
     expect(score).toEqual([valuesOf('wrangler.toml', 'LLM_SCORE_MODEL_PRIMARY')[0], valuesOf('wrangler.toml', 'LLM_SCORE_MODEL_FALLBACK')[0]])
   })
 })
+
+describe('queue retries (SYN-047)', () => {
+  it('the code knows how many retries the queue config allows — it reports the last attempt', async () => {
+    const { QUEUE_MAX_RETRIES } = await import('../../../src/queue/failures')
+    const configured = [...read('wrangler.toml').matchAll(/^max_retries\s*=\s*(\d+)/gm)].map((m) => Number(m[1]))
+    expect(configured).toHaveLength(3)
+    for (const n of configured) expect(n).toBe(QUEUE_MAX_RETRIES)
+  })
+})

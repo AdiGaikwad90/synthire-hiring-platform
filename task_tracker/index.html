@@ -711,7 +711,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "No error tracker is wired. `SENTRY_DSN` is declared, but `src/index.ts` only has a comment where capture would go, so exceptions in requests, the queue consumer and the cron surface only in `wrangler tail`.",
    "where": "`backend/src/index.ts:82-83` (before the fix), `backend/src/middleware/error.ts`.",
    "done_when": "unhandled errors from the fetch, queue and scheduled handlers reach an error tracker (Sentry via `SENTRY_DSN`, or Workers Logs with alerts) with the request ID.",
-   "pr": "",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/33",
    "source": "production-readiness D6."
   },
   {

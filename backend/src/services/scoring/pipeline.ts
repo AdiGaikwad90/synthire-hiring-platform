@@ -11,6 +11,7 @@ import { checkNeuronBudget, deductNeurons } from '../budget/neurons'
 import { neuronBudgetFor } from '../../db/queries/ai-usage'
 import { selectSkillsForAdjudication, normalizeSkillMatches, type SkillMatch } from './skill-matches'
 import { buildAttribution } from './attribution'
+import { reportError } from '../observability/report'
 
 export interface ScoringInput {
   candidateId: string
@@ -80,7 +81,7 @@ export async function runScoringPipeline(
     } catch (err) {
       // Non-fatal: the semantic score is computed in memory, so a failed
       // upsert only loses future similarity search for this candidate.
-      console.error('[scoring] vectorize upsert failed', { candidateId, err: err instanceof Error ? err.message : String(err) })
+      reportError(env, null, err, { where: 'queue', companyId, extra: { doing: 'storing a resume embedding', candidateId } })
     }
   }
 

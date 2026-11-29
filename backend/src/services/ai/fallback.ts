@@ -1,5 +1,5 @@
 import type { Ai } from '@cloudflare/workers-types'
-import { AppError } from '../../types/api'
+import { AppError, ModelsExhaustedError } from '../../types/api'
 import { callWorkersAI } from './workers-ai'
 import type { WorkersAIRequest } from './workers-ai'
 import type { Env } from '../../types/bindings'
@@ -138,5 +138,5 @@ export async function callWithFallback(
   }
 
   console.error('[llm] All models exhausted:', errors.join(' | '))
-  throw new AppError('All AI models exhausted without a valid response', 503)
+  throw new ModelsExhaustedError()
 }

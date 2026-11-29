@@ -1,5 +1,7 @@
 import type { Env } from '../../types/bindings'
-import { AppError } from '../../types/api'
+import { ZodError } from 'zod'
+import { HTTPException } from 'hono/http-exception'
+import { AppError, ModelsExhaustedError } from '../../types/api'
 import { loggablePath } from '../../middleware/logger'
 
 /**
@@ -31,12 +33,33 @@ const CLIENT = 'synthire-worker/1.0'
 
 /**
  * Errors someone must look at. Not the answers the API gives on purpose: a
- * 4xx, or a 503 from a guardrail (AI budget, quotas) doing its job.
+ * 4xx — also the ones Hono and Zod throw for a malformed request, which anyone
+ * can send without logging in — or a 503 from a guardrail (AI budget, quotas)
+ * doing its job. "No model gave a usable answer" is a 503 too, and is reported.
  */
 export function shouldReport(err: unknown): boolean {
+  if (err instanceof ModelsExhaustedError) return true
+  if (err instanceof ZodError) return false
+  if (err instanceof HTTPException) return err.status >= 500
   if (!(err instanceof AppError)) return true
   return err.statusCode >= 500 && err.statusCode !== 503
 }
+
+/** Events sent to Sentry per minute, per Worker isolate. Every error still gets its log line. */
+export const MAX_SENDS_PER_MINUTE = 20
+/** A send that has not finished by then is dropped, so a slow Sentry cannot hold the Worker open. */
+const SEND_TIMEOUT_MS = 5000
+
+const budget = { windowStart: 0, sent: 0 }
+/** True while this minute's sends are under the cap — an outage must not use up the tracker's quota. */
+function canSend(now = Date.now()): boolean {
+  if (now - budget.windowStart >= 60_000) { budget.windowStart = now; budget.sent = 0 }
+  if (budget.sent >= MAX_SENDS_PER_MINUTE) return false
+  budget.sent++
+  return true
+}
+/** For tests: start a new minute. */
+export function resetSendBudget(): void { budget.windowStart = 0; budget.sent = 0 }
 
 /** `https://<key>@<host>/<path>/<project>` → where envelopes go. Null for anything else: reporting is then off. */
 export function parseSentryDsn(dsn: string | null | undefined): { endpoint: string; publicKey: string } | null {
@@ -104,6 +127,8 @@ export function reportError(
   try {
     const { name, message, stack } = describe(err)
     console.error(JSON.stringify({
+      // First, so a caller's `extra` can never replace a field below.
+      ...context.extra,
       level: 'error',
       where: context.where,
       requestId: context.requestId ?? null,
@@ -113,14 +138,14 @@ export function reportError(
       ...(context.path ? { path: loggablePath(context.path) } : {}),
       userId: context.userId ?? null,
       companyId: context.companyId ?? null,
-      ...context.extra,
       stack,
     }))
 
     const target = parseSentryDsn(env?.SENTRY_DSN)
-    if (!target) return
+    if (!target || !canSend()) return
     const send = fetch(target.endpoint, {
       method: 'POST',
+      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
       headers: {
         'Content-Type': 'application/x-sentry-envelope',
         'X-Sentry-Auth': `Sentry sentry_version=7, sentry_key=${target.publicKey}, sentry_client=${CLIENT}`,

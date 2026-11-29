@@ -4,6 +4,7 @@ import type { EmailType, TemplateData } from '../../types/email'
 import { renderTemplate } from './templates'
 import { sendEmail, resolveEmailProviders } from './send'
 import { EmailSendError } from './http'
+import { reportError } from '../observability/report'
 
 /** An email held back by a sending limit waits this long, at most this many times (24 h), before using retries. */
 const LIMIT_WAIT_MS = 60 * 60 * 1000
@@ -68,7 +69,7 @@ export async function processEmailQueue(env: Env): Promise<void> {
       try {
         templateData = JSON.parse(item.template_data) as Record<string, unknown>
       } catch {
-        console.error(`[email-queue] Corrupt template_data for queue item ${item.id}, skipping`)
+        reportError(env, null, new Error('A queued email has template data that is not JSON'), { where: 'scheduled', extra: { task: 'processEmailQueue', emailId: item.id, emailType: item.email_type } })
         await env.DB.prepare("UPDATE email_queue SET failed_at=?, last_error=?, status='failed' WHERE id=?")
           .bind(now, 'Corrupt template_data JSON', item.id).run()
         continue

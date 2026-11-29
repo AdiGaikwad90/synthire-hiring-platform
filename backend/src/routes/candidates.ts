@@ -32,6 +32,7 @@ import { recruiterOnly, requireInterviewAccess } from '../middleware/authorize'
 import { hasAssignedInterview } from '../db/queries/interviews'
 import type { ResumeQueueMessage } from '../queue/messages'
 import { purgeCandidateArtifacts } from '../services/candidates/purge'
+import { reportError } from '../services/observability/report'
 
 const router = new Hono<{ Bindings: Env }>()
 
@@ -138,7 +139,7 @@ router.post('/upload', recruiterOnly, async (c) => {
   try {
     await env.RESUME_QUEUE.send(message)
   } catch (err) {
-    console.error('[upload] queue send failed', { candidateId, err: err instanceof Error ? err.message : String(err) })
+    reportError(env, c.executionCtx, err, { where: 'fetch', method: 'POST', path: '/api/candidates/upload', companyId, extra: { doing: 'queueing a resume for processing', candidateId } })
     await updateCandidateError(env.DB, candidateId, 'Could not queue the resume for processing').catch((e) =>
       console.error('[upload] could not record the queue-send failure', { candidateId, err: e instanceof Error ? e.message : String(e) })
     )
@@ -348,7 +349,9 @@ router.delete('/:id', recruiterOnly, async (c) => {
     await c.env.RESUME_QUEUE.send(purge)
   } catch (err) {
     console.error('[delete] queue send failed, purging inline', { candidateId: id, err: err instanceof Error ? err.message : String(err) })
-    await purgeCandidateArtifacts(c.env, purge).catch((e) => console.error('[delete] inline purge failed', { candidateId: id, e: String(e) }))
+    // If this fails too, the deleted candidate's resume file stays in storage: someone must know.
+    await purgeCandidateArtifacts(c.env, purge).catch((e) =>
+      reportError(c.env, c.executionCtx, e, { where: 'fetch', method: 'DELETE', path: '/api/candidates/:id', companyId: payload.company_id, extra: { doing: 'purging a deleted candidate\'s files', candidateId: id } }))
   }
 
   return c.json(apiResponse({ deleted: true, id }))

@@ -89,7 +89,8 @@ export default {
         activeBeforeIso: new Date(Date.now() - STALE_PROCESSING_MINUTES * 60_000).toISOString(),
         queuedBeforeIso: new Date(Date.now() - QUEUED_STALE_HOURS * 3_600_000).toISOString(),
       })
-        .then((n) => { if (n > 0) console.warn(`[scheduled] failed ${n} interrupted candidate(s)`) })
+        // Resumes that never finished: a consumer that crashed, or a message that was lost.
+        .then((n) => { if (n > 0) reportError(env, ctx, new Error(`${n} resume(s) were stuck in processing and were marked failed`), { where: 'scheduled', extra: { task: 'failStaleProcessing', count: n } }) })
         .catch((err) => reportError(env, ctx, err, { where: 'scheduled', extra: { task: 'failStaleProcessing' } })),
     )
   },
