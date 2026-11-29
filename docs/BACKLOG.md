@@ -68,7 +68,7 @@ artifact page, which is no longer updated.
 | SYN-016 | P2 | In progress | AI | Interview questions ignore the job's requirements and the candidate's gaps |
 | SYN-017 | P2 | In progress | Candidates | No way to delete a candidate or a job from the UI |
 | SYN-018 | P2 | In progress | Settings | "Saved templates" in Settings are fake |
-| SYN-019 | P2 | Open | Navigation | Notification bell has a permanent unread dot and does nothing |
+| SYN-019 | P2 | In progress | Navigation | Notification bell has a permanent unread dot and does nothing |
 | SYN-020 | P2 | Open | Upload | Upload screens promise features that don't exist |
 | SYN-021 | P2 | Open | Analytics | Analytics period tabs don't filter anything |
 | SYN-022 | P2 | Open | Search | Search only finds 5 candidates and 3 jobs |
@@ -379,11 +379,15 @@ artifact page, which is no longer updated.
 - **PR:** [#24](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/24) — open, not merged.
 
 ### SYN-019 · Notification bell has a permanent unread dot and does nothing
-**P2** · Navigation · Fake content · Status: **Open** · Found 2026-10-24
+**P2** · Navigation · Fake content · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** The bell always shows an unread dot and clicking it does nothing; "What's new" also does nothing.
 - **Where:** `frontend/components/shared/Navigation.tsx:75-79`.
 - **Done when:** notifications exist, or both buttons are removed.
+- **Fix (2026-11-29):** both buttons are removed from the top bar, for recruiters and interviewers: the bell with its permanent red dot, and "What's new". There is no notification record and no release-notes page in the product, so there was nothing for either to open. The divider beside them and the two CSS rules they alone used (`.tsTopBar-dot`, `.tsTopBar-divider`) are removed too. The account menu is unchanged.
+- **Tested:** live, local app in Chrome, signed in as a recruiter, on `/dashboard` and `/interviews` (the interviewer layout renders the same component; it was not opened): the right side of the top bar holds the account menu only; no "Notifications" or "What's new" control; the menu still opens with Settings and Sign out. Frontend lint, typecheck and test:coverage pass (348 tests). No automated test: a `.tsx` component is Tier D, and the change is a deletion.
+- **Limits:** notifications are not built.
+- **PR:** pending.
 
 ### SYN-020 · Upload screens promise features that don't exist
 **P2** · Upload · Fake content · Status: **Open** · Found 2026-10-24
@@ -482,7 +486,7 @@ artifact page, which is no longer updated.
 ### SYN-024 · Buttons that do nothing
 **P3** · UX · No-op · Status: **Open** · Found 2026-10-24
 
-- **Problem:** These controls have no handler: Jobs "Export" (`Jobs.tsx:111`), Analytics "Export" (`Analytics.tsx:70`), "What's new", "Summarize" (`InterviewConduct.tsx:182`), "Save template" (`ScheduleModal.tsx:97`), kanban "Column options" and "Add candidate" (`PipelineKanban.tsx:181`, `:219`), dashboard "Dismiss" and "View all", "Help & docs". Feedback `ai_summary` therefore stays empty.
+- **Problem:** These controls have no handler: Jobs "Export" (`Jobs.tsx:111`), Analytics "Export" (`Analytics.tsx:70`), "Summarize" (`InterviewConduct.tsx:182`), "Save template" (`ScheduleModal.tsx:97`), kanban "Column options" and "Add candidate" (`PipelineKanban.tsx:181`, `:219`), dashboard "Dismiss" and "View all", "Help & docs". Feedback `ai_summary` therefore stays empty. ("What's new" was on this list; it was removed with SYN-019.)
 - **Where:** as listed.
 - **Done when:** each one works or is removed.
 - **Source:** production-readiness B14.

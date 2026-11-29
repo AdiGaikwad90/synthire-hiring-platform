@@ -577,9 +577,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P2",
    "area": "Navigation",
    "type": "Fake content",
-   "status": "open",
+   "status": "in_progress",
    "found": "2026-10-24",
-   "updated": "2026-10-24",
+   "updated": "2026-11-29",
    "problem": "The bell always shows an unread dot and clicking it does nothing; \"What's new\" also does nothing.",
    "where": "`frontend/components/shared/Navigation.tsx:75-79`.",
    "done_when": "notifications exist, or both buttons are removed.",
@@ -788,7 +788,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "status": "open",
    "found": "2026-10-24",
    "updated": "2026-10-24",
-   "problem": "These controls have no handler: Jobs \"Export\" (`Jobs.tsx:111`), Analytics \"Export\" (`Analytics.tsx:70`), \"What's new\", \"Summarize\" (`InterviewConduct.tsx:182`), \"Save template\" (`ScheduleModal.tsx:97`), kanban \"Column options\" and \"Add candidate\" (`PipelineKanban.tsx:181`, `:219`), dashboard \"Dismiss\" and \"View all\", \"Help & docs\". Feedback `ai_summary` therefore stays empty.",
+   "problem": "These controls have no handler: Jobs \"Export\" (`Jobs.tsx:111`), Analytics \"Export\" (`Analytics.tsx:70`), \"Summarize\" (`InterviewConduct.tsx:182`), \"Save template\" (`ScheduleModal.tsx:97`), kanban \"Column options\" and \"Add candidate\" (`PipelineKanban.tsx:181`, `:219`), dashboard \"Dismiss\" and \"View all\", \"Help & docs\". Feedback `ai_summary` therefore stays empty.",
    "where": "as listed.",
    "done_when": "each one works or is removed.",
    "pr": "",
@@ -1372,6 +1372,15 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-29T17:30:00.000Z",
+   "text": "SYN-019 in progress: the notification bell with its permanent red dot and the \"What's new\" button are gone from the top bar; waiting for review. SYN-073: PR #23 opened. SYN-018: PR #24 opened.",
+   "ids": [
+    "SYN-019",
+    "SYN-073",
+    "SYN-018"
+   ]
+  },
   {
    "at": "2026-11-29T17:00:00.000Z",
    "text": "SYN-018 in progress: the invented \"Saved templates\" and the dead \"Apply template\" button are gone from Settings; waiting for review. SYN-074 logged: round move buttons do nothing.",

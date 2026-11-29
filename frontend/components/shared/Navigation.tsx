@@ -3,7 +3,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Icon } from "@/lib/icons";
-import { Avatar, SearchInput, IconButton } from "@/components/ui";
+import { Avatar, SearchInput } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 
 interface NavigationProps {
@@ -72,12 +72,6 @@ export function Navigation({ onSearchClick }: NavigationProps) {
       </div>
 
       <div className="tsTopBar-right">
-        <IconButton icon={<Icon.Zap size={16} />} label="What's new" />
-        <button className="tsIconBtn" aria-label="Notifications" style={{ position: "relative" }}>
-          <Icon.Bell size={16} />
-          <span className="tsTopBar-dot" />
-        </button>
-        <div className="tsTopBar-divider" />
         <div ref={menuRef} style={{ position: "relative" }}>
           <div
             className="tsTopBar-user"

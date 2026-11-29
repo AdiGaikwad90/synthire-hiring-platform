@@ -782,7 +782,6 @@ a { color: inherit; text-decoration: none; }
 .tsTopBar-search { flex: 1; max-width: 480px; margin: 0 auto; cursor: pointer; }
 .tsTopBar-search > * { pointer-events: none; }
 .tsTopBar-right { display: flex; align-items: center; gap: 6px; }
-.tsTopBar-divider { width: 1px; height: 18px; background: var(--border); margin: 0 4px; }
 .tsTopBar-user {
   display: flex; align-items: center; gap: 8px;
   padding: 4px 8px 4px 4px;
@@ -793,13 +792,6 @@ a { color: inherit; text-decoration: none; }
 .tsTopBar-userMeta { text-align: left; line-height: 1.2; }
 .tsTopBar-userName { font-size: 12.5px; font-weight: 500; }
 .tsTopBar-userRole { font-size: 11px; color: var(--muted); }
-.tsTopBar-dot {
-  position: absolute; top: 6px; right: 6px;
-  width: 7px; height: 7px;
-  background: var(--danger);
-  border-radius: 50%;
-  border: 2px solid var(--bg-2);
-}
 
 /* ===== Page container ===== */
 .tsPage {
