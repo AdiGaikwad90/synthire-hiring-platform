@@ -37,3 +37,9 @@ RESEND_API_KEY=
 # Leave blank during local dev if you don't need delivery tracking.
 # Format: whsec_...
 RESEND_WEBHOOK_SECRET=
+
+# Sentry DSN — optional. With it, unhandled errors from requests, the queue and
+# the cron are also sent to Sentry; without it they are one JSON line each in
+# the Worker's log (Workers Logs in production). Leave empty locally.
+# Format: https://<public key>@<host>/<project id>
+SENTRY_DSN=

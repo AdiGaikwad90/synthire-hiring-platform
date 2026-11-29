@@ -21,6 +21,7 @@ import analyticsRoutes from './routes/analytics'
 import emailRoutes from './routes/email'
 import teamRoutes from './routes/team'
 import healthRoutes from './routes/health'
+import { reportError } from './services/observability/report'
 
 // Exported for tests only (route-coverage check in role-scoping.test.ts); the
 // Worker entry point is the default export below.
@@ -81,11 +82,7 @@ export default {
   fetch: fetchWithQuotaMetering,
   async scheduled(_event: ScheduledEvent, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(
-      processEmailQueue(env).catch((err) => {
-        console.error('[scheduled] processEmailQueue failed', err)
-        // Sentry capture would go here when SENTRY_DSN is configured:
-        // if (env.SENTRY_DSN) createSentry(new Request('https://worker/scheduled'), ctx, env.SENTRY_DSN).captureException(err)
-      }),
+      processEmailQueue(env).catch((err) => reportError(env, ctx, err, { where: 'scheduled', extra: { task: 'processEmailQueue' } })),
     )
     ctx.waitUntil(
       failStaleProcessing(env.DB, {
@@ -93,7 +90,7 @@ export default {
         queuedBeforeIso: new Date(Date.now() - QUEUED_STALE_HOURS * 3_600_000).toISOString(),
       })
         .then((n) => { if (n > 0) console.warn(`[scheduled] failed ${n} interrupted candidate(s)`) })
-        .catch((err) => console.error('[scheduled] failStaleProcessing failed', err)),
+        .catch((err) => reportError(env, ctx, err, { where: 'scheduled', extra: { task: 'failStaleProcessing' } })),
     )
   },
   /**
@@ -110,8 +107,12 @@ export default {
       KV_CACHE: meterKV(env.KV_CACHE, tally),
     }
     try {
-      if (batch.queue.endsWith('-dlq')) await handleDeadLetters(batch, metered)
-      else await handleResumeQueue(batch, metered)
+      if (batch.queue.endsWith('-dlq')) await handleDeadLetters(batch, metered, ctx)
+      else await handleResumeQueue(batch, metered, ctx)
+    } catch (err) {
+      // The handlers settle each message themselves; anything that escapes is a bug.
+      reportError(env, ctx, err, { where: 'queue', extra: { queue: batch.queue } })
+      throw err
     } finally {
       ctx.waitUntil(flushUsage(env.DB, tally))
     }

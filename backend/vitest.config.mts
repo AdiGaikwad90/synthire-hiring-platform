@@ -45,6 +45,9 @@ export default defineConfig({
                 // can never hold a key that is able to send email.
                 BREVO_API_KEY: 'brevo_test_key',
                 RESEND_API_KEY: 're_test_key',
+                // No error is ever reported to a real Sentry project from a test:
+                // a test that wants the reporter on passes its own DSN and stubs fetch.
+                SENTRY_DSN: '',
               },
             },
           }),
@@ -98,6 +101,8 @@ export default defineConfig({
         'src/queue/failures.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
         'src/middleware/authorize.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
         'src/services/ai/prompts/untrusted.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
+        // Measured 97 / 88 / 100 / 97 (SYN-047).
+        'src/services/observability/report.ts': { statements: 95, branches: 85, functions: 100, lines: 95 },
       },
     },
   },

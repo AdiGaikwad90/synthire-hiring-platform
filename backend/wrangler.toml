@@ -3,6 +3,13 @@ main = "src/index.ts"
 compatibility_date = "2024-09-23"
 compatibility_flags = ["nodejs_compat"]
 
+# Workers Logs: keep and index what the Worker logs, so an error is findable
+# after it happened and not only while `wrangler tail` is open (SYN-047).
+# Errors are one JSON line each (services/observability/report.ts); with the
+# SENTRY_DSN secret set they also go to Sentry.
+[observability]
+enabled = true
+
 [vars]
 ENVIRONMENT = "development"
 JWT_EXPIRY_SECONDS = "900"
@@ -144,6 +151,10 @@ simple = { limit = 300, period = 60 }
 [triggers]
 crons = ["* * * * *"]
 
+# Named environments do not reliably take the top-level setting: say it again.
+[env.production.observability]
+enabled = true
+
 [env.production.vars]
 ENVIRONMENT = "production"
 FRONTEND_ORIGIN = "https://synthire-frontend.pages.dev"
@@ -262,6 +273,10 @@ simple = { limit = 300, period = 60 }
 
 [env.production.triggers]
 crons = ["* * * * *"]
+
+# Named environments do not reliably take the top-level setting: say it again.
+[env.staging.observability]
+enabled = true
 
 [env.staging.vars]
 ENVIRONMENT = "staging"

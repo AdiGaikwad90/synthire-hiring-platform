@@ -705,11 +705,11 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P2",
    "area": "Observability",
    "type": "Gap",
-   "status": "open",
+   "status": "in_progress",
    "found": "2026-10-25",
-   "updated": "2026-10-25",
+   "updated": "2026-11-29",
    "problem": "No error tracker is wired. `SENTRY_DSN` is declared, but `src/index.ts` only has a comment where capture would go, so exceptions in requests, the queue consumer and the cron surface only in `wrangler tail`.",
-   "where": "`backend/src/index.ts:82-83`, `backend/src/middleware/error.ts`.",
+   "where": "`backend/src/index.ts:82-83` (before the fix), `backend/src/middleware/error.ts`.",
    "done_when": "unhandled errors from the fetch, queue and scheduled handlers reach an error tracker (Sentry via `SENTRY_DSN`, or Workers Logs with alerts) with the request ID.",
    "pr": "",
    "source": "production-readiness D6."
@@ -1404,6 +1404,13 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-29T17:44:00.000Z",
+   "text": "SYN-047 in progress: unhandled errors from requests, the queue and the cron are reported — a structured line kept by Workers Logs, and Sentry when its secret is set; an error's request id is the request log's id; waiting for review.",
+   "ids": [
+    "SYN-047"
+   ]
+  },
   {
    "at": "2026-11-29T17:34:00.000Z",
    "text": "SYN-046 in progress: each company has its own daily AI allowance and upload limit under the service-wide cap; the counts moved from KV to D1; waiting for review. SYN-045: PR #31 opened.",

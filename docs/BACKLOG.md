@@ -76,7 +76,7 @@ artifact page, which is no longer updated.
 | SYN-044 | P2 | In progress | AI | Resume text can steer parsing and scoring |
 | SYN-045 | P2 | In progress | Auth | No password reset |
 | SYN-046 | P2 | In progress | AI | All companies share one daily AI budget |
-| SYN-047 | P2 | Open | Observability | Production errors are invisible |
+| SYN-047 | P2 | In progress | Observability | Production errors are invisible |
 | SYN-059 | P2 | Open | AI | AI question generation fails silently |
 | SYN-064 | P2 | Done | Auth | A wrong password shows "Session expired" |
 | SYN-067 | P2 | Open | Email | Email failures are invisible: logs carry no company |
@@ -474,12 +474,16 @@ artifact page, which is no longer updated.
 - **PR:** [#32](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/32) — open, not merged.
 
 ### SYN-047 · Production errors are invisible
-**P2** · Observability · Gap · Status: **Open** · Found 2026-10-25
+**P2** · Observability · Gap · Status: **In progress** · Found 2026-10-25
 
 - **Problem:** No error tracker is wired. `SENTRY_DSN` is declared, but `src/index.ts` only has a comment where capture would go, so exceptions in requests, the queue consumer and the cron surface only in `wrangler tail`.
-- **Where:** `backend/src/index.ts:82-83`, `backend/src/middleware/error.ts`.
+- **Where:** `backend/src/index.ts:82-83` (before the fix), `backend/src/middleware/error.ts`.
 - **Done when:** unhandled errors from the fetch, queue and scheduled handlers reach an error tracker (Sentry via `SENTRY_DSN`, or Workers Logs with alerts) with the request ID.
 - **Source:** production-readiness D6.
+- **Fix (2026-11-29):** unhandled errors from all three entry points go through one reporter, `reportError()` (`backend/src/services/observability/report.ts`). It writes one JSON line per error — where it happened (`fetch`, `queue`, `scheduled`), the request id, the error's name, message and stack — and Workers Logs is now switched on in `wrangler.toml`, so the line is kept and searchable instead of showing only in `wrangler tail`. When the `SENTRY_DSN` secret is set, the same event is posted to Sentry (one envelope with `fetch`, no SDK). Reported: a request that fails with something the code did not plan for (and 5xx answers other than a guardrail's 503); a malformed queue message, a message that used up its retries, a failure that could not be recorded; both cron tasks. Not reported: 4xx answers, the AI-budget and quota 503s, and a resume the user can fix. The `request_id` in an error answer is now the id of that request's log line — it used to be a second, unrelated id.
+- **Tested:** 16 unit tests (the DSN, the event, what is reported, never throwing, a path with a one-time token written without it) and 10 integration tests through the real worker entry points: a request whose database fails answers 500 without the detail and is reported with the caller's request id, company and user; the same id is on the request's log line; no DSN means the line only; 404, 422 and a budget 503 are not reported; Sentry being down changes nothing for the caller; a dead letter and a malformed message are reported, an unreadable resume is not; a failing cron task is reported with its name, a clean run reports nothing. Live, local app: a 404's `request_id` matched exactly one request log line and produced no error line; the app worked as before. `wrangler deploy --dry-run --env production` accepted the config (nothing was deployed).
+- **Limits:** **Sentry is off until someone sets the secret** (`wrangler secret put SENTRY_DSN --env production`) — and delivery to a real Sentry project was not tried, only the documented request format. Without it, errors are in Workers Logs (free plan: 200,000 log lines a day, kept 3 days), which nobody is alerted about: an alert rule has to be made in the Cloudflare or Sentry dashboard. No error was forced in the running local app; the integration tests drive the real handlers. Retries of a transient failure are logged as before, not reported. The frontend has no error reporting.
+- **PR:** pending.
 
 ### SYN-059 · AI question generation fails silently
 **P2** · AI · Bug · Status: **Open** · Found 2026-10-25

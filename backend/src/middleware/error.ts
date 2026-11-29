@@ -3,6 +3,7 @@ import { ZodError } from 'zod'
 import { AppError } from '../types/api'
 import type { Env } from '../types/bindings'
 import { nanoid } from 'nanoid'
+import { reportError, shouldReport } from '../services/observability/report'
 
 export const errorHandler: ErrorHandler<{ Bindings: Env }> = (err, c) => {
   // Ensure CORS headers are present on error responses — middleware headers
@@ -14,7 +15,23 @@ export const errorHandler: ErrorHandler<{ Bindings: Env }> = (err, c) => {
   c.header('Vary', 'Origin')
 
   const timestamp = new Date().toISOString()
-  const request_id = nanoid(12)
+  // The id of this request's log line (set by the logger), so the id a user
+  // quotes from an error finds the request — it used to be a second, unrelated one.
+  const request_id = (c.get('requestId' as never) as string | undefined) ?? nanoid(12)
+
+  if (shouldReport(err)) {
+    const user = c.get('user' as never) as { sub?: string; company_id?: string } | undefined
+    let ctx: ExecutionContext | null = null
+    try { ctx = c.executionCtx as ExecutionContext } catch { /* no execution context outside a Worker request */ }
+    reportError(c.env ?? {}, ctx, err, {
+      where: 'fetch',
+      requestId: request_id,
+      method: c.req.method,
+      path: new URL(c.req.url).pathname,
+      userId: user?.sub ?? null,
+      companyId: user?.company_id ?? null,
+    })
+  }
 
   if (err instanceof AppError) {
     return c.json(
@@ -44,7 +61,6 @@ export const errorHandler: ErrorHandler<{ Bindings: Env }> = (err, c) => {
     )
   }
 
-  console.error(`[error] request_id=${request_id}`, err)
   return c.json(
     {
       success: false,

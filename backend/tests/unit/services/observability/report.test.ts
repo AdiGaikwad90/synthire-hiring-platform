@@ -1,0 +1,161 @@
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { parseSentryDsn, buildSentryEnvelope, reportError, shouldReport } from '../../../../src/services/observability/report'
+import { AppError } from '../../../../src/types/api'
+import { NeuronBudgetError } from '../../../../src/services/budget/neurons'
+
+/**
+ * SYN-047. Nothing collected errors: an exception in a request, in the queue
+ * consumer or in the cron showed only in `wrangler tail`, to whoever was
+ * watching at that moment. `reportError()` writes one structured line (kept by
+ * Workers Logs) and, when SENTRY_DSN is set, sends the same event to Sentry.
+ */
+const DSN = 'https://abc123publickey@o42.ingest.sentry.io/4507'
+
+afterEach(() => vi.restoreAllMocks())
+
+/** Runs reportError with fetch and console.error captured; resolves what was handed to waitUntil. */
+async function run(err: unknown, context: Parameters<typeof reportError>[3], env: { SENTRY_DSN?: string; ENVIRONMENT?: string } = { SENTRY_DSN: DSN, ENVIRONMENT: 'production' }, fetchImpl?: () => Promise<Response>) {
+  vi.restoreAllMocks() // a second run in one test starts with clean spies
+  const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(fetchImpl ?? (async () => new Response('{"id":"x"}', { status: 200 })))
+  const logSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const waiting: Promise<unknown>[] = []
+  reportError(env as never, { waitUntil: (p: Promise<unknown>) => void waiting.push(p) }, err, context)
+  await Promise.all(waiting)
+  const logged = logSpy.mock.calls.map((c) => { try { return JSON.parse(String(c[0])) } catch { return c } })
+  const sent = (fetchSpy.mock.calls as unknown as [string, RequestInit][]).map(([url, init]) => ({ url, init, lines: String(init.body).split('\n').filter(Boolean).map((l) => JSON.parse(l)) }))
+  return { logged, sent, waiting }
+}
+
+describe('parseSentryDsn', () => {
+  it('happy path: turns a DSN into the envelope endpoint and the public key', () => {
+    expect(parseSentryDsn(DSN)).toEqual({ endpoint: 'https://o42.ingest.sentry.io/api/4507/envelope/', publicKey: 'abc123publickey' })
+  })
+
+  it('positive variants: a regional host, and a path before the project id', () => {
+    expect(parseSentryDsn('https://k@o1.ingest.us.sentry.io/99')?.endpoint).toBe('https://o1.ingest.us.sentry.io/api/99/envelope/')
+    expect(parseSentryDsn('https://k@sentry.example.com/prefix/7')?.endpoint).toBe('https://sentry.example.com/prefix/api/7/envelope/')
+  })
+
+  it('invalid input: anything that is not a usable DSN is null — reporting is then off, not broken', () => {
+    for (const bad of [undefined, null, '', '   ', 'not a url', 'https://o42.ingest.sentry.io/4507', 'https://key@o42.ingest.sentry.io/', 'http://key@insecure.example.com/1', 'ftp://key@host/1', 42]) {
+      expect(parseSentryDsn(bad as string), JSON.stringify(bad)).toBeNull()
+    }
+  })
+})
+
+describe('shouldReport — what counts as an error someone must look at', () => {
+  it('reports anything that is not a deliberate answer: a thrown Error, a string, null', () => {
+    for (const err of [new Error('boom'), new TypeError('x is undefined'), 'a string', null, undefined, { odd: true }]) {
+      expect(shouldReport(err), String(err)).toBe(true)
+    }
+  })
+
+  it('does not report the answers the API gives on purpose: 4xx', () => {
+    for (const status of [400, 401, 403, 404, 409, 410, 422, 429]) expect(shouldReport(new AppError('no', status)), String(status)).toBe(false)
+  })
+
+  it('boundaries: a 500 or 502 AppError is reported; a 503 is a guardrail doing its job and is not', () => {
+    expect(shouldReport(new AppError('broken', 500))).toBe(true)
+    expect(shouldReport(new AppError('upstream', 502))).toBe(true)
+    expect(shouldReport(new AppError('quota', 503))).toBe(false)
+    expect(shouldReport(new NeuronBudgetError('budget', 60, 'company'))).toBe(false)
+  })
+})
+
+describe('buildSentryEnvelope', () => {
+  const build = (err: unknown, context: Parameters<typeof buildSentryEnvelope>[1] = { where: 'fetch' }) =>
+    buildSentryEnvelope(err, context, { dsn: DSN, environment: 'production', now: new Date('2026-11-29T12:00:00.000Z'), eventId: 'a'.repeat(32) })
+      .split('\n').filter(Boolean).map((l) => JSON.parse(l))
+
+  it('happy path: three lines — the envelope header, the item header, the event', () => {
+    const [header, item, event] = build(new TypeError('x is undefined'), { where: 'fetch', requestId: 'req-1', method: 'GET', path: '/api/jobs' })
+    expect(header).toEqual({ event_id: 'a'.repeat(32), sent_at: '2026-11-29T12:00:00.000Z', dsn: DSN })
+    expect(item).toEqual({ type: 'event' })
+    expect(event).toMatchObject({
+      event_id: 'a'.repeat(32),
+      timestamp: 1795953600,
+      platform: 'javascript',
+      level: 'error',
+      environment: 'production',
+      tags: { where: 'fetch', request_id: 'req-1' },
+      exception: { values: [{ type: 'TypeError', value: 'x is undefined' }] },
+      request: { method: 'GET', url: '/api/jobs' },
+    })
+    expect(event.extra.stack).toContain('TypeError')
+  })
+
+  it('positive variants: queue and scheduled errors carry where they happened and what they were doing', () => {
+    const [, , event] = build(new Error('send failed'), { where: 'queue', extra: { candidateId: 'cand_1', attempts: 3 } })
+    expect(event.tags.where).toBe('queue')
+    expect(event.extra).toMatchObject({ candidateId: 'cand_1', attempts: 3 })
+    expect(event.request).toBeUndefined()
+  })
+
+  it('invalid input: something thrown that is not an Error still makes an event', () => {
+    for (const thrown of ['a string', null, undefined, 42, { code: 7 }]) {
+      const [, , event] = build(thrown)
+      expect(event.exception.values[0].type, String(thrown)).toBe('NonError')
+      expect(typeof event.exception.values[0].value).toBe('string')
+    }
+  })
+
+  it('boundaries: a very long message or stack is cut, so one event cannot be megabytes', () => {
+    const big = new Error('m'.repeat(50_000))
+    big.stack = 's'.repeat(200_000)
+    const [, , event] = build(big)
+    expect(event.exception.values[0].value.length).toBeLessThanOrEqual(2000)
+    expect(event.extra.stack.length).toBeLessThanOrEqual(8000)
+  })
+
+  it('hostile: a path that carries a one-time token is written without it', () => {
+    const [, , event] = build(new Error('x'), { where: 'fetch', method: 'GET', path: '/api/auth/invitations/secret-token-value' })
+    expect(JSON.stringify(event)).not.toContain('secret-token-value')
+    expect(event.request.url).toBe('/api/auth/invitations/[token]')
+  })
+})
+
+describe('reportError', () => {
+  it('happy path: writes one structured line and posts one envelope to Sentry, inside waitUntil', async () => {
+    const { logged, sent, waiting } = await run(new Error('boom'), { where: 'fetch', requestId: 'req-9', method: 'POST', path: '/api/jobs' })
+
+    expect(logged).toHaveLength(1)
+    expect(logged[0]).toMatchObject({ level: 'error', where: 'fetch', requestId: 'req-9', name: 'Error', message: 'boom', method: 'POST', path: '/api/jobs' })
+    expect(logged[0].stack).toContain('boom')
+
+    expect(waiting).toHaveLength(1)
+    expect(sent).toHaveLength(1)
+    expect(sent[0].url).toBe('https://o42.ingest.sentry.io/api/4507/envelope/')
+    expect(sent[0].init.method).toBe('POST')
+    const headers = sent[0].init.headers as Record<string, string>
+    expect(headers['Content-Type']).toBe('application/x-sentry-envelope')
+    expect(headers['X-Sentry-Auth']).toMatch(/^Sentry sentry_version=7, sentry_key=abc123publickey, sentry_client=synthire-worker\//)
+    expect(sent[0].lines[2].tags.request_id).toBe('req-9')
+  })
+
+  it('empty: with no SENTRY_DSN the line is still written and nothing is sent', async () => {
+    for (const env of [{}, { SENTRY_DSN: '' }, { SENTRY_DSN: 'not a dsn' }]) {
+      const { logged, sent } = await run(new Error('boom'), { where: 'scheduled' }, env)
+      expect(logged, JSON.stringify(env)).toHaveLength(1)
+      expect(sent, JSON.stringify(env)).toHaveLength(0)
+    }
+  })
+
+  it('error contract: never throws — not when Sentry is down, answers 500, or the thrown thing is not an Error', async () => {
+    await expect(run(new Error('boom'), { where: 'queue' }, undefined, async () => { throw new Error('network down') })).resolves.toBeDefined()
+    await expect(run(new Error('boom'), { where: 'queue' }, undefined, async () => new Response('nope', { status: 500 }))).resolves.toBeDefined()
+    await expect(run(undefined, { where: 'fetch' })).resolves.toBeDefined()
+  })
+
+  it('works with no execution context: the send is started and not awaited', () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 200 }))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(() => reportError({ SENTRY_DSN: DSN } as never, null, new Error('boom'), { where: 'scheduled' })).not.toThrow()
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('hostile: the line and the event never carry a one-time token from the path', async () => {
+    const { logged, sent } = await run(new Error('boom'), { where: 'fetch', method: 'GET', path: '/api/auth/invitations/secret-token-value' })
+    expect(JSON.stringify(logged)).not.toContain('secret-token-value')
+    expect(String(sent[0].init.body)).not.toContain('secret-token-value')
+  })
+})

@@ -4,15 +4,19 @@ import { classifyFailure, RETRY_BACKOFF_SECONDS } from './failures'
 import { processResume } from './process-resume'
 import { purgeCandidateArtifacts } from '../services/candidates/purge'
 import { failCandidateIfActive, setProcessingStatus, updateCandidateError } from '../db/queries/candidates'
+import { reportError } from '../services/observability/report'
+
+type Waiter = Pick<ExecutionContext, 'waitUntil'> | null
 
 export const DEAD_LETTER_MESSAGE = 'Processing failed after several attempts — please upload the resume again'
 
 /** Work queue: one message per batch (max_batch_size = 1), acked or retried explicitly. */
-export async function handleResumeQueue(batch: MessageBatch<unknown>, env: Env): Promise<void> {
+export async function handleResumeQueue(batch: MessageBatch<unknown>, env: Env, ctx: Waiter = null): Promise<void> {
   for (const message of batch.messages) {
     const msg = parseQueueMessage(message.body)
     if (!msg) {
-      console.error('[queue] dropping malformed message', { id: message.id })
+      // Nothing writes such a message on purpose: someone must look.
+      reportError(env, ctx, new Error('Queue message is malformed and was dropped'), { where: 'queue', extra: { messageId: message.id, queue: batch.queue } })
       message.ack()
       continue
     }
@@ -31,10 +35,7 @@ export async function handleResumeQueue(batch: MessageBatch<unknown>, env: Env):
           // Couldn't record the failure — retry rather than silently dropping
           // the message; the next attempt re-classifies and tries again, and
           // exhausted retries land it on the DLQ.
-          console.error('[queue] could not record permanent failure', {
-            candidateId: msg.candidateId,
-            error: writeErr instanceof Error ? writeErr.message : String(writeErr),
-          })
+          reportError(env, ctx, writeErr, { where: 'queue', extra: { doing: 'recording a permanent failure', candidateId: msg.candidateId } })
           message.retry({ delaySeconds: RETRY_BACKOFF_SECONDS[0] })
         }
       } else {
@@ -72,23 +73,23 @@ export async function handleResumeQueue(batch: MessageBatch<unknown>, env: Env):
 }
 
 /** Dead-letter queue: retries are exhausted; record an honest terminal state. */
-export async function handleDeadLetters(batch: MessageBatch<unknown>, env: Env): Promise<void> {
+export async function handleDeadLetters(batch: MessageBatch<unknown>, env: Env, ctx: Waiter = null): Promise<void> {
   for (const message of batch.messages) {
     const msg = parseQueueMessage(message.body)
     try {
       if (msg?.type === 'process-resume') {
         await failCandidateIfActive(env.DB, msg.candidateId, DEAD_LETTER_MESSAGE)
-      } else {
-        console.error('[dlq] message exhausted its retries', { id: message.id, body: message.body })
       }
+      // Every dead letter is work that failed for good after all its retries.
+      reportError(env, ctx, new Error('A queue message used up its retries'), {
+        where: 'queue',
+        extra: { messageId: message.id, queue: batch.queue, type: msg?.type ?? 'unknown', candidateId: msg?.candidateId ?? null },
+      })
       message.ack()
     } catch (err) {
       // One bad message must never stop the rest of the DLQ batch — retry
       // this one instead of acking it away unrecorded.
-      console.error('[dlq] could not mark candidate failed', {
-        candidateId: msg?.type === 'process-resume' ? msg.candidateId : undefined,
-        error: err instanceof Error ? err.message : String(err),
-      })
+      reportError(env, ctx, err, { where: 'queue', extra: { doing: 'marking a dead-lettered candidate failed', candidateId: msg?.candidateId ?? null } })
       message.retry()
     }
   }

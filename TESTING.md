@@ -69,7 +69,7 @@ Chasing 1:1 produces assertion-free filler. Every source file sits in a tier:
 
 | Tier | Applies to | Requirement |
 |---|---|---|
-| **A — Exhaustive** | `services/scoring/**`, `services/budget/**`, `services/parsing/detector.ts`, `middleware/auth.ts`, `middleware/authorize.ts`, `middleware/cors.ts`, `services/ai/prompts/untrusted.ts`, `utils/**` | Every branch and boundary. New code needs tests in the same PR. |
+| **A — Exhaustive** | `services/scoring/**`, `services/budget/**`, `services/parsing/detector.ts`, `middleware/auth.ts`, `middleware/authorize.ts`, `middleware/cors.ts`, `services/ai/prompts/untrusted.ts`, `services/observability/report.ts`, `utils/**` | Every branch and boundary. New code needs tests in the same PR. |
 | **B — Contract** | `routes/**`, `db/queries/**`, `services/email/**` | Happy path + the auth/tenant matrix + at least one malformed-input case |
 | **C — Smoke** | `middleware/logger.ts`, email templates | Runs without throwing |
 | **D — Exempt** | `types/**`, barrel files, `db/migrations/**`, `frontend` `.tsx` components, `frontend/lib/data.ts` | No test. Listed explicitly so it is a decision, not an oversight. |
@@ -197,7 +197,9 @@ import { env, applyD1Migrations, createExecutionContext, waitOnExecutionContext 
 - The pool **also loads the developer's `backend/.dev.vars`** over those values.
   `vitest.config.mts` pins `BREVO_API_KEY` / `RESEND_API_KEY` to fake values in
   its miniflare `bindings`, so a test can never hold a key able to send email.
-  Pin any new secret that reaches an outside service the same way.
+  `SENTRY_DSN` is pinned to empty there for the same reason: no test reports an
+  error to a real Sentry project (a test of the reporter passes its own DSN and
+  stubs `fetch`). Pin any new secret that reaches an outside service the same way.
 
 Three hard constraints, learned the hard way:
 

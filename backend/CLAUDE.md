@@ -240,6 +240,8 @@ disables, so a typo can never silently uncap billing.
 | Request rate | `middleware/rate-limit.ts` | `RATE_LIMIT_ENABLED` | native `[[ratelimits]]` binding |
 | Login brute force | `routes/auth.ts` | **none, by design** | `LOGIN_MAX_ATTEMPTS` / `LOGIN_ATTEMPT_WINDOW_SECONDS` |
 
+**Errors nobody handled are reported, not just logged (SYN-047).** `reportError(env, ctx, err, { where, requestId, … })` in `services/observability/report.ts` writes one JSON line (`level: "error"`, `where: fetch | queue | scheduled`, `requestId`, name, message, stack) and, when the `SENTRY_DSN` secret is set, posts the same event to Sentry as one envelope with `fetch` — no SDK. It never throws and runs in `waitUntil`. Call sites: the error handler (`middleware/error.ts`), the queue entry point and its handlers (a malformed message, a dead letter, a failure that could not be recorded), and both cron tasks. **What is reported:** anything thrown that is not an `AppError`, and `AppError` 500–599 except 503 (`shouldReport()`); a 4xx or a guardrail's 503 is an answer, not an error, and a resume the user can fix (unreadable file) is a failed upload. **The `request_id` in an error body is the request log line's `requestId`** — quote it to find the request. Workers Logs is switched on in `wrangler.toml` (`[observability]`, repeated per environment) so these lines outlive `wrangler tail`; alert rules are set up in the Cloudflare or Sentry dashboard, not in code. Never pass a request body to `extra`; paths go through `loggablePath()`.
+
 **KV writes (1,000/day) are the tightest constraint in the whole app.** Consumers:
 R2 op/storage tracking, the login and password-reset limiters, the JD-parse and
 question caches, and the webhook replay guard. (The neuron counter was the
