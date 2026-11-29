@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { STRONG_SCORE, strongUnreviewedInsight, avgDaysToHire, aiBudgetMeter } from '@/lib/insights'
+import { STRONG_SCORE, strongUnreviewedInsight, avgDaysToHire, aiBudgetMeter, ratingAveragePercent } from '@/lib/insights'
 
 /**
  * SYN-011 — the dashboard's "AI Insights" card named three invented people and
@@ -153,5 +153,38 @@ describe('aiBudgetMeter', () => {
 
   it('invalid input: a negative count is shown as 0%', () => {
     expect(aiBudgetMeter(usage(-50))?.percent).toBe(0)
+  })
+})
+
+describe('ratingAveragePercent — the "avg score" of interview feedback (SYN-023)', () => {
+  it('happy path: four ratings out of 5 become a percentage', () => {
+    expect(ratingAveragePercent([4, 3, 5, 4])).toBe(80)
+  })
+
+  it('positive variants: a category that is not rated yet is left out, not counted as zero', () => {
+    // The bug: one 4/5 and three unrated showed "20% avg score".
+    expect(ratingAveragePercent([4, 0, 0, 0])).toBe(80)
+    expect(ratingAveragePercent([4, null, undefined, 0])).toBe(80)
+    expect(ratingAveragePercent([5, 3, 0, 0])).toBe(80)
+  })
+
+  it('boundaries: the lowest and the highest rating, and rounding', () => {
+    expect(ratingAveragePercent([1, 1, 1, 1])).toBe(20)
+    expect(ratingAveragePercent([5, 5, 5, 5])).toBe(100)
+    expect(ratingAveragePercent([3, 4, 4])).toBe(73)
+    expect(ratingAveragePercent([4, 5])).toBe(90)
+  })
+
+  it('invalid input: values that are not a rating from 1 to 5 are ignored', () => {
+    for (const bad of [NaN, Infinity, -1, 6, '4', {}, true]) {
+      expect(ratingAveragePercent([bad as number, 4]), String(bad)).toBe(80)
+    }
+  })
+
+  it('empty: no rating at all is null — no figure, not 0%', () => {
+    expect(ratingAveragePercent([])).toBeNull()
+    expect(ratingAveragePercent([0, 0, 0, 0])).toBeNull()
+    expect(ratingAveragePercent([null, undefined])).toBeNull()
+    expect(ratingAveragePercent(null)).toBeNull()
   })
 })

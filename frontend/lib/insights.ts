@@ -56,3 +56,15 @@ export function aiBudgetMeter(
   const percent = Math.min(100, Math.max(0, Math.round((usage.used / usage.limit) * 100)))
   return { percent, exhausted: usage.exhausted }
 }
+
+/**
+ * The "avg score" of interview feedback: the mean of the ratings given (1–5
+ * stars), as a percentage. A category that is not rated — 0, null — is left
+ * out; counting it as zero showed "20%" for a single 4/5 (SYN-023). Null when
+ * nothing is rated: no figure, not 0%.
+ */
+export function ratingAveragePercent(ratings: readonly (number | null | undefined)[] | null | undefined): number | null {
+  const given = (ratings ?? []).filter((r): r is number => typeof r === 'number' && r >= 1 && r <= 5)
+  if (given.length === 0) return null
+  return Math.round((given.reduce((sum, r) => sum + r, 0) / given.length) * 20)
+}

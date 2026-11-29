@@ -11,6 +11,7 @@ import { useParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { formatDate, formatDateTime } from "@/lib/utils";
 import { questionFocusLabel } from "@/lib/scoring";
+import { ratingAveragePercent } from "@/lib/insights";
 import { apiFetchBlob } from "@/lib/api";
 
 const { useState: useS_ic, useEffect: useE_ic, useRef: useR_ic } = React;
@@ -564,7 +565,7 @@ function PrevFeedbackTab({ feedback }: { feedback: any }) {
     { label: "Problem solving", value: feedback.problem_solving_score },
     { label: "Culture fit", value: feedback.culture_score },
   ].filter(s => s.value != null);
-  const avg = scores.length > 0 ? Math.round(scores.reduce((a, s) => a + s.value, 0) / scores.length * 20) : null;
+  const avg = ratingAveragePercent(scores.map(s => s.value));
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -662,7 +663,16 @@ function FeedbackForm({ c, interviewId, initialScores, notes: initialNotes, onCl
     { id: "strong_no", label: "Strong No", desc: "Do not hire" },
   ];
 
-  const totalScore = Math.round((scores.tech + scores.comm + scores.problem + scores.culture) / 4 * 20);
+  // The four categories the API takes, each 1–5 and all required (submitFeedbackSchema).
+  const categories = [
+    { id: "tech", label: "Technical knowledge" },
+    { id: "comm", label: "Communication" },
+    { id: "problem", label: "Problem solving" },
+    { id: "culture", label: "Culture & collaboration" },
+  ];
+  const unrated = categories.filter(q => !scores[q.id]);
+  // Only what has been rated: an unrated category is not a zero (SYN-023).
+  const totalScore = ratingAveragePercent(categories.map(q => scores[q.id]));
 
   return (
     <Modal open={true} onClose={onClose} width={680}
@@ -673,7 +683,7 @@ function FeedbackForm({ c, interviewId, initialScores, notes: initialNotes, onCl
           <Button
             variant="primary"
             icon={<Icon.Send size={13}/>}
-            disabled={!rec}
+            disabled={!rec || unrated.length > 0}
             loading={isPending}
             onClick={() => {
               submitFeedback({
@@ -709,12 +719,14 @@ function FeedbackForm({ c, interviewId, initialScores, notes: initialNotes, onCl
             <div className="small" style={{ color: "var(--muted)" }}>Completing feedback for</div>
             <div style={{ fontWeight: 600 }}>{c.name}</div>
           </div>
-          {totalScore > 0 && (
+          {totalScore !== null && (
             <div style={{ textAlign: "right" }}>
               <div className="mono" style={{ fontSize: 20, fontWeight: 700, color: totalScore >= 70 ? "var(--success)" : totalScore >= 50 ? "var(--warning)" : "var(--danger)" }}>
                 {totalScore}%
               </div>
-              <div className="tiny" style={{ color: "var(--muted)" }}>avg score</div>
+              <div className="tiny" style={{ color: "var(--muted)" }}>
+                {unrated.length > 0 ? `avg of ${categories.length - unrated.length} rated` : "avg score"}
+              </div>
             </div>
           )}
         </div>
@@ -723,12 +735,7 @@ function FeedbackForm({ c, interviewId, initialScores, notes: initialNotes, onCl
         <div>
           <div className="h4" style={{ marginBottom: 12, fontWeight: 500, fontSize: 13 }}>Round-specific scoring</div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
-            {[
-              { id: "tech", label: "Technical knowledge" },
-              { id: "comm", label: "Communication" },
-              { id: "problem", label: "Problem solving" },
-              { id: "culture", label: "Culture & collaboration" },
-            ].map(q => (
+            {categories.map(q => (
               <div key={q.id} style={{ padding: 12, background: "var(--surface-2)", borderRadius: 8, border: "1px solid var(--border)" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
                   <span style={{ fontSize: 12.5, fontWeight: 500 }}>{q.label}</span>
@@ -766,7 +773,16 @@ function FeedbackForm({ c, interviewId, initialScores, notes: initialNotes, onCl
               </button>
             ))}
           </div>
-          {!rec && <div className="small" style={{ color: "var(--muted)", marginTop: 6 }}>Select a recommendation to enable submit.</div>}
+          {/* Say what is missing: the API refuses feedback without all four ratings,
+              and the form used to answer only "Failed to submit feedback". */}
+          {(unrated.length > 0 || !rec) && (
+            <div className="small" style={{ color: "var(--muted)", marginTop: 6 }}>
+              To submit: {[
+                unrated.length > 0 && `rate ${unrated.map(q => q.label).join(", ")}`,
+                !rec && "select a recommendation",
+              ].filter(Boolean).join("; ")}.
+            </div>
+          )}
         </div>
       </div>
     </Modal>

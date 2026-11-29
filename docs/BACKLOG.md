@@ -72,7 +72,7 @@ artifact page, which is no longer updated.
 | SYN-020 | P2 | In progress | Upload | Upload screens promise features that don't exist |
 | SYN-021 | P2 | In progress | Analytics | Analytics period tabs don't filter anything |
 | SYN-022 | P2 | In progress | Search | Search only finds 5 candidates and 3 jobs |
-| SYN-023 | P2 | Open | Interviews | Feedback "avg score" counts unrated categories as zero |
+| SYN-023 | P2 | In progress | Interviews | Feedback "avg score" counts unrated categories as zero |
 | SYN-044 | P2 | Open | AI | Resume text can steer parsing and scoring |
 | SYN-045 | P2 | Open | Auth | No password reset |
 | SYN-046 | P2 | Open | AI | All companies share one daily AI budget |
@@ -426,11 +426,15 @@ artifact page, which is no longer updated.
 - **PR:** pending.
 
 ### SYN-023 · Feedback "avg score" counts unrated categories as zero
-**P2** · Interviews · Bug · Status: **Open** · Found 2026-10-24
+**P2** · Interviews · Bug · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** With one category rated 4/5 and three unrated, the feedback modal showed "20% AVG SCORE".
-- **Where:** `frontend/components/(interviewer)/InterviewConduct.tsx:662`.
+- **Where:** `frontend/components/(interviewer)/InterviewConduct.tsx:662` (before the fix).
 - **Done when:** the average covers only rated categories (or all four are required first).
+- **Fix (2026-11-29):** the average is the mean of the categories that have a rating (`ratingAveragePercent()` in `frontend/lib/insights.ts`), so one 4/5 shows 80%, labelled "avg of 1 rated" until all four are rated. There was a second fault behind it: the API requires all four ratings (1–5), but the form enabled "Submit feedback" with only a recommendation, sent the unrated ones as 0, and showed "Failed to submit feedback. Please try again." with no reason. Submit now waits for all four ratings and a recommendation, and a line under the form says what is missing ("To submit: rate Communication, Problem solving; select a recommendation."). The submitted-feedback view uses the same function.
+- **Tested:** 5 unit tests for `ratingAveragePercent()` (they failed first: the function did not exist), including the reported case `[4, 0, 0, 0]` → 80. Live, local app in Chrome, on a scheduled interview: with nothing rated there is no figure and Submit is off; Technical 4/5 → "80% · avg of 1 rated", Submit off, the line names the three missing categories; three rated (4, 3, 5) → 80%; all four (4, 3, 5, 4) and "Yes" → Submit on, the API answered 201 with the four scores, and the stored feedback shows "80% avg score".
+- **Limits:** all four ratings stay required (the API's rule); an interviewer cannot leave one out as "not assessed". A failed submit still shows a general message, not the server's reason.
+- **PR:** pending.
 
 ### SYN-044 · Resume text can steer parsing and scoring
 **P2** · AI · Security · Status: **Open** · Found 2026-10-25

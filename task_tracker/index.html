@@ -641,11 +641,11 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P2",
    "area": "Interviews",
    "type": "Bug",
-   "status": "open",
+   "status": "in_progress",
    "found": "2026-10-24",
-   "updated": "2026-10-24",
+   "updated": "2026-11-29",
    "problem": "With one category rated 4/5 and three unrated, the feedback modal showed \"20% AVG SCORE\".",
-   "where": "`frontend/components/(interviewer)/InterviewConduct.tsx:662`.",
+   "where": "`frontend/components/(interviewer)/InterviewConduct.tsx:662` (before the fix).",
    "done_when": "the average covers only rated categories (or all four are required first).",
    "pr": "",
    "source": ""
@@ -1404,6 +1404,13 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-29T16:50:00.000Z",
+   "text": "SYN-023 in progress: the feedback average covers only the rated categories, and Submit waits for all four ratings, which the API requires; waiting for review.",
+   "ids": [
+    "SYN-023"
+   ]
+  },
   {
    "at": "2026-11-29T16:45:00.000Z",
    "text": "SYN-022 in progress: the command palette searches every candidate (by the API, name or email) and every job, and shows each candidate's job; waiting for review. SYN-021: PR #27 opened.",
