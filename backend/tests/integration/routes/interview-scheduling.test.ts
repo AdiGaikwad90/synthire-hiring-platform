@@ -285,6 +285,8 @@ describe('POST /api/interviews — notes for the interviewer reach the interview
     const mail = await interviewerMail(who.email, 'magic_link')
     expect(mail.data.recruiterNotes).toBe(NOTES)
     expect(mail.html).toContain('Focus on system design.<br>Ask about the 2021 gap.')
+    // The interviewer is found before the response now; their reminder still goes out.
+    expect((await queuedFor(who.email)).map((e) => e.email_type).sort()).toEqual(['interview_reminder', 'magic_link'])
   })
 
   it('positive variants: someone invited to run the interview gets the notes in the invitation', async () => {
