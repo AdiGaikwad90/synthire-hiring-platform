@@ -9,6 +9,7 @@ import { Candidates } from "./Candidates";
 import { apiErrorMessage, type ApiJob } from "@/lib/api";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { formatDate } from "@/lib/utils";
+import { employmentTypeLabel, experienceLevelLabel, educationLabel, jobStatusLabel } from "@/lib/job-labels";
 import { ListLoadError } from "@/components/shared/ListLoadError";
 
 const { useState: useS_jobs, useEffect, useRef } = React;
@@ -121,7 +122,7 @@ function Jobs() {
         <div className="tsTabs tsTabs-pill">
           {(["all","active","paused","closed"] as const).map(f => (
             <button key={f} className={`tsTab ${filter === f ? "tsTab-active" : ""}`} onClick={() => setFilter(f)}>
-              {f.charAt(0).toUpperCase() + f.slice(1)}{" "}
+              {f === "all" ? "All" : jobStatusLabel(f)}{" "}
               <span className="tsTab-count">{f === "all" ? (data?.pagination?.total ?? 0) : (data?.items ?? []).filter(j => j.status === f).length}</span>
             </button>
           ))}
@@ -258,12 +259,12 @@ function JobDetail({ jobId }: { jobId: string }) {
               <span className="h2" style={{ fontSize: 20 }}>{job.title}</span>
             </div>
             <div className="small" style={{ color: "var(--muted)" }}>
-              {[job.department, job.location, job.employment_type?.replace(/_/g, " ")].filter(Boolean).join(" · ")}
+              {[job.department, job.location, employmentTypeLabel(job.employment_type)].filter(Boolean).join(" · ")}
             </div>
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             {job.salary_range && <Badge variant="neutral">{job.salary_range}</Badge>}
-            <Badge variant={job.status === "active" ? "success" : "warning"}>{job.status}</Badge>
+            <Badge variant={job.status === "active" ? "success" : "warning"}>{jobStatusLabel(job.status)}</Badge>
           </div>
         </div>
       </div>
@@ -302,11 +303,11 @@ function JobOverviewTab({ job }: { job: ApiJob }) {
   const details = [
     { label: "Department", value: job.department },
     { label: "Location", value: job.location },
-    { label: "Type", value: job.employment_type?.replace(/_/g, " ") },
-    { label: "Level", value: job.experience_level },
+    { label: "Type", value: employmentTypeLabel(job.employment_type) },
+    { label: "Level", value: experienceLevelLabel(job.experience_level) },
     { label: "Salary", value: job.salary_range },
     { label: "Min. experience", value: job.min_years_experience ? `${job.min_years_experience} yrs` : null },
-    { label: "Education", value: job.education_requirement },
+    { label: "Education", value: educationLabel(job.education_requirement) },
     { label: "Posted", value: formatDate(job.created_at) },
   ].filter(r => r.value);
 
@@ -318,7 +319,7 @@ function JobOverviewTab({ job }: { job: ApiJob }) {
           {details.map(row => (
             <div key={row.label} style={{ display: "grid", gridTemplateColumns: "130px 1fr", padding: "8px 0", borderBottom: "1px solid var(--border)" }}>
               <span className="small" style={{ color: "var(--muted)" }}>{row.label}</span>
-              <span style={{ fontSize: 13.5, textTransform: "capitalize" }}>{row.value}</span>
+              <span style={{ fontSize: 13.5 }}>{row.value}</span>
             </div>
           ))}
         </Card>
@@ -375,7 +376,7 @@ function JobSettingsTab({ job, onSave }: { job: ApiJob; onSave: (data: any) => v
         <div style={{ display: "flex", gap: 8 }}>
           {["active", "paused", "closed"].map(s => (
             <Button key={s} variant={status === s ? "primary" : "secondary"} size="sm"
-              onClick={() => handleStatus(s)} style={{ textTransform: "capitalize" }}>{s}</Button>
+              onClick={() => handleStatus(s)}>{jobStatusLabel(s)}</Button>
           ))}
         </div>
       </Card>

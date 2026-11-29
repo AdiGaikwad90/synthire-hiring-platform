@@ -4,6 +4,7 @@ import { Icon } from "@/lib/icons";
 import { Modal, Button, AIPill } from "@/components/ui";
 import { Dropzone, FileRow } from "./Dropzone";
 import { apiUpload, apiFetch } from "@/lib/api";
+import { employmentTypeLabel, experienceLevelLabel, normalizeEmploymentType, normalizeExperienceLevel } from "@/lib/job-labels";
 
 interface ParsedJD {
   title: string;
@@ -189,7 +190,11 @@ export function JDUploadModal({ onClose, onParsed }: JDUploadModalProps) {
             {(parsed.employment_type || parsed.experience_level) && (
               <div className="tsParsed-row">
                 <span className="tiny">Type · Level</span>
-                <div>{[parsed.employment_type, parsed.experience_level].filter(Boolean).join(" · ")}</div>
+                {/* What the form will be filled with: the parsed text mapped to an option, by its name (SYN-025). */}
+                <div>{[
+                  parsed.employment_type && employmentTypeLabel(normalizeEmploymentType(parsed.employment_type)),
+                  parsed.experience_level && experienceLevelLabel(normalizeExperienceLevel(parsed.experience_level)),
+                ].filter(Boolean).join(" · ")}</div>
               </div>
             )}
           </div>

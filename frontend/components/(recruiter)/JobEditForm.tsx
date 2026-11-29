@@ -4,34 +4,8 @@ import { useRouter } from "next/navigation";
 import { Icon } from "@/lib/icons";
 import { Card, Button, Input, Textarea, Select, useToast } from "@/components/ui";
 import { useJob, useUpdateJob } from "@/hooks/queries/useJobs";
+import { EMPLOYMENT_TYPES, EXPERIENCE_LEVELS, EDUCATION_REQUIREMENTS, JOB_STATUSES } from "@/lib/job-labels";
 
-const EMPLOYMENT_TYPES = [
-  { value: "full_time", label: "Full-time" },
-  { value: "part_time", label: "Part-time" },
-  { value: "contract", label: "Contract" },
-  { value: "internship", label: "Internship" },
-];
-
-const EXPERIENCE_LEVELS = [
-  { value: "entry", label: "Entry" },
-  { value: "mid", label: "Mid" },
-  { value: "senior", label: "Senior" },
-  { value: "lead", label: "Lead" },
-  { value: "principal", label: "Principal" },
-];
-
-const JOB_STATUSES = [
-  { value: "active", label: "Active" },
-  { value: "paused", label: "Paused" },
-  { value: "closed", label: "Closed" },
-];
-
-const EDUCATION_REQUIREMENTS = [
-  { value: "none", label: "None" },
-  { value: "bachelors", label: "Bachelor's" },
-  { value: "masters", label: "Master's" },
-  { value: "phd", label: "PhD" },
-];
 
 export function JobEditForm({ jobId }: { jobId: string }) {
   const router = useRouter();
@@ -119,20 +93,20 @@ export function JobEditForm({ jobId }: { jobId: string }) {
               label="Job status"
               value={form.status}
               onChange={e => set("status", e.target.value)}
-              options={JOB_STATUSES}
+              options={[...JOB_STATUSES]}
             />
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
               <Select
                 label="Employment type"
                 value={form.employment_type}
                 onChange={e => set("employment_type", e.target.value)}
-                options={[{ value: "", label: "Select…" }, ...EMPLOYMENT_TYPES]}
+                options={[...EMPLOYMENT_TYPES]}
               />
               <Select
                 label="Experience level"
                 value={form.experience_level}
                 onChange={e => set("experience_level", e.target.value)}
-                options={[{ value: "", label: "Select…" }, ...EXPERIENCE_LEVELS]}
+                options={[...EXPERIENCE_LEVELS]}
               />
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
@@ -143,7 +117,7 @@ export function JobEditForm({ jobId }: { jobId: string }) {
               label="Education requirement"
               value={form.education_requirement}
               onChange={e => set("education_requirement", e.target.value)}
-              options={[{ value: "", label: "Select…" }, ...EDUCATION_REQUIREMENTS]}
+              options={[{ value: "", label: "No preference" }, ...EDUCATION_REQUIREMENTS]}
             />
             <Textarea label="Description" value={form.description} onChange={e => set("description", e.target.value)} rows={6} placeholder="Describe the role…" />
           </div>

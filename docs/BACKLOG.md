@@ -84,7 +84,7 @@ artifact page, which is no longer updated.
 | SYN-075 | P2 | In progress | Analytics | The time-to-hire trend runs backwards, and Analytics labels do not match their numbers |
 | SYN-076 | P2 | In progress | Landing | The landing page promises speeds, customers, plans and integrations that do not exist |
 | SYN-024 | P3 | In progress | UX | Buttons that do nothing |
-| SYN-025 | P3 | Open | UX | Raw enum values shown to users |
+| SYN-025 | P3 | In progress | UX | Raw enum values shown to users |
 | SYN-026 | P3 | Open | UX | Some dates bypass the shared date formatters |
 | SYN-027 | P3 | Done | Scheduling | Scheduler allows dates in the past |
 | SYN-028 | P3 | Open | Scheduling | Empty "Which round?" gives no hint |
@@ -569,12 +569,17 @@ artifact page, which is no longer updated.
 - **PR:** [#39](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/39) — open, not merged.
 
 ### SYN-025 · Raw enum values shown to users
-**P3** · UX · Cosmetic · Status: **Open** · Found 2026-10-24
+**P3** · UX · Cosmetic · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** The JD preview shows "full_time · senior"; the review step, job overview and job sidebar show "bachelors", "full time", "senior".
 - **Where:** `JDUploadModal.tsx`, `JobForm.tsx` review step, job overview and candidates sidebar.
 - **Done when:** one label map is used everywhere ("Full-time", "Senior", "Bachelor's").
 - **Partly done (2026-11-15, with SYN-006):** the candidate card's stage badge now shows the stage's name ("In Progress", not "Inprogress") via `stageLabel()` in `frontend/lib/stages.ts`. The pipeline board still calls two stages "Technical" and "Culture fit" while the rest of the app says "In Progress" and "Feedback".
+- **Fix (2026-11-30):** one module, `frontend/lib/job-labels.ts`, holds the names and the option lists for employment type, experience level, education requirement, job status and interview status. Every screen that shows one of them takes its name from there: the JD preview ("Full-time · Senior"), the job form's review step, the job list, the job page (header, overview, status buttons), the candidates sidebar, the interview page and the interview lists ("Scheduled", not "scheduled"), and the dashboard's top candidates (the stage's name). The pipeline board's columns are named like the stages everywhere else ("In Progress", "Feedback"). The JD preview shows what the form will be filled with — the parsed text mapped to an option — so the two cannot disagree.
+- **Also fixed — the job edit form offered values the API refuses:** it kept its own lists, with "Internship", "Entry" and "Principal" (each a 422, shown as "Failed to update job.") and without "Junior", so a junior job opened with no level selected. Both job forms now use the shared lists, which a test compares with the API's.
+- **Tested:** 9 unit tests (`frontend/tests/job-labels.test.ts`): the lists equal the enums in `backend/src/types/api.ts` (read from that file); every name; an unknown value is made readable, never shown with an underscore; nothing stored gives nothing shown; what a parsed JD's text becomes. Live, local app in Chrome with a real JD parse: the preview showed "Full-time · Senior", the form's review step "Full-time", "Senior", "Bachelor's"; the job page and the job list showed the same names; the edit form's lists were the API's and showed the job's own values; the board's columns read New, Shortlisted, Scheduled, In Progress, Feedback, Hired, Rejected.
+- **Limits:** the mapping from a parsed JD's free text to an option matches on fragments (a text containing "ba" reads as a bachelor's degree) — moved as it was, pinned by a commented test. Scoring dimension names and the breadcrumb are still capitalised by CSS. An interview's date on the interviewer's list still bypasses the shared formatter (SYN-026).
+- **PR:** pending.
 
 ### SYN-026 · Some dates bypass the shared date formatters
 **P3** · UX · Cosmetic · Status: **Open** · Found 2026-10-24

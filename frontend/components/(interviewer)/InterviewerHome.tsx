@@ -6,6 +6,7 @@ import { Card, Button, Badge, Avatar } from "@/components/ui";
 import { useAllInterviews } from "@/hooks/queries/useInterviews";
 import { useAuth } from "@/context/AuthContext";
 import { formatDateLong, formatTime } from "@/lib/utils";
+import { interviewStatusLabel } from "@/lib/job-labels";
 import { ListLoadError } from "@/components/shared/ListLoadError";
 
 // Interviewer Portal (minimalist)
@@ -92,7 +93,7 @@ function Interviewer() {
                     <span className="h3" style={{ fontWeight: 500 }}>{iv.candidate_name ?? 'Unknown'}</span>
                     <Badge variant="warning"><Icon.Clock size={11}/> {formatTime(iv.scheduled_at)}</Badge>
                   </div>
-                  <div className="small" style={{ color: "var(--muted)", marginBottom: 12 }}>{iv.status}</div>
+                  <div className="small" style={{ color: "var(--muted)", marginBottom: 12 }}>{interviewStatusLabel(iv.status)}</div>
                   <div className="tsIvr-meta">
                     <span><Icon.Calendar size={12}/> {new Date(iv.scheduled_at).toLocaleString()}</span>
                     <span><Icon.Clock size={12}/> {iv.duration_minutes} min</span>
@@ -118,7 +119,7 @@ function Interviewer() {
                 <Avatar name={iv.candidate_name ?? iv.candidate_id} size={44}/>
                 <div style={{ flex: 1 }}>
                   <div style={{ fontSize: 15, fontWeight: 500, marginBottom: 2 }}>{iv.candidate_name ?? 'Unknown'}</div>
-                  <div className="small" style={{ color: "var(--muted)" }}>{iv.status}</div>
+                  <div className="small" style={{ color: "var(--muted)" }}>{interviewStatusLabel(iv.status)}</div>
                 </div>
                 <div style={{ textAlign: "right" }}>
                   <div className="mono" style={{ fontSize: 13 }}>{new Date(iv.scheduled_at).toLocaleString()}</div>

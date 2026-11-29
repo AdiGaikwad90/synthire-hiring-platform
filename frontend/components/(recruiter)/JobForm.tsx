@@ -7,6 +7,10 @@ import { JDUploadModal } from "./JDUploadModal";
 import { useCreateJob } from "@/hooks/queries/useJobs";
 import type { ScoringDimensions } from "@/lib/api";
 import { ApiError } from "@/lib/api";
+import {
+  EMPLOYMENT_TYPES, EXPERIENCE_LEVELS, EDUCATION_REQUIREMENTS, employmentTypeLabel, experienceLevelLabel, educationLabel,
+  normalizeEmploymentType, normalizeExperienceLevel, normalizeEducation,
+} from "@/lib/job-labels";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Scoring v2 — independent 0-100 importance per dimension, with sub-dimensions.
@@ -231,27 +235,6 @@ function JobForm() {
 
   const handleJDParsed = (parsed: Record<string, unknown> | null) => {
     if (!parsed) return;
-    const normalizeEmploymentType = (v: unknown): FormState["employment_type"] => {
-      const s = String(v ?? '').toLowerCase().replace(/[\s-]/g, '')
-      if (s.includes('part')) return 'part_time'
-      if (s.includes('contract') || s.includes('freelance')) return 'contract'
-      return 'full_time'
-    }
-    const normalizeExperienceLevel = (v: unknown): FormState["experience_level"] => {
-      const s = String(v ?? '').toLowerCase()
-      if (s.includes('lead') || s.includes('staff') || s.includes('principal')) return 'lead'
-      if (s.includes('senior') || s.includes('sr')) return 'senior'
-      if (s.includes('junior') || s.includes('jr') || s.includes('entry')) return 'junior'
-      return 'mid'
-    }
-    const normalizeEducation = (v: unknown): FormState["education_requirement"] => {
-      const s = String(v ?? '').toLowerCase()
-      if (s.includes('phd') || s.includes('doctor')) return 'phd'
-      if (s.includes('master') || s.includes('mba') || s.includes('msc')) return 'masters'
-      if (s.includes('bachelor') || s.includes('degree') || s.includes('bs') || s.includes('ba')) return 'bachelors'
-      if (s === 'none' || s === 'null' || !s) return ''
-      return 'none'
-    }
     setForm(s => ({
       ...s,
       title: String(parsed.title ?? s.title),
@@ -410,19 +393,10 @@ function StepBasics({
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
         <Select label="Employment type" value={form.employment_type}
           onChange={e => update("employment_type", e.target.value as FormState["employment_type"])}
-          options={[
-            { value: "full_time", label: "Full-time" },
-            { value: "part_time", label: "Part-time" },
-            { value: "contract", label: "Contract" },
-          ]}/>
+          options={[...EMPLOYMENT_TYPES]}/>
         <Select label="Experience level" value={form.experience_level}
           onChange={e => update("experience_level", e.target.value as FormState["experience_level"])}
-          options={[
-            { value: "junior", label: "Junior" },
-            { value: "mid", label: "Mid" },
-            { value: "senior", label: "Senior" },
-            { value: "lead", label: "Lead / Staff" },
-          ]}/>
+          options={[...EXPERIENCE_LEVELS]}/>
       </div>
 
       <Input label="Salary range" value={form.salary_range} onChange={e => update("salary_range", e.target.value)} placeholder="$120k – $160k"/>
@@ -495,13 +469,7 @@ function StepRequirements({
         />
         <Select label="Education requirement" value={form.education_requirement}
           onChange={e => update("education_requirement", e.target.value as FormState["education_requirement"])}
-          options={[
-            { value: "", label: "No preference" },
-            { value: "none", label: "None required" },
-            { value: "bachelors", label: "Bachelor's" },
-            { value: "masters", label: "Master's" },
-            { value: "phd", label: "PhD" },
-          ]}/>
+          options={[{ value: "", label: "No preference" }, ...EDUCATION_REQUIREMENTS]}/>
       </div>
     </Card>
   );
@@ -664,13 +632,13 @@ function StepReview({ form }: { form: FormState }) {
       <Row label="Title" value={form.title}/>
       <Row label="Department" value={form.department}/>
       <Row label="Location" value={form.location}/>
-      <Row label="Employment type" value={form.employment_type.replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase())}/>
-      <Row label="Experience level" value={form.experience_level.replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase())}/>
+      <Row label="Employment type" value={employmentTypeLabel(form.employment_type)}/>
+      <Row label="Experience level" value={experienceLevelLabel(form.experience_level)}/>
       <Row label="Salary range" value={form.salary_range}/>
       <Row label="Required skills" value={form.required_skills.length ? form.required_skills.join(", ") : ""}/>
       <Row label="Nice-to-have skills" value={form.nice_to_have_skills.length ? form.nice_to_have_skills.join(", ") : ""}/>
       <Row label="Min years experience" value={String(form.min_years_experience)}/>
-      <Row label="Education requirement" value={form.education_requirement || ""}/>
+      <Row label="Education requirement" value={educationLabel(form.education_requirement)}/>
       <Row label="Description" value={form.description ? <span style={{ whiteSpace: "pre-wrap" }}>{form.description}</span> : ""}/>
 
       <div style={{ marginTop: 18 }}>

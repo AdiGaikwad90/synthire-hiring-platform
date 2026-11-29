@@ -10,6 +10,7 @@ import { useJob } from "@/hooks/queries/useJobs";
 import { useParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { formatDate, formatDateTime } from "@/lib/utils";
+import { employmentTypeLabel, interviewStatusLabel } from "@/lib/job-labels";
 import { questionFocusLabel } from "@/lib/scoring";
 import { ratingAveragePercent } from "@/lib/insights";
 import { apiFetchBlob, aiFailure } from "@/lib/api";
@@ -82,7 +83,7 @@ function InterviewConduct({ interviewId }: { interviewId?: string }) {
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <span className="h3" style={{ fontWeight: 600 }}>{c.name}</span>
             <Badge variant={interview.status === 'scheduled' ? 'warning' : interview.status === 'completed' ? 'success' : 'neutral'} dot>
-              {interview.status}
+              {interviewStatusLabel(interview.status)}
             </Badge>
           </div>
           <div className="small" style={{ color: "var(--muted)" }}>
@@ -411,7 +412,7 @@ function JobDescTab({ job }: { job: any }) {
   }
 
   // Fallback: structured data (no JD file uploaded)
-  const meta = [job.department, job.location, job.employment_type, job.salary_range].filter(Boolean).join(' · ');
+  const meta = [job.department, job.location, employmentTypeLabel(job.employment_type), job.salary_range].filter(Boolean).join(' · ');
   return (
     <div>
       <div className="h3" style={{ marginBottom: 4, fontWeight: 600 }}>{job.title}</div>

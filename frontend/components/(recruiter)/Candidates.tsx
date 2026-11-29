@@ -14,6 +14,7 @@ import { ListLoadError } from "@/components/shared/ListLoadError";
 import { formatDate } from "@/lib/utils";
 import { STAGE_FILTER_OPTIONS, stageLabel, stageTone } from "@/lib/stages";
 import { parseAiAnalysis } from "@/lib/scoring";
+import { employmentTypeLabel, experienceLevelLabel, jobStatusLabel } from "@/lib/job-labels";
 
 const { useState: useS_c } = React;
 
@@ -150,7 +151,7 @@ function JobCandidateSection({ job, search, stageFilter, onUpload, onViewJob }: 
       {/* Section header */}
       <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 14 }}>
         <Badge variant={job.status === "active" ? "success" : "warning"} dot>
-          {job.status.charAt(0).toUpperCase() + job.status.slice(1)}
+          {jobStatusLabel(job.status)}
         </Badge>
         <button
           onClick={onViewJob}
@@ -331,7 +332,7 @@ function CandidatesScoped({ jobId, hideUpload }: { jobId: string; hideUpload?: b
             <>
               <div style={{ marginBottom: 8 }}>
                 <Badge variant={job.status === "active" ? "success" : "warning"} dot>
-                  {job.status.charAt(0).toUpperCase() + job.status.slice(1)}
+                  {jobStatusLabel(job.status)}
                 </Badge>
               </div>
               <div className="h2" style={{ marginBottom: 6 }}>{job.title}</div>
@@ -340,7 +341,7 @@ function CandidatesScoped({ jobId, hideUpload }: { jobId: string; hideUpload?: b
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                 {job.salary_range && <MetaRow label="Compensation" val={job.salary_range}/>}
-                <MetaRow label="Type" val={[job.employment_type?.replace(/_/g, " "), job.experience_level].filter(Boolean).join(" · ")}/>
+                <MetaRow label="Type" val={[employmentTypeLabel(job.employment_type), experienceLevelLabel(job.experience_level)].filter(Boolean).join(" · ")}/>
                 <MetaRow label="Posted" val={formatDate(job.created_at)}/>
                 <div style={{ borderTop: "1px solid var(--border)", margin: "4px 0" }}/>
                 <div>

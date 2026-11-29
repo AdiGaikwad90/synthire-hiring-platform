@@ -833,9 +833,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "UX",
    "type": "Cosmetic",
-   "status": "open",
+   "status": "in_progress",
    "found": "2026-10-24",
-   "updated": "2026-11-15",
+   "updated": "2026-11-30",
    "problem": "The JD preview shows \"full_time · senior\"; the review step, job overview and job sidebar show \"bachelors\", \"full time\", \"senior\".",
    "where": "`JDUploadModal.tsx`, `JobForm.tsx` review step, job overview and candidates sidebar.",
    "done_when": "one label map is used everywhere (\"Full-time\", \"Senior\", \"Bachelor's\").",
@@ -1420,6 +1420,13 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-29T20:00:00.000Z",
+   "text": "SYN-025 in progress: stored values are shown by name everywhere (\"Full-time\", \"Senior\", \"Bachelor's\", \"Scheduled\") from one module, the board's columns are named like the stages, and the job edit form no longer offers values the API refuses; waiting for review.",
+   "ids": [
+    "SYN-025"
+   ]
+  },
   {
    "at": "2026-11-29T19:40:00.000Z",
    "text": "SYN-024 in progress: the buttons that did nothing are removed (Export, Save template, Column options, Add candidate, Help & docs, Summarize, the notes formatting buttons), and a test now fails on any button or link with nothing to do; waiting for review.",

@@ -11,7 +11,7 @@ import { ResumeBatchModal } from "./ResumeBatchModal";
 import { formatDateLong, formatDateTime, formatRelative, formatTime, localDayRange } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { STRONG_SCORE, strongUnreviewedInsight, avgDaysToHire, stageBreakdown, monthLabel, type StageRow } from "@/lib/insights";
-import { stageEvent } from "@/lib/stages";
+import { stageEvent, stageLabel } from "@/lib/stages";
 
 // Dashboard screen
 function Dashboard() {
@@ -168,7 +168,7 @@ function Dashboard() {
                   <Avatar name={c.shown.name} size={28}/>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 500, fontSize: 13.5 }}>{c.shown.name}</div>
-                    <div className="small" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.status}</div>
+                    <div className="small" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{stageLabel(c.status)}</div>
                   </div>
                   <ScorePill score={c.shown.score}/>
                 </div>

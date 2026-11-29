@@ -7,6 +7,7 @@ import { useAllCandidates, useUpdateCandidateStage } from "@/hooks/queries/useCa
 import { ListLoadError } from "@/components/shared/ListLoadError";
 import { useJobs } from "@/hooks/queries/useJobs";
 import { candidateDisplay } from "@/lib/candidate-display";
+import { STAGES, STAGE_LABELS } from "@/lib/stages";
 
 const SORT_OPTIONS = [
   { value: "score_desc", label: "Score: High → Low" },
@@ -15,15 +16,10 @@ const SORT_OPTIONS = [
   { value: "name_desc", label: "Name: Z → A" },
 ];
 
-const COLUMNS = [
-  { id: "new", label: "New", color: "var(--stage-new)" },
-  { id: "shortlisted", label: "Shortlisted", color: "var(--stage-shortlisted)" },
-  { id: "scheduled", label: "Scheduled", color: "var(--stage-scheduled)" },
-  { id: "inprogress", label: "Technical", color: "var(--stage-inprogress)" },
-  { id: "feedback", label: "Culture fit", color: "var(--stage-feedback)" },
-  { id: "hired", label: "Hired", color: "var(--stage-hired)" },
-  { id: "rejected", label: "Rejected", color: "var(--stage-rejected)" },
-];
+// One column per stage, named as everywhere else: two of them were called
+// "Technical" and "Culture fit" here and "In Progress" and "Feedback" on every
+// other screen (SYN-025).
+const COLUMNS = STAGES.map((id) => ({ id, label: STAGE_LABELS[id], color: `var(--stage-${id})` }));
 
 function Pipeline() {
   const router = useRouter();
