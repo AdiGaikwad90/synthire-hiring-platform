@@ -114,7 +114,8 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
             </Button>
           </>
         ) : stage === "processing" ? (
-          // Not "Cancel": closing stops nothing, the files are already accepted.
+          // Not "Cancel": closing stops nothing — uploads in flight finish, and
+          // accepted files are processed on the queue.
           <Button variant="ghost" onClick={onClose}>Close</Button>
         ) : (
           <>

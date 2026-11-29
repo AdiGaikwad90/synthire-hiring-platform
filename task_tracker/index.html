@@ -597,7 +597,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "found": "2026-10-24",
    "updated": "2026-11-29",
    "problem": "The dropzone says \"PDFs, Word docs, or plain text — up to 200 files\" and the modal says \"Parse 100/min · Concurrent OCR + LLM extraction\" and shows a made-up ETA (\"0/1 scored · ~1s remaining\" while a resume takes 50+ s). The backend accepts only PDF and DOCX, and there is no OCR (scanned PDFs fail).",
-   "where": "`frontend/components/(recruiter)/Dropzone.tsx:52`, `ResumeBatchModal.tsx:166`.",
+   "where": "`frontend/components/(recruiter)/Dropzone.tsx:52`, `ResumeBatchModal.tsx:166` (before the fix), and `JDUploadModal.tsx`.",
    "done_when": "the copy states what the product really does.",
    "pr": "",
    "source": ""

@@ -17,7 +17,7 @@ import { isGuardrailEnabled } from '../utils/env'
  */
 
 // Endpoints the frontend polls on a short interval. ResumeBatchModal opens one
-// 2s poller PER FILE (Dropzone advertises up to 200), and JDUploadModal polls
+// 2s poller PER FILE (a batch can be any size), and JDUploadModal polls
 // parse status the same way, so these would trip any sane limit on their own.
 const POLLING_EXEMPT: RegExp[] = [
   /^\/api\/candidates\/[^/]+$/, // GET candidate processing_status
