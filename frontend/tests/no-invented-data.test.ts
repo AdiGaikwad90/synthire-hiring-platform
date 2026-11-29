@@ -32,6 +32,25 @@ const hits = [...sourceFiles('components'), ...sourceFiles('app')].flatMap((file
     .filter((line) => (PERSON.test(line) || CLOCK.test(line)) && !isHintOrComment(line))
     .map((line) => ({ file, line: line.trim() })))
 
+// SYN-080: the interview page said "Auto-saved 1 min ago" although nothing was saved.
+describe('no screen says something was auto-saved (SYN-080)', () => {
+  const AUTO_SAVED = /auto-?\s?saved/i
+
+  it('no component under components/ or app/ shows an "auto-saved" line', () => {
+    const lines = [...sourceFiles('components'), ...sourceFiles('app')].flatMap((file) =>
+      readFileSync(join(ROOT, file), 'utf8').split('\n')
+        .filter((line) => AUTO_SAVED.test(line) && !/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(line))
+        .map((line) => `${file}: ${line.trim()}`))
+    expect(lines).toEqual([])
+  })
+
+  it('the pattern catches the line that was on the page, and leaves a comment alone', () => {
+    expect(AUTO_SAVED.test('Auto-saved {minutes} min ago')).toBe(true)
+    expect(AUTO_SAVED.test('<span>Autosaved</span>')).toBe(true)
+    expect(AUTO_SAVED.test('{notesHint(feedbackSubmitted)}')).toBe(false)
+  })
+})
+
 describe('no person or clock time is written into a screen (SYN-078)', () => {
   it('finds the files it is meant to read', () => {
     expect(sourceFiles('components').length).toBeGreaterThan(20)

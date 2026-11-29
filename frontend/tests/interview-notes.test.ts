@@ -36,13 +36,17 @@ describe('notesAreUnsent — empty and invalid input', () => {
 })
 
 describe('notesHint', () => {
-  it('before feedback: says the notes are not saved, and how they are sent', () => {
+  // The notes become the starting text of the feedback form's notes field, where
+  // they can still be edited — so the line says where they go, not that they are sent.
+  it('before feedback: says the notes are not saved, and where they go', () => {
     const hint = notesHint(false)
-    expect(hint).toBe('Not saved yet — your notes are sent with your feedback. Until then they are kept on this page only.')
+    expect(hint).toBe('Not saved yet — your notes go into the feedback form when you complete feedback. Until then they are kept on this page only.')
     expect(hint).not.toMatch(/auto-?saved/i)
   })
 
-  it('after feedback: says that nothing typed now is kept', () => {
-    expect(notesHint(true)).toBe('Feedback has been submitted. Notes can no longer be added.')
+  it('after feedback: says what the box now shows', () => {
+    expect(notesHint(true)).toBe('Feedback has been submitted. The notes sent with it are shown here and cannot be changed.')
   })
+
+  // Error contract: N/A — two pure functions that never throw.
 })

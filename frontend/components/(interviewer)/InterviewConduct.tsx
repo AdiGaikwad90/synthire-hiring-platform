@@ -42,11 +42,13 @@ function InterviewConduct({ interviewId }: { interviewId?: string }) {
     return () => clearInterval(t);
   }, [timerStarted]);
 
-  // The notes are on this page only until feedback is submitted (they are sent with it).
+  // The notes and the quick ratings are on this page only until feedback is submitted.
   // The header used to say "Auto-saved" although nothing was saved (SYN-080). While
-  // there are notes to lose, the browser asks before a reload or a closed tab.
+  // there is something to lose, the browser asks before a reload or a closed tab.
   const feedbackSubmitted = interview?.status === 'completed' || !!existingFeedback;
-  const unsentNotes = notesAreUnsent(notes, feedbackSubmitted);
+  const unsentNotes = notesAreUnsent(notes, feedbackSubmitted) || (!feedbackSubmitted && Object.values(scores).some(Boolean));
+  // After feedback the box shows what was sent — the form's notes field can be edited before sending.
+  const shownNotes = feedbackSubmitted && existingFeedback ? (existingFeedback.notes ?? "") : notes;
   useE_ic(() => {
     if (!unsentNotes) return;
     const ask = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
@@ -187,21 +189,21 @@ function InterviewConduct({ interviewId }: { interviewId?: string }) {
           <div className="tsNotes">
             <div className="tsNotes-head">
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <span className="h3" style={{ fontWeight: 500 }}>Interview notes</span>
+                <span id="interview-notes-title" className="h3" style={{ fontWeight: 500 }}>Interview notes</span>
               </div>
             </div>
             <div className="tsNotes-toolbar">
               {/* The notes are plain text: the formatting buttons that sat here did nothing (SYN-024). */}
-              {/* What is true of the notes: not saved until feedback is sent (SYN-080). */}
+              {/* What is true of the notes: not saved; they go into the feedback form (SYN-080). */}
               <span id="interview-notes-hint" className="small" style={{ flex: 1, color: "var(--muted)" }}>{notesHint(feedbackSubmitted)}</span>
-              <span className="tiny" style={{ color: "var(--muted)" }}>{notes.length} chars</span>
+              <span className="tiny" style={{ color: "var(--muted)" }}>{shownNotes.length} chars</span>
             </div>
             <div className="tsNotes-body">
               <textarea
-                value={notes}
+                value={shownNotes}
                 onChange={e => setNotes(e.target.value)}
                 readOnly={feedbackSubmitted}
-                aria-label="Interview notes"
+                aria-labelledby="interview-notes-title"
                 aria-describedby="interview-notes-hint"
                 style={{ width: "100%", height: "100%", background: "transparent", border: 0, outline: "none", color: "var(--text)", fontFamily: "inherit", fontSize: 14, lineHeight: 1.6, resize: "none" }}
                 placeholder={feedbackSubmitted ? "" : "Take notes during interview…"}
