@@ -411,7 +411,7 @@ artifact page, which is no longer updated.
 - **Fix (2026-11-29):** the 7D / 30D / 90D / YTD tabs and the "Export" button are removed, and the page header says "All time". No analytics query takes a date range: the KPIs and the funnel are all time, and the time-to-hire trend is the 12 most recent months that have a hire — its card now says so (it said "6 months average"). The "AI insights · This period" card is removed too: it named a period that does not exist and promised insights that nothing produces. The KPI cards, the funnel and the charts are unchanged.
 - **Tested:** live, local app in Chrome: Analytics shows "Hiring performance across all roles · All time", no tabs, no Export, no insights card; the KPI numbers equal `GET /api/analytics/summary` (19 candidates, 11 interviews, 0 hired). Frontend lint, typecheck and test:coverage pass (348 tests). No automated test: a `.tsx` component is Tier D, and the change is a deletion.
 - **Limits:** there is no date filter and no export. More faults on this screen are logged as SYN-075 (the trend runs newest-first, the figure beside it is the oldest month's, "Offers made" counts hires, the funnel's "conversion" compares buckets sorted by size). The landing page's claims are logged as SYN-076.
-- **PR:** pending.
+- **PR:** [#27](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/27) — open, not merged.
 
 ### SYN-022 · Search only finds 5 candidates and 3 jobs
 **P2** · Search · Bug · Status: **Open** · Found 2026-10-24
