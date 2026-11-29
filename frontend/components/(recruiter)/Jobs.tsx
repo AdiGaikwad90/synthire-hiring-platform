@@ -84,7 +84,8 @@ function Jobs() {
   const [search, setSearch] = useS_jobs("");
   const [view, setView] = useS_jobs("table");
 
-  const { data, isLoading, isError, refetch } = useJobs();
+  // isPending, not isLoading: a paused (offline) first load has no data either.
+  const { data, isPending: isLoading, isError, refetch } = useJobs();
   const updateJob = useUpdateJob();
 
   const handleStatusChange = (jobId: string, status: string) => {
@@ -132,6 +133,9 @@ function Jobs() {
           <button className={view === "grid" ? "active" : ""} onClick={() => setView("grid")} aria-label="Grid"><Icon.Grid size={14}/></button>
         </div>
       </div>
+
+      {/* A failed refresh keeps the last list on screen, under the error. */}
+      {isError && <ListLoadError what="the jobs" onRetry={() => refetch()}/>}
 
       {view === "table" ? (
         <Card padded={false}>

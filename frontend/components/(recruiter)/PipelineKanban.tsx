@@ -33,7 +33,7 @@ function Pipeline() {
   const [sortBy, setSortBy] = React.useState("score_desc");
   const [showFilters, setShowFilters] = React.useState(false);
 
-  const { data: jobsData } = useJobs();
+  const { data: jobsData, isError: jobsError, refetch: reloadJobs } = useJobs();
   const { data: candidateData, isError, refetch } = useAllCandidates(selectedJob ? { job_id: selectedJob } : undefined);
   const { mutate: updateStage } = useUpdateCandidateStage();
 
@@ -142,6 +142,7 @@ function Pipeline() {
             ]}
             style={{ minWidth: 200 }}
           />
+          {jobsError && <ListLoadError what="the jobs" onRetry={() => reloadJobs()}/>}
 
           <div style={{ width: 1, height: 20, background: "var(--border)" }}/>
 
@@ -173,6 +174,9 @@ function Pipeline() {
         </div>
       )}
 
+      {/* No board until the list is in: empty columns with a count of 0 would read as "nobody here". */}
+      {!candidateData && !isError && <div style={{ padding: 32, color: "var(--muted)" }}>Loading pipeline...</div>}
+      {candidateData && (
       <div className="tsKanban">
         {COLUMNS.map(col => (
           <div key={col.id}
@@ -232,6 +236,7 @@ function Pipeline() {
           </div>
         ))}
       </div>
+      )}
     </div>
   );
 }

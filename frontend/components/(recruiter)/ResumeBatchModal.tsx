@@ -7,6 +7,7 @@ import { useJobs } from "@/hooks/queries/useJobs";
 import { useUploadResume, useUploadProgress } from "@/hooks/queries/useCandidates";
 import { ApiError } from "@/lib/api";
 import { uploadRow, isSettledUploadStatus } from "@/lib/upload-status";
+import { ListLoadError } from "@/components/shared/ListLoadError";
 
 /** What the dialog itself knows about a file; everything shown is derived from this plus the candidate record. */
 interface BatchFile {
@@ -26,7 +27,7 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
   const [files, setFiles] = React.useState<BatchFile[]>([]);
   const [job, setJob] = React.useState(jobId ?? "");
   const toast = useToast();
-  const { data: jobsData } = useJobs();
+  const { data: jobsData, isError: jobsError, refetch: reloadJobs } = useJobs();
   const upload = useUploadResume();
   // Progress checks and the list/count refreshes live in the hook; nothing here
   // owns a timer, so closing the dialog stops them (SYN-005).
@@ -136,6 +137,7 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
                 })),
               ]}
             />
+            {jobsError && <ListLoadError what="the jobs" onRetry={() => reloadJobs()}/>}
           </div>
           <Dropzone onFiles={handleFiles} multiple />
           <div style={{ marginTop: 14, display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>

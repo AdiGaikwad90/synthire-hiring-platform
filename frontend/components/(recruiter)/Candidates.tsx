@@ -54,7 +54,8 @@ function CandidatesGlobal() {
   const [jobFilter, setJobFilter] = useS_c("");
   const [showUpload, setShowUpload] = useS_c(false);
   const [uploadJobId, setUploadJobId] = useS_c("");
-  const { data: jobsData, isLoading, isError: jobsError, refetch: reloadJobs } = useJobs();
+  // isPending, not isLoading: a paused (offline) first load has no data either.
+  const { data: jobsData, isPending: isLoading, isError: jobsError, refetch: reloadJobs } = useJobs();
   const jobs = jobsData?.items ?? [];
 
   const jobOptions = [
@@ -79,6 +80,9 @@ function CandidatesGlobal() {
           <SearchInput value={search} onChange={setSearch} placeholder="Search candidates…" kbd=""/>
         </div>
       </div>
+
+      {/* A failed refresh keeps the last list on screen, under the error. */}
+      {jobsError && <ListLoadError what="the jobs" onRetry={() => reloadJobs()}/>}
 
       {/* Filter bar */}
       <div style={{ display: "flex", gap: 10, marginBottom: 20, flexWrap: "wrap" }}>
@@ -138,7 +142,7 @@ function JobCandidateSection({ job, search, stageFilter, onUpload, onViewJob }: 
   const [detailCand, setDetailCand] = useS_c<any>(null);
   const queryParams: Record<string, string> = { job_id: job.id };
   if (stageFilter) queryParams.status = stageFilter;
-  const { data, isLoading, isError, refetch } = useAllCandidates(queryParams);
+  const { data, isPending: isLoading, isError, refetch } = useAllCandidates(queryParams);
   const updateStage = useUpdateCandidateStage();
   const candidates = data?.items ?? [];
   const filtered = search
@@ -294,7 +298,7 @@ function CandidatesScoped({ jobId, hideUpload }: { jobId: string; hideUpload?: b
       min_score: filters.minOverall > 0 ? String(filters.minOverall) : undefined,
     }).filter(([, v]) => v !== undefined) as [string, string][]
   );
-  const { data: candidateData, isLoading: candidatesLoading, isError: candidatesError, refetch: reloadCandidates } = useAllCandidates(candidateParams);
+  const { data: candidateData, isPending: candidatesLoading, isError: candidatesError, refetch: reloadCandidates } = useAllCandidates(candidateParams);
   const rawCandidates = candidateData?.items ?? [];
 
   // Client-side filter by individual dimension scores
