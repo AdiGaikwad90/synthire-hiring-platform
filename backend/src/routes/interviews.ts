@@ -26,6 +26,7 @@ import { queueEmail } from '../db/queries/email'
 import { processEmailQueue } from '../services/email/queue'
 import { authMiddleware } from '../middleware/auth'
 import { ensureInvited, inviteConflict } from '../services/team/invite'
+import { reportError } from '../services/observability/report'
 
 const listInterviewsQuerySchema = z.object({
   status: z.string().optional(),
@@ -255,7 +256,8 @@ router.post('/', recruiterOnly, zv('json', createInterviewSchema), async (c) => 
       // (cron runs every minute but this ensures instant delivery)
       await processEmailQueue(c.env)
     } catch (err) {
-      console.error('[interviews] Email send error:', err)
+      // After the response: the interview exists, its emails may not.
+      reportError(c.env, c.executionCtx, err, { where: 'fetch', method: 'POST', path: '/api/interviews', extra: { doing: 'queueing the emails of a new interview' } })
     }
   })())
 

@@ -9,6 +9,8 @@ export class PermanentProcessingError extends Error {
 }
 
 export const RETRY_BACKOFF_SECONDS = [30, 120, 600] as const
+/** `max_retries` of the resume queue in wrangler.toml (a config test keeps them equal): delivery number QUEUE_MAX_RETRIES + 1 is the last before the dead-letter queue. */
+export const QUEUE_MAX_RETRIES = 3
 /** Queues' maximum delivery delay. */
 export const MAX_DELAY_SECONDS = 86400
 

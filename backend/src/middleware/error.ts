@@ -1,5 +1,6 @@
 import type { ErrorHandler } from 'hono'
 import { ZodError } from 'zod'
+import { HTTPException } from 'hono/http-exception'
 import { AppError } from '../types/api'
 import type { Env } from '../types/bindings'
 import { nanoid } from 'nanoid'
@@ -44,6 +45,15 @@ export const errorHandler: ErrorHandler<{ Bindings: Env }> = (err, c) => {
         request_id,
       },
       err.statusCode as Parameters<typeof c.json>[1]
+    )
+  }
+
+  // Hono's own refusals — a body that is not JSON, for one. The caller's
+  // mistake keeps its status; it used to fall through to a 500.
+  if (err instanceof HTTPException) {
+    return c.json(
+      { success: false, data: null, error: err.message || 'Request could not be processed', timestamp, request_id },
+      err.status,
     )
   }
 

@@ -3,6 +3,9 @@ import { env, createExecutionContext, waitOnExecutionContext, createMessageBatch
 import worker from '../../../src/index'
 import { createJob } from '../../../src/db/queries/jobs'
 import type { Env } from '../../../src/types/bindings'
+import { QUEUE_MAX_RETRIES } from '../../../src/queue/failures'
+import { resetSendBudget } from '../../../src/services/observability/report'
+import { stubAi, stubVectorize } from '../../setup/ai-stub'
 import { seedCompanyAndRecruiter, makeJobData, insertCandidate, signTestToken, authHeader, setNeuronsUsedToday } from '../../setup/factories'
 
 /**
@@ -29,6 +32,7 @@ beforeEach(async () => {
   jobId = (await createJob(env.DB, makeJobData(companyId, recruiterId))).id
   candidateId = await insertCandidate(env.DB, companyId, jobId)
   token = await signTestToken(env.JWT_SECRET, { sub: recruiterId, company_id: companyId, role: 'recruiter' })
+  resetSendBudget()
   // Sentry is never reached from a test.
   fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"id":"stub"}', { status: 200 }))
   errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -90,6 +94,8 @@ describe('a request that fails unexpectedly (SYN-047)', () => {
   it('does not report the answers the API gives on purpose: 404, 422, and a 503 from the AI budget', async () => {
     expect((await request('/api/jobs/no-such-job')).status).toBe(404)
     expect((await request('/api/candidates?status=not-a-stage')).status).toBe(422)
+    // A ZodError thrown inside a handler (not by the route's validator) goes through the error handler.
+    expect((await request(`/api/candidates/${candidateId}/questions`, {}, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ regenerate: 'yes please' }) })).status).toBe(422)
 
     await setNeuronsUsedToday(env.DB, companyId, Number(env.NEURONS_DAILY_LIMIT))
     try {
@@ -101,6 +107,29 @@ describe('a request that fails unexpectedly (SYN-047)', () => {
 
     expect(events()).toEqual([])
     expect(errorLines()).toEqual([])
+  })
+
+  // Anyone can send a body that is not JSON, without logging in. It used to be
+  // answered 500 "Internal server error" — and would have been reported each time.
+  it('hostile: a body that is not JSON is the caller\'s mistake — 400, and nothing is reported', async () => {
+    const res = await request('/api/auth/login', {}, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{not json' })
+    expect(res.status).toBe(400)
+    expect(res.body.success).toBe(false)
+    expect(res.body.error).toMatch(/json/i)
+    expect(res.body.request_id).toBeTruthy()
+    expect(events()).toEqual([])
+    expect(errorLines()).toEqual([])
+  })
+
+  // What a removed model looks like (SYN-073): every model answers, none usably.
+  it('reports "no AI model gave a usable answer" from a request, although the caller gets a 503', async () => {
+    const AI = { run: async () => ({ response: 'not json at all' }) }
+    const res = await request(`/api/candidates/${candidateId}/questions`, { AI: AI as unknown as Env['AI'] }, { method: 'POST' })
+    expect(res.status).toBe(503)
+    const sent = events()
+    expect(sent).toHaveLength(1)
+    expect(sent[0].exception.values[0].value).toMatch(/exhausted/i)
+    expect(sent[0].tags.request_id).toBe(res.body.request_id)
   })
 
   it('error contract: Sentry being down changes nothing for the caller', async () => {
@@ -137,11 +166,40 @@ describe('the queue consumer (SYN-047)', () => {
     expect(events().map((e) => e.exception.values[0].value)).toEqual(['Queue message is malformed and was dropped'])
   })
 
-  it('does not report a resume the user can fix: an unreadable file is a failed upload, not an error', async () => {
+  it('does not report a resume the user can fix: a missing file is a failed upload, not an error', async () => {
     await env.DB.prepare("UPDATE candidates SET processing_status = 'queued' WHERE id = ?").bind(candidateId).run()
-    // No file in storage for this message: the consumer retries, it does not report.
-    await deliver('synthire-resume-jobs-test', message())
+    // No file in storage for this message.
+    const result = await deliver('synthire-resume-jobs-test', message())
+    expect(result.explicitAcks).toEqual(['m1'])
+    expect((await env.DB.prepare('SELECT processing_status AS s FROM candidates WHERE id = ?').bind(candidateId).first<{ s: string }>())?.s).toBe('error')
     expect(events()).toEqual([])
+  })
+
+  /** A resume whose file is there, delivered while the AI fails: a failure the queue retries. */
+  async function deliverWithAiDown(attempts: number) {
+    await env.DB.prepare("UPDATE candidates SET processing_status = 'queued' WHERE id = ?").bind(candidateId).run()
+    await env.RESUME_BUCKET.put(`resumes/${companyId}/${jobId}/${candidateId}.docx`, new Uint8Array([0x50, 0x4b]))
+    const batch = createMessageBatch('synthire-resume-jobs-test', [{ id: 'm1', timestamp: new Date(), attempts, body: message() }])
+    const ctx = createExecutionContext()
+    await worker.queue(batch, { ...env, SENTRY_DSN: DSN, AI: stubAi({ failOn: 'parse' }).ai, VECTORIZE: stubVectorize().index } as unknown as Env, ctx)
+    return getQueueResult(batch, ctx)
+  }
+
+  it('does not report a failure that will be retried', async () => {
+    const result = await deliverWithAiDown(1)
+    expect(result.retryMessages).toEqual([{ msgId: 'm1' }])
+    expect(events()).toEqual([])
+  })
+
+  // The dead-letter report says THAT a message died. The last attempt says WHY.
+  it('reports the real error of the last attempt, before the message goes to the dead-letter queue', async () => {
+    const result = await deliverWithAiDown(QUEUE_MAX_RETRIES + 1)
+    expect(result.retryMessages).toEqual([{ msgId: 'm1' }])
+
+    const sent = events()
+    expect(sent).toHaveLength(1)
+    expect(sent[0].exception.values[0]).toMatchObject({ type: 'ModelsExhaustedError' })
+    expect(sent[0].extra).toMatchObject({ candidateId, attempts: QUEUE_MAX_RETRIES + 1 })
   })
 })
 

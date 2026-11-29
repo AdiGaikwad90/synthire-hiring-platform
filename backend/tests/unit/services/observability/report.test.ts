@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { parseSentryDsn, buildSentryEnvelope, reportError, shouldReport } from '../../../../src/services/observability/report'
-import { AppError } from '../../../../src/types/api'
+import { parseSentryDsn, buildSentryEnvelope, reportError, shouldReport, resetSendBudget, MAX_SENDS_PER_MINUTE } from '../../../../src/services/observability/report'
+import { ZodError } from 'zod'
+import { HTTPException } from 'hono/http-exception'
+import { AppError, ModelsExhaustedError } from '../../../../src/types/api'
 import { NeuronBudgetError } from '../../../../src/services/budget/neurons'
 
 /**
@@ -16,6 +18,7 @@ afterEach(() => vi.restoreAllMocks())
 /** Runs reportError with fetch and console.error captured; resolves what was handed to waitUntil. */
 async function run(err: unknown, context: Parameters<typeof reportError>[3], env: { SENTRY_DSN?: string; ENVIRONMENT?: string } = { SENTRY_DSN: DSN, ENVIRONMENT: 'production' }, fetchImpl?: () => Promise<Response>) {
   vi.restoreAllMocks() // a second run in one test starts with clean spies
+  resetSendBudget()
   const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(fetchImpl ?? (async () => new Response('{"id":"x"}', { status: 200 })))
   const logSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
   const waiting: Promise<unknown>[] = []
@@ -26,6 +29,7 @@ async function run(err: unknown, context: Parameters<typeof reportError>[3], env
   return { logged, sent, waiting }
 }
 
+// Boundaries / empty / error contract: N/A — a pure parser; every input that is not a DSN is the one "invalid" case, and it never throws.
 describe('parseSentryDsn', () => {
   it('happy path: turns a DSN into the envelope endpoint and the public key', () => {
     expect(parseSentryDsn(DSN)).toEqual({ endpoint: 'https://o42.ingest.sentry.io/api/4507/envelope/', publicKey: 'abc123publickey' })
@@ -43,6 +47,7 @@ describe('parseSentryDsn', () => {
   })
 })
 
+// Empty / error contract: N/A — a predicate over one value; null and undefined are in the first case.
 describe('shouldReport — what counts as an error someone must look at', () => {
   it('reports anything that is not a deliberate answer: a thrown Error, a string, null', () => {
     for (const err of [new Error('boom'), new TypeError('x is undefined'), 'a string', null, undefined, { odd: true }]) {
@@ -59,6 +64,25 @@ describe('shouldReport — what counts as an error someone must look at', () => 
     expect(shouldReport(new AppError('upstream', 502))).toBe(true)
     expect(shouldReport(new AppError('quota', 503))).toBe(false)
     expect(shouldReport(new NeuronBudgetError('budget', 60, 'company'))).toBe(false)
+  })
+
+  // Hono throws these for a body that is not JSON; a schema throws a ZodError.
+  // They are the caller's mistake. Reporting them would let anyone, without
+  // logging in, fill the error tracker with one malformed request after another.
+  it('hostile: a malformed request — HTTPException 4xx, a thrown ZodError — is never reported', () => {
+    expect(shouldReport(new HTTPException(400, { message: 'Malformed JSON in request body' }))).toBe(false)
+    expect(shouldReport(new HTTPException(413))).toBe(false)
+    expect(shouldReport(new ZodError([]))).toBe(false)
+    expect(shouldReport(new HTTPException(500))).toBe(true)
+  })
+
+  // A 503 like the guardrails', but a real failure: every model in the chain
+  // gave nothing usable — what a removed model looks like (SYN-073).
+  it('reports "no AI model gave a usable answer", although it answers 503', () => {
+    const err = new ModelsExhaustedError()
+    expect(err.statusCode).toBe(503)
+    expect(err).toBeInstanceOf(AppError)
+    expect(shouldReport(err)).toBe(true)
   })
 })
 
@@ -163,7 +187,30 @@ describe('reportError', () => {
     expect(warn).toHaveBeenCalledWith('[report] reporting failed', 'logging is broken')
   })
 
+  // If every request fails, every request reports. The line is always written;
+  // the sends to Sentry are capped, so an outage cannot use up its quota.
+  it('boundaries: at most MAX_SENDS_PER_MINUTE events go to Sentry in a minute; every error still gets its line', async () => {
+    vi.restoreAllMocks()
+    resetSendBudget()
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 200 }))
+    const logSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    for (let i = 0; i < MAX_SENDS_PER_MINUTE + 5; i++) reportError({ SENTRY_DSN: DSN } as never, null, new Error(`boom ${i}`), { where: 'fetch' })
+    expect(fetchSpy).toHaveBeenCalledTimes(MAX_SENDS_PER_MINUTE)
+    expect(logSpy).toHaveBeenCalledTimes(MAX_SENDS_PER_MINUTE + 5)
+  })
+
+  it('the send gives up after a few seconds rather than holding the Worker open', async () => {
+    const { sent } = await run(new Error('boom'), { where: 'fetch' })
+    expect(sent[0].init.signal).toBeInstanceOf(AbortSignal)
+  })
+
+  it('fixed fields win over anything a caller puts in extra', async () => {
+    const { logged } = await run(new Error('boom'), { where: 'queue', requestId: 'req-1', extra: { level: 'info', where: 'elsewhere', message: 'nothing to see', requestId: 'forged' } as never })
+    expect(logged[0]).toMatchObject({ level: 'error', where: 'queue', message: 'boom', requestId: 'req-1' })
+  })
+
   it('works with no execution context: the send is started and not awaited', () => {
+    resetSendBudget()
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 200 }))
     vi.spyOn(console, 'error').mockImplementation(() => {})
     expect(() => reportError({ SENTRY_DSN: DSN } as never, null, new Error('boom'), { where: 'scheduled' })).not.toThrow()

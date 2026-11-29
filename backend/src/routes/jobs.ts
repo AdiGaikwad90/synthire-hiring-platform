@@ -38,6 +38,7 @@ import {
   attachJd,
   type JdParseRecord,
 } from '../services/jd/attachment'
+import { reportError, shouldReport } from '../services/observability/report'
 
 // ── JD parse schema ───────────────────────────────────────────────────────────
 
@@ -226,6 +227,8 @@ router.post('/parse-jd', recruiterOnly, async (c) => {
           { expirationTtl: JD_PARSE_TTL_SECONDS }
         )
       } catch (err) {
+        // This runs after the response: nothing else will ever see the error.
+        if (shouldReport(err)) reportError(env, c.executionCtx, err, { where: 'fetch', method: 'POST', path: '/api/jobs/parse-jd', userId: user.sub, companyId: user.company_id, extra: { doing: 'parsing a job description', parseId } })
         const message = err instanceof Error ? err.message : 'Parsing failed'
         await env.KV_CACHE.put(
           kvKey,

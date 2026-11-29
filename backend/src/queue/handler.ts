@@ -1,6 +1,6 @@
 import type { Env } from '../types/bindings'
 import { parseQueueMessage } from './messages'
-import { classifyFailure, RETRY_BACKOFF_SECONDS } from './failures'
+import { classifyFailure, RETRY_BACKOFF_SECONDS, QUEUE_MAX_RETRIES } from './failures'
 import { processResume } from './process-resume'
 import { purgeCandidateArtifacts } from '../services/candidates/purge'
 import { failCandidateIfActive, setProcessingStatus, updateCandidateError } from '../db/queries/candidates'
@@ -50,6 +50,11 @@ export async function handleResumeQueue(batch: MessageBatch<unknown>, env: Env, 
           })
         }
         console.warn('[queue] retrying', { type: msg.type, candidateId: msg.candidateId, attempt: message.attempts, delaySeconds: action.delaySeconds, reason: action.reason })
+        // The last delivery: after this the message is a dead letter, and that
+        // report can only say it died. Say why, with the error itself.
+        if (!action.waitingForBudget && message.attempts > QUEUE_MAX_RETRIES) {
+          reportError(env, ctx, err, { where: 'queue', extra: { doing: 'last attempt before the dead-letter queue', type: msg.type, candidateId: msg.candidateId, attempts: message.attempts } })
+        }
 
         // Budget waits can outlive the 24h free-plan message retention and
         // burn a retry attempt for nothing. Requeue as a fresh message (fresh

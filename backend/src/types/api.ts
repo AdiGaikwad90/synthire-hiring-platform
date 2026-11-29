@@ -65,6 +65,19 @@ export class AppError extends Error {
   }
 }
 
+/**
+ * Every model in the chain answered, none usably — or none could be reached.
+ * A 503 to the caller, like the guardrails', but a real failure someone must
+ * look at: it is what a model that Workers AI removed looks like (SYN-073).
+ * The error reporter treats it as such (SYN-047).
+ */
+export class ModelsExhaustedError extends AppError {
+  constructor() {
+    super('All AI models exhausted without a valid response', 503)
+    this.name = 'ModelsExhaustedError'
+  }
+}
+
 // ── Zod validation schemas ────────────────────────────────────────────────────
 
 export const loginSchema = z.object({
