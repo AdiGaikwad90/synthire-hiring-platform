@@ -8,6 +8,8 @@ import { useTeam } from "@/hooks/queries/useTeam";
 import { useJob } from "@/hooks/queries/useJobs";
 import { apiErrorMessage } from "@/lib/api";
 import { monthName } from "@/lib/utils";
+import { roundPickerState } from "@/lib/rounds";
+import Link from "next/link";
 import { browserTimeZone, formatInZone, preferredZone, sameZone, timeZoneOptions, wallTimeIn, zonedTimeToUtc } from "@/lib/timezones";
 import { candidateDisplay, UNKNOWN_CANDIDATE } from "@/lib/candidate-display";
 import { INVITATION_MESSAGE_MAX, standardInvitationMessage } from "@/lib/invitation";
@@ -21,7 +23,9 @@ interface ScheduleModalProps {
 
 export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalProps) {
   const toast = useToast();
-  const { data: interviewTypes = [] } = useInterviewTypes();
+  const roundsQuery = useInterviewTypes();
+  const interviewTypes = roundsQuery.data ?? [];
+  const rounds = roundPickerState({ isPending: roundsQuery.isPending, isError: roundsQuery.isError, rounds: roundsQuery.data });
   const { mutate: scheduleInterview, isPending: scheduling } = useScheduleInterview();
 
   const actualCandidateId = candidateId ?? c?.id ?? '';
@@ -143,6 +147,25 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
             <span className="tsSched-stepNum">1</span>
             <span>Which round?</span>
           </div>
+          {/* The step always says where it stands: no rounds set up used to be an empty space (SYN-028).
+              A round is optional — the interview is scheduled without one, for 60 minutes. */}
+          {rounds === "loading" && (
+            <div className="small" style={{ color: "var(--muted)" }}>Loading your interview rounds…</div>
+          )}
+          {rounds === "error" && (
+            <div className="small" role="alert" style={{ color: "var(--text-2)" }}>
+              Your interview rounds could not be loaded. You can schedule without a round (60 minutes), or{" "}
+              <button className="tsLink" onClick={() => roundsQuery.refetch()}>try again</button>.
+            </div>
+          )}
+          {rounds === "empty" && (
+            <div className="small" style={{ color: "var(--text-2)", lineHeight: 1.6 }}>
+              No interview rounds are set up yet. This interview will be scheduled without a round, for 60 minutes.
+              {" "}To add rounds, go to{" "}
+              {/* /settings opens on Interview rounds. Leaving closes this form; nothing has been saved yet. */}
+              <Link href="/settings" className="tsLink" onClick={onClose}>Settings → Interview rounds</Link>.
+            </div>
+          )}
           <div className="tsSched-rounds">
             {interviewTypes.map((r) => (
               <button key={r.id} className={`tsSched-round ${round === r.id ? "active" : ""}`} onClick={() => setRound(r.id)}>

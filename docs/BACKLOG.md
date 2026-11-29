@@ -87,7 +87,7 @@ artifact page, which is no longer updated.
 | SYN-025 | P3 | In progress | UX | Raw enum values shown to users |
 | SYN-026 | P3 | In progress | UX | Some dates bypass the shared date formatters |
 | SYN-027 | P3 | Done | Scheduling | Scheduler allows dates in the past |
-| SYN-028 | P3 | Open | Scheduling | Empty "Which round?" gives no hint |
+| SYN-028 | P3 | In progress | Scheduling | Empty "Which round?" gives no hint |
 | SYN-029 | P3 | Open | UX | Dangling separators and singular/plural mistakes |
 | SYN-030 | P3 | Open | Interviews | "Open Zoom" label for every meeting link |
 | SYN-031 | P3 | Open | UX | Console errors on several pages |
@@ -601,11 +601,15 @@ artifact page, which is no longer updated.
 - **PR:** https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/4 (SYN-002 + SYN-027) — merged 2026-10-26 as `38698d2`; deploy run 40229899579 `success`, migration 0010 applied on production (`interviews.timezone` present), `/health` ok.
 
 ### SYN-028 · Empty "Which round?" gives no hint
-**P3** · Scheduling · UX · Status: **Open** · Found 2026-10-24
+**P3** · Scheduling · UX · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** With no interview rounds configured, step 1 of the schedule modal is blank.
 - **Where:** `frontend/components/(recruiter)/ScheduleModal.tsx:132-140`.
 - **Done when:** it says no rounds exist and links to Settings → Interview rounds.
+- **Fix (2026-11-30):** step 1 always says where it stands. With no rounds: "No interview rounds are set up yet. This interview will be scheduled without a round, for 60 minutes. To add rounds, go to Settings → Interview rounds." — the link opens Settings on that section. While the rounds load: "Loading your interview rounds…". If the load fails: "Your interview rounds could not be loaded. You can schedule without a round (60 minutes), or try again." — never "no rounds", which would send a recruiter to create rounds that already exist. The link style `.tsLink` had no rule in the stylesheet; it has one now, so the two buttons that already used it also read as links.
+- **Tested:** 7 unit tests for the four states (`frontend/tests/rounds.test.ts`), among them: a failed load is an error, not "no rounds"; nothing is claimed during the first load; rounds already on hand stay while they are fetched again. Live, local app in Chrome: with the real rounds the step listed them; with the list request answered by an empty list in the browser, the message and the link showed, the Schedule button stayed enabled, and the link opened Settings on "Interview rounds"; with the request answered by a 500 the error text showed, and "try again" brought the rounds back.
+- **Limits:** the link relies on Settings opening on the Interview rounds section by default. Following it closes the form; what was typed is lost. The empty and failed states were produced in the browser, not by a company that really has no rounds.
+- **PR:** pending.
 
 ### SYN-029 · Dangling separators and singular/plural mistakes
 **P3** · UX · Cosmetic · Status: **Open** · Found 2026-10-24
