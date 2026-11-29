@@ -4,6 +4,8 @@ import { Icon } from "@/lib/icons";
 import { Card, Button, AIPill } from "@/components/ui";
 import { useFunnel, useTimeToHire, useAnalyticsSummary } from "@/hooks/queries/useAnalytics";
 import { FunnelChart, LineChart } from "./Dashboard";
+import { avgDaysToHire } from "@/lib/insights";
+import { stageLabel } from "@/lib/stages";
 
 const { useState: useS_an } = React;
 
@@ -17,7 +19,7 @@ function Analytics() {
   const totalCandidates = summary?.total_candidates ?? 0;
   const totalInterviews = summary?.total_interviews ?? 0;
   const totalHired = summary?.total_hired ?? 0;
-  const avgDays = summary?.avg_time_to_hire_days ? Math.round(summary.avg_time_to_hire_days) : null;
+  const avgDays = avgDaysToHire(summary);
 
   const kpis = [
     {
@@ -40,13 +42,13 @@ function Analytics() {
     },
     {
       label: "Time-to-hire",
-      val: avgDays ? `${avgDays} days` : '—',
+      val: avgDays !== null ? `${avgDays} ${avgDays === 1 ? 'day' : 'days'}` : '—',
       icon: <Icon.Clock size={15}/>,
-      sub: avgDays ? "avg. days to hire" : "no completed hires yet",
+      sub: avgDays !== null ? "avg. days to hire" : "no completed hires yet",
     },
   ];
 
-  const funnelStages = (funnelData ?? []).map(f => ({ stage: f.status, count: f.count, color: 'var(--primary)' }));
+  const funnelStages = (funnelData ?? []).map(f => ({ stage: stageLabel(f.status), count: f.count, color: 'var(--primary)' }));
   const hasFunnelData = funnelStages.some(f => f.count > 0);
 
   const trendPoints = (trendData ?? []).map(t => ({ month: t.month, days: t.avg_days }));
