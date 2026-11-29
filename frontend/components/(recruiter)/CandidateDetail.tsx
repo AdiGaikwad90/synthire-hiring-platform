@@ -78,6 +78,7 @@ function CandidateDetail({ candidateId }: { candidateId?: string }) {
 
   // 'processing' and 'failed' rows have no real name, score or stage to act on (SYN-008).
   const shown = candidateDisplay(apiCandidate);
+  const analysis = parseAiAnalysis(apiCandidate.ai_analysis);
 
   // Map API fields to the shape the UI expects
   const c = {
@@ -92,10 +93,9 @@ function CandidateDetail({ candidateId }: { candidateId?: string }) {
     skills: apiCandidate.technical_skills ?? [],
     experience: (apiCandidate.professional_experience as any[]) ?? [],
     education: (apiCandidate.education_details as any[]) ?? [],
-    ...(() => {
-      const { summary, strengths, concerns } = parseAiAnalysis(apiCandidate.ai_analysis);
-      return { ai_analysis: summary, strengths, concerns };
-    })(),
+    ai_analysis: analysis.summary,
+    strengths: analysis.strengths,
+    concerns: analysis.concerns,
     avatar: '',
     title: '',
     years: 0,

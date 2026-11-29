@@ -651,14 +651,16 @@ function CandidateQuickModal({ c, onClose, onProfile }: any) {
   const { data: detail, isPending, isError, refetch } = useCandidate(c.id);
   const updateStage = useUpdateCandidateStage();
   const analysis = parseAiAnalysis(detail?.ai_analysis);
-  const stage = detail?.status ?? c.stage;
+  // "None flagged." is only true of an analysis that could be read.
+  const readable = !!(analysis.summary || analysis.strengths.length || analysis.concerns.length);
+  // Once Shortlist has succeeded the stage is known, whatever a later refetch does.
+  const stage = updateStage.isSuccess ? "shortlisted" : detail?.status ?? c.stage;
   const scored = c.score != null;
 
   const flags = (items: string[]) =>
     isPending ? <div className="small" style={{ color: "var(--muted)" }}>Loading…</div>
-    : isError ? <div className="small" style={{ color: "var(--muted)" }}>Could not load. <button className="tsLink" onClick={() => refetch()}>Retry</button></div>
     : items.length ? items.map((s, i) => <div key={i} className="small" style={{ marginBottom: 4 }}>• {s}</div>)
-    : <div className="small" style={{ color: "var(--muted)" }}>{scored ? "None flagged." : "—"}</div>;
+    : <div className="small" style={{ color: "var(--muted)" }}>{isError || !scored ? "—" : readable ? "None flagged." : "Not available."}</div>;
 
   return (
     <Modal open={true} onClose={onClose} width={580}
@@ -699,7 +701,8 @@ function CandidateQuickModal({ c, onClose, onProfile }: any) {
       ) : (
         <div className="small" style={{ color: "var(--muted)" }}>No score was recorded for this candidate.</div>
       )}
-      <div style={{ marginTop: 24, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+      {isError && <ListLoadError what="the strengths and concerns" onRetry={() => refetch()}/>}
+      <div style={{ marginTop: isError ? 0 : 24, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
         <div className="tsFlagBox tsFlagBox-warn">
           <div className="tiny" style={{ color: "var(--warning)", marginBottom: 8, display: "flex", alignItems: "center", gap: 4 }}>
             <Icon.AlertTriangle size={11}/> Concerns
