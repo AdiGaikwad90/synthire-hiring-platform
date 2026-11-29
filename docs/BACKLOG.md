@@ -376,7 +376,7 @@ artifact page, which is no longer updated.
 - **Fix (2026-11-29):** the section is removed. Settings → Interview rounds no longer shows "Saved templates" (three invented templates with invented use counts), the "Save current as template" field, or the "Apply template" button in the header. None of them did anything, and there is no template record in the API or the database. The list of rounds and "Add round" are unchanged.
 - **Tested:** live, local app in Chrome: the Interview rounds panel shows the company's rounds and "Add round" only; no text with "template" in the panel (the Settings menu still lists the "Email templates" tab, SYN-037); "Add round" still opens its dialog. Frontend lint, typecheck and test:coverage pass (348 tests). No automated test: a `.tsx` component is Tier D, and the change is a deletion.
 - **Limits:** templates are not built. Two more dead or misleading controls on the same tab are logged as SYN-074.
-- **PR:** pending.
+- **PR:** [#24](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/24) — open, not merged.
 
 ### SYN-019 · Notification bell has a permanent unread dot and does nothing
 **P2** · Navigation · Fake content · Status: **Open** · Found 2026-10-24
