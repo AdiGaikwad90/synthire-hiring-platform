@@ -195,8 +195,9 @@ const StatCard = ({ label, value, icon, sub }: { label: string; value: React.Rea
 // three invented people for every account (SYN-011).
 const AIInsightsCard = () => {
   const router = useRouter();
-  const { data } = useCandidates({ status: "new", min_score: String(STRONG_SCORE), limit: "3" });
-  const insight = strongUnreviewedInsight(data?.pagination?.total, data?.items ?? []);
+  const { data, isError } = useCandidates({ status: "new", min_score: String(STRONG_SCORE), limit: "3" });
+  // A failed refresh keeps the old data in the cache; a count that may be stale is not shown.
+  const insight = isError ? null : strongUnreviewedInsight(data?.pagination?.total, data?.items ?? []);
   if (!insight) return null;
   return (
   <div className="tsCard ai-border" style={{ position: "relative", overflow: "hidden" }}>
@@ -209,9 +210,9 @@ const AIInsightsCard = () => {
         <span className="ai-text">{insight.count}</span> {insight.rest}
       </div>
       {insight.detail && (
-        <div className="small" style={{ color: "var(--text-2)", marginBottom: 18, maxWidth: 520 }}>{insight.detail}</div>
+        <div className="small" style={{ color: "var(--text-2)", maxWidth: 520 }}>{insight.detail}</div>
       )}
-      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 18 }}>
         <Button variant="ai" icon={<Icon.Sparkles size={14}/>} onClick={() => router.push("/candidates")}>Review candidates</Button>
       </div>
     </div>
