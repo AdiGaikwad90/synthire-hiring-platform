@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { readFileSync, readdirSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
+import { readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { ROOT, sourceFiles } from './source-files'
 
 /**
  * SYN-024 — a button that does nothing. The app had them on almost every
@@ -18,7 +18,6 @@ import { join, relative } from 'node:path'
  * so does one that calls a function with an empty body (SYN-074). A control
  * that is right as it is goes in EXCEPTIONS, with the reason.
  */
-const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
 /**
  * `file: the tag` → how many of it may stay, and why. The count is exact: one
@@ -28,14 +27,6 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const EXCEPTIONS: Record<string, { count: number; why: string }> = {
   'components/(auth)/LoginForm.tsx: <a>': { count: 2, why: 'Terms and Privacy, with no page to open — SYN-053' },
   'components/(auth)/SignupForm.tsx: <a style={{ color: "var(--primary-3)" }}>': { count: 2, why: 'Terms and Privacy, with no page to open — SYN-053' },
-}
-
-function sourceFiles(dir: string): string[] {
-  return readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name)
-    if (entry.isDirectory()) return sourceFiles(path)
-    return entry.name.endsWith('.tsx') ? [path] : []
-  })
 }
 
 /** Every opening tag of a control: read to the `>` that closes it, skipping `{…}` and strings. */

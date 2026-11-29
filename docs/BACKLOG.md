@@ -84,6 +84,7 @@ artifact page, which is no longer updated.
 | SYN-075 | P2 | In progress | Analytics | The time-to-hire trend runs backwards, and Analytics labels do not match their numbers |
 | SYN-076 | P2 | In progress | Landing | The landing page promises speeds, customers, plans and integrations that do not exist |
 | SYN-078 | P2 | Open | Pipeline | Kanban cards show a made-up interview time and a made-up interviewer |
+| SYN-080 | P2 | Open | Interviews | Interview notes say "Auto-saved" but nothing is saved |
 | SYN-024 | P3 | In progress | UX | Buttons that do nothing |
 | SYN-025 | P3 | In progress | UX | Raw enum values shown to users |
 | SYN-026 | P3 | In progress | UX | Some dates bypass the shared date formatters |
@@ -564,6 +565,14 @@ artifact page, which is no longer updated.
 - **Done when:** a card shows the time and the interviewer of the candidate's real interview, or shows neither.
 - **Source:** found by the claim check of SYN-025.
 
+### SYN-080 · Interview notes say "Auto-saved" but nothing is saved
+**P2** · Interviews · Fake content · Status: **Open** · Found 2026-11-30
+
+- **Problem:** On the interview page, 1.5 seconds after the interviewer types in the notes, the header shows "Auto-saved 1 min ago". Nothing was saved: the notes live in the page's memory only, and a reload or a closed tab loses them. The time is made by hand, shows "1 min ago" at once, and never changes. The notes reach the server only as part of the feedback, when it is submitted.
+- **Where:** `frontend/components/(interviewer)/InterviewConduct.tsx` (`savedAt`, the `setTimeout` that sets it, and the `tsNotes-saved` line).
+- **Done when:** the notes are really kept while the interviewer writes (and the line says when), or the line is gone and the page says the notes are sent with the feedback.
+- **Source:** found by the claim check of SYN-026.
+
 ## P3
 
 ### SYN-024 · Buttons that do nothing
@@ -597,9 +606,9 @@ artifact page, which is no longer updated.
 - **Problem:** Interview lists show "10/28/2026, 2:00:00 PM" and the candidate Activity tab "10/24/2026, 11:21:38 PM" via `toLocaleString()`, against the frontend rule to use `formatDateTime`.
 - **Where:** `frontend/components/(interviewer)/InterviewerHome.tsx:91`, `:118`, `:138`, `:158`; `frontend/components/(recruiter)/CandidateDetail.tsx:607-608`.
 - **Done when:** all go through `@/lib/utils` formatters.
-- **Fix (2026-11-30):** the four interview lists (today, upcoming, pending feedback, past) show their time through `formatDateTime()` — "Mon, Nov 30, 02:00 PM", not "11/30/2026, 2:00:00 PM". The scheduling calendar's header takes its month from a new `monthName()` in `@/lib/utils`; it used `toLocaleString('default', …)`, which follows the browser's language. The candidate Activity tab already used the shared formatters. A test now reads every component and fails on a date turned into text in place.
-- **Tested:** 4 new tests in `frontend/tests/utils.test.ts` (3 failed before): `monthName()` for 1–12 and for everything that is not a month number; no component under `components/` or `app/` calls `toLocaleDateString`, `toLocaleTimeString`, `toDateString`, `toUTCString`, or `toLocaleString` on a `new Date(…)`; the pattern catches those shapes and leaves a number's `toLocaleString()` alone. Live, local app in Chrome (browser in India): the Upcoming, Pending feedback and Past lists showed "Wed, Dec 9, 12:21 AM" for an interview stored as `2026-12-08T18:51:57.934Z`, and no date with slashes was left on the page; the calendar header read "November 2026", then "December 2026".
-- **Limits:** `formatDateTime()` shows no year, so an interview from another year reads like one from this year. Which interviews count as "today" still uses the UTC date (SYN-065). The scan matches `toLocaleString` only directly on `new Date(…)`: a date held in a variable and formatted with `toLocaleString()` would pass.
+- **Fix (2026-11-30):** the four interview lists (today, upcoming, pending feedback, past) show their time through the shared formatters, not "11/30/2026, 2:00:00 PM": upcoming as "Mon, Nov 30, 02:00 PM"; pending feedback and past as "Nov 16, 2026 · 02:00 PM", with the year, because they can be old; today's card shows the day beside its time badge. The scheduling calendar's header takes its month from a new `monthName()` in `@/lib/utils`; it used `toLocaleString('default', …)`, which follows the browser's language. The candidate Activity tab already used the shared formatters. A test now reads every component and fails on a date turned into text in place.
+- **Tested:** 5 new tests in `frontend/tests/utils.test.ts` (3 of the first 4 failed before): `monthName()` for 1–12 and for everything that is not a month number; no component under `components/` or `app/` calls `toLocaleDateString`, `toLocaleTimeString`, `toDateString`, `toUTCString`, `toTimeString`, `Intl.DateTimeFormat`, `toLocaleString` on a `new Date(…)`, or cuts `toISOString()`; the one exception (the UTC "today" of SYN-065) must still be there; the pattern catches 11 shapes and leaves a number's `toLocaleString()` and a comment alone. Live, local app in Chrome (browser in India): the Upcoming list showed "Wed, Dec 9, 12:21 AM" for an interview stored as `2026-12-08T18:51:57.934Z`, Pending feedback "Nov 27, 2026 · 02:00 PM · awaiting feedback", Past "Nov 16, 2026 · 02:00 PM", and no date with slashes was left on the page; the calendar header read "November 2026", then "December 2026".
+- **Limits:** the Upcoming list shows no year. Which interviews count as "today" still uses the UTC date (SYN-065). The scan reads one line at a time and only `.tsx` files under `components/` and `app/`: it misses a date held in a variable and formatted with `toLocaleString()`, a call split over two lines, and a date built by hand from `getMonth()` and `getDate()`. The interview page's "Auto-saved N min ago" is not a date problem: nothing is saved (SYN-080).
 - **PR:** pending.
 
 ### SYN-027 · Scheduler allows dates in the past
@@ -823,7 +832,7 @@ artifact page, which is no longer updated.
 **P3** · Interviews · Bug · Status: **Open** · Found 2026-10-26
 
 - **Problem:** The interviewer home decides which interviews are "today" by comparing `scheduled_at` with today's date in UTC, so for anyone not on UTC the Today tab and count are wrong for part of the day (in India, interviews between midnight and 5:30 AM local count as the previous day).
-- **Where:** `frontend/components/(interviewer)/InterviewerHome.tsx:23-24` (`new Date().toISOString().split('T')[0]` + `startsWith`).
+- **Where:** `frontend/components/(interviewer)/InterviewerHome.tsx:25-26` (`new Date().toISOString().split('T')[0]` + `startsWith`).
 - **Done when:** "today" is the viewer's local calendar day, with a test around midnight.
 
 ### SYN-066 · An interview less than 24 h away gets its "reminder" immediately

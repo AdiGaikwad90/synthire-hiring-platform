@@ -71,8 +71,7 @@ function InterviewConduct({ interviewId }: { interviewId?: string }) {
     stage: interview.status,
   };
 
-  const scheduledDate = new Date(interview.scheduled_at);
-  const formattedDate = formatDateTime(scheduledDate);
+  const formattedDate = formatDateTime(interview.scheduled_at);
 
   return (
     <div className="tsConduct">

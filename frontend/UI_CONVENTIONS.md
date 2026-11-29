@@ -175,8 +175,11 @@ violation before suspecting the code.
 
 ## 6. Formatting rules
 
-**Use `formatDate()` from `@/lib/utils`.** Do not call `toLocaleDateString()`
-in a component.
+**Use `formatDate()` from `@/lib/utils`.** Do not call `toLocaleDateString()`,
+`toLocaleTimeString()` or `toLocaleString()` on a date in a component, and do
+not build one with `Intl.DateTimeFormat` or by cutting `toISOString()`. A
+month's name for a calendar header is `monthName(n)`. `tests/utils.test.ts`
+reads every component and fails on a date turned into text in place.
 
 Bare `toLocaleDateString()` renders differently depending on the viewer's
 browser locale, so the same screen shows `9/6/2026` for one user and `06/09/2026`
