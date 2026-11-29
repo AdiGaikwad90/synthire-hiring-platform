@@ -58,7 +58,7 @@ artifact page, which is no longer updated.
 | SYN-060 | P1 | Done | Security | Production serves no security headers |
 | SYN-070 | P1 | In progress | Candidates | Lists show only the first 20 candidates |
 | SYN-072 | P1 | In progress | Interviews | Interview lists show only 20 interviews |
-| SYN-073 | P1 | Open | AI | The primary parsing model was removed by Workers AI; parsing runs on the fallback alone |
+| SYN-073 | P1 | In progress | AI | The primary parsing model was removed by Workers AI; parsing runs on the fallback alone |
 | SYN-010 | P2 | In progress | Dashboard | Dashboard header and stat cards are hardcoded |
 | SYN-011 | P2 | In progress | Dashboard | Dashboard AI Insights card is fake |
 | SYN-012 | P2 | In progress | Dashboard | Dashboard funnel, time-to-hire and today's interviews carry fake labels |
@@ -260,12 +260,16 @@ artifact page, which is no longer updated.
 - **Source:** found while fixing SYN-070.
 
 ### SYN-073 · The primary parsing model was removed by Workers AI; parsing runs on the fallback alone
-**P1** · AI · Bug · Status: **Open** · Found 2026-11-29
+**P1** · AI · Bug · Status: **In progress** · Found 2026-11-29
 
 - **Problem:** Workers AI answers `5028: @cf/meta/llama-3.1-8b-instruct-fp8 was deprecated on 2026-11-20` for the primary model of resume parsing, JD parsing and question generation. Every such call now fails on the primary first and succeeds only because the fallback (`@cf/meta/llama-3.3-70b-instruct-fp8-fast`) takes over, so there is no second model behind it: if the 70B fails or is removed too, parsing stops. Seen three times in the local dev log on 2026-11-29 (resume uploads and question generation all completed on the fallback). Production uses the same model names, so it is in the same state; not checked there.
 - **Where:** `LLM_MODEL_PRIMARY` in all three environments of `backend/wrangler.toml` (lines 26, 156, 262); `backend/src/services/ai/fallback.ts`; the model tables in the root `CLAUDE.md` and `backend/CLAUDE.md`.
 - **Done when:** the primary is a model that exists (check `npx wrangler ai models`), the fallback is equal or stronger and different from it, a live parse runs with no 5028 in the log, and the docs name the new pair. Consider an alert or a `/health` note when the primary fails on every call.
 - **Source:** found in the dev log while fixing SYN-016.
+- **Fix (2026-11-29):** the parsing chain (resume parsing, JD parsing, question generation) is now `@cf/meta/llama-3.3-70b-instruct-fp8-fast` first and `@cf/openai/gpt-oss-120b` second, in all three environments of `wrangler.toml`, in `wrangler.test.toml` and in the code defaults of `fallback.ts`. The 70B is the model that has done this work since the removal, so the output does not change; gpt-oss-120b is a second model behind it again. The scoring chain is unchanged. A new unit test, `backend/tests/unit/config/llm-models.test.ts`, reads the two config files and refuses a known removed model name, a chain whose two models are the same, environments that differ, and code defaults that differ from `wrangler.toml`.
+- **Tested:** the guard test failed on the old config (removed name; defaults) and passes now. Live, local app with real Workers AI calls: a resume upload was parsed by the 70B on the first try and scored by gpt-oss-120b (64%); question generation and a JD parse each ran on the 70B on the first try; the log has no 5028. Before the change, a trial with gpt-oss-120b as the parsing model parsed a resume, a JD and generated questions correctly, so the new fallback can do the work.
+- **Limits:** the catalogue is not checked at run time — the test knows only the names in its list, so the next removal shows first as a failed primary in the log (the chain then runs on the fallback, as it did here). No alert or `/health` note was built. The neuron budget counts a fixed estimate per operation, not per model; not changed. Production takes the new names with the next deploy; not checked there.
+- **PR:** pending.
 
 ## P2
 

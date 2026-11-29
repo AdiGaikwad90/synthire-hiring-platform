@@ -23,8 +23,12 @@ EMAIL_MAX_RETRIES = "3"
 # Verify names against `npx wrangler ai models` before changing — Workers AI
 # deprecates models (llama-3.1-8b-instruct-awq was removed 2026-05-30, which
 # broke JD parsing with error 5028).
-LLM_MODEL_PRIMARY  = "@cf/meta/llama-3.1-8b-instruct-fp8"
-LLM_MODEL_FALLBACK = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+# 2026-11-29 (SYN-073): llama-3.1-8b-instruct-fp8 was removed on 2026-11-20 while it
+# was the primary here; every call failed on it and ran on the fallback alone.
+# The 70B — which had been doing the work since — is now the primary, and
+# gpt-oss-120b (proven live for resume parsing, JD parsing and questions) backs it.
+LLM_MODEL_PRIMARY  = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+LLM_MODEL_FALLBACK = "@cf/openai/gpt-oss-120b"
 # Candidate scoring only — per-skill verdicts need a stronger model than parsing.
 # Benchmarked live: gpt-oss-120b 18/18 verdicts, ~105 Neurons/resume. See fallback.ts.
 LLM_SCORE_MODEL_PRIMARY  = "@cf/openai/gpt-oss-120b"
@@ -153,8 +157,12 @@ EMAIL_MAX_RETRIES = "3"
 # Verify names against `npx wrangler ai models` before changing — Workers AI
 # deprecates models (llama-3.1-8b-instruct-awq was removed 2026-05-30, which
 # broke JD parsing with error 5028).
-LLM_MODEL_PRIMARY  = "@cf/meta/llama-3.1-8b-instruct-fp8"
-LLM_MODEL_FALLBACK = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+# 2026-11-29 (SYN-073): llama-3.1-8b-instruct-fp8 was removed on 2026-11-20 while it
+# was the primary here; every call failed on it and ran on the fallback alone.
+# The 70B — which had been doing the work since — is now the primary, and
+# gpt-oss-120b (proven live for resume parsing, JD parsing and questions) backs it.
+LLM_MODEL_PRIMARY  = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+LLM_MODEL_FALLBACK = "@cf/openai/gpt-oss-120b"
 # Candidate scoring only — per-skill verdicts need a stronger model than parsing.
 # Benchmarked live: gpt-oss-120b 18/18 verdicts, ~105 Neurons/resume. See fallback.ts.
 LLM_SCORE_MODEL_PRIMARY  = "@cf/openai/gpt-oss-120b"
@@ -259,8 +267,12 @@ RESEND_FROM_EMAIL = "onboarding@resend.dev"     # needs a verified domain to rea
 # Verify names against `npx wrangler ai models` before changing — Workers AI
 # deprecates models (llama-3.1-8b-instruct-awq was removed 2026-05-30, which
 # broke JD parsing with error 5028).
-LLM_MODEL_PRIMARY  = "@cf/meta/llama-3.1-8b-instruct-fp8"
-LLM_MODEL_FALLBACK = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+# 2026-11-29 (SYN-073): llama-3.1-8b-instruct-fp8 was removed on 2026-11-20 while it
+# was the primary here; every call failed on it and ran on the fallback alone.
+# The 70B — which had been doing the work since — is now the primary, and
+# gpt-oss-120b (proven live for resume parsing, JD parsing and questions) backs it.
+LLM_MODEL_PRIMARY  = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+LLM_MODEL_FALLBACK = "@cf/openai/gpt-oss-120b"
 # Candidate scoring only — per-skill verdicts need a stronger model than parsing.
 # Benchmarked live: gpt-oss-120b 18/18 verdicts, ~105 Neurons/resume. See fallback.ts.
 LLM_SCORE_MODEL_PRIMARY  = "@cf/openai/gpt-oss-120b"

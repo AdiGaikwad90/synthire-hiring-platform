@@ -28,9 +28,10 @@ export const MAX_TOKENS_BY_OPERATION: Record<NeuronOperation, number> = {
 }
 
 const DEFAULT_CONFIG: LlmConfig = {
-  // Keep in sync with wrangler.toml. Workers AI removes models (the -awq
-  // variant was deprecated 2026-05-30); verify with `npx wrangler ai models`.
-  models: ['@cf/meta/llama-3.1-8b-instruct-fp8', '@cf/meta/llama-3.3-70b-instruct-fp8-fast'],
+  // Keep in sync with wrangler.toml (tests/unit/config/llm-models.test.ts checks it).
+  // Workers AI removes models — the 8B -awq variant on 2026-05-30, the 8B -fp8
+  // on 2026-11-20 (SYN-073); verify with `npx wrangler ai models list`.
+  models: ['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/openai/gpt-oss-120b'],
   temperature: 0.1,
   maxTokens: 2000,
 }
@@ -38,8 +39,8 @@ const DEFAULT_CONFIG: LlmConfig = {
 export function buildLlmConfig(env: Env): LlmConfig {
   return {
     models: [
-      env.LLM_MODEL_PRIMARY  ?? '@cf/meta/llama-3.1-8b-instruct-fp8',
-      env.LLM_MODEL_FALLBACK ?? '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+      env.LLM_MODEL_PRIMARY  ?? '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+      env.LLM_MODEL_FALLBACK ?? '@cf/openai/gpt-oss-120b',
     ],
     temperature: parseFloat(env.LLM_TEMPERATURE ?? '0.1'),
     maxTokens: parseInt(env.LLM_MAX_TOKENS ?? '2000', 10),
@@ -47,9 +48,9 @@ export function buildLlmConfig(env: Env): LlmConfig {
 }
 
 /**
- * Candidate scoring gets its own, stronger models. Parsing is extraction and
- * the 8B model does it well; per-skill verdicts are judgement, and the 8B
- * model never produced "transferable". Chosen by a live benchmark on two
+ * Candidate scoring gets its own order of the same two models. Per-skill
+ * verdicts are judgement: the 8B model that used to parse (removed by Workers
+ * AI, SYN-073) never produced "transferable". Chosen by a live benchmark on two
  * resumes x 3 runs: gpt-oss-120b 18/18 verdicts, identical every run, ~105
  * Neurons a resume; llama-3.3-70b 16/18 at ~97 — so it is the fallback.
  */

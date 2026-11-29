@@ -86,13 +86,13 @@ Public routes: `POST /api/auth/signup`, `/login`, `/refresh`, `/logout`, `GET /a
 
 | Used for | Primary | Fallback | Vars |
 |---|---|---|---|
-| Parsing, questions | `@cf/meta/llama-3.1-8b-instruct-fp8` | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` | `LLM_MODEL_*` |
+| Parsing, questions | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` | `@cf/openai/gpt-oss-120b` | `LLM_MODEL_*` |
 | Candidate scoring | `@cf/openai/gpt-oss-120b` | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` | `LLM_SCORE_MODEL_*` |
 
 Scoring uses `buildScoringLlmConfig()`. Picked by a live benchmark (two resumes
 × 3 runs): gpt-oss-120b got 18/18 skill verdicts right, identical every run, at
-~105 Neurons a resume; llama-3.3-70b 16/18 at ~97; the 8B model never produced a
-`transferable` verdict. gpt-oss replies in chat-completions shape (`choices[0]`,
+~105 Neurons a resume; llama-3.3-70b 16/18 at ~97; llama-3.1-8b (removed by
+Workers AI on 2026-11-20) never produced a `transferable` verdict. gpt-oss replies in chat-completions shape (`choices[0]`,
 no `response`) — `callWorkersAI()` reads both. DeepSeek V4 Flash and GLM-5.3
 Flash need the paid Workers plan.
 
@@ -115,8 +115,8 @@ no such table: quota_usage` warnings appear on every request:
   before blaming the model.
 - **Do not add Workers AI JSON Mode** (`response_format: json_schema`). The docs
   list "Llama 3.1 8B variants" as supported, but both models here reject it:
-  the 8B returns error 5025 "doesn't support JSON Schema", the 70B returns an
-  upstream internal error. Valid JSON comes from an adequate budget plus
+  the 8B (since removed) returned error 5025 "doesn't support JSON Schema", the
+  70B returns an upstream internal error. Valid JSON comes from an adequate budget plus
   `extractJson()` and Zod validation.
 - `extractJson()` strips ``` fences and finds the first balanced `{...}`/`[...]` — smaller models routinely wrap JSON in prose.
 - **Neurons budget** (`src/services/budget/neurons.ts`): checked *before* any model runs, deducted only on success. Costs per call — `LLM_PARSE` 100, `LLM_SCORE` 150, `LLM_QUESTIONS` 80, `EMBEDDING` 3. Daily key `neurons:daily:YYYY-MM-DD`, expires at midnight UTC. Over budget throws 503 and does **not** fall through to the next model.
@@ -154,7 +154,7 @@ If the LLM ignores the v2 sub-dimension structure, `rollupDimension()` falls bac
 
 `POST /api/candidates/upload` validates (magic bytes, size), creates the row as `queued`, stores the file in R2, records `resume_url`, sends a `process-resume` message to `RESUME_QUEUE`, and returns **202** `{ candidateId }`. The client polls `GET /api/candidates/:id`.
 
-The `queue()` consumer (`src/queue/`) runs `processResume`: parse (8B) → score (gpt-oss-120b) → `complete`. It is idempotent (finished or deleted candidates are skipped) and resumable (a candidate with `parsed_resume` skips parsing). `classifyFailure` decides: permanent (unreadable/missing file, missing job) → `error` + ack; AI budget exhausted → retry at the UTC reset; anything else → retry after 30 s / 120 s / 600 s. After 3 retries the message goes to the DLQ, whose consumer marks the row `error`. Any retry puts the row back to `queued`. Statuses: `queued` → `parsing` → `scoring` → `complete` | `error`.
+The `queue()` consumer (`src/queue/`) runs `processResume`: parse (llama-3.3-70b) → score (gpt-oss-120b) → `complete`. It is idempotent (finished or deleted candidates are skipped) and resumable (a candidate with `parsed_resume` skips parsing). `classifyFailure` decides: permanent (unreadable/missing file, missing job) → `error` + ack; AI budget exhausted → retry at the UTC reset; anything else → retry after 30 s / 120 s / 600 s. After 3 retries the message goes to the DLQ, whose consumer marks the row `error`. Any retry puts the row back to `queued`. Statuses: `queued` → `parsing` → `scoring` → `complete` | `error`.
 
 `DELETE /api/candidates/:id` deletes the row and sends `purge-candidate`; `purgeCandidateArtifacts` removes the R2 file (with accounting), the vector and `questions:{id}`. If the send fails it purges inline. In the same transaction as the row, `deleteCandidate()` removes the `pending` rows of `email_queue` whose `template_data.interviewId` is one of the candidate's interviews — the schema cascades the interviews away, and a reminder left in the queue would be sent about an interview that no longer exists (SYN-017). Any new email type tied to an interview must carry `interviewId` in its template data for this to cover it.
 

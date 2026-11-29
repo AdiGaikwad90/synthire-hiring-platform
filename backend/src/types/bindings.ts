@@ -33,8 +33,8 @@ export interface Env {
   ALLOWED_FILE_TYPES: string         // default: "pdf,docx" (comma-separated)
 
   // LLM — Workers AI native models (change in wrangler.toml without touching code)
-  LLM_MODEL_PRIMARY: string          // default: "@cf/meta/llama-3.1-8b-instruct-fp8"   (parsing, questions)
-  LLM_MODEL_FALLBACK: string         // default: "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+  LLM_MODEL_PRIMARY: string          // default: "@cf/meta/llama-3.3-70b-instruct-fp8-fast" (parsing, questions)
+  LLM_MODEL_FALLBACK: string         // default: "@cf/openai/gpt-oss-120b"
   LLM_SCORE_MODEL_PRIMARY?: string   // default: "@cf/openai/gpt-oss-120b"   (candidate scoring)
   LLM_SCORE_MODEL_FALLBACK?: string  // default: "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
   LLM_TEMPERATURE: string            // default: "0.1"

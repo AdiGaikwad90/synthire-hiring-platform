@@ -112,15 +112,18 @@ LLM calls go through Workers AI (not OpenRouter) with a two-model fallback chain
 
 | Used for | Primary | Fallback |
 |---|---|---|
-| Parsing, questions | `@cf/meta/llama-3.1-8b-instruct-fp8` | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` |
+| Parsing, questions | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` | `@cf/openai/gpt-oss-120b` |
 | Candidate scoring | `@cf/openai/gpt-oss-120b` | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` |
 
 **The fallback must be equal or stronger than the primary.** The chain exists for
 invalid-JSON and schema failures, and a weaker model is less likely to fix those.
 Falling back to `llama-3.2-3b` did exactly that and produced "All AI models
 exhausted". **Workers AI removes models** — `llama-3.1-8b-instruct-awq` was
-deprecated 2026-05-30 and broke JD parsing with error 5028. Verify names against
-`npx wrangler ai models` before changing them.
+removed 2026-05-30 and broke JD parsing with error 5028; `llama-3.1-8b-instruct-fp8`
+was removed 2026-11-20 while it was the primary, and parsing ran on the fallback
+alone until SYN-073. Verify names against `npx wrangler ai models list` before
+changing them; `backend/tests/unit/config/llm-models.test.ts` refuses a known
+removed name and a chain whose two models are the same.
 
 Invalid JSON or schema failure → next model. Hard stop at `NEURONS_DAILY_LIMIT` (10000/day prod) → throws 503. See `backend/src/services/ai/fallback.ts`.
 

@@ -417,7 +417,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P1",
    "area": "AI",
    "type": "Bug",
-   "status": "open",
+   "status": "in_progress",
    "found": "2026-11-29",
    "updated": "2026-11-29",
    "problem": "Workers AI answers \"5028: @cf/meta/llama-3.1-8b-instruct-fp8 was deprecated on 2026-11-20\" for the primary model of resume parsing, JD parsing and question generation. Every call fails on the primary and succeeds only on the fallback, so there is no second model behind it. Seen in the local dev log; production uses the same model names.",
@@ -1356,6 +1356,14 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-29T16:30:00.000Z",
+   "text": "SYN-073 in progress: parsing, JD parsing and questions now run on llama-3.3-70b first with gpt-oss-120b behind it; a config test refuses a removed model name; waiting for review. SYN-003: PR #22 opened.",
+   "ids": [
+    "SYN-073",
+    "SYN-003"
+   ]
+  },
   {
    "at": "2026-11-29T15:30:00.000Z",
    "text": "SYN-003 in progress: a recruiter can invite an interviewer by email; the invitee sets a password from the emailed link and joins the same company as an interviewer; waiting for review. SYN-017: PR #21 opened.",
