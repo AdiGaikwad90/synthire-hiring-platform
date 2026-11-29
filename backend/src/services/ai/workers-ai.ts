@@ -2,10 +2,10 @@ import type { Ai } from '@cloudflare/workers-types'
 
 /**
  * NOTE: do not add Workers AI JSON Mode (`response_format: json_schema`) here.
- * The docs list "Llama 3.1 8B variants" as supported, but the models this
- * project uses reject it:
+ * The docs list "Llama 3.1 8B variants" as supported, but it failed when tried:
  *   @cf/meta/llama-3.1-8b-instruct-fp8      -> error 5025 "doesn't support JSON Schema" (model since removed)
  *   @cf/meta/llama-3.3-70b-instruct-fp8-fast -> upstream internal error
+ *   @cf/openai/gpt-oss-120b                  -> not tried
  * Valid JSON is achieved instead with an adequate token budget (see
  * MAX_TOKENS_BY_OPERATION) plus extractJson() and Zod validation.
  */

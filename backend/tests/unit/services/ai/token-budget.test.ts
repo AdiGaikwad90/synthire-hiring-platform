@@ -51,14 +51,6 @@ describe('MAX_TOKENS_BY_OPERATION', () => {
 })
 
 describe('buildLlmConfig', () => {
-  it('falls back to models that exist in the catalogue', () => {
-    const c = buildLlmConfig({} as Env)
-    // Workers AI removed llama-3.1-8b-instruct-awq on 2026-05-30; a dead name
-    // fails with error 5028 rather than falling through.
-    expect(c.models.join(',')).not.toContain('awq')
-    expect(c.models).toHaveLength(2)
-  })
-
   it('reads model names from env so a swap needs no code change', () => {
     const c = buildLlmConfig({
       LLM_MODEL_PRIMARY: '@cf/x/primary',

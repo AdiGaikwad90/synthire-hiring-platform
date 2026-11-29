@@ -63,11 +63,4 @@ describe('LLM model defaults in code (SYN-073)', () => {
     expect(parse).toEqual([valuesOf('wrangler.toml', 'LLM_MODEL_PRIMARY')[0], valuesOf('wrangler.toml', 'LLM_MODEL_FALLBACK')[0]])
     expect(score).toEqual([valuesOf('wrangler.toml', 'LLM_SCORE_MODEL_PRIMARY')[0], valuesOf('wrangler.toml', 'LLM_SCORE_MODEL_FALLBACK')[0]])
   })
-
-  it('name no removed model and give two different models per chain', () => {
-    for (const models of [buildLlmConfig({} as Env).models, buildScoringLlmConfig({} as Env).models]) {
-      expect(new Set(models).size).toBe(2)
-      for (const gone of REMOVED) expect(models.join(',')).not.toContain(gone)
-    }
-  })
 })

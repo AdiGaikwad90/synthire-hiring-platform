@@ -423,7 +423,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "Workers AI answers \"5028: @cf/meta/llama-3.1-8b-instruct-fp8 was deprecated on 2026-11-20\" for the primary model of resume parsing, JD parsing and question generation. Every call fails on the primary and succeeds only on the fallback, so there is no second model behind it. Seen in the local dev log; production uses the same model names.",
    "where": "`LLM_MODEL_PRIMARY` in `backend/wrangler.toml` (all three environments), `backend/src/services/ai/fallback.ts`, the model tables in `CLAUDE.md` and `backend/CLAUDE.md`",
    "done_when": "The primary is a model that exists, the fallback is equal or stronger and different, a live parse logs no 5028, and the docs name the new pair.",
-   "pr": "",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/23",
    "source": "Found in the dev log while fixing SYN-016"
   },
   {

@@ -27,15 +27,11 @@ export const MAX_TOKENS_BY_OPERATION: Record<NeuronOperation, number> = {
   EMBEDDING: 0,
 }
 
-const DEFAULT_CONFIG: LlmConfig = {
-  // Keep in sync with wrangler.toml (tests/unit/config/llm-models.test.ts checks it).
-  // Workers AI removes models — the 8B -awq variant on 2026-05-30, the 8B -fp8
-  // on 2026-11-20 (SYN-073); verify with `npx wrangler ai models list`.
-  models: ['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/openai/gpt-oss-120b'],
-  temperature: 0.1,
-  maxTokens: 2000,
-}
-
+/**
+ * The defaults must equal wrangler.toml (tests/unit/config/llm-models.test.ts
+ * checks it). Workers AI removes models — the 8B -awq variant on 2026-05-30,
+ * the 8B -fp8 on 2026-11-20 (SYN-073); verify with `npx wrangler ai models list`.
+ */
 export function buildLlmConfig(env: Env): LlmConfig {
   return {
     models: [
@@ -87,7 +83,7 @@ export async function callWithFallback(
   messages: WorkersAIRequest['messages'],
   validateFn: (parsed: unknown) => boolean,
   operation: NeuronOperation,
-  config: LlmConfig = DEFAULT_CONFIG
+  config: LlmConfig
 ): Promise<unknown> {
   // Hard stop — check budget before attempting any model
   await checkNeuronBudget(kv, operation, neuronConfig)
