@@ -257,7 +257,7 @@ describe('every formatter — a database timestamp without a zone is UTC', () =>
 /**
  * SYN-026 — the scheduling calendar named its month with
  * `toLocaleString('default', …)`, which follows the browser's language: a
- * French browser showed "novembre" in an English screen.
+ * French browser would show "novembre" in an English screen.
  */
 describe('monthName', () => {
   it('names a month by its number, 1 to 12, in English whatever the browser\'s language', () => {
