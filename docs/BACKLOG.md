@@ -85,6 +85,9 @@ artifact page, which is no longer updated.
 | SYN-076 | P2 | In progress | Landing | The landing page promises speeds, customers, plans and integrations that do not exist |
 | SYN-078 | P2 | In progress | Pipeline | Kanban cards show a made-up interview time and a made-up interviewer |
 | SYN-080 | P2 | Open | Interviews | Interview notes say "Auto-saved" but nothing is saved |
+| SYN-082 | P2 | Open | Interviews | The interview page names whoever is looking as the interviewer |
+| SYN-083 | P2 | Open | Auth | The sign-up page promises a 14-day trial, and "Remember me for 30 days" does nothing |
+| SYN-085 | P2 | Open | UX | Four labels say more than the data behind them |
 | SYN-024 | P3 | In progress | UX | Buttons that do nothing |
 | SYN-025 | P3 | In progress | UX | Raw enum values shown to users |
 | SYN-026 | P3 | In progress | UX | Some dates bypass the shared date formatters |
@@ -125,6 +128,7 @@ artifact page, which is no longer updated.
 | SYN-077 | P3 | Open | Landing | The landing page does not fit a phone screen |
 | SYN-079 | P3 | Open | Jobs | A job's education requirement cannot be cleared once it is set |
 | SYN-081 | P3 | Open | Settings | Settings shows a failed load of the interview rounds as "no rounds" |
+| SYN-084 | P3 | Open | Settings | A round's "Interviewer role" is never saved, and "Required" is not enforced |
 
 ---
 
@@ -566,8 +570,8 @@ artifact page, which is no longer updated.
 - **Done when:** a card shows the time and the interviewer of the candidate's real interview, or shows neither.
 - **Source:** found by the claim check of SYN-025.
 - **Fix (2026-11-30):** both lines are removed. A card shows what a candidate row carries — name, location, score, skills — and a candidate row carries no interview. A new test reads every component and fails on a person's name written into an `<Avatar>` or a clock time written into the page; the two sample cards beside the sign-in and sign-up forms are its listed exceptions (SYN-040).
-- **Tested:** `frontend/tests/no-invented-data.test.ts`, 4 tests (1 failed before): no component outside the listed illustrations names a person on an avatar or prints a clock time; each illustration has exactly the lines it is listed with; the patterns catch the two shapes and leave real data, an example in a text box and a comment alone. Live, local app in Chrome: the board's Scheduled card (one candidate) showed name, location, score and skills, and no time; no "Tomorrow" and no "John Smith" on the page. The In Progress column was empty locally.
-- **Limits:** the card now says nothing about the interview. Showing the real time and interviewer needs the candidate's interview on the board (the interview list is one request away) — not built. The test sees a literal name on an avatar and a clock time; it cannot see an invented number or sentence.
+- **Tested:** `frontend/tests/no-invented-data.test.ts`, 4 tests (1 failed before): no component outside the listed illustrations names a person on an avatar or prints a clock time; each illustration has exactly the lines it is listed with; the patterns catch the two shapes (7 examples) and leave real data, an example in a text box and a comment alone (5 examples). Live, local app in Chrome: the board's Scheduled card (one candidate) showed name, location, score and skills, and no time; no "Tomorrow" and no "John Smith" on the page. The In Progress column was empty locally.
+- **Limits:** the card now says nothing about the interview. Showing the real time and interviewer is more than one request: the interview list has no filter by candidate and carries the interviewer's id or address, not a name; a candidate in Scheduled can have no interview or several (the stage is not tied to one, SYN-034); and In Progress means nothing about an interview. Not built. The test reads one line at a time and sees a literal name on an avatar and a 12-hour clock time; it cannot see a name held in a variable or shown without an avatar, "Tomorrow" with no time, a date, a number or a sentence. The review found more text of this kind on other screens: SYN-082, SYN-083, SYN-084, SYN-085.
 - **PR:** pending.
 
 ### SYN-080 · Interview notes say "Auto-saved" but nothing is saved
@@ -577,6 +581,30 @@ artifact page, which is no longer updated.
 - **Where:** `frontend/components/(interviewer)/InterviewConduct.tsx` (`savedAt`, the `setTimeout` that sets it, and the `tsNotes-saved` line).
 - **Done when:** the notes are really kept while the interviewer writes (and the line says when), or the line is gone and the page says the notes are sent with the feedback.
 - **Source:** found by the claim check of SYN-026.
+
+### SYN-082 · The interview page names whoever is looking as the interviewer
+**P2** · Interviews · Wrong data · Status: **Open** · Found 2026-11-30
+
+- **Problem:** The header of the interview page reads "Interviewer: <name>", and the name is the signed-in user's. A recruiter who opens an interview from the dashboard sees their own name as the interviewer; the person the interview is assigned to (`interviewer_id`, or the invited `interviewer_email`) is not shown.
+- **Where:** `frontend/components/(interviewer)/InterviewConduct.tsx` (`Interviewer: {user?.name ?? 'You'}`).
+- **Done when:** the header names the interviewer the interview is assigned to (or the invited address), whoever is looking.
+- **Source:** found by the claim check of SYN-078.
+
+### SYN-083 · The sign-up page promises a 14-day trial, and "Remember me for 30 days" does nothing
+**P2** · Auth · Fake content · Status: **Open** · Found 2026-11-30
+
+- **Problem:** The sign-up form says "Start your 14-day trial — no credit card required." The product has no trial and no billing (the landing page's same claim went with SYN-076). The sign-in form has a "Remember me for 30 days" checkbox whose value is never read: a session lasts the same either way.
+- **Where:** `frontend/components/(auth)/SignupForm.tsx` (`tsLogin-formSub`), `frontend/components/(auth)/LoginForm.tsx` (`remember`).
+- **Done when:** the sign-up line says only what is true, and the checkbox works or is gone.
+- **Source:** found by the claim check of SYN-078.
+
+### SYN-085 · Four labels say more than the data behind them
+**P2** · UX · Misleading · Status: **Open** · Found 2026-11-30
+
+- **Problem:** (1) The dashboard card "Top candidates this week" lists the highest-scored candidates of all time; nothing filters by week. (2) The bar on a job card is the candidate count × 10%, so it is full at ten candidates — a scale that means nothing. (3) A candidate's Activity tab says "<name> submitted application" at the time the row was created; a recruiter uploaded the resume, the candidate submitted nothing. (4) The interview page calls its ratings "Round-specific" and "Round-specific scoring" when a round is set, but the four categories are the same for every round.
+- **Where:** `frontend/components/(recruiter)/Dashboard.tsx`, `frontend/components/(recruiter)/Jobs.tsx` (job card), `frontend/components/(recruiter)/CandidateDetail.tsx` (Activity), `frontend/components/(interviewer)/InterviewConduct.tsx`.
+- **Done when:** each label says what the data is, or the data is made to match the label.
+- **Source:** found by the claim check of SYN-078.
 
 ## P3
 
@@ -899,6 +927,14 @@ artifact page, which is no longer updated.
 - **Where:** `frontend/components/(recruiter)/Settings.tsx` (`useInterviewTypes()` — `isLoading` only, no error state).
 - **Done when:** a failed load shows an error with a way to retry, never the empty state.
 - **Source:** found by the claim check of SYN-028.
+
+### SYN-084 · A round's "Interviewer role" is never saved, and "Required" is not enforced
+**P3** · Settings · No-op · Status: **Open** · Found 2026-11-30
+
+- **Problem:** The dialog for an interview round has an "Interviewer role" dropdown. It always opens on "Recruiter", and the choice is not sent to the API — it is lost on save. The same dialog says "Required rounds can't be skipped for any candidate."; nothing enforces that: an interview can be scheduled without any round.
+- **Where:** `frontend/components/(recruiter)/Settings.tsx` (`draft.interviewer`, the "Required round" text). The API has no field for the role.
+- **Done when:** the dropdown is saved and shown, or is gone; and the "Required" text says what the setting does.
+- **Source:** found by the claim check of SYN-078.
 ---
 
 ## Imported from production-readiness.md (2026-10-25)
