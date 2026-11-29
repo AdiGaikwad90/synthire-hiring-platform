@@ -89,7 +89,7 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
     ├── stages.ts             # the candidate stages, their names, filter options and badge tone (pure, tested)
     ├── candidate-display.ts  # a candidate row's state, display name and score — null until scored (pure, tested)
     ├── invitation.ts         # the schedule form's default message to the candidate + its length limit (pure, tested)
-    ├── insights.ts           # the dashboard's insight sentence, built from the API's count and top rows; null = no card (pure, tested)
+    ├── insights.ts           # dashboard figures from API data: the insight sentence (null = no card) and avgDaysToHire() (pure, tested)
     ├── paging.ts             # fetchAllPages(): loads a whole list from a paged endpoint — complete or an error (pure, tested)
     ├── upload-status.ts      # resume upload-row state transitions (pure, tested)
     ├── security-headers.ts   # CSP + framing/HSTS headers, applied by middleware.ts (pure, tested)

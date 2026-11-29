@@ -41,7 +41,7 @@ function Dashboard() {
   // The funnel and time-to-hire are all-time figures; nothing here is per period (SYN-012).
   const funnelTotal = funnelData?.reduce((sum, f) => sum + f.count, 0);
   const daysToHire = avgDaysToHire(summaryData);
-  const todaysInterviews = [...(interviewsData?.items ?? [])].sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at));
+  const todaysInterviews = [...(interviewsData?.items ?? [])].sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at));
 
   const stats = [
     { label: "Active jobs", value: summaryData?.active_jobs ?? '—', icon: <Icon.Briefcase size={16}/>, sub: "open now" },
