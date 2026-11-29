@@ -433,9 +433,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P2",
    "area": "Dashboard",
    "type": "Fake content",
-   "status": "open",
+   "status": "in_progress",
    "found": "2026-10-24",
-   "updated": "2026-10-24",
+   "updated": "2026-11-29",
    "problem": "The card names \"Marcus Chen, Priya Sharma, and Diego Vargas\", a \"Senior Software Engineer\" role, \"above 85%\" and \"Updated 4 min ago\" for every account. \"Dismiss\" does nothing.",
    "where": "`frontend/components/(recruiter)/Dashboard.tsx:191-211`.",
    "done_when": "the card shows insight computed from the account's data, or is hidden.",
@@ -1340,6 +1340,13 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-29T13:05:00.000Z",
+   "text": "SYN-011 in progress: the dashboard's AI Insights card now states a real count of strong candidates still waiting for review, or is not shown; waiting for review.",
+   "ids": [
+    "SYN-011"
+   ]
+  },
   {
    "at": "2026-11-29T12:40:00.000Z",
    "text": "SYN-010 in progress: the dashboard header and stat cards now show the account's real numbers; fix tested locally and waiting for review. SYN-072: PR #13 opened.",

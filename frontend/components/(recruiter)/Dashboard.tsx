@@ -10,6 +10,7 @@ import { candidateDisplay } from "@/lib/candidate-display";
 import { ResumeBatchModal } from "./ResumeBatchModal";
 import { formatDateLong, formatTime, localDayRange } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
+import { STRONG_SCORE, strongUnreviewedInsight } from "@/lib/insights";
 
 // Dashboard screen
 function Dashboard() {
@@ -181,23 +182,29 @@ const StatCard = ({ label, value, icon, sub }: { label: string; value: React.Rea
 );
 
 // ----- AI Insights card -----
-const AIInsightsCard = () => { const router = useRouter(); return (
+// One statement the data supports: strong scores still waiting in New. Not
+// shown when there is none, or while it is unknown — the card used to name
+// three invented people for every account (SYN-011).
+const AIInsightsCard = () => {
+  const router = useRouter();
+  const { data } = useCandidates({ status: "new", min_score: String(STRONG_SCORE), limit: "3" });
+  const insight = strongUnreviewedInsight(data?.pagination?.total, data?.items ?? []);
+  if (!insight) return null;
+  return (
   <div className="tsCard ai-border" style={{ position: "relative", overflow: "hidden" }}>
     <div style={{ position: "absolute", inset: 0, background: "radial-gradient(400px 200px at 0% 0%, rgba(168,85,247,0.18), transparent 60%), radial-gradient(400px 200px at 100% 100%, rgba(59,130,246,0.12), transparent 60%)", pointerEvents: "none" }}/>
     <div style={{ padding: 24, position: "relative" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14 }}>
         <AIPill>AI Insights</AIPill>
-        <span className="small" style={{ color: "var(--muted)" }}>Updated 4 min ago</span>
       </div>
       <div style={{ fontSize: 17, fontWeight: 500, marginBottom: 4 }}>
-        <span className="ai-text">3 high-potential candidates</span> match your <b>Senior Software Engineer</b> role above 85%.
+        <span className="ai-text">{insight.count}</span> {insight.rest}
       </div>
-      <div className="small" style={{ color: "var(--text-2)", marginBottom: 18, maxWidth: 520 }}>
-        Marcus Chen, Priya Sharma, and Diego Vargas all have strong React + Python + AWS overlap with the role’s required stack. Diego additionally has prior Stripe payments experience.
-      </div>
+      {insight.detail && (
+        <div className="small" style={{ color: "var(--text-2)", marginBottom: 18, maxWidth: 520 }}>{insight.detail}</div>
+      )}
       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
         <Button variant="ai" icon={<Icon.Sparkles size={14}/>} onClick={() => router.push("/candidates")}>Review candidates</Button>
-        <Button variant="ghost" size="md">Dismiss</Button>
       </div>
     </div>
   </div>

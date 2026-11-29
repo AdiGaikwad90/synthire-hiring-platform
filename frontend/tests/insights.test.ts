@@ -1,0 +1,77 @@
+import { describe, it, expect } from 'vitest'
+import { STRONG_SCORE, strongUnreviewedInsight } from '@/lib/insights'
+
+/**
+ * SYN-011 — the dashboard's "AI Insights" card named three invented people and
+ * an invented role for every account. The card now states one thing the data
+ * supports: how many scored candidates are strong and still not reviewed.
+ */
+const c = (name: string, overall_score: number | null, processing_status = 'complete') => ({ name, overall_score, processing_status })
+
+describe('strongUnreviewedInsight — happy path', () => {
+  it('counts the strong candidates and names the highest three with their scores', () => {
+    const got = strongUnreviewedInsight(7, [c('Marcus Lee', 92), c('Priya Raman', 88.4), c('Dana Cho', 86)])
+    expect(got).toEqual({
+      count: '7 candidates',
+      rest: `scored ${STRONG_SCORE}% or more and are still waiting for review.`,
+      detail: 'Highest: Marcus Lee (92%), Priya Raman (88%) and Dana Cho (86%).',
+    })
+  })
+})
+
+describe('strongUnreviewedInsight — positive variants', () => {
+  it('uses the singular for one candidate', () => {
+    expect(strongUnreviewedInsight(1, [c('Marcus Lee', 92)])).toEqual({
+      count: '1 candidate',
+      rest: `scored ${STRONG_SCORE}% or more and is still waiting for review.`,
+      detail: 'Highest: Marcus Lee (92%).',
+    })
+  })
+
+  it('joins two names with "and"', () => {
+    expect(strongUnreviewedInsight(2, [c('A B', 90), c('C D', 85)])?.detail).toBe('Highest: A B (90%) and C D (85%).')
+  })
+
+  it('names at most three, even when given more', () => {
+    const got = strongUnreviewedInsight(9, [c('A', 99), c('B', 98), c('C', 97), c('D', 96)])
+    expect(got?.detail).toBe('Highest: A (99%), B (98%) and C (97%).')
+  })
+})
+
+describe('strongUnreviewedInsight — boundaries', () => {
+  it('rounds a score the way the score pill does', () => {
+    expect(strongUnreviewedInsight(1, [c('A', 80.5)])?.detail).toBe('Highest: A (81%).')
+  })
+})
+
+describe('strongUnreviewedInsight — empty', () => {
+  it('has nothing to say when no candidate qualifies', () => {
+    expect(strongUnreviewedInsight(0, [])).toBeNull()
+  })
+
+  it('has nothing to say while the count is unknown', () => {
+    expect(strongUnreviewedInsight(undefined, [])).toBeNull()
+    expect(strongUnreviewedInsight(undefined, [c('A', 99)])).toBeNull()
+  })
+
+  it('gives the count without names when the rows have not arrived', () => {
+    expect(strongUnreviewedInsight(4, [])).toEqual({
+      count: '4 candidates',
+      rest: `scored ${STRONG_SCORE}% or more and are still waiting for review.`,
+      detail: '',
+    })
+  })
+})
+
+describe('strongUnreviewedInsight — invalid input', () => {
+  it('never prints a placeholder name or a missing score', () => {
+    // A row with no real name or no score cannot be "highest"; it is left out.
+    const got = strongUnreviewedInsight(3, [c('Processing...', null, 'pending'), c('Unknown Candidate', 90), c('Dana Cho', 86)])
+    expect(got?.detail).toBe('Highest: Unknown candidate (90%) and Dana Cho (86%).')
+  })
+
+  it('treats a negative or fractional count as nothing to say', () => {
+    expect(strongUnreviewedInsight(-1, [])).toBeNull()
+    expect(strongUnreviewedInsight(Number.NaN, [])).toBeNull()
+  })
+})

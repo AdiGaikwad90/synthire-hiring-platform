@@ -275,3 +275,64 @@ describe('GET /api/candidates — paging through the whole list (SYN-070)', () =
 
   // Error contract (401, other company) is covered by the stage-filter block above and by role-scoping.test.ts.
 })
+
+/**
+ * SYN-011. The dashboard's insight card asks for "strong candidates still in
+ * New" as `?status=new&min_score=80&limit=3` and prints the total and the
+ * first rows. These pin what it relies on; the filters existed before.
+ */
+describe('GET /api/candidates?status=&min_score= — strong candidates in a stage (SYN-011)', () => {
+  type Body = { data: { items: { id: string; overall_score: number | null }[]; pagination: { total: number } } }
+  const list = async (query: string, t = token) => {
+    const res = await SELF.fetch(`https://test.local/api/candidates${query}`, { headers: authHeader(t) })
+    return { status: res.status, body: (await res.json()) as Body }
+  }
+  const add = async (score: number | null, status = 'new') => {
+    const id = await insertCandidate(env.DB, companyId, jobId)
+    await env.DB.prepare('UPDATE candidates SET overall_score = ?, status = ? WHERE id = ?').bind(score, status, id).run()
+    return id
+  }
+
+  it('happy path: returns the stage\'s candidates at or above the score, highest first, and counts all of them', async () => {
+    const [a, b, c, d] = [await add(95), await add(91), await add(88), await add(84)]
+    await add(60)
+    const { status, body } = await list('?status=new&min_score=80&limit=3')
+    expect(status).toBe(200)
+    expect(body.data.items.map((x) => x.id)).toEqual([a, b, c])
+    expect(body.data.pagination.total).toBe(4)
+    expect(body.data.items.map((x) => x.id)).not.toContain(d)
+  })
+
+  it('positive variants: a strong candidate in another stage is not counted', async () => {
+    const inNew = await add(90)
+    await add(99, 'shortlisted')
+    const { body } = await list('?status=new&min_score=80')
+    expect(body.data.items.map((x) => x.id)).toEqual([inNew])
+  })
+
+  it('boundaries: the score itself is included, just below is not', async () => {
+    const at = await add(80)
+    await add(79.9)
+    expect((await list('?status=new&min_score=80')).body.data.items.map((x) => x.id)).toEqual([at])
+  })
+
+  it('empty: unscored candidates never qualify, and no match is an empty list with total 0', async () => {
+    await add(null) // plus the unscored one from beforeEach
+    const { body } = await list('?status=new&min_score=80')
+    expect(body.data).toMatchObject({ items: [], pagination: { total: 0 } })
+  })
+
+  it('invalid input: a score that is not a number is refused with field detail', async () => {
+    const res = await SELF.fetch('https://test.local/api/candidates?status=new&min_score=high', { headers: authHeader(token) })
+    expect(res.status).toBe(422)
+    const body = (await res.json()) as { details: { fieldErrors: Record<string, string[]> } }
+    expect(body.details.fieldErrors.min_score?.[0]).toBeTruthy()
+  })
+
+  it('error contract: another company gets none of these candidates', async () => {
+    await add(95)
+    const other = await seedCompanyAndRecruiter(env.DB)
+    const otherToken = await signTestToken(env.JWT_SECRET, { sub: other.recruiterId, company_id: other.companyId, role: 'recruiter' })
+    expect((await list('?status=new&min_score=80', otherToken)).body.data).toMatchObject({ items: [], pagination: { total: 0 } })
+  })
+})

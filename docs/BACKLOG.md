@@ -59,7 +59,7 @@ artifact page, which is no longer updated.
 | SYN-070 | P1 | In progress | Candidates | Lists show only the first 20 candidates |
 | SYN-072 | P1 | In progress | Interviews | Interview lists show only 20 interviews |
 | SYN-010 | P2 | In progress | Dashboard | Dashboard header and stat cards are hardcoded |
-| SYN-011 | P2 | Open | Dashboard | Dashboard AI Insights card is fake |
+| SYN-011 | P2 | In progress | Dashboard | Dashboard AI Insights card is fake |
 | SYN-012 | P2 | Open | Dashboard | Dashboard funnel, time-to-hire and today's interviews carry fake labels |
 | SYN-013 | P2 | Open | Dashboard | Activity feed shows raw timestamps and the wrong verb |
 | SYN-014 | P2 | Open | Navigation | Sidebar "AI Credits" meter is hardcoded |
@@ -268,11 +268,14 @@ artifact page, which is no longer updated.
 - **Source:** production-readiness B6, B7, C14.
 
 ### SYN-011 · Dashboard AI Insights card is fake
-**P2** · Dashboard · Fake content · Status: **Open** · Found 2026-10-24
+**P2** · Dashboard · Fake content · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** The card names "Marcus Chen, Priya Sharma, and Diego Vargas", a "Senior Software Engineer" role, "above 85%" and "Updated 4 min ago" for every account. "Dismiss" does nothing.
 - **Where:** `frontend/components/(recruiter)/Dashboard.tsx:191-211`.
 - **Done when:** the card shows insight computed from the account's data, or is hidden.
+- **Fix (2026-11-29):** the card states one thing the data supports: how many candidates scored 80% or more (where the score pill turns green) and are still in the New stage, and the three highest with their scores. It asks the API for exactly that (`GET /api/candidates?status=new&min_score=80&limit=3`) and builds the sentence in `frontend/lib/insights.ts`. With no such candidate, while loading, or when the request fails, the card is not shown. "Updated 4 min ago" and the dead "Dismiss" button are removed; "Review candidates" opens the candidates page.
+- **Tested:** 10 unit tests for `strongUnreviewedInsight` (coverage floor 100%), and 6 integration tests that pin the `status` + `min_score` filter the card relies on (the filter existed; they passed without a code change). Local Chrome pass on two local accounts: the card's count and names equalled the API ("2 candidates … JANE ANDERSON (85%) and JANE ANDERSON (83%)"; "18 candidates … Vol Cand 007 (97%), Vol Cand 014 (95%) and Vol Cand 021 (92%)"); with the request failing there was no card.
+- **Limits:** one fixed insight, not a generated one; the threshold is a constant; the button opens the candidates page without the filter applied.
 
 ### SYN-012 · Dashboard funnel, time-to-hire and today's interviews carry fake labels
 **P2** · Dashboard · Fake content · Status: **Open** · Found 2026-10-24

@@ -1,0 +1,32 @@
+import { candidateDisplay } from './candidate-display'
+
+/** A "strong" score — where the score pill turns green (`components/ui/score.tsx`). */
+export const STRONG_SCORE = 80
+
+type Row = { name?: string | null; processing_status?: string | null; overall_score?: number | null }
+
+/**
+ * The dashboard's one insight: how many candidates scored STRONG_SCORE or more
+ * and are still in the New stage, and who the highest are. `total` is the
+ * API's count for that filter; `top` is its first rows, highest score first.
+ * Null when there is nothing true to say — the card is then not shown (SYN-011).
+ */
+export function strongUnreviewedInsight(
+  total: number | undefined,
+  top: readonly Row[],
+): { count: string; rest: string; detail: string } | null {
+  if (total === undefined || !Number.isInteger(total) || total < 1) return null
+
+  const named = top
+    .map(candidateDisplay)
+    .filter((c) => c.score !== null)
+    .slice(0, 3)
+    .map((c) => `${c.name} (${Math.round(c.score as number)}%)`)
+  const list = named.length > 1 ? `${named.slice(0, -1).join(', ')} and ${named[named.length - 1]}` : named[0]
+
+  return {
+    count: `${total} candidate${total === 1 ? '' : 's'}`,
+    rest: `scored ${STRONG_SCORE}% or more and ${total === 1 ? 'is' : 'are'} still waiting for review.`,
+    detail: list ? `Highest: ${list}.` : '',
+  }
+}
