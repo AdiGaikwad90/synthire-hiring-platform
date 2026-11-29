@@ -50,6 +50,31 @@ describe('auth proxy — happy path', () => {
   })
 })
 
+describe('auth proxy — accepting an invitation (SYN-003)', () => {
+  // It signs the new user in, so its refresh cookie must be first-party too.
+  it('forwards accept-invite and hands back the refresh cookie as first-party', async () => {
+    fetchMock.mockResolvedValueOnce(upstream({ success: true, data: { token: 't' } }, 201,
+      ['synthire_refresh=r1; Path=/; HttpOnly; SameSite=None; Secure', 'synthire_token=a1; Path=/; HttpOnly']))
+    const res = await call(['accept-invite'], {
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: 'tok', name: 'Dana', password: 'correct horse' }),
+    })
+    expect(sent()[0]).toBe(`${API}/api/auth/accept-invite`)
+    expect(res.status).toBe(201)
+    const cookies = res.headers.getSetCookie()
+    expect(cookies).toHaveLength(1)
+    expect(cookies[0]).toMatch(/^synthire_refresh=r1/)
+    expect(cookies[0]).toMatch(/SameSite=Lax/)
+  })
+
+  it('still refuses the read-only invitation lookup and anything near it', async () => {
+    for (const segments of [['invitations'], ['invitations', 'tok'], ['accept-invite', 'x'], ['ACCEPT-INVITE'], ['accept_invite']]) {
+      expect((await call(segments)).status, segments.join('/')).toBe(404)
+    }
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
 describe('auth proxy — positive variants', () => {
   it.each([['login'], ['signup'], ['refresh'], ['logout']])('forwards %s', async (name) => {
     fetchMock.mockResolvedValueOnce(upstream({ success: true }))

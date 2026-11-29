@@ -8,6 +8,7 @@ import {
   authHeader,
   makeJobData,
   insertCandidate,
+  testId,
 } from '../../setup/factories'
 import { createJob, updateJob } from '../../../src/db/queries/jobs'
 import { setCandidateResumeUrl } from '../../../src/db/queries/candidates'
@@ -39,6 +40,8 @@ const ACCESS: Record<string, Access> = {
   'POST /api/auth/login': 'public',
   'POST /api/auth/refresh': 'public',
   'POST /api/auth/logout': 'public',
+  'GET /api/auth/invitations/:token': 'public',
+  'POST /api/auth/accept-invite': 'public',
   'GET /api/auth/me': 'any',
 
   'GET /api/jobs': 'recruiter',
@@ -85,6 +88,9 @@ const ACCESS: Record<string, Access> = {
   'GET /api/email/unsubscribe': 'public',
   'POST /api/email/unsubscribe': 'public',
   'GET /api/email/logs': 'recruiter',
+  'GET /api/team': 'recruiter',
+  'POST /api/team/invitations': 'recruiter',
+  'DELETE /api/team/invitations/:id': 'recruiter',
   'GET /api/email/preferences': 'any',
   'PATCH /api/email/preferences': 'any',
 
@@ -111,6 +117,7 @@ interface World {
   foreignCandidate: string
   interview: string
   roundType: string
+  invitation: string        // a pending team invitation of this company
 }
 
 let w: World
@@ -154,13 +161,18 @@ beforeEach(async () => {
     scheduled_at: '2030-01-01T10:00:00.000Z', duration_minutes: 60,
   })).id
   const roundType = (await createInterviewType(env.DB, co, { name: 'Tech screen', duration_minutes: 45, required: true, position: 0 })).id
+  const invitation = testId('inv')
+  await env.DB.prepare(
+    `INSERT INTO invitations (id, company_id, email, role, token_hash, invited_by, created_at, expires_at)
+     VALUES (?, ?, ?, 'interviewer', ?, ?, '2026-01-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z')`,
+  ).bind(invitation, co, `${invitation}@example.com`, `hash-${invitation}`, recruiter).run()
 
   const foreign = await seedCompanyAndRecruiter(env.DB)
   const foreignJob = (await createJob(env.DB, makeJobData(foreign.companyId, foreign.recruiterId))).id
   const foreignCandidate = await insertCandidate(env.DB, foreign.companyId, foreignJob)
 
   w = { co, recruiter, admin, interviewer, bystander, job, candidate, otherJob, otherCandidate,
-    foreignJob, foreignCandidate, interview, roundType }
+    foreignJob, foreignCandidate, interview, roundType, invitation }
 })
 
 /** A VALID request for every recruiter-only route — so a missing guard would really write. */
@@ -198,6 +210,9 @@ function recruiterOnlyRequest(route: string): [string, unknown?] {
     'PATCH /api/interview-types/:id': () => [`/api/interview-types/${w.roundType}`, { name: 'Hijacked' }],
     'DELETE /api/interview-types/:id': () => [`/api/interview-types/${w.roundType}`],
     'GET /api/email/logs': () => ['/api/email/logs'],
+    'GET /api/team': () => ['/api/team'],
+    'POST /api/team/invitations': () => ['/api/team/invitations', { email: 'planted@example.com' }],
+    'DELETE /api/team/invitations/:id': () => [`/api/team/invitations/${w.invitation}`],
   }
   const build = requests[route] ?? (route.startsWith('GET /api/analytics/') ? () => [route.slice(4)] as [string] : undefined)
   if (!build) throw new Error(`no test request for recruiter-only route ${route} — add one`)
@@ -213,6 +228,7 @@ async function snapshot() {
     candidates: await rows('SELECT id, name, status, processing_status, updated_at FROM candidates WHERE company_id = ? ORDER BY id'),
     interviews: await rows('SELECT id, candidate_id, status, meeting_notes FROM interviews WHERE company_id = ? ORDER BY id'),
     rounds: await rows('SELECT id, name, duration_minutes FROM interview_types WHERE company_id = ? ORDER BY id'),
+    invitations: await rows('SELECT id, email, token_hash, revoked_at, accepted_at FROM invitations WHERE company_id = ? ORDER BY id'),
     files: [...await keys(`resumes/${w.co}/`), ...await keys(`jd-pending/${w.co}/`), ...await keys(`jd/${w.co}/`)],
     jdParses: (await env.KV_CACHE.list({ prefix: 'jdparse:' })).keys.map((k) => k.name),
   })

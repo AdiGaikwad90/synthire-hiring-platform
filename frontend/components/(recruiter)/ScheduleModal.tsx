@@ -4,6 +4,7 @@ import { Icon } from "@/lib/icons";
 import { Modal, Button, Badge, Input, Textarea, useToast, Select } from "@/components/ui";
 import { useInterviewTypes } from "@/hooks/queries/useSettings";
 import { useScheduleInterview } from "@/hooks/queries/useInterviews";
+import { useTeam } from "@/hooks/queries/useTeam";
 import { useJob } from "@/hooks/queries/useJobs";
 import { apiErrorMessage } from "@/lib/api";
 import { browserTimeZone, formatInZone, preferredZone, sameZone, timeZoneOptions, wallTimeIn, zonedTimeToUtc } from "@/lib/timezones";
@@ -58,6 +59,10 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
   // be a whole email rebuilt on every field change (wiping edits) and never sent.
   const [message, setMessage] = React.useState(() => standardInvitationMessage(c?.name));
   const [previewTab, setPreviewTab] = React.useState<'candidate' | 'interviewer'>('candidate');
+  // Known only once the team is loaded; until then nothing claims an invitation will be sent.
+  const { data: team } = useTeam();
+  const interviewerAddress = interviewerEmail.trim().toLowerCase();
+  const invitesInterviewer = !!team && interviewerAddress.includes('@') && !team.members.some(m => m.email === interviewerAddress);
 
   const selRound = interviewTypes.find(r => r.id === round);
   const daysInMonth = new Date(calYear, calMonth, 0).getDate();
@@ -170,7 +175,9 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
             placeholder="e.g. john.smith@company.com"
           />
           <div className="small" style={{ color: "var(--muted)", marginTop: 4 }}>
-            Must be a registered Synthire user. They’ll receive a magic link to conduct the interview.
+            {invitesInterviewer
+              ? <>Not on your team yet. They get an invitation to join, and this interview is theirs once they accept.</>
+              : <>A team member gets the interview by email. Anyone else is invited to join your team.</>}
           </div>
         </div>
 
@@ -360,12 +367,22 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
                     {interviewerEmail || '(not set)'}
                   </span>
                 </div>
-                <div className="small" style={{ color: "var(--muted)", marginBottom: 12 }}>
-                  <b style={{ color: "var(--text)" }}>Subject:</b> Interview Scheduled: {displayName} for {jobTitle || '…'}
-                </div>
-                <div className="small" style={{ color: "var(--muted)", lineHeight: 1.6 }}>
-                  They will receive a magic link to access the candidate’s profile and submit feedback after the interview.
-                </div>
+                {/* Shows the email that will be sent: a non-member gets the invitation, not the interview email. */}
+                {invitesInterviewer ? (
+                  <div className="small" style={{ color: "var(--muted)", lineHeight: 1.6 }}>
+                    <b style={{ color: "var(--text)" }}>Subject:</b> an invitation to join your team on Synthire.
+                    <br/>This address is not on your team yet, so it gets the invitation and not the interview details. The interview appears in their list once they accept.
+                  </div>
+                ) : (
+                  <>
+                    <div className="small" style={{ color: "var(--muted)", marginBottom: 12 }}>
+                      <b style={{ color: "var(--text)" }}>Subject:</b> Interview Scheduled: {displayName} for {jobTitle || '…'}
+                    </div>
+                    <div className="small" style={{ color: "var(--muted)", lineHeight: 1.6 }}>
+                      They get a link to the interview, with the candidate’s profile, and submit their feedback there. They sign in with their own account.
+                    </div>
+                  </>
+                )}
               </>
             )}
           </div>

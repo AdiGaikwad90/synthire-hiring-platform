@@ -46,7 +46,7 @@ PR** — see "Keeping these docs current" in the root `CLAUDE.md`.
   if (isError)   return <ErrorState />
   ```
 - Imports use the `@/` alias; UI primitives come from the `@/components/ui` barrel.
-- Every file in `components/` is `'use client'`; pages under `app/` are server components and export `runtime = "edge"` (19 of them — required by next-on-pages). The one route handler, `app/api/auth/[...path]/route.ts`, is edge too.
+- Every file in `components/` is `'use client'`; pages under `app/` are server components and export `runtime = "edge"` (17 pages — required by next-on-pages). The one route handler, `app/api/auth/[...path]/route.ts`, is edge too.
 - `strict: false` — don't fight `any` in existing components, but type new code properly.
 - Styling: prefer existing `ts*` class names, inline `style={{}}` for one-offs, new classes go in `app/globals.css`.
 - **No thin re-export stubs.** The five that existed are deleted — import components from the file that defines them.
@@ -67,8 +67,9 @@ PR** — see "Keeping these docs current" in the root `CLAUDE.md`.
 - **Primary**: JWT in `localStorage` under `synthire_token`, sent as `Authorization: Bearer`. It is the only credential the browser presents to the API.
 - **Route gate**: the `synthire_session` cookie — the **role only**, never a token — written by `setToken()` / `markSession()` in `lib/auth.ts`, 30 days (as long as the refresh token), renewed on every refresh and whenever `/api/auth/me` confirms the session. `middleware.ts` reads it; anything but `recruiter` / `interviewer` / `admin` counts as signed out. It is a UX guard, not a security boundary.
 - **Never name a frontend cookie `synthire_token` or `synthire_refresh`** — those are the API's. The gate used to be called `synthire_token`; on localhost (cookies ignore the port) the API's HttpOnly 15-minute cookie of that name shadowed it and users were bounced to `/login` after 15 minutes (SYN-007).
-- **Login, signup, refresh and logout go to the app's own origin**: `lib/api.ts` sends those four paths to `/api/auth/*`, where `app/api/auth/[...path]/route.ts` forwards them to the API. The app and the API are different sites, so a cookie the API sets directly is third-party; Safari never stores it, and sessions died when the 15-minute access token did. The forwarder passes only those four calls and only the refresh cookie (rewritten to `SameSite=Lax`), and drops the API's access cookie. Everything else — including `/api/auth/me` — goes straight to the API with the Bearer header. Forwarded calls share one rate-limit bucket at the API (they all arrive from Cloudflare's address), so do not route more calls through it.
+- **Login, signup, refresh, logout and accept-invite go to the app's own origin**: `lib/api.ts` sends those five paths to `/api/auth/*`, where `app/api/auth/[...path]/route.ts` forwards them to the API. The app and the API are different sites, so a cookie the API sets directly is third-party; Safari never stores it, and sessions died when the 15-minute access token did. The forwarder passes only those five calls and only the refresh cookie (rewritten to `SameSite=Lax`), and drops the API's access cookie. Everything else — including `/api/auth/me` — goes straight to the API with the Bearer header. Forwarded calls share one rate-limit bucket at the API (they all arrive from Cloudflare's address), so do not route more calls through it.
 - `lib/api.ts` injects the Bearer header, and on a 401 attempts `POST /api/auth/refresh` **once** (coalesced across concurrent requests) before redirecting to `/login`. The replay rebuilds its headers so it carries the **new** token. A 401 from login/signup/logout is that call's own answer (wrong password) and never triggers a refresh.
+- **`/invite/[token]` is where an invitation link lands (SYN-003).** The visitor has no account: `AcceptInvite` shows the company and the (fixed) address, takes a name and a password, and `useAuth().acceptInvite()` signs them in and sends them to `/interviewer`. The page is public, and it is in `AUTH_PAGES` (`lib/api.ts`) so the failed session probe on mount does not bounce the invitee to `/login` — that is exactly what happened before it was listed. Team members are invited and listed in Settings → Team members (`TeamSettings`); the schedule form says when the interviewer typed is not on the team and will be invited instead.
 - `/login` and `/signup` forward an already signed-in visitor (`useForwardSignedIn()` in `context/AuthContext.tsx`) to `postLoginPath(from)` — a path on this site, else `/dashboard`; `//host` style values are refused.
 - `middleware.ts` redirects to `/login?from=<path>` when the gate cookie is absent; matcher excludes `_next/*`, `favicon.ico`, and `api`. It also sets the security headers (CSP, framing, HSTS, nosniff) from `lib/security-headers.ts` on every page response, redirects included — `next.config.mjs` `headers()` is ignored by the Cloudflare Pages build, so headers must not live there (`UI_CONVENTIONS.md` §4b).
 - `AuthContext` verifies the session on mount via `GET /api/auth/me`.
@@ -87,6 +88,7 @@ React Query v5. Cache keys, stale times, and invalidation live inside the hooks 
 | `useAnalytics.ts` | `useFunnel`, `useTimeToHire`, `useAnalyticsSummary`, `useActivity`, `useEmailStats`, `useAiUsage` (sidebar AI budget meter; every 5 min, on window focus, and when a resume finishes in the upload dialog) |
 | `useSettings.ts` | `useInterviewTypes` + create/update/delete |
 | `useEmail.ts` | `useEmailLogs`, `useEmailPreferences`, `useUpdateEmailPreferences` |
+| `useTeam.ts` | `useTeam`, `useInviteMember`, `useRevokeInvitation`, `useInvitation` (public: what an invitation link is for) |
 
 **The interviews screen uses `useAllInterviews()`** for the same reason (SYN-072); `useInterviews()` is one page, for a total. **A screen that lists, counts, sorts or searches candidates uses `useAllCandidates()`**, which loads every page through `fetchAllPages()` (`lib/paging.ts`); `useCandidates()` returns one page of 20 and is only for a total or a "top few" (sidebar, dashboard, command palette). The lists used to show the first page as if it were everything, so a job's 21st candidate could not be reached (SYN-070). List rows are summaries (`ApiCandidateSummary`) — the resume detail comes from `useCandidate(id)`. `fetchAllPages()` returns the complete list or fails: one failed page fails the load, and a list that changes between two page requests (a row removed, added or re-ranked) is read again, up to three times. A candidate or job list that fails to load shows `ListLoadError` (with Retry), never the empty state or a count of 0 — that includes the pipeline board, the pipeline job filter and the upload job picker. Use `isPending`, not `isLoading`, for "no data yet": a paused (offline) first load is not loading and has no data.
 
@@ -119,9 +121,10 @@ Both long-running backend calls return a job id at 202 and are polled from the c
 | `/pipeline` | `PipelineKanban` | `useAllCandidates()` + `useUpdateCandidateStage()` |
 | `/interviews` | `InterviewerHome` (reused by the recruiter route) | `useAllInterviews()` |
 | `/analytics` | `Analytics` | `useFunnel`, `useTimeToHire`, `useAnalyticsSummary` |
-| `/settings` | `Settings` | `useInterviewTypes()` |
+| `/settings` | `Settings` (+ `TeamSettings` for the Team members tab) | `useInterviewTypes()`, `useTeam()` |
 | `/interviewer` | `InterviewerHome` | `useAllInterviews()` — role-filtered |
 | `/interviews/[interviewId]` | `InterviewConduct` | `useInterview(id)`, `useCandidate`, `useGenerateQuestions` |
+| `/invite/[token]` | `AcceptInvite` (public) | `useInvitation(token)`, `useAuth().acceptInvite` |
 
 `app/(recruiter)/layout.tsx` wraps recruiter routes in Sidebar + Topbar; `app/(interviewer)/layout.tsx` bounces recruiters to `/dashboard` unless the path starts with `/interviews/`.
 

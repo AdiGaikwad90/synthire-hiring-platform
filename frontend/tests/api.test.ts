@@ -212,6 +212,18 @@ describe('apiFetch — session expiry while already on an auth page (regression)
     })
   }
 
+  // SYN-003: an invitation link is opened by someone with no account yet. The
+  // session probe on mount 401s, and sending them to /login took the page away
+  // before they could accept.
+  it('does NOT navigate away from an invitation page', async () => {
+    setPathname('/invite/some-token')
+    setToken('stale')
+    deadSession()
+
+    await expect(apiFetch('/api/auth/me')).rejects.toMatchObject({ status: 401 })
+    expect(redirectedTo, 'the invitee would lose the accept form').toBeNull()
+  })
+
   it('still clears the stale token even though it does not navigate', async () => {
     setPathname('/login')
     setToken('stale')
@@ -376,8 +388,16 @@ describe('cookie-based auth calls go to the app\'s own origin (SYN-007)', () => 
     fetchMock.mockImplementation(() => Promise.resolve(ok({})))
     await authApi.me()
     await apiFetch('/api/jobs')
-    await apiFetch('/api/auth/login-history')   // only the four exact paths are same-origin
+    await apiFetch('/api/auth/login-history')   // only the exact sign-in paths are same-origin
     for (const i of [0, 1, 2]) expect(urlOf(i), urlOf(i)).toMatch(/^http:\/\/localhost:8787\/api\//)
+  })
+
+  it('accepting an invitation signs in, so it is same-origin; looking one up is not (SYN-003)', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(ok({ user: { id: 'u1' } })))
+    await authApi.acceptInvite('tok', 'Dana', 'a long password')
+    await authApi.invitation('tok/with?odd chars')
+    expect(urlOf(0)).toBe('/api/auth/accept-invite')
+    expect(urlOf(1)).toBe('http://localhost:8787/api/auth/invitations/tok%2Fwith%3Fodd%20chars')
   })
 })
 

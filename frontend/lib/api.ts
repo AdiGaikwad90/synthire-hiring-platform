@@ -154,7 +154,7 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8787'
  * renewed, and users were signed out after 15 minutes (SYN-007). Everything
  * else authenticates with the Bearer header and goes straight to the API.
  */
-const SAME_ORIGIN_AUTH = new Set(['/api/auth/login', '/api/auth/signup', '/api/auth/refresh', '/api/auth/logout'])
+const SAME_ORIGIN_AUTH = new Set(['/api/auth/login', '/api/auth/signup', '/api/auth/refresh', '/api/auth/logout', '/api/auth/accept-invite'])
 const urlFor = (path: string): string => (SAME_ORIGIN_AUTH.has(path) ? path : `${API_URL}${path}`)
 
 export class ApiError extends Error {
@@ -280,7 +280,8 @@ async function doRefreshOnce(): Promise<void> {
  * /login is either a no-op reload or actively wrong. Kept as a prefix list
  * because /login carries a ?from= query string.
  */
-const AUTH_PAGES = ['/login', '/signup']
+// /invite/: the invitee has no account yet (SYN-003) — the form must stay.
+const AUTH_PAGES = ['/login', '/signup', '/invite/']
 
 function isLoginPage(): boolean {
   if (typeof window === 'undefined') return false
@@ -424,6 +425,29 @@ export const authApi = {
     }),
   me: () => apiFetch<StoredUser>('/api/auth/me'),
   logout: () => apiFetch<{ message: string }>('/api/auth/logout', { method: 'POST' }),
+  /** What an invitation link is for. Public: the token in the link is the credential. */
+  invitation: (token: string) => apiFetch<InvitationInfo>(`/api/auth/invitations/${encodeURIComponent(token)}`),
+  acceptInvite: (token: string, name: string, password: string) =>
+    apiFetch<{ user: StoredUser; token?: string }>('/api/auth/accept-invite', {
+      method: 'POST', body: JSON.stringify({ token, name, password })
+    }),
+}
+
+// Group: Team (recruiter and admin)
+export interface TeamMember { id: string; name: string; email: string; role: string; created_at: string }
+export interface TeamInvitation {
+  id: string; email: string; role: string; created_at: string; expires_at: string
+  /** Past its expiry: the link no longer works until the invitation is sent again. */
+  expired: boolean
+  invited_by_name: string | null
+}
+export interface InvitationInfo { email: string; role: string; company_name: string; invited_by: string | null; expires_at: string }
+
+export const teamApi = {
+  get: () => apiFetch<{ members: TeamMember[]; invitations: TeamInvitation[] }>('/api/team'),
+  /** Inviting an address that is already invited sends a new link; the old one stops working. */
+  invite: (email: string) => apiFetch<TeamInvitation>('/api/team/invitations', { method: 'POST', body: JSON.stringify({ email }) }),
+  revoke: (id: string) => apiFetch<{ revoked: true; id: string }>(`/api/team/invitations/${id}`, { method: 'DELETE' }),
 }
 
 // Group: Jobs

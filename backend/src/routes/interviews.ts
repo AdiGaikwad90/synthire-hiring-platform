@@ -25,6 +25,7 @@ import { findUserById, findUserByEmailInCompany } from '../db/queries/users'
 import { queueEmail } from '../db/queries/email'
 import { processEmailQueue } from '../services/email/queue'
 import { authMiddleware } from '../middleware/auth'
+import { inviteConflict, inviteToTeam } from '../services/team/invite'
 
 const listInterviewsQuerySchema = z.object({
   status: z.string().optional(),
@@ -80,8 +81,15 @@ router.post('/', recruiterOnly, zv('json', createInterviewSchema), async (c) => 
     const interviewerByEmail = await findUserByEmailInCompany(db, body.interviewer_email, user.company_id)
     if (interviewerByEmail) {
       interviewerId = interviewerByEmail.id
+    } else if ((await inviteConflict(db, user.company_id, body.interviewer_email.trim().toLowerCase())) === 'other_company') {
+      // Not on the team and cannot be invited to it: refuse before anything is written.
+      throw new z.ZodError([{
+        code: 'custom', path: ['interviewer_email'],
+        message: `${body.interviewer_email} has a Synthire account with another company and cannot interview for yours.`,
+      }])
     }
-    // If not found, we store the email for external interviewers and send an invite
+    // Otherwise the address is kept on the interview and its owner is invited to
+    // the team; the interview becomes theirs when they accept (SYN-003).
   }
 
   // Verify job exists and belongs to company
@@ -126,24 +134,16 @@ router.post('/', recruiterOnly, zv('json', createInterviewSchema), async (c) => 
       const videoLink = body.video_link
       const frontendUrl = c.env.FRONTEND_ORIGIN
 
-      // 1a. If external interviewer (not a Synthire user), send a plain invite email
+      // 1a. Not on the team yet: invite them. The old email here linked to the
+      // interview page, which needs a login they could not get (SYN-003).
       if (!interviewer && externalInterviewerEmail) {
-        await queueEmail(db, {
-          recipientEmail: externalInterviewerEmail,
-          emailType: 'magic_link',
-          templateData: {
-            interviewId: interview.id,
-            interviewerName: externalInterviewerEmail.split('@')[0],
-            candidateName,
-            jobTitle,
-            scheduledAt,
-            timeZone,
-            durationMinutes,
-            videoLink: videoLink ?? undefined,
-            overallScore: undefined,
-            frontendUrl,
-          },
-        })
+        await inviteToTeam(db, {
+          companyId: user.company_id,
+          companyName,
+          email: externalInterviewerEmail,
+          invitedBy: { id: user.sub, name: user.name },
+          frontendUrl,
+        }).catch((err) => console.error('[interviews] could not invite the interviewer', { interviewId: interview.id, err: err instanceof Error ? err.message : String(err) }))
       }
 
       if (interviewer) {

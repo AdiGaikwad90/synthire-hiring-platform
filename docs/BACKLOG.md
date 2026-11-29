@@ -46,7 +46,7 @@ artifact page, which is no longer updated.
 |---|---|---|---|---|
 | SYN-001 | P0 | Done | Deploy | Ship the queue-backed resume pipeline to production |
 | SYN-002 | P1 | Done | Scheduling | Interview timezone picker is ignored |
-| SYN-003 | P1 | Open | Interviewers | Interviewers cannot join a company |
+| SYN-003 | P1 | In progress | Interviewers | Interviewers cannot join a company |
 | SYN-004 | P1 | Done | Email | Email delivery fails: SendGrid "Maximum credits exceeded" |
 | SYN-005 | P1 | Done | Upload | Candidate lists stay stale after a resume upload |
 | SYN-006 | P1 | Done | Candidates | Stage filter uses statuses that don't exist |
@@ -94,7 +94,7 @@ artifact page, which is no longer updated.
 | SYN-034 | P3 | Open | Pipeline | Scheduling or completing an interview doesn't move the candidate's stage |
 | SYN-035 | P3 | Open | Pipeline | Kanban cards and interview rows don't say which job |
 | SYN-036 | P3 | Open | Candidates | Education field of study is hidden on two candidate views |
-| SYN-037 | P3 | Open | Settings | Five of six Settings tabs are "coming soon" |
+| SYN-037 | P3 | Open | Settings | Four of six Settings tabs are "coming soon" |
 | SYN-038 | P3 | Open | Email | Email footers say "© 2025" |
 | SYN-039 | P3 | Open | Chore | Remove 11 stale agent worktrees |
 | SYN-040 | P3 | Open | Auth | Login page illustration uses a made-up candidate |
@@ -141,11 +141,14 @@ artifact page, which is no longer updated.
 - **PR:** https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/4 (SYN-002 + SYN-027) — merged 2026-10-26 as `38698d2`; deploy run 40229899579 `success`, migration 0010 applied on production (`interviews.timezone` present), `/health` ok.
 
 ### SYN-003 · Interviewers cannot join a company
-**P1** · Interviewers · Gap · Status: **Open** · Found 2026-10-24
+**P1** · Interviewers · Gap · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** Nobody can invite an interviewer. Signup always creates a new company with the user as recruiter, so an interviewer can never be in the recruiter's company. An interviewer who isn't a user gets a "magic link" email that is only a link to `/interviews/:id`, which requires a login. The schedule modal says the interviewer "must be a registered Synthire user", which the backend doesn't require.
 - **Where:** `backend/src/routes/auth.ts:68-78`, `backend/src/routes/interviews.ts:65-74` and `:116-131`, Settings → Team members ("coming soon"), copy in `ScheduleModal.tsx`.
 - **Done when:** a recruiter can invite an interviewer by email who lands in the same company with the `interviewer` role (or a real passwordless link works), and the modal copy matches the behaviour.
+- **Fix (2026-11-29):** a recruiter or admin invites an interviewer by email from Settings → Team members. The invitee gets a link that works once and expires after 7 days, opens it without an account, sets a name and a password, and is signed in as an interviewer of the inviting company; the address, the company and the role come from the invitation and cannot be changed. The tab lists members and pending invitations, with "Send again" (a new link; the old one stops working) and "Withdraw". Scheduling an interview with an address that is not on the team now keeps the address on the interview and sends that person the invitation — the old email linked to a page behind a login they could not get — and the interview becomes theirs when they accept; the schedule form says which of the two will happen. Only the hash of an invitation token is stored; a company can hold 25 pending invitations; an address with an account in another company cannot be invited (one company per account). New table `invitations` (migration `0012`), routes `GET /api/team`, `POST` and `DELETE /api/team/invitations`, and public `GET /api/auth/invitations/:token` and `POST /api/auth/accept-invite`.
+- **Tested:** 25 integration tests in `team-invitations.test.ts` (invite, re-invite, limit, conflicts, roles; accept, single use, expiry, withdrawal, weak input, a role sent in the request; interviews handed over; unsent emails dropped; scheduling with a non-member), the new routes in the role table, and 4 frontend tests (the forwarder, and the session probe on the invitation page). Local Chrome pass: invited an address from the Team tab (an existing member was refused in place); opened the queued link signed out — the page named the company and the inviter, kept the address fixed and the button off until the password had 8 characters — accepted, and landed on "Your interviews" as an interviewer of that company; the link then said "already been used" and an invented token "not valid"; the new account signed in again with its password; scheduling with a non-member's address created the interview and a pending invitation, with only an invitation email queued for it; "Send again" and "Withdraw" worked. The live pass found one defect the tests had not: the session probe sent the invitee to `/login` before the form appeared — fixed, with a regression test.
+- **Limits:** only interviewers can be invited (not recruiters or admins), and a member cannot be removed or have their role changed; an address that already has an account in another company cannot join a second one; the invitation token sits in the queued email's data until that email is sent; invitation emails are not rate-limited beyond the 25 pending and the request limit; the email link is `https` only, so it is "#" from a local `http` setup (existing behaviour of every email link); not tested with a real mailbox — local addresses were reserved test domains.
 - **Source:** production-readiness B2.
 
 ### SYN-004 · Email delivery fails: SendGrid "Maximum credits exceeded"
@@ -560,10 +563,10 @@ artifact page, which is no longer updated.
 - **Where:** `frontend/components/(recruiter)/CandidateDetail.tsx:243` and `:403` (degree and school only) vs `:532` (shows `field`).
 - **Done when:** every education entry shows degree, field, school and year where present.
 
-### SYN-037 · Five of six Settings tabs are "coming soon"
+### SYN-037 · Four of six Settings tabs are "coming soon"
 **P3** · Settings · Gap · Status: **Open** · Found 2026-10-24
 
-- **Problem:** Profile, Team members, Email templates, Integrations and Billing each say "This section is coming soon." Team members blocks SYN-003.
+- **Problem:** Profile, Email templates, Integrations and Billing each say "This section is coming soon." (Team members was built with SYN-003.)
 - **Where:** `frontend/components/(recruiter)/Settings.tsx`.
 - **Done when:** each tab is built or hidden.
 - **Source:** production-readiness B4 (placeholder copy fixed, tabs not built), B8 (no way to change name, email or password).

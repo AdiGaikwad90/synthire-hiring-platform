@@ -225,9 +225,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P1",
    "area": "Interviewers",
    "type": "Gap",
-   "status": "open",
+   "status": "in_progress",
    "found": "2026-10-24",
-   "updated": "2026-10-24",
+   "updated": "2026-11-29",
    "problem": "Nobody can invite an interviewer. Signup always creates a new company with the user as recruiter, so an interviewer can never be in the recruiter's company. An interviewer who isn't a user gets a \"magic link\" email that is only a link to `/interviews/:id`, which requires a login. The schedule modal says the interviewer \"must be a registered Synthire user\", which the backend doesn't require.",
    "where": "`backend/src/routes/auth.ts:68-78`, `backend/src/routes/interviews.ts:65-74` and `:116-131`, Settings → Team members (\"coming soon\"), copy in `ScheduleModal.tsx`.",
    "done_when": "a recruiter can invite an interviewer by email who lands in the same company with the `interviewer` role (or a real passwordless link works), and the modal copy matches the behaviour.",
@@ -989,14 +989,14 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   {
    "id": "SYN-037",
    "num": 37,
-   "title": "Five of six Settings tabs are \"coming soon\"",
+   "title": "Four of six Settings tabs are \"coming soon\"",
    "priority": "P3",
    "area": "Settings",
    "type": "Gap",
    "status": "open",
    "found": "2026-10-24",
-   "updated": "2026-10-24",
-   "problem": "Profile, Team members, Email templates, Integrations and Billing each say \"This section is coming soon.\" Team members blocks SYN-003.",
+   "updated": "2026-11-29",
+   "problem": "Profile, Email templates, Integrations and Billing each say \"This section is coming soon.\" (Team members was built with SYN-003.)",
    "where": "`frontend/components/(recruiter)/Settings.tsx`.",
    "done_when": "each tab is built or hidden.",
    "pr": "",
@@ -1356,6 +1356,15 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-29T15:30:00.000Z",
+   "text": "SYN-003 in progress: a recruiter can invite an interviewer by email; the invitee sets a password from the emailed link and joins the same company as an interviewer; waiting for review. SYN-017: PR #21 opened.",
+   "ids": [
+    "SYN-003",
+    "SYN-037",
+    "SYN-017"
+   ]
+  },
   {
    "at": "2026-11-29T14:10:00.000Z",
    "text": "SYN-017 in progress: recruiters can delete a candidate and an empty job, each behind a confirmation; deleting a candidate also cancels its queued interview emails; waiting for review. SYN-016: PR #20 opened.",

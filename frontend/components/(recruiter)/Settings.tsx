@@ -3,6 +3,7 @@ import * as React from "react";
 import { Icon } from "@/lib/icons";
 import { Avatar, Badge, Button, Card, IconButton, Input, Modal, Select, Textarea, Toggle, useToast } from "@/components/ui";
 import { useInterviewTypes, useCreateInterviewType, useUpdateInterviewType, useDeleteInterviewType } from "@/hooks/queries/useSettings";
+import { TeamSettings } from "./TeamSettings";
 
 // Settings — Interview Rounds Configuration
 const { useState: useS_st } = React;
@@ -133,7 +134,8 @@ function Settings() {
             </>
           )}
 
-          {section !== "rounds" && <ComingSoonSection name={sections.find(s => s.id === section)?.label}/>}
+          {section === "team" && <TeamSettings/>}
+          {section !== "rounds" && section !== "team" && <ComingSoonSection name={sections.find(s => s.id === section)?.label}/>}
         </div>
       </div>
 

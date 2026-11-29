@@ -1,0 +1,31 @@
+import type { TeamInviteTemplateData } from '../../../types/email'
+import { escapeHtml, safeHref } from '../../../utils/html'
+
+export function renderTeamInvite(data: TeamInviteTemplateData): { subject: string; html: string } {
+  const subject = `${data.inviterName} invited you to join ${data.companyName} on Synthire`
+  const inviteUrl = safeHref(data.inviteUrl)
+
+  const html = `
+<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff;">
+  <div style="background: linear-gradient(135deg, #6366F1, #3B82F6); padding: 24px 32px; border-radius: 8px 8px 0 0;">
+    <h1 style="color: #ffffff; margin: 0; font-size: 20px; font-weight: 700;">Synthire</h1>
+    <p style="color: #C7D2FE; margin: 4px 0 0; font-size: 14px;">Interview Management Platform</p>
+  </div>
+  <div style="padding: 32px;">
+    <h2 style="color: #111827; font-size: 22px; margin: 0 0 8px;">Join ${escapeHtml(data.companyName)}</h2>
+    <p style="color: #374151; font-size: 15px; line-height: 1.6; margin: 0 0 16px;">
+      ${escapeHtml(data.inviterName)} invited you to join <strong>${escapeHtml(data.companyName)}</strong> on Synthire as an interviewer.
+      You will see the interviews assigned to you, with each candidate's resume, and record your feedback there.
+    </p>
+    <a href="${inviteUrl}" style="display: inline-block; background: #6366F1; color: #ffffff; padding: 12px 24px; border-radius: 6px; text-decoration: none; font-weight: 600; margin: 8px 0 16px;">Accept invitation</a>
+    <p style="color: #6B7280; font-size: 13px; margin: 0 0 8px;">The link works once and expires in ${escapeHtml(data.expiresInDays)} days. You choose a password when you accept.</p>
+    <p style="color: #9CA3AF; font-size: 13px; margin: 16px 0 0;">If the button doesn't work, copy and paste this link: <a href="${inviteUrl}" style="color: #6366F1;">${escapeHtml(data.inviteUrl)}</a></p>
+    <p style="color: #9CA3AF; font-size: 13px; margin: 8px 0 0;">If you did not expect this, you can ignore this email — nothing happens until the link is used.</p>
+  </div>
+  <div style="padding: 16px 32px; background: #F9FAFB; border-radius: 0 0 8px 8px; text-align: center;">
+    <p style="color: #6B7280; font-size: 12px; margin: 0;">&copy; Synthire</p>
+  </div>
+</div>`.trim()
+
+  return { subject, html }
+}

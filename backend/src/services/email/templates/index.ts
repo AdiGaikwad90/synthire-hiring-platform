@@ -6,18 +6,21 @@ import type {
   InterviewScheduledTemplateData,
   FeedbackReminderTemplateData,
   InterviewReminderTemplateData,
+  TeamInviteTemplateData,
 } from '../../../types/email'
 import { renderMagicLink } from './magic-link'
 import { renderResumeUploaded } from './resume-uploaded'
 import { renderInterviewScheduled } from './interview-scheduled'
 import { renderFeedbackReminder } from './feedback-reminder'
 import { renderInterviewReminder } from './interview-reminder'
+import { renderTeamInvite } from './team-invite'
 
 export { renderMagicLink } from './magic-link'
 export { renderResumeUploaded } from './resume-uploaded'
 export { renderInterviewScheduled } from './interview-scheduled'
 export { renderFeedbackReminder } from './feedback-reminder'
 export { renderInterviewReminder } from './interview-reminder'
+export { renderTeamInvite } from './team-invite'
 
 export function renderTemplate(
   emailType: EmailType,
@@ -29,6 +32,7 @@ export function renderTemplate(
     case 'interview_scheduled': return renderInterviewScheduled(templateData as InterviewScheduledTemplateData)
     case 'feedback_reminder': return renderFeedbackReminder(templateData as FeedbackReminderTemplateData)
     case 'interview_reminder': return renderInterviewReminder(templateData as InterviewReminderTemplateData)
+    case 'team_invite': return renderTeamInvite(templateData as TeamInviteTemplateData)
     default: {
       const _exhaustive: never = emailType
       throw new Error(`Unknown email type: ${_exhaustive}`)

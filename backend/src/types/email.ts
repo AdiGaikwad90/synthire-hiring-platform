@@ -4,6 +4,7 @@ export type EmailType =
   | 'interview_scheduled'
   | 'feedback_reminder'
   | 'interview_reminder'
+  | 'team_invite'
 
 export interface MagicLinkTemplateData {
   interviewId: string
@@ -81,3 +82,14 @@ export type TemplateData =
   | InterviewScheduledTemplateData
   | FeedbackReminderTemplateData
   | InterviewReminderTemplateData
+  | TeamInviteTemplateData
+
+/** SYN-003 — an invitation to join a company. `inviteUrl` carries the one-time token. */
+export interface TeamInviteTemplateData {
+  /** The invitation this email is for, so an unsent one can be dropped when its link dies. */
+  invitationId: string
+  inviteUrl: string
+  companyName: string
+  inviterName: string
+  expiresInDays: number
+}

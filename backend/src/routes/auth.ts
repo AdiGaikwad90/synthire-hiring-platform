@@ -1,8 +1,10 @@
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
+import { z } from 'zod'
 import { zValidator } from '@hono/zod-validator'
 import { hash, compare } from 'bcryptjs'
 import type { Env } from '../types/bindings'
-import { loginSchema, signupSchema, apiResponse, AppError } from '../types/api'
+import { loginSchema, signupSchema, apiResponse, AppError, zv } from '../types/api'
+import { findInvitationByTokenHash, invitationProblem } from '../db/queries/invitations'
 import {
   signToken,
   authMiddleware,
@@ -45,6 +47,31 @@ async function insertRefreshToken(
   return id
 }
 
+/**
+ * Signs a new user in: access token in the body and as a cookie, refresh token
+ * as a cookie. Signup and accepting an invitation both end here.
+ */
+async function startSession(
+  c: Context<{ Bindings: Env }>,
+  user: { id: string; email: string; name: string; role: string; company_id: string },
+): Promise<string> {
+  const accessExpiry = parseInt(c.env.JWT_EXPIRY_SECONDS, 10)
+  const accessToken = await signToken(
+    { sub: user.id, email: user.email, name: user.name, role: user.role as 'recruiter' | 'interviewer' | 'admin', company_id: user.company_id },
+    c.env.JWT_SECRET,
+    accessExpiry
+  )
+
+  const refreshExpiry = parseInt(c.env.REFRESH_TOKEN_EXPIRY_SECONDS, 10)
+  const refreshToken = generateRefreshToken()
+  await insertRefreshToken(c.env.DB, user.id, await hashToken(refreshToken), refreshExpiry)
+
+  const secure = isSecure(c.env)
+  c.header('Set-Cookie', buildAccessCookie(accessToken, accessExpiry, secure), { append: true })
+  c.header('Set-Cookie', buildRefreshCookie(refreshToken, refreshExpiry, secure), { append: true })
+  return accessToken
+}
+
 // ── POST /api/auth/signup ─────────────────────────────────────────────────────
 
 router.post('/signup', zValidator('json', signupSchema), async (c) => {
@@ -77,34 +104,94 @@ router.post('/signup', zValidator('json', signupSchema), async (c) => {
   const company = { id: companyId, name: company_name, plan: 'free', created_at: new Date().toISOString() }
   const user = { id: userId, company_id: companyId, email: normalizedEmail, password_hash: passwordHash, name, role: 'recruiter', created_at: new Date().toISOString() }
 
-  // Issue access token
-  const accessExpiry = parseInt(c.env.JWT_EXPIRY_SECONDS, 10)
-  const accessToken = await signToken(
-    {
-      sub: user.id,
-      email: user.email,
-      name: user.name,
-      role: user.role as 'recruiter' | 'interviewer' | 'admin',
-      company_id: user.company_id,
-    },
-    c.env.JWT_SECRET,
-    accessExpiry
-  )
-
-  // Issue refresh token
-  const refreshExpiry = parseInt(c.env.REFRESH_TOKEN_EXPIRY_SECONDS, 10)
-  const refreshToken = generateRefreshToken()
-  const refreshHash = await hashToken(refreshToken)
-  await insertRefreshToken(c.env.DB, user.id, refreshHash, refreshExpiry)
-
-  const secure = isSecure(c.env)
-  c.header('Set-Cookie', buildAccessCookie(accessToken, accessExpiry, secure), { append: true })
-  c.header('Set-Cookie', buildRefreshCookie(refreshToken, refreshExpiry, secure), { append: true })
+  const accessToken = await startSession(c, user)
 
   return c.json(
     apiResponse({
       user: toPublicUser(user),
       company: { id: company.id, name: company.name },
+      token: accessToken,
+    }),
+    201
+  )
+})
+
+// ── Invitations (SYN-003) — public: the token in the link is the credential ──
+
+const acceptInviteSchema = z.object({
+  token: z.string().min(1).max(200),
+  name: z.string().trim().min(1).max(100),
+  password: z.string().min(8).max(200),
+})
+
+/** The invitation a link points at: 404 if nobody issued it, 410 if it can no longer be used. */
+async function usableInvitation(db: Env['DB'], token: string) {
+  const invitation = await findInvitationByTokenHash(db, await hashToken(token))
+  if (!invitation) throw new AppError('This invitation link is not valid.', 404)
+  const problem = invitationProblem(invitation)
+  if (problem) throw new AppError(problem, 410)
+  return invitation
+}
+
+// GET /api/auth/invitations/:token — what the accept page shows
+router.get('/invitations/:token', async (c) => {
+  const invitation = await usableInvitation(c.env.DB, c.req.param('token'))
+  return c.json(apiResponse({
+    email: invitation.email,
+    role: invitation.role,
+    company_name: invitation.company_name,
+    invited_by: invitation.invited_by_name,
+    expires_at: invitation.expires_at,
+  }))
+})
+
+// POST /api/auth/accept-invite — create the account the invitation is for, and sign in
+router.post('/accept-invite', zv('json', acceptInviteSchema), async (c) => {
+  const { token, name, password } = c.req.valid('json')
+  const db = c.env.DB
+  const invitation = await usableInvitation(db, token)
+
+  // One address, one account: it may have signed up elsewhere since the invitation was sent.
+  if (await findUserByEmail(db, invitation.email)) {
+    throw new AppError('This email address already has a Synthire account. Sign in instead.', 409)
+  }
+
+  const userId = nanoid()
+  const passwordHash = await hash(password, 10)
+  const now = new Date().toISOString()
+
+  // All or nothing. The first statement claims the invitation; the user insert
+  // then fails on the unique address if a second request got here first.
+  // Company and role come from the invitation — nothing in the request can change them.
+  try {
+    const [claimed] = await db.batch([
+      db.prepare('UPDATE invitations SET accepted_at = ? WHERE id = ? AND accepted_at IS NULL AND revoked_at IS NULL').bind(now, invitation.id),
+      db.prepare('INSERT INTO users (id, company_id, email, password_hash, name, role) VALUES (?, ?, ?, ?, ?, ?)')
+        .bind(userId, invitation.company_id, invitation.email, passwordHash, name, invitation.role),
+      db.prepare('INSERT INTO email_preferences (user_id, unsubscribe_token) VALUES (?, ?) ON CONFLICT(user_id) DO NOTHING').bind(userId, nanoid(32)),
+      // Interviews scheduled for this address before it had an account become theirs.
+      db.prepare(
+        `UPDATE interviews SET interviewer_id = ?, interviewer_email = NULL
+          WHERE company_id = ? AND interviewer_id IS NULL AND lower(trim(interviewer_email)) = ?`,
+      ).bind(userId, invitation.company_id, invitation.email),
+    ])
+    if ((claimed.meta?.changes ?? 0) === 0) {
+      // Lost a race with a revoke or another accept: undo this request's account.
+      await db.prepare('DELETE FROM users WHERE id = ?').bind(userId).run()
+      throw new AppError('This invitation has already been used. Sign in instead.', 410)
+    }
+  } catch (err) {
+    if (err instanceof AppError) throw err
+    throw new AppError('This email address already has a Synthire account. Sign in instead.', 409)
+  }
+
+  const user = { id: userId, company_id: invitation.company_id, email: invitation.email, password_hash: passwordHash, name, role: invitation.role, created_at: now }
+  const accessToken = await startSession(c, user)
+
+  return c.json(
+    apiResponse({
+      user: toPublicUser(user),
+      company: { id: invitation.company_id, name: invitation.company_name },
       token: accessToken,
     }),
     201

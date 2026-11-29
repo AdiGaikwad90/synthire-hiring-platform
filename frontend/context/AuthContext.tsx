@@ -9,6 +9,8 @@ interface AuthContextValue {
   isLoading: boolean
   login: (email: string, password: string) => Promise<void>
   signup: (email: string, password: string, name: string, company_name: string) => Promise<void>
+  /** Creates the account an invitation is for and signs in. Resolves to the new user's role. */
+  acceptInvite: (token: string, name: string, password: string) => Promise<StoredUser>
   logout: () => Promise<void>
 }
 
@@ -49,6 +51,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(u)
   }
 
+  const acceptInvite = async (inviteToken: string, name: string, password: string) => {
+    const { user: u, token } = await authApi.acceptInvite(inviteToken, name, password)
+    if (token) setToken(token)
+    setStoredUser(u)
+    setUser(u)
+    return u
+  }
+
   const logout = async () => {
     try {
       await authApi.logout()
@@ -61,7 +71,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, signup, logout }}>
+    <AuthContext.Provider value={{ user, isLoading, login, signup, acceptInvite, logout }}>
       {children}
     </AuthContext.Provider>
   )

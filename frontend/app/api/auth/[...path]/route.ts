@@ -1,5 +1,5 @@
 /**
- * Same-origin forwarder for the four cookie-based auth calls.
+ * Same-origin forwarder for the cookie-based auth calls.
  *
  * The app (pages.dev) and the API (workers.dev) are different sites, so a
  * cookie the API sets directly is a third-party cookie. Safari blocks those by
@@ -8,7 +8,7 @@
  * refresh cookie belongs to the app's own origin.
  *
  * Deliberately narrow — it must never become a general relay to the API:
- *  - only login, signup, refresh and logout; anything else is 404;
+ *  - only login, signup, refresh, logout and accept-invite; anything else is 404;
  *  - only the refresh cookie crosses, in either direction. The API's access
  *    cookie is dropped: the browser authenticates with the Bearer header, and
  *    that cookie's name is what collided with the route gate;
@@ -21,7 +21,8 @@
 export const runtime = 'edge'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8787'
-const FORWARDED = new Set(['login', 'signup', 'refresh', 'logout'])
+// accept-invite signs a new user in like signup does, so its refresh cookie comes back through here too (SYN-003).
+const FORWARDED = new Set(['login', 'signup', 'refresh', 'logout', 'accept-invite'])
 const REFRESH_COOKIE = 'synthire_refresh'
 
 const refusal = (error: string, status: number) =>
