@@ -19,8 +19,7 @@ function Interviewer() {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 
-  // isPending, not isLoading: a paused (offline) first load has no data either.
-  const { data: interviewsData, isPending: isLoading, isError, refetch } = useAllInterviews();
+  const { data: interviewsData, isError, refetch } = useAllInterviews();
   const allInterviews = interviewsData?.items ?? [];
   const todayStr = new Date().toISOString().split('T')[0];
   const todayInterviews = allInterviews.filter(iv => iv.scheduled_at.startsWith(todayStr));
@@ -30,8 +29,8 @@ function Interviewer() {
 
   const stats = [
     { label: "Today", val: todayInterviews.length, sub: "interviews" },
-    { label: "This week", val: upcoming.length, sub: "interviews" },
-    { label: "Completed", val: past.length, sub: "this month" },
+    { label: "Upcoming", val: upcoming.length, sub: "interviews" },
+    { label: "Completed", val: past.length, sub: "all time" },
     { label: "Pending", val: pendingFeedback.length, sub: "feedbacks" },
   ];
 
@@ -81,7 +80,7 @@ function Interviewer() {
 
       {tab === "today" && (
         <div className="tsIvr-list">
-          {!isLoading && !isError && todayInterviews.length === 0 && (
+          {!isError && todayInterviews.length === 0 && (
             <div style={{padding:32,textAlign:'center',color:'var(--muted)',fontSize:14}}>No interviews today.</div>
           )}
           {todayInterviews.map((iv, i) => (
@@ -110,7 +109,7 @@ function Interviewer() {
       )}
       {tab === "upcoming" && (
         <div className="tsIvr-list">
-          {!isLoading && !isError && upcoming.length === 0 && (
+          {!isError && upcoming.length === 0 && (
             <div style={{padding:32,textAlign:'center',color:'var(--muted)',fontSize:14}}>No upcoming interviews.</div>
           )}
           {upcoming.map(iv => (
@@ -133,7 +132,7 @@ function Interviewer() {
       )}
       {tab === "pending" && (
         <div className="tsIvr-list">
-          {!isLoading && !isError && pendingFeedback.length === 0 && (
+          {!isError && pendingFeedback.length === 0 && (
             <div style={{padding:32,textAlign:'center',color:'var(--muted)',fontSize:14}}>No pending feedback — you are all caught up.</div>
           )}
           {pendingFeedback.map(iv => (
@@ -153,7 +152,7 @@ function Interviewer() {
       )}
       {tab === "past" && (
         <div className="tsIvr-list">
-          {!isLoading && !isError && past.length === 0 && (
+          {!isError && past.length === 0 && (
             <div style={{padding:32,textAlign:'center',color:'var(--muted)',fontSize:14}}>No past interviews yet.</div>
           )}
           {past.map(iv => (

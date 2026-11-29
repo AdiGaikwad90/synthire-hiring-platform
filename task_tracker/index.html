@@ -404,7 +404,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "status": "in_progress",
    "found": "2026-11-29",
    "updated": "2026-11-29",
-   "problem": "The interview lists ask the API for one page of 20 (latest scheduled time first) and treat it as the whole list. With more than 20 interviews, today's interviews and overdue feedback drop off \"Your interviews\" and the Interviews page. Found by reading the code; not yet seen on screen.",
+   "problem": "The interview lists ask the API for one page of 20 (latest scheduled time first) and treat it as the whole list. With more than 20 interviews, today's interviews and overdue feedback drop off \"Your interviews\" and the Interviews page. Found by reading the code, then seen locally with 30 interviews.",
    "where": "`frontend/hooks/queries/useInterviews.ts`, `frontend/components/(interviewer)/InterviewerHome.tsx`, `backend/src/routes/interviews.ts`, `backend/src/db/queries/interviews.ts`",
    "done_when": "Every interview a user may see is on their list, and the list order ends in `id`.",
    "pr": "",
