@@ -552,7 +552,7 @@ artifact page, which is no longer updated.
 - **Also fixed — nobody signed out could read the page:** the session check that runs on every page failed for a visitor with no account, and its failure sent the browser to `/login`, because `/` was not among the public pages. The landing page flashed and was replaced by the login form. `/` is now public for that check (matched exactly, so protected pages still redirect).
 - **Tested:** 6 tests read the pages' source (`frontend/tests/landing.test.ts`; 5 failed before their change): none of the retired claims, no real company, no dead link, every button has a handler, no measured-sounding figure beside the sign-in and sign-up forms, sign-up and sign-in are still linked. 2 tests for the redirect (`frontend/tests/api.test.ts`; 1 failed before): a failed session check on `/` does not navigate, and on `/jobs` it still does. Live, local app in Chrome, in a signed-out browser window: the page stayed on `/`; each of the five buttons and two footer links went to `/login` or `/signup`; `/dashboard` still redirected to `/login`.
 - **Limits:** the test can keep old claims out, but cannot tell whether a new sentence is true. The page has no Terms or Privacy link because those pages do not exist (SYN-053). The page does not fit a phone screen (SYN-077; it did not before either).
-- **PR:** pending.
+- **PR:** [#38](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/38) — open, not merged.
 
 ## P3
 
