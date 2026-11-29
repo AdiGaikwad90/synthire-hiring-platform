@@ -695,7 +695,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "The Neuron budget is a single global daily counter (`neurons:daily:<date>`), and uploads are limited only by the global per-IP request limit. One company uploading in bulk can use up the day's AI budget for every other company.",
    "where": "`backend/src/services/budget/neurons.ts:40`, `backend/src/routes/candidates.ts:36`, `backend/src/middleware/rate-limit.ts:52` (keyed by IP) (before the fix).",
    "done_when": "each company has its own daily allowance and upload limit under the global cap, hitting it affects only that company, and the counters don't spend the 1,000/day KV write budget (keep them in D1 `quota_usage`).",
-   "pr": "",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/32",
    "source": "production-readiness D3, A8."
   },
   {
