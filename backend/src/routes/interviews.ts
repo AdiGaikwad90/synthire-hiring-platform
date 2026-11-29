@@ -75,13 +75,21 @@ router.post('/', recruiterOnly, zv('json', createInterviewSchema), async (c) => 
     .first<{ name: string }>()
   const companyName = companyRow?.name ?? 'Synthire'
 
-  // Resolve interviewer_id from interviewer_email if provided
+  // Who runs the interview: a team member (by id, or by an address that is one),
+  // or an address to invite. Settled here, before anything is written — this
+  // person is emailed the candidate's name and the recruiter's notes.
   let interviewerId = body.interviewer_id
   const resolvedInterviewerEmail = body.interviewer_email
-  if (body.interviewer_email && !interviewerId) {
-    const interviewerByEmail = await findUserByEmailInCompany(db, body.interviewer_email, user.company_id)
-    if (interviewerByEmail) {
-      interviewerId = interviewerByEmail.id
+  let interviewer: Awaited<ReturnType<typeof findUserById>> = null
+  if (interviewerId) {
+    interviewer = await findUserById(db, interviewerId)
+    if (!interviewer || interviewer.company_id !== user.company_id) {
+      throw new z.ZodError([{ code: 'custom', path: ['interviewer_id'], message: 'This interviewer is not on your team.' }])
+    }
+  } else if (body.interviewer_email) {
+    interviewer = await findUserByEmailInCompany(db, body.interviewer_email, user.company_id)
+    if (interviewer) {
+      interviewerId = interviewer.id
     } else if ((await inviteConflict(db, user.company_id, body.interviewer_email.trim().toLowerCase())) === 'other_company') {
       // Not on the team and cannot be invited to it: refuse before anything is written.
       throw new z.ZodError([{
@@ -105,6 +113,17 @@ router.post('/', recruiterOnly, zv('json', createInterviewSchema), async (c) => 
     throw new AppError('Candidate not found', 404)
   }
   requireProcessed(candidate)
+
+  // The interviewer gets the recruiter's notes, which the candidate must never
+  // see (SYN-071) — so the interviewer cannot be the candidate. The candidate's
+  // address in "Interviewer email" used to invite the candidate onto the team.
+  const interviewerAddress = (interviewer?.email ?? resolvedInterviewerEmail)?.trim().toLowerCase()
+  if (interviewerAddress && [candidate.email, body.candidate_email_override].some((a) => a?.trim().toLowerCase() === interviewerAddress)) {
+    throw new z.ZodError([{
+      code: 'custom', path: [body.interviewer_id ? 'interviewer_id' : 'interviewer_email'],
+      message: 'The interviewer cannot be the candidate. Name someone else to run the interview.',
+    }])
+  }
 
   // The round must be this company's. Checked here, ahead of the invitation
   // below: nothing may refuse the interview once someone has been invited to it.
@@ -154,7 +173,7 @@ router.post('/', recruiterOnly, zv('json', createInterviewSchema), async (c) => 
     scheduled_at: body.scheduled_at,
     duration_minutes: body.duration_minutes,
     video_link: body.video_link,
-    meeting_notes: body.meeting_notes,
+    meeting_notes: recruiterNotes,
     timezone: body.timezone,
     company_id: user.company_id,
   })
@@ -162,8 +181,6 @@ router.post('/', recruiterOnly, zv('json', createInterviewSchema), async (c) => 
   // Fire-and-forget email queuing — wrapped in waitUntil so the Worker isn't killed after response
   c.executionCtx.waitUntil((async () => {
     try {
-      const interviewer = interviewerId ? await findUserById(db, interviewerId) : null
-
       const candidateEmail = body.candidate_email_override || candidate.email
       const candidateName = candidate.name
       const jobTitle = job?.title ?? 'Unknown Position'

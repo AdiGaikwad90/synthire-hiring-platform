@@ -173,8 +173,8 @@ function InterviewConduct({ interviewId }: { interviewId?: string }) {
           {/* What the recruiter wrote for whoever runs this interview. It was saved
               and shown nowhere (SYN-071). Text as typed: line breaks kept, nothing run as HTML. */}
           {interview.meeting_notes?.trim() && (
-            <div role="note" aria-label="Notes from the recruiter" style={{ flexShrink: 0, maxHeight: 160, overflowY: "auto", padding: "12px 22px", borderBottom: "1px solid var(--border)", background: "var(--surface-2)" }}>
-              <div className="tiny" style={{ color: "var(--muted)", marginBottom: 4 }}>Notes from the recruiter</div>
+            <div role="note" aria-labelledby="recruiter-notes-title" tabIndex={0} style={{ flexShrink: 0, maxHeight: 160, overflowY: "auto", padding: "12px 22px", borderBottom: "1px solid var(--border)", background: "var(--surface-2)" }}>
+              <div id="recruiter-notes-title" className="tiny" style={{ color: "var(--muted)", marginBottom: 4 }}>Notes from the recruiter</div>
               <div style={{ fontSize: 13.5, lineHeight: 1.55, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{interview.meeting_notes.trim()}</div>
             </div>
           )}

@@ -62,6 +62,8 @@ const queuedFor = (email: string) =>
 // 21:00 UTC = 2:00 PM Pacific Daylight Time on this date.
 const FUTURE = '2030-06-12T21:00:00.000Z'
 
+type FieldErrors = { details: { fieldErrors: Record<string, string[] | undefined> } }
+
 describe('POST /api/interviews — happy path', () => {
   it('stores the picked zone with the exact instant', async () => {
     const res = await schedule({ scheduled_at: FUTURE, timezone: 'America/Los_Angeles' })
@@ -322,7 +324,36 @@ describe('POST /api/interviews — notes for the interviewer reach the interview
     expect(html).toContain('&lt;script&gt;')
   })
 
-  it('error contract: the candidate still never gets them — not in the invitation, not in the reminder', async () => {
+  it('hostile: markup in the notes is text in the invitation too', async () => {
+    const invitee = `${testId('panel')}@example.com`
+    await schedule({ scheduled_at: FUTURE, interviewer_email: invitee, meeting_notes: '<script>alert(1)</script> <a href="https://evil.example">x</a>' })
+    const { html } = await interviewerMail(invitee, 'team_invite')
+    for (const raw of ['<script>', '<a href="https://evil.example"']) expect(html, raw).not.toContain(raw)
+    expect(html).toContain('&lt;script&gt;')
+  })
+
+  it('boundaries: notes of 500 characters are kept whole; 501 is a 422 and nothing is written', async () => {
+    const who = await interviewer()
+    expect((await schedule({ scheduled_at: FUTURE, interviewer_id: who.id, meeting_notes: 'n'.repeat(500) })).status).toBe(201)
+    expect((await interviewerMail(who.email, 'magic_link')).data.recruiterNotes).toBe('n'.repeat(500))
+
+    const before = await interviewCount()
+    const res = await schedule({ scheduled_at: FUTURE, interviewer_id: who.id, meeting_notes: 'n'.repeat(501) })
+    expect(res.status).toBe(422)
+    expect(((await res.json()) as FieldErrors).details.fieldErrors.meeting_notes).toBeDefined()
+    expect(await interviewCount()).toBe(before)
+  })
+
+  it('stores what the interviewer is shown: trimmed, and nothing for notes that are only spaces', async () => {
+    const stored = async (meeting_notes: string) => {
+      const created = (await (await schedule({ scheduled_at: FUTURE, meeting_notes })).json()) as { data: { id: string } }
+      return (await env.DB.prepare('SELECT meeting_notes FROM interviews WHERE id = ?').bind(created.data.id).first<{ meeting_notes: string | null }>())!.meeting_notes
+    }
+    expect(await stored('  Focus on design.\n')).toBe('Focus on design.')
+    expect(await stored('   \n  ')).toBeNull()
+  })
+
+  it('the candidate still never gets them — not in the invitation, not in the reminder', async () => {
     const who = await interviewer()
     await schedule({ scheduled_at: FUTURE, interviewer_id: who.id, meeting_notes: NOTES })
     const emails = await queuedFor(candidateEmail)
@@ -331,5 +362,58 @@ describe('POST /api/interviews — notes for the interviewer reach the interview
       expect(e.template_data, e.email_type).not.toContain('system design')
       expect(renderTemplate(e.email_type, JSON.parse(e.template_data)).html, e.email_type).not.toContain('system design')
     }
+  })
+})
+
+/**
+ * SYN-071, the other half of "the candidate never sees it". The notes go to
+ * whoever is named as the interviewer, so that person must not be the candidate:
+ * the candidate's address typed into "Interviewer email" sent the candidate a
+ * team invitation — now with the notes in it.
+ */
+describe('POST /api/interviews — the interviewer cannot be the candidate (SYN-071)', () => {
+  const NOTES = 'Ask about the 2021 gap.'
+  const queuedForCompany = async () =>
+    (await env.DB.prepare('SELECT COUNT(*) AS n FROM email_queue WHERE company_id = ?').bind(companyId).first<{ n: number }>())!.n
+  const invitations = async () =>
+    (await env.DB.prepare('SELECT COUNT(*) AS n FROM invitations WHERE company_id = ?').bind(companyId).first<{ n: number }>())!.n
+
+  async function expectRefused(body: Record<string, unknown>, field: string, message: RegExp) {
+    const res = await schedule({ scheduled_at: FUTURE, meeting_notes: NOTES, ...body })
+    expect(res.status).toBe(422)
+    expect(((await res.json()) as FieldErrors).details.fieldErrors[field]?.[0]).toMatch(message)
+    // Nothing written, nobody invited, nothing queued.
+    expect(await interviewCount()).toBe(0)
+    expect(await invitations()).toBe(0)
+    expect(await queuedForCompany()).toBe(0)
+  }
+
+  it('hostile: the candidate\'s own address as the interviewer is refused, whatever its case', async () => {
+    await expectRefused({ interviewer_email: candidateEmail.toUpperCase() }, 'interviewer_email', /cannot be the candidate/)
+  })
+
+  it('hostile: also the address the candidate is written to instead (candidate_email_override)', async () => {
+    const other = `${testId('alt')}@example.com`
+    await expectRefused({ interviewer_email: other, candidate_email_override: other }, 'interviewer_email', /cannot be the candidate/)
+  })
+
+  it('hostile: a team member is not the interviewer of their own candidacy', async () => {
+    const id = await seedUser(env.DB, companyId, 'interviewer')
+    await expectRefused({ interviewer_id: id, candidate_email_override: `${id}@test.local` }, 'interviewer_id', /cannot be the candidate/)
+  })
+
+  it('hostile: an interviewer_id from another company, or one that does not exist, is refused', async () => {
+    const other = await seedCompanyAndRecruiter(env.DB)
+    for (const interviewer_id of [other.recruiterId, 'no-such-user']) {
+      await expectRefused({ interviewer_id }, 'interviewer_id', /not on your team/)
+    }
+    expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM email_queue WHERE company_id = ?').bind(other.companyId).first<{ n: number }>())!.n).toBe(0)
+  })
+
+  it('positive variant: a different team member interviews a candidate whose address is on the team', async () => {
+    const colleague = await seedUser(env.DB, companyId, 'interviewer')
+    const who = await seedUser(env.DB, companyId, 'interviewer')
+    const res = await schedule({ scheduled_at: FUTURE, interviewer_id: who, candidate_email_override: `${colleague}@test.local`, meeting_notes: NOTES })
+    expect(res.status).toBe(201)
   })
 })

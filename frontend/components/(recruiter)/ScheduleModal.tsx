@@ -277,7 +277,7 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
             onChange={(e) => setNotes(e.target.value)}
             placeholder="E.g., Focus on system design at scale. Ask about her gRPC migration."
             maxLength={500}
-            hint="Goes to the interviewer: in their email and on their interview page. The candidate never sees it."
+            hint="Shown to the interviewer on their interview page, and in their email when one is sent. The candidate never sees it."
           />
         </div>
 
@@ -368,11 +368,11 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
                     {interviewerEmail || '(not set)'}
                   </span>
                 </div>
-                {/* Shows the email that will be sent: a non-member gets the invitation, not the interview email. */}
+                {/* Shows the email that will be sent: a non-member gets the invitation (it carries the interview's facts and the notes), not the interview email. */}
                 {invitesInterviewer ? (
                   <div className="small" style={{ color: "var(--muted)", lineHeight: 1.6 }}>
                     <b style={{ color: "var(--text)" }}>Subject:</b> an invitation to join your team on Synthire.
-                    <br/>This address is not on your team yet, so it gets the invitation and not the interview details. The interview appears in their list once they accept.
+                    <br/>This address is not on your team yet, so it gets an invitation to join, with the details of the interview and your notes. The interview appears in their list once they accept.
                   </div>
                 ) : (
                   <>
