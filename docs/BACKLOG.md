@@ -370,11 +370,11 @@ artifact page, which is no longer updated.
 **P2** · Settings · Fake content · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** Interview rounds lists "Engineering — Standard · 4 rounds · used by 8 jobs", "Sales — Quota carrier" and "Design — Portfolio first" for every account.
-- **Where:** `frontend/components/(recruiter)/Settings.tsx` (template list around `:121`).
+- **Where:** `frontend/components/(recruiter)/Settings.tsx` (the template list, around `:121` before the fix; removed).
 - **Done when:** templates are real records, or the section is removed.
 - **Source:** production-readiness B15.
 - **Fix (2026-11-29):** the section is removed. Settings → Interview rounds no longer shows "Saved templates" (three invented templates with invented use counts), the "Save current as template" field, or the "Apply template" button in the header. None of them did anything, and there is no template record in the API or the database. The list of rounds and "Add round" are unchanged.
-- **Tested:** live, local app in Chrome: the Interview rounds tab shows the company's rounds and "Add round" only; no text with "template"; "Add round" still opens its dialog. Frontend typecheck and lint pass. No automated test: a `.tsx` component is Tier D, and the change is a deletion.
+- **Tested:** live, local app in Chrome: the Interview rounds panel shows the company's rounds and "Add round" only; no text with "template" in the panel (the Settings menu still lists the "Email templates" tab, SYN-037); "Add round" still opens its dialog. Frontend lint, typecheck and test:coverage pass (348 tests). No automated test: a `.tsx` component is Tier D, and the change is a deletion.
 - **Limits:** templates are not built. Two more dead or misleading controls on the same tab are logged as SYN-074.
 - **PR:** pending.
 

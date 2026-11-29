@@ -565,7 +565,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "found": "2026-10-24",
    "updated": "2026-11-29",
    "problem": "Interview rounds lists \"Engineering — Standard · 4 rounds · used by 8 jobs\", \"Sales — Quota carrier\" and \"Design — Portfolio first\" for every account.",
-   "where": "`frontend/components/(recruiter)/Settings.tsx` (template list around `:121`).",
+   "where": "`frontend/components/(recruiter)/Settings.tsx` (the template list, around `:121` before the fix; removed).",
    "done_when": "templates are real records, or the section is removed.",
    "pr": "",
    "source": "production-readiness B15."
@@ -1366,7 +1366,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "updated": "2026-11-29",
    "problem": "The \"Move up\" and \"Move down\" buttons on an interview round call an empty function. Adding, editing and removing a round show a success message at the click, before the API answers, also when the request fails.",
    "where": "`frontend/components/(recruiter)/Settings.tsx` (`move`, `save`, `remove`); `PATCH /api/interview-types/:id` already accepts `position`",
-   "done_when": "The move buttons change the order and it survives a reload (or they are removed), and each message appears only after the server confirms.",
+   "done_when": "The move buttons change the order and it survives a reload (or they are removed), and each message appears only after the server confirms, with the error shown on failure.",
    "pr": "",
    "source": "Found while fixing SYN-018"
   }
