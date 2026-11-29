@@ -1,7 +1,7 @@
 "use client";
 import * as React from "react";
 import { Icon } from "@/lib/icons";
-import { Avatar, Badge, Button, Card, IconButton, Input, Modal, Select, Textarea, Toggle, useToast } from "@/components/ui";
+import { Badge, Button, Input, Modal, Select, Textarea, Toggle, useToast } from "@/components/ui";
 import { useInterviewTypes, useCreateInterviewType, useUpdateInterviewType, useDeleteInterviewType } from "@/hooks/queries/useSettings";
 import { TeamSettings } from "./TeamSettings";
 
@@ -72,10 +72,7 @@ function Settings() {
                   <div className="h1">Interview rounds</div>
                   <div className="small" style={{ color: "var(--muted)" }}>Define the interview stages your team uses to evaluate candidates.</div>
                 </div>
-                <div style={{ display: "flex", gap: 8 }}>
-                  <Button variant="secondary" icon={<Icon.Copy size={14}/>}>Apply template</Button>
-                  <Button variant="primary" icon={<Icon.Plus size={14}/>} onClick={openAdd}>Add round</Button>
-                </div>
+                <Button variant="primary" icon={<Icon.Plus size={14}/>} onClick={openAdd}>Add round</Button>
               </div>
 
               <div className="tsRounds">
@@ -101,35 +98,6 @@ function Settings() {
                 <button className="tsRound-add" onClick={openAdd}>
                   <Icon.Plus size={14}/> Add interview round
                 </button>
-              </div>
-
-              {/* Templates */}
-              <div style={{ marginTop: 32 }}>
-                <div className="h3" style={{ marginBottom: 8 }}>Saved templates</div>
-                <div className="small" style={{ color: "var(--muted)", marginBottom: 14 }}>Apply a pre-defined sequence to a new job in one click.</div>
-                <div className="tsGrid tsGrid-3">
-                  {[
-                    { name: "Engineering — Standard", rounds: 4, used: 8 },
-                    { name: "Sales — Quota carrier",    rounds: 3, used: 4 },
-                    { name: "Design — Portfolio first", rounds: 5, used: 2 },
-                  ].map(t => (
-                    <Card key={t.name} hoverable>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 8 }}>
-                        <Icon.FileText size={20} style={{ color: "var(--muted)" }}/>
-                        <IconButton icon={<Icon.MoreH size={14}/>} label="More options" />
-                      </div>
-                      <div style={{ fontWeight: 500, fontSize: 14 }}>{t.name}</div>
-                      <div className="small" style={{ color: "var(--muted)" }}>{t.rounds} rounds · used by {t.used} jobs</div>
-                      <Button variant="ghost" size="sm" style={{ marginTop: 10, padding: 0 }}>Apply →</Button>
-                    </Card>
-                  ))}
-                </div>
-
-                <div style={{ marginTop: 18, display: "flex", gap: 8, alignItems: "center", padding: 14, background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 10 }}>
-                  <Icon.Save size={16} style={{ color: "var(--muted)" }}/>
-                  <Input placeholder="Engineering Team Standard…" style={{ flex: 1 }}/>
-                  <Button variant="secondary" icon={<Icon.Save size={13}/>}>Save current as template</Button>
-                </div>
               </div>
             </>
           )}

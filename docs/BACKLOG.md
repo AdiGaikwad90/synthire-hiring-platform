@@ -67,7 +67,7 @@ artifact page, which is no longer updated.
 | SYN-015 | P2 | In progress | Candidates | Candidate cards show made-up details |
 | SYN-016 | P2 | In progress | AI | Interview questions ignore the job's requirements and the candidate's gaps |
 | SYN-017 | P2 | In progress | Candidates | No way to delete a candidate or a job from the UI |
-| SYN-018 | P2 | Open | Settings | "Saved templates" in Settings are fake |
+| SYN-018 | P2 | In progress | Settings | "Saved templates" in Settings are fake |
 | SYN-019 | P2 | Open | Navigation | Notification bell has a permanent unread dot and does nothing |
 | SYN-020 | P2 | Open | Upload | Upload screens promise features that don't exist |
 | SYN-021 | P2 | Open | Analytics | Analytics period tabs don't filter anything |
@@ -117,6 +117,7 @@ artifact page, which is no longer updated.
 | SYN-066 | P3 | Open | Email | An interview less than 24 h away gets its "reminder" immediately |
 | SYN-068 | P3 | Open | Auth | The API still accepts its access cookie as a login |
 | SYN-069 | P3 | Open | Jobs | The job page never shows its candidate count |
+| SYN-074 | P3 | Open | Settings | Interview round "Move up" / "Move down" do nothing; round messages claim success before the server answers |
 
 ---
 
@@ -366,12 +367,16 @@ artifact page, which is no longer updated.
 - **Limits:** a job with candidates cannot be deleted in one step — delete its candidates one by one, or close it; no bulk delete of candidates; an email already claimed by the sender when the candidate is deleted still goes out; if the JD file cannot be removed the job is still deleted and the file stays in storage (logged); deletion is permanent, with no undo and no audit record (SYN-056).
 
 ### SYN-018 · "Saved templates" in Settings are fake
-**P2** · Settings · Fake content · Status: **Open** · Found 2026-10-24
+**P2** · Settings · Fake content · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** Interview rounds lists "Engineering — Standard · 4 rounds · used by 8 jobs", "Sales — Quota carrier" and "Design — Portfolio first" for every account.
 - **Where:** `frontend/components/(recruiter)/Settings.tsx` (template list around `:121`).
 - **Done when:** templates are real records, or the section is removed.
 - **Source:** production-readiness B15.
+- **Fix (2026-11-29):** the section is removed. Settings → Interview rounds no longer shows "Saved templates" (three invented templates with invented use counts), the "Save current as template" field, or the "Apply template" button in the header. None of them did anything, and there is no template record in the API or the database. The list of rounds and "Add round" are unchanged.
+- **Tested:** live, local app in Chrome: the Interview rounds tab shows the company's rounds and "Add round" only; no text with "template"; "Add round" still opens its dialog. Frontend typecheck and lint pass. No automated test: a `.tsx` component is Tier D, and the change is a deletion.
+- **Limits:** templates are not built. Two more dead or misleading controls on the same tab are logged as SYN-074.
+- **PR:** pending.
 
 ### SYN-019 · Notification bell has a permanent unread dot and does nothing
 **P2** · Navigation · Fake content · Status: **Open** · Found 2026-10-24
@@ -742,6 +747,14 @@ artifact page, which is no longer updated.
 - **Where:** `backend/src/db/queries/jobs.ts` (the list query counts candidates, the single-job query does not), `frontend/components/(recruiter)/Jobs.tsx:245`.
 - **Done when:** the job page shows the same candidate count as the jobs list, and it updates after an upload.
 - **Source:** found while testing SYN-005.
+
+### SYN-074 · Interview round "Move up" / "Move down" do nothing; round messages claim success before the server answers
+**P3** · Settings · No-op · Status: **Open** · Found 2026-11-29
+
+- **Problem:** Each interview round in Settings has "Move up" and "Move down" buttons. They call a function with an empty body, so nothing happens. Adding, editing and removing a round each show a success message ("Interview round added.", "Round updated.", "Round removed.") at the moment of the click, before the API answers; when the request fails the message is still shown and no error appears.
+- **Where:** `frontend/components/(recruiter)/Settings.tsx` (`move`, `save`, `remove`). The API can already store an order: `PATCH /api/interview-types/:id` accepts `position`.
+- **Done when:** the move buttons change the order and the order survives a reload (or the buttons are removed), and each message is shown only after the server confirms, with the error shown on failure.
+- **Source:** found while fixing SYN-018.
 
 ---
 

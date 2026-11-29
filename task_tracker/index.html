@@ -561,9 +561,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P2",
    "area": "Settings",
    "type": "Fake content",
-   "status": "open",
+   "status": "in_progress",
    "found": "2026-10-24",
-   "updated": "2026-10-24",
+   "updated": "2026-11-29",
    "problem": "Interview rounds lists \"Engineering — Standard · 4 rounds · used by 8 jobs\", \"Sales — Quota carrier\" and \"Design — Portfolio first\" for every account.",
    "where": "`frontend/components/(recruiter)/Settings.tsx` (template list around `:121`).",
    "done_when": "templates are real records, or the section is removed.",
@@ -1353,9 +1353,33 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "done_when": "The job page shows the same candidate count as the jobs list, and it updates after an upload.",
    "pr": "",
    "source": "Found while testing SYN-005"
+  },
+  {
+   "id": "SYN-074",
+   "num": 74,
+   "title": "Interview round \"Move up\" / \"Move down\" do nothing; round messages claim success before the server answers",
+   "priority": "P3",
+   "area": "Settings",
+   "type": "No-op",
+   "status": "open",
+   "found": "2026-11-29",
+   "updated": "2026-11-29",
+   "problem": "The \"Move up\" and \"Move down\" buttons on an interview round call an empty function. Adding, editing and removing a round show a success message at the click, before the API answers, also when the request fails.",
+   "where": "`frontend/components/(recruiter)/Settings.tsx` (`move`, `save`, `remove`); `PATCH /api/interview-types/:id` already accepts `position`",
+   "done_when": "The move buttons change the order and it survives a reload (or they are removed), and each message appears only after the server confirms.",
+   "pr": "",
+   "source": "Found while fixing SYN-018"
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-29T17:00:00.000Z",
+   "text": "SYN-018 in progress: the invented \"Saved templates\" and the dead \"Apply template\" button are gone from Settings; waiting for review. SYN-074 logged: round move buttons do nothing.",
+   "ids": [
+    "SYN-018",
+    "SYN-074"
+   ]
+  },
   {
    "at": "2026-11-29T16:30:00.000Z",
    "text": "SYN-073 in progress: parsing, JD parsing and questions now run on llama-3.3-70b first with gpt-oss-120b behind it; a config test refuses a removed model name; waiting for review. SYN-003: PR #22 opened.",
