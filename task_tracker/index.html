@@ -887,7 +887,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "With no interview rounds configured, step 1 of the schedule modal is blank.",
    "where": "`frontend/components/(recruiter)/ScheduleModal.tsx:132-140`.",
    "done_when": "it says no rounds exist and links to Settings → Interview rounds.",
-   "pr": "",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/42",
    "source": ""
   },
   {
@@ -1465,9 +1465,33 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "done_when": "The notes are really kept while the interviewer writes, or the line is gone and the page says the notes are sent with the feedback.",
    "pr": "",
    "source": "Found by the claim check of SYN-026"
+  },
+  {
+   "id": "SYN-081",
+   "num": 81,
+   "title": "Settings shows a failed load of the interview rounds as \"no rounds\"",
+   "priority": "P3",
+   "area": "Settings",
+   "type": "Bug",
+   "status": "open",
+   "found": "2026-11-30",
+   "updated": "2026-11-30",
+   "problem": "When the request for the interview rounds fails, Settings shows an empty list, like a company with no rounds.",
+   "where": "`frontend/components/(recruiter)/Settings.tsx`",
+   "done_when": "A failed load shows an error with a way to retry, never the empty state.",
+   "pr": "",
+   "source": "Found by the claim check of SYN-028"
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-29T20:22:00.000Z",
+   "text": "SYN-028 after review: the Settings link opens a new tab so the form is kept, a picked round can be taken back, and the link is readable in the light theme. New: SYN-081, Settings shows a failed load of the rounds as \"no rounds\".",
+   "ids": [
+    "SYN-028",
+    "SYN-081"
+   ]
+  },
   {
    "at": "2026-11-29T20:18:00.000Z",
    "text": "SYN-078 in progress: the made-up interview time and interviewer are removed from the pipeline board's cards, and a test fails on a person or a clock time written into a screen; waiting for review.",

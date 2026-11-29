@@ -124,6 +124,7 @@ artifact page, which is no longer updated.
 | SYN-074 | P3 | Open | Settings | Interview round "Move up" / "Move down" do nothing; round messages claim success before the server answers |
 | SYN-077 | P3 | Open | Landing | The landing page does not fit a phone screen |
 | SYN-079 | P3 | Open | Jobs | A job's education requirement cannot be cleared once it is set |
+| SYN-081 | P3 | Open | Settings | Settings shows a failed load of the interview rounds as "no rounds" |
 
 ---
 
@@ -627,12 +628,12 @@ artifact page, which is no longer updated.
 **P3** · Scheduling · UX · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** With no interview rounds configured, step 1 of the schedule modal is blank.
-- **Where:** `frontend/components/(recruiter)/ScheduleModal.tsx:132-140`.
+- **Where:** `frontend/components/(recruiter)/ScheduleModal.tsx` (step 1, "Which round?").
 - **Done when:** it says no rounds exist and links to Settings → Interview rounds.
-- **Fix (2026-11-30):** step 1 always says where it stands. With no rounds: "No interview rounds are set up yet. This interview will be scheduled without a round, for 60 minutes. To add rounds, go to Settings → Interview rounds." — the link opens Settings on that section. While the rounds load: "Loading your interview rounds…". If the load fails: "Your interview rounds could not be loaded. You can schedule without a round (60 minutes), or try again." — never "no rounds", which would send a recruiter to create rounds that already exist. The link style `.tsLink` had no rule in the stylesheet; it has one now, so the three buttons that already used it also read as links.
-- **Tested:** 7 unit tests for the four states (`frontend/tests/rounds.test.ts`), among them: a failed load is an error, not "no rounds"; nothing is claimed during the first load; rounds already on hand stay while they are fetched again. Live, local app in Chrome: with the real rounds the step listed them; with the list request answered by an empty list in the browser, the message and the link showed, the Schedule button stayed enabled, and the link opened Settings on "Interview rounds"; with the request answered by a 500 the error text showed, and "try again" brought the rounds back.
-- **Limits:** the link relies on Settings opening on the Interview rounds section by default. Following it closes the form; what was typed is lost. The empty and failed states were produced in the browser, not by a company that really has no rounds.
-- **PR:** pending.
+- **Fix (2026-11-30):** step 1 always says where it stands. With no rounds: "No interview rounds are set up yet. This interview will be scheduled without a round, for 60 minutes. To add rounds, go to Settings → Interview rounds (opens in a new tab)." — the link opens Settings on that section in a new tab, so what was typed in the form stays, and the rounds are loaded again when the recruiter comes back to the form. While the rounds load: "Loading your interview rounds…". If the load fails: "Your interview rounds could not be loaded. You can schedule without a round (60 minutes), or try again." — never "no rounds", which would send a recruiter to create rounds that already exist. With rounds on screen the step says a round is optional, and a second click on the picked round takes it back (before, a picked round could not be un-picked). Rounds are numbered by their place in the list; the stored position could repeat or skip. The link style `.tsLink` had no rule in the stylesheet; it has one now, with its own colour in the light theme, so the three buttons that already used it also read as links.
+- **Tested:** 9 unit tests for the four states (`frontend/tests/rounds.test.ts`), among them: a failed load is an error, not "no rounds"; a failure wins over "still loading"; nothing is claimed during the first load; rounds already on hand stay when fetching them again fails. Live, local app in Chrome: with the real rounds the step listed them; with the list request answered by an empty list in the browser, the message and the link showed, the Schedule button stayed enabled, and the link opened Settings on "Interview rounds"; with the request answered by a 500 the error text showed, and "try again" brought the rounds back; a click on a round picked it and a second click took it back; the link had the dark theme's colour and, with the light theme, the darker one.
+- **Limits:** the link relies on Settings opening on the Interview rounds section by default. The rounds are loaded again on return only if the last load is older than 30 seconds. The error is plain text with "try again", not the shared `ListLoadError`, because it also has to say the interview can be scheduled without a round. The "Required" badge on a round means required in the hiring process, not that it must be picked here. The empty and failed states were produced in the browser, not by a company that really has no rounds. Settings itself shows a failed load of the rounds as an empty list (SYN-081).
+- **PR:** [#42](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/42) — open, not merged.
 
 ### SYN-029 · Dangling separators and singular/plural mistakes
 **P3** · UX · Cosmetic · Status: **Open** · Found 2026-10-24
@@ -890,6 +891,14 @@ artifact page, which is no longer updated.
 - **Where:** `backend/src/types/api.ts` (`createJobSchema.education_requirement`, used by `updateJobSchema`), `frontend/components/(recruiter)/JobEditForm.tsx` (`handleSave`).
 - **Done when:** the edit form can set a job back to no stated requirement and the job page stops showing one.
 - **Source:** found by the claim check of SYN-025.
+
+### SYN-081 · Settings shows a failed load of the interview rounds as "no rounds"
+**P3** · Settings · Bug · Status: **Open** · Found 2026-11-30
+
+- **Problem:** Settings → Interview rounds reads only "loading" and "the list". When the request for the rounds fails, the list is empty and the page looks like a company with no rounds; a recruiter could create rounds that already exist. The schedule form had the same fault (SYN-028).
+- **Where:** `frontend/components/(recruiter)/Settings.tsx` (`useInterviewTypes()` — `isLoading` only, no error state).
+- **Done when:** a failed load shows an error with a way to retry, never the empty state.
+- **Source:** found by the claim check of SYN-028.
 ---
 
 ## Imported from production-readiness.md (2026-10-25)
