@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import {
-  EMPLOYMENT_TYPES, EXPERIENCE_LEVELS, EDUCATION_REQUIREMENTS, JOB_STATUSES,
+  EMPLOYMENT_TYPES, EXPERIENCE_LEVELS, EDUCATION_REQUIREMENTS, JOB_STATUSES, INTERVIEW_STATUSES,
   employmentTypeLabel, experienceLevelLabel, educationLabel, jobStatusLabel, interviewStatusLabel,
   normalizeEmploymentType, normalizeExperienceLevel, normalizeEducation,
 } from '@/lib/job-labels'
@@ -21,17 +21,24 @@ describe('the option lists are the API\'s', () => {
   // The lists mirror the enums of createJobSchema / updateJobSchema. Read from
   // the backend source so that a value added there fails here, not in a 422.
   const api = readFileSync(fileURLToPath(new URL('../../backend/src/types/api.ts', import.meta.url)), 'utf8')
-  const apiEnum = (field: string) => {
-    const match = new RegExp(`${field}: z\\.enum\\(\\[([^\\]]+)\\]\\)`).exec(api)
-    expect(match, `${field} enum not found in backend/src/types/api.ts`).not.toBeNull()
+  /** The values of the first `<pattern>[ … ]` at or after `from` — each enum is read from the schema that owns it. */
+  const apiList = (from: string, pattern: string) => {
+    const start = api.indexOf(from)
+    expect(start, `"${from}" not found in backend/src/types/api.ts`).toBeGreaterThanOrEqual(0)
+    const match = new RegExp(`${pattern}\\[([^\\]]+)\\]`).exec(api.slice(start))
+    expect(match, `${pattern} not found after "${from}"`).not.toBeNull()
     return match![1].split(',').map((v) => v.trim().replace(/'/g, ''))
   }
 
-  it('offers exactly the employment types, experience levels, education requirements and job statuses the API accepts', () => {
-    expect(values(EMPLOYMENT_TYPES)).toEqual(apiEnum('employment_type'))
-    expect(values(EXPERIENCE_LEVELS)).toEqual(apiEnum('experience_level'))
-    expect(values(EDUCATION_REQUIREMENTS)).toEqual(apiEnum('education_requirement'))
-    expect(values(JOB_STATUSES)).toEqual(apiEnum('status'))
+  it('offers exactly the employment types, experience levels and education requirements the API accepts for a job', () => {
+    expect(values(EMPLOYMENT_TYPES)).toEqual(apiList('export const createJobSchema', '\\bemployment_type: z\\.enum\\('))
+    expect(values(EXPERIENCE_LEVELS)).toEqual(apiList('export const createJobSchema', '\\bexperience_level: z\\.enum\\('))
+    expect(values(EDUCATION_REQUIREMENTS)).toEqual(apiList('export const createJobSchema', '\\beducation_requirement: z\\.enum\\('))
+  })
+
+  it('offers exactly the job statuses and interview statuses the API accepts', () => {
+    expect(values(JOB_STATUSES)).toEqual(apiList('export const updateJobSchema', '\\bstatus: z\\.enum\\('))
+    expect(values(INTERVIEW_STATUSES)).toEqual(apiList('export const INTERVIEW_STATUSES', 'INTERVIEW_STATUSES = '))
   })
 })
 
@@ -64,6 +71,8 @@ describe('labels — happy path', () => {
 describe('labels — invalid input and empty', () => {
   it('a value this build does not know is shown readable, never with an underscore', () => {
     expect(employmentTypeLabel('fixed_term')).toBe('Fixed term')
+    expect(employmentTypeLabel('zero-hours')).toBe('Zero hours')
+    expect(jobStatusLabel('ARCHIVED')).toBe('ARCHIVED')
     expect(experienceLevelLabel('principal')).toBe('Principal')
     expect(interviewStatusLabel('no_show')).toBe('No show')
   })
@@ -115,6 +124,26 @@ describe('normalize — what a parsed JD becomes', () => {
     expect(normalizeEducation(null)).toBe('')
     expect(normalizeEducation('High school diploma')).toBe('none')
   })
+
+  it('invalid input: something that is not text is read as text, and nothing is the form\'s default', () => {
+    expect(normalizeEmploymentType(42)).toBe('full_time')
+    expect(normalizeEmploymentType({})).toBe('full_time')
+    expect(normalizeExperienceLevel(42)).toBe('mid')
+    expect(normalizeExperienceLevel('')).toBe('mid')
+    expect(normalizeEducation('')).toBe('')
+    expect(normalizeEducation('null')).toBe('')
+    expect(normalizeEducation(undefined)).toBe('')
+    expect(normalizeEducation(42)).toBe('none')
+  })
+
+  it('education: the short forms a JD uses', () => {
+    expect(normalizeEducation('BS in Computer Science')).toBe('bachelors')
+    expect(normalizeEducation('MBA')).toBe('masters')
+    expect(normalizeEducation('A degree in a related field')).toBe('bachelors')
+  })
+
+  // Boundaries and an error contract: N/A — these map free text to one of a few
+  // options and never throw.
 
   // A limitation, recorded, not endorsed: the match is on fragments, so any
   // text containing "ba" or "bs" reads as a bachelor's degree.

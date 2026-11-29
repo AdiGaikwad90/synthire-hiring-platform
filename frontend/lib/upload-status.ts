@@ -9,6 +9,17 @@
  */
 export type UploadRowStatus = 'uploading' | 'queued' | 'parsing' | 'scoring' | 'done' | 'error' | 'background'
 
+/** What a row says about its state when it has nothing more specific (a score, a reason) to show. */
+export const UPLOAD_STATUS_LABELS: Record<UploadRowStatus, string> = {
+  uploading: 'Uploading',
+  queued: 'Waiting to be read',
+  parsing: 'Reading the resume',
+  scoring: 'Scoring against the job',
+  done: 'Done',
+  error: 'Failed',
+  background: 'Taking longer than usual',
+}
+
 /** 60 checks × 2 s = 2 minutes of polling in the dialog. */
 export const UPLOAD_POLL_TICKS = 60
 export const UPLOAD_POLL_MS = 2000

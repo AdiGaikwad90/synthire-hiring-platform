@@ -74,6 +74,13 @@ export function formatDateTime(d: Date | string | null | undefined): string {
     : EMPTY;
 }
 
+/** "no_show" → "No show": a stored code made readable, for a value no label map knows yet. Nothing, or not text, is "". */
+export function humanize(code: string): string {
+  if (typeof code !== "string") return "";
+  const words = code.replace(/[_-]+/g, " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 /** "September" for 9 — a month by its number, 1 to 12, always in English. For a calendar header. */
 export function monthName(month: number): string {
   if (!Number.isInteger(month) || month < 1 || month > 12) return EMPTY;
