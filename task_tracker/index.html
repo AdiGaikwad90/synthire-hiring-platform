@@ -725,7 +725,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "found": "2026-10-25",
    "updated": "2026-11-29",
    "problem": "When `POST /api/candidates/:id/questions` fails (a transient Workers AI error returned 503 during the 2026-10-25 pass), the AI questions panel quietly returns to its empty \"Generate questions\" state with no message, so the user can't tell it failed or that retrying will help.",
-   "where": "`frontend/components/(interviewer)/InterviewConduct.tsx:464-468` (`generate()` has no `onError`); check the candidate page's generator the same way.",
+   "where": "`frontend/components/(interviewer)/InterviewConduct.tsx:464-468` before the fix (`generate()` had no `onError`); check the candidate page's generator the same way.",
    "done_when": "a failed generation shows what happened and offers a retry on every screen that generates questions, and the 503 path is covered by a test.",
    "pr": "",
    "source": ""

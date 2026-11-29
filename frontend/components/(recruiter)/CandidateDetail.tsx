@@ -628,15 +628,16 @@ function AITab({ c }: any) {
         </div>
         <div style={{ padding: "0 24px 22px", display: "flex", flexDirection: "column", gap: 10 }}>
           {failure && (
-            <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <div className="small" style={{ color: 'var(--danger)', flex: 1 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div role="alert" className="small" style={{ color: 'var(--danger)', flex: 1 }}>
                 {questions.length > 0 ? 'New questions could not be generated; the ones below are the earlier set. ' : 'Questions could not be generated. '}
                 {failure.message}
               </div>
               {failure.retry && <Button variant="secondary" size="sm" onClick={handleGenerate}>Try again</Button>}
             </div>
           )}
-          {questions.length === 0 && !isPending && !failure && (
+          {/* Hidden while "Try again" is offered; kept when a retry cannot help now (a daily limit), so the panel always has a way on. */}
+          {questions.length === 0 && !isPending && !failure?.retry && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
               <div className="small" style={{ color: 'var(--muted)', flex: 1 }}>Generate questions from this candidate’s resume, the job’s required skills and the gaps between them.</div>
               <Button variant="secondary" size="sm" icon={<Icon.Sparkles size={12}/>} onClick={handleGenerate}>Generate</Button>

@@ -469,6 +469,7 @@ describe('apiErrorMessage', () => {
  * "Generate questions" state with no message: the user could not tell that it
  * had failed, why, or whether trying again would help.
  */
+// Error contract: N/A — aiFailure() never throws; it turns any thrown value into a message.
 describe('aiFailure — why an AI action failed, and whether trying again can help', () => {
   it('happy path: the AI gave no usable answer (503) — say so, and that a retry can help', () => {
     const f = aiFailure(new ApiError('All AI models exhausted without a valid response', 503))
@@ -491,11 +492,29 @@ describe('aiFailure — why an AI action failed, and whether trying again can he
     expect(aiFailure(new ApiError('Bad gateway', 502)).message).toMatch(/server/i)
   })
 
-  it('boundaries: an answer that will be the same next time is shown as the server said it, with no retry', () => {
-    const pending = 'This resume is still being processed — try again when it has finished'
-    expect(aiFailure(new ApiError(pending, 409))).toEqual({ message: pending, retry: false })
-    expect(aiFailure(new ApiError('Candidate not found', 404))).toMatchObject({ retry: false })
+  it('boundaries: 4xx is the same answer next time — shown as the server said it, no retry; 5xx can be tried again', () => {
+    expect(aiFailure(new ApiError('Candidate not found', 404))).toEqual({ message: 'Candidate not found', retry: false })
     expect(aiFailure(new ApiError('Forbidden', 403))).toMatchObject({ retry: false })
+    expect(aiFailure(new ApiError('Gone', 499))).toMatchObject({ retry: false })
+    expect(aiFailure(new ApiError('Internal server error', 500))).toMatchObject({ retry: true })
+    // 503 has its own rules; 504 is an ordinary server fault again.
+    expect(aiFailure(new ApiError('Gateway timeout', 504)).message).toMatch(/went wrong on the server/i)
+  })
+
+  // The D1/KV quota guard also answers 503 with the word "limit" in it — and
+  // with instructions for the operator. A recruiter must not be shown those.
+  it('hostile wording: the usage-quota 503 is put in plain words, not shown as the server wrote it', () => {
+    const quota = 'Daily KV writes quota reached (900 / 900). Resets at midnight UTC. Raise the limit in wrangler.toml or set QUOTA_LIMITS_ENABLED="false" to disable this guard.'
+    const f = aiFailure(new ApiError(quota, 503))
+    expect(f.retry).toBe(false)
+    expect(f.message).not.toMatch(/wrangler|QUOTA_LIMITS_ENABLED|KV/)
+    expect(f.message).toMatch(/daily usage limit/i)
+    expect(f.message).toMatch(/midnight UTC/i)
+  })
+
+  it('a 422 keeps its field message, as apiErrorMessage gives it', () => {
+    const err = new ApiError('Validation failed', 422, { details: { fieldErrors: { regenerate: ['Expected boolean'] } } })
+    expect(aiFailure(err)).toEqual({ message: 'Expected boolean', retry: false })
   })
 
   it('invalid input: something that is not an API answer — the network failed — is a connection problem', () => {
@@ -509,5 +528,15 @@ describe('aiFailure — why an AI action failed, and whether trying again can he
   it('empty: an API answer with no message still says something', () => {
     expect(aiFailure(new ApiError('', 409)).message.length).toBeGreaterThan(10)
     expect(aiFailure(new ApiError('', 503)).message).toMatch(/did not give a usable answer/i)
+  })
+})
+
+describe('apiFetch — an error answer that is not JSON (SYN-059)', () => {
+  // A gateway's HTML error page. It used to throw a SyntaxError, which every
+  // caller read as "no connection".
+  it('is an ApiError with the status of the answer', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>502 Bad Gateway</html>', { status: 502, headers: { 'Content-Type': 'text/html' } })))
+    await expect(apiFetch('/api/jobs')).rejects.toMatchObject({ status: 502 })
+    await expect(apiFetch('/api/jobs')).rejects.toBeInstanceOf(ApiError)
   })
 })

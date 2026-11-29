@@ -229,6 +229,11 @@ is one. Failed uploads are not in candidate lists at all — they arrive as
 `@/lib/api` — it surfaces the first field-level 422 message (e.g. "scheduled_at
 must be in the future") instead of a generic "Validation failed".
 
+**Show a failed AI action with `aiFailure(err)`** from `@/lib/api` — it gives the
+message to show and whether "Try again" can help (not for a daily limit). A
+failure must never put a panel back in its empty state with no message
+(SYN-059).
+
 ---
 
 ## 7. Component file conventions

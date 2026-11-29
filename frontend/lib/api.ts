@@ -192,13 +192,15 @@ export function aiFailure(err: unknown): { message: string; retry: boolean } {
   const said = err.message?.trim()
   if (err.status === 503) {
     // A daily AI limit: the server's sentence says which one and when it resets.
-    if (said && /allowance|limit/i.test(said)) return { message: said, retry: false }
+    if (said && /daily AI (allowance|limit)/i.test(said)) return { message: said, retry: false }
+    // The D1/KV usage guard: its sentence is written for the operator, so say it plainly.
+    if (said && /quota reached/i.test(said)) return { message: 'The service has reached its daily usage limit. It starts again at midnight UTC.', retry: false }
     return { message: 'The AI did not give a usable answer this time. This usually passes — try again.', retry: true }
   }
   if (err.status === 429) return { message: 'Too many requests just now. Wait a moment, then try again.', retry: true }
   if (err.status >= 500) return { message: 'Something went wrong on the server. Try again.', retry: true }
   // 4xx: the same request gets the same answer — show it, do not offer a retry.
-  return { message: said || 'This request could not be completed.', retry: false }
+  return { message: apiErrorMessage(err, 'This request could not be completed.'), retry: false }
 }
 
 // ── Refresh coalescing ────────────────────────────────────────────────────────
@@ -382,10 +384,12 @@ export async function apiFetch<T>(
     return retryJson.data
   }
 
-  const json = await res.json() as { success: boolean; data: T; error: string | null }
+  // An error page that is not JSON (a gateway's HTML) is still an answer with
+  // a status — not a SyntaxError that callers would read as "no connection".
+  const json = await res.json().catch(() => null) as { success: boolean; data: T; error: string | null } | null
 
-  if (!res.ok || !json.success) {
-    throw new ApiError(json.error ?? `HTTP ${res.status}`, res.status, json)
+  if (!res.ok || !json?.success) {
+    throw new ApiError(json?.error ?? `HTTP ${res.status}`, res.status, json)
   }
   return json.data
 }

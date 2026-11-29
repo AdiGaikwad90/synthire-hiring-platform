@@ -172,7 +172,7 @@ describe('POST /api/candidates/:id/questions — cache and Regenerate (SYN-016)'
     const first = await ask()
     expect(first.status).toBe(503)
     expect((first.body as unknown as { error: string }).error).toMatch(/exhausted/i)
-    expect(prompts.length).toBeGreaterThanOrEqual(2) // primary, then fallback
+    expect(prompts).toHaveLength(2) // primary, then fallback
     expect(await env.KV_CACHE.get(`questions:${candidateId}`)).toBeNull()
 
     // A good set, then a failed Regenerate: the good set is still served.

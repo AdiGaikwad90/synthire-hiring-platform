@@ -496,8 +496,8 @@ function AIQuestionsTab({ candidateId, candidateName }: { candidateId: string; c
       </div>
 
       {failure && (
-        <div role="alert" style={{ display: "flex", alignItems: "center", gap: 12, padding: "4px 2px" }}>
-          <div className="small" style={{ color: "var(--danger)", flex: 1 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "4px 2px" }}>
+          <div role="alert" className="small" style={{ color: "var(--danger)", flex: 1 }}>
             {questions.length > 0 ? "New questions could not be generated; the ones below are the earlier set. " : "Questions could not be generated. "}
             {failure.message}
           </div>
