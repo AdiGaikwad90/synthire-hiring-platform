@@ -791,7 +791,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "The time-to-hire API returns the 12 newest months with a hire, newest first, and the chart draws them in that order, on the dashboard and on Analytics. The unlabeled figure beside the Analytics chart is the oldest month's. \"Offers made\" shows the hired count. The funnel's \"conversion\" compares buckets sorted by size.",
    "where": "`backend/src/db/queries/analytics.ts` (`getTimeToHireData`, `getFunnelData`), `frontend/components/(recruiter)/Analytics.tsx`, `frontend/components/(recruiter)/Dashboard.tsx` (`LineChart`, `FunnelChart`)",
    "done_when": "The trend is drawn oldest to newest on both screens, the figure beside it is the newest month's and is labelled, the KPI is named for what it counts, and the funnel's percentages are between stages in pipeline order (or are not called conversion).",
-   "pr": "",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/37",
    "source": "Found while fixing SYN-021; read from the code, the local data has no hire"
   },
   {
