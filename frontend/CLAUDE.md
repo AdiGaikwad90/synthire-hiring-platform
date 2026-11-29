@@ -81,7 +81,7 @@ React Query v5. Cache keys, stale times, and invalidation live inside the hooks 
 | `useJobs.ts` | `useJobs` (every job, all pages), `useJob`, `useCreateJob`, `useUpdateJob` |
 | `useCandidates.ts` | `useCandidates` (one page), `useAllCandidates` (every page), `useCandidate`, `useUploadResume`, `useUploadProgress`, `useUpdateCandidateStage`, `useDeleteCandidate`, `useGenerateQuestions`, `useInterviewQuestions` |
 | `useInterviews.ts` | `useInterviews` (one page), `useAllInterviews` (every page), `useInterview`, `useScheduleInterview`, `useSubmitFeedback`, `useInterviewFeedback` |
-| `useAnalytics.ts` | `useFunnel`, `useTimeToHire`, `useAnalyticsSummary`, `useActivity`, `useEmailStats` |
+| `useAnalytics.ts` | `useFunnel`, `useTimeToHire`, `useAnalyticsSummary`, `useActivity`, `useEmailStats`, `useAiUsage` (sidebar AI budget meter; every 5 min and after uploads) |
 | `useSettings.ts` | `useInterviewTypes` + create/update/delete |
 | `useEmail.ts` | `useEmailLogs`, `useEmailPreferences`, `useUpdateEmailPreferences` |
 

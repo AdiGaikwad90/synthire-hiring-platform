@@ -7,6 +7,9 @@ import { Logo } from "./Logo";
 import { useJobs } from "@/hooks/queries/useJobs";
 import { useCandidates } from "@/hooks/queries/useCandidates";
 import { useInterviews } from "@/hooks/queries/useInterviews";
+import { useAiUsage } from "@/hooks/queries/useAnalytics";
+import { aiBudgetMeter } from "@/lib/insights";
+import { formatTime } from "@/lib/utils";
 
 export const NAV_ITEMS = [
   { href: "/dashboard",  label: "Dashboard",  icon: <Icon.Home size={17} /> },
@@ -30,6 +33,8 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
   const { data: jobsData } = useJobs();
   const { data: candidatesData } = useCandidates({});
   const { data: interviewsData } = useInterviews();
+  const { data: aiUsage, isError: aiUsageFailed } = useAiUsage();
+  const meter = aiUsageFailed ? null : aiBudgetMeter(aiUsage);
 
   const counts: Record<string, number | undefined> = {
     "/jobs": jobsData?.pagination?.total,
@@ -77,19 +82,20 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
       </nav>
 
       <div className="tsSidebar-foot">
-        {!collapsed && (
-          <div className="tsUpgrade">
+        {/* Today's real AI usage; no meter while it is unknown, failed, or not limited (SYN-014). */}
+        {!collapsed && meter && (
+          <div className="tsUpgrade" title={`AI parsing and scoring share one daily limit. It resets at ${formatTime(aiUsage?.resets_at)}.`}>
             <div className="tsUpgrade-head">
-              <Icon.Sparkles size={14} /> <span>AI Credits</span>
+              <Icon.Sparkles size={14} /> <span>AI budget today</span>
             </div>
-            <div className="tsUpgrade-bar">
-              <div className="tsUpgrade-fill" style={{ width: "68%" }} />
+            <div className="tsUpgrade-bar" role="progressbar" aria-label="AI budget used today" aria-valuemin={0} aria-valuemax={100} aria-valuenow={meter.percent}>
+              <div className="tsUpgrade-fill" style={{ width: `${meter.percent}%` }} />
             </div>
             <div className="tsUpgrade-meta">
-              <span className="mono">3,412</span>{" "}
-              <span style={{ color: "var(--muted)" }}>/ 5,000 left</span>
+              {meter.exhausted
+                ? <>Used up · new resumes wait until <span className="mono">{formatTime(aiUsage?.resets_at)}</span></>
+                : <><span className="mono">{meter.percent}%</span> <span style={{ color: "var(--muted)" }}>used</span></>}
             </div>
-            <button className="tsUpgrade-btn">Upgrade plan →</button>
           </div>
         )}
         <button className={`tsNavItem ${collapsed ? "" : "tsNavItem-thin"}`}>

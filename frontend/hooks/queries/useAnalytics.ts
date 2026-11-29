@@ -20,3 +20,11 @@ export function useActivity() {
 export function useEmailStats() {
   return useQuery({ queryKey: ['analytics', 'email-stats'], queryFn: analyticsApi.emailStats })
 }
+
+/**
+ * Today's AI usage for the sidebar meter. Re-checked every 5 minutes, and with
+ * every other ['analytics'] query after an upload — uploads are what spend it.
+ */
+export function useAiUsage() {
+  return useQuery({ queryKey: ['analytics', 'ai-usage'], queryFn: analyticsApi.aiUsage, refetchInterval: 5 * 60_000 })
+}

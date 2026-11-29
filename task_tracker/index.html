@@ -481,9 +481,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P2",
    "area": "Navigation",
    "type": "Fake content",
-   "status": "open",
+   "status": "in_progress",
    "found": "2026-10-24",
-   "updated": "2026-10-24",
+   "updated": "2026-11-29",
    "problem": "The sidebar shows \"3,412 / 5,000 left\" and a 68% bar for every account; \"Upgrade plan\" does nothing.",
    "where": "`frontend/components/shared/Sidebar.tsx:80-93`.",
    "done_when": "it shows the real daily Neuron usage against the configured limit, or is removed.",
@@ -1340,6 +1340,15 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-29T12:20:00.000Z",
+   "text": "SYN-014 in progress: the sidebar meter shows today's real AI usage against the daily limit; waiting for review. SYN-012: PR #16 and SYN-013: PR #17 opened.",
+   "ids": [
+    "SYN-014",
+    "SYN-012",
+    "SYN-013"
+   ]
+  },
   {
    "at": "2026-11-29T14:05:00.000Z",
    "text": "SYN-013 in progress: the activity feed says what happened (\"moved to Shortlisted\", \"is a new candidate\") with relative times; waiting for review. SYN-011: PR #15 opened.",

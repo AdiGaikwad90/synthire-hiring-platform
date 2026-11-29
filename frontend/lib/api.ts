@@ -113,6 +113,16 @@ export interface ActivityItem {
   candidateId: string; candidateName: string; status: string; jobTitle: string; updatedAt: string
 }
 
+/** Today's AI usage against the daily limit — one counter for every company. */
+export interface AiUsage {
+  used: number; limit: number
+  /** False when the limit is switched off. */
+  enforced: boolean
+  /** True when the next scoring would be refused; a new resume then waits for `resets_at`. */
+  exhausted: boolean
+  resets_at: string
+}
+
 export interface EmailStats {
   total: number; sent: number; delivered: number; bounced: number; failed: number
 }
@@ -459,6 +469,7 @@ export const analyticsApi = {
   summary: () => apiFetch<AnalyticsSummary>('/api/analytics/summary'),
   activity: () => apiFetch<ActivityItem[]>('/api/analytics/activity'),
   emailStats: () => apiFetch<EmailStats>('/api/analytics/email-stats'),
+  aiUsage: () => apiFetch<AiUsage>('/api/analytics/ai-usage'),
 }
 
 // Group: Settings (interview types)

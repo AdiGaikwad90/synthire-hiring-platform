@@ -85,3 +85,35 @@ export async function deductNeurons(
   console.info(`[neurons] ${operation} cost=${cost} total=${newTotal}`)
   return newTotal
 }
+
+export interface NeuronUsage {
+  /** Neurons counted today (UTC day). */
+  used: number
+  limit: number
+  /** False when the cap is switched off: usage is counted but never blocks. */
+  enforced: boolean
+  /** True when the next scoring would be refused — a new resume then waits for the reset. */
+  exhausted: boolean
+  /** The next midnight UTC, when the counter starts again. */
+  resets_at: string
+}
+
+/**
+ * Today's usage against the daily limit — what a "how much AI is left" meter
+ * shows (SYN-014). One counter for every company (SYN-046). Read-only: it
+ * spends no KV write.
+ */
+export async function getNeuronUsage(kv: KVNamespace, config: NeuronLimitConfig): Promise<NeuronUsage> {
+  const stored = parseInt((await kv.get(todayKey())) ?? '0', 10)
+  const midnight = new Date()
+  midnight.setUTCHours(24, 0, 0, 0)
+  const used = Number.isFinite(stored) && stored > 0 ? stored : 0
+  return {
+    used,
+    limit: config.dailyLimit,
+    enforced: config.enabled,
+    // Same test as checkNeuronBudget(), for the dearest single operation.
+    exhausted: config.enabled && used + NEURON_COSTS.LLM_SCORE > config.dailyLimit,
+    resets_at: midnight.toISOString(),
+  }
+}

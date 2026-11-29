@@ -42,3 +42,17 @@ export function avgDaysToHire(
   if (!summary || summary.total_hired < 1 || !Number.isFinite(summary.avg_time_to_hire_days)) return null
   return Math.round(summary.avg_time_to_hire_days)
 }
+
+/**
+ * The sidebar's AI budget meter: how much of today's limit is used, and whether
+ * it is used up. Null — no meter — while unknown or when the limit is switched
+ * off; a bar against a limit that is not applied would mislead (SYN-014).
+ */
+export function aiBudgetMeter(
+  usage: { used: number; limit: number; enforced: boolean; exhausted: boolean } | null | undefined,
+): { percent: number; exhausted: boolean } | null {
+  if (!usage || !usage.enforced) return null
+  if (!Number.isFinite(usage.used) || !Number.isFinite(usage.limit) || usage.limit <= 0) return null
+  const percent = Math.min(100, Math.max(0, Math.round((usage.used / usage.limit) * 100)))
+  return { percent, exhausted: usage.exhausted }
+}

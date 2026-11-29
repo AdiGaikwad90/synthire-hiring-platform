@@ -62,7 +62,7 @@ artifact page, which is no longer updated.
 | SYN-011 | P2 | In progress | Dashboard | Dashboard AI Insights card is fake |
 | SYN-012 | P2 | In progress | Dashboard | Dashboard funnel, time-to-hire and today's interviews carry fake labels |
 | SYN-013 | P2 | In progress | Dashboard | Activity feed shows raw timestamps and the wrong verb |
-| SYN-014 | P2 | Open | Navigation | Sidebar "AI Credits" meter is hardcoded |
+| SYN-014 | P2 | In progress | Navigation | Sidebar "AI Credits" meter is hardcoded |
 | SYN-015 | P2 | Open | Candidates | Candidate cards show made-up details |
 | SYN-016 | P2 | Open | AI | Interview questions ignore the job's requirements and the candidate's gaps |
 | SYN-017 | P2 | Open | Candidates | No way to delete a candidate or a job from the UI |
@@ -304,11 +304,14 @@ artifact page, which is no longer updated.
 - **Source:** production-readiness D7 (real event history needs SYN-056).
 
 ### SYN-014 · Sidebar "AI Credits" meter is hardcoded
-**P2** · Navigation · Fake content · Status: **Open** · Found 2026-10-24
+**P2** · Navigation · Fake content · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** The sidebar shows "3,412 / 5,000 left" and a 68% bar for every account; "Upgrade plan" does nothing.
 - **Where:** `frontend/components/shared/Sidebar.tsx:80-93`.
 - **Done when:** it shows the real daily Neuron usage against the configured limit, or is removed.
+- **Fix (2026-11-29):** new `GET /api/analytics/ai-usage` (recruiter/admin) returns today's Neuron count against the daily limit, whether the limit is enforced, whether it is used up (the next scoring would be refused — the same test `checkNeuronBudget()` applies) and when it resets. The sidebar meter, now "AI budget today", shows the percent used, or "Used up · new resumes wait until <time>"; its tooltip says the limit is shared and when it resets. It is re-checked every 5 minutes and after an upload. No meter while the figure is unknown, when the request fails, or when the limit is switched off. "Upgrade plan" is removed — there is no plan to upgrade to.
+- **Tested:** 11 unit tests for `getNeuronUsage`, 6 integration tests for the route (401, 403 for an interviewer, admin allowed), the route added to the role table in `role-scoping.test.ts`, and 8 unit tests for `aiBudgetMeter`; all written first and failing until the code existed. Local Chrome pass: the meter read "3% used" for 256 of 10,000; one real upload (real Workers AI) took the count to 512 and the meter to "5% used" with no reload; with the endpoint mocked it read "Used up · new resumes wait until 05:30 AM", and showed no meter for "limit off" and for a failed request.
+- **Limits:** the budget is one counter for every company (SYN-046), so the meter shows the shared figure, not this company's own use; the percent is of Neurons as the app counts them (fixed cost per operation), not Cloudflare's bill.
 
 ### SYN-015 · Candidate cards show made-up details
 **P2** · Candidates · Fake content · Status: **Open** · Found 2026-10-24

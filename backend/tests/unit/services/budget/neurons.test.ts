@@ -3,6 +3,7 @@ import type { KVNamespace } from '@cloudflare/workers-types'
 import {
   checkNeuronBudget,
   deductNeurons,
+  getNeuronUsage,
   buildNeuronLimitConfig,
   NEURON_COSTS,
   NeuronBudgetError,
@@ -109,3 +110,92 @@ describe('checkNeuronBudget — budget exhausted error type', () => {
     expect(err.resetInSeconds).toBeLessThanOrEqual(86400)
   })
 })
+
+/**
+ * SYN-014. The sidebar showed "3,412 / 5,000 left" for every account. This is
+ * the real figure behind it: today's Neuron count against the daily limit.
+ */
+describe('getNeuronUsage — happy path', () => {
+  it("reports today's count against the limit, and when the day resets", async () => {
+    const { kv } = stubKV({ [today()]: '3200' })
+    const usage = await getNeuronUsage(kv, { enabled: true, dailyLimit: 10000 })
+    expect(usage).toMatchObject({ used: 3200, limit: 10000, enforced: true })
+    // Midnight UTC, in the future, at most a day away.
+    expect(usage.resets_at).toMatch(/^\d{4}-\d{2}-\d{2}T00:00:00\.000Z$/)
+    const ms = Date.parse(usage.resets_at) - Date.now()
+    expect(ms).toBeGreaterThan(0)
+    expect(ms).toBeLessThanOrEqual(24 * 3600 * 1000)
+  })
+})
+
+describe('getNeuronUsage — positive variants', () => {
+  it('says so when the limit is switched off — usage is still counted', async () => {
+    const { kv } = stubKV({ [today()]: '500' })
+    expect(await getNeuronUsage(kv, { enabled: false, dailyLimit: 10000 })).toMatchObject({ used: 500, enforced: false })
+  })
+
+  it('reads what deductNeurons wrote', async () => {
+    const { kv } = stubKV()
+    await deductNeurons(kv, 'LLM_SCORE')
+    await deductNeurons(kv, 'LLM_PARSE')
+    expect((await getNeuronUsage(kv, { enabled: true, dailyLimit: 10000 })).used).toBe(NEURON_COSTS.LLM_SCORE + NEURON_COSTS.LLM_PARSE)
+  })
+})
+
+describe('getNeuronUsage — boundaries', () => {
+  it('reports usage above the limit as it is — the caller decides how to show it', async () => {
+    const { kv } = stubKV({ [today()]: '10050' })
+    expect((await getNeuronUsage(kv, { enabled: true, dailyLimit: 10000 })).used).toBe(10050)
+  })
+
+  it("ignores another day's counter", async () => {
+    const { kv } = stubKV({ 'neurons:daily:2020-01-01': '9999' })
+    expect((await getNeuronUsage(kv, { enabled: true, dailyLimit: 10000 })).used).toBe(0)
+  })
+})
+
+describe('getNeuronUsage — exhausted', () => {
+  // "Exhausted" is the recruiter's question: would the next resume be scored?
+  // checkNeuronBudget refuses when current + cost > limit, and scoring is the
+  // dearest single operation.
+  const usageAt = async (used: number) => getNeuronUsage(stubKV({ [today()]: String(used) }).kv, { enabled: true, dailyLimit: 10000 })
+
+  it('is false while one more scoring still fits, exactly up to the limit', async () => {
+    expect((await usageAt(0)).exhausted).toBe(false)
+    expect((await usageAt(10000 - NEURON_COSTS.LLM_SCORE)).exhausted).toBe(false)
+  })
+
+  it('is true as soon as one more scoring would be refused', async () => {
+    expect((await usageAt(10000 - NEURON_COSTS.LLM_SCORE + 1)).exhausted).toBe(true)
+    expect((await usageAt(10000)).exhausted).toBe(true)
+    expect((await usageAt(12000)).exhausted).toBe(true)
+  })
+
+  it('agrees with checkNeuronBudget at the boundary', async () => {
+    for (const used of [10000 - NEURON_COSTS.LLM_SCORE, 10000 - NEURON_COSTS.LLM_SCORE + 1]) {
+      const { kv } = stubKV({ [today()]: String(used) })
+      const refused = await checkNeuronBudget(kv, 'LLM_SCORE', { enabled: true, dailyLimit: 10000 }).then(() => false, () => true)
+      expect((await getNeuronUsage(kv, { enabled: true, dailyLimit: 10000 })).exhausted, String(used)).toBe(refused)
+    }
+  })
+
+  it('is never true when the limit is switched off', async () => {
+    const { kv } = stubKV({ [today()]: '99999' })
+    expect((await getNeuronUsage(kv, { enabled: false, dailyLimit: 10000 })).exhausted).toBe(false)
+  })
+})
+
+describe('getNeuronUsage — empty and invalid input', () => {
+  it('is 0 when nothing was spent today', async () => {
+    expect((await getNeuronUsage(stubKV().kv, { enabled: true, dailyLimit: 10000 })).used).toBe(0)
+  })
+
+  it('is 0, not NaN, when the stored counter is not a number', async () => {
+    for (const bad of ['', 'abc', 'NaN', '-5']) {
+      const { kv } = stubKV({ [today()]: bad })
+      expect((await getNeuronUsage(kv, { enabled: true, dailyLimit: 10000 })).used, `"${bad}"`).toBe(0)
+    }
+  })
+})
+
+// Error contract: N/A — a read that fails throws the KV error to the route, which answers 500 like any other.

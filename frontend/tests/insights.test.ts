@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { STRONG_SCORE, strongUnreviewedInsight, avgDaysToHire } from '@/lib/insights'
+import { STRONG_SCORE, strongUnreviewedInsight, avgDaysToHire, aiBudgetMeter } from '@/lib/insights'
 
 /**
  * SYN-011 — the dashboard's "AI Insights" card named three invented people and
@@ -105,5 +105,53 @@ describe('avgDaysToHire', () => {
     expect(avgDaysToHire(null)).toBeNull()
     expect(avgDaysToHire(summary(3, Number.NaN))).toBeNull()
     expect(avgDaysToHire({ total_hired: 3, avg_time_to_hire_days: null as unknown as number })).toBeNull()
+  })
+})
+
+/**
+ * SYN-014 — the sidebar showed "3,412 / 5,000 left" and a 68% bar for every
+ * account. The meter now shows today's real AI usage, or nothing.
+ */
+describe('aiBudgetMeter', () => {
+  const usage = (used: number, over: Partial<{ limit: number; enforced: boolean; exhausted: boolean }> = {}) =>
+    ({ used, limit: 10000, enforced: true, exhausted: false, resets_at: '2026-11-30T00:00:00.000Z', ...over })
+
+  it('happy path: the share of the daily limit used so far', () => {
+    expect(aiBudgetMeter(usage(3200))).toEqual({ percent: 32, exhausted: false })
+  })
+
+  it('positive variants: rounds to a whole percent', () => {
+    expect(aiBudgetMeter(usage(3249))?.percent).toBe(32)
+    expect(aiBudgetMeter(usage(3250))?.percent).toBe(33)
+  })
+
+  it('boundaries: nothing used is 0%, the limit is 100%, and over the limit stays at 100%', () => {
+    expect(aiBudgetMeter(usage(0))?.percent).toBe(0)
+    expect(aiBudgetMeter(usage(10000, { exhausted: true }))).toEqual({ percent: 100, exhausted: true })
+    expect(aiBudgetMeter(usage(12500, { exhausted: true }))?.percent).toBe(100)
+  })
+
+  it('boundaries: "exhausted" is the server\'s word — 99% can already be used up', () => {
+    expect(aiBudgetMeter(usage(9900, { exhausted: true }))).toEqual({ percent: 99, exhausted: true })
+  })
+
+  it('empty: no meter while the usage is unknown', () => {
+    expect(aiBudgetMeter(undefined)).toBeNull()
+    expect(aiBudgetMeter(null)).toBeNull()
+  })
+
+  it('no meter when the limit is switched off — a bar against a limit that is not applied would mislead', () => {
+    expect(aiBudgetMeter(usage(500, { enforced: false }))).toBeNull()
+  })
+
+  it('invalid input: a limit of zero or less, or numbers that are not numbers, give no meter', () => {
+    expect(aiBudgetMeter(usage(10, { limit: 0 }))).toBeNull()
+    expect(aiBudgetMeter(usage(10, { limit: -1 }))).toBeNull()
+    expect(aiBudgetMeter(usage(Number.NaN))).toBeNull()
+    expect(aiBudgetMeter(usage(10, { limit: Number.NaN }))).toBeNull()
+  })
+
+  it('invalid input: a negative count is shown as 0%', () => {
+    expect(aiBudgetMeter(usage(-50))?.percent).toBe(0)
   })
 })
