@@ -471,7 +471,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "Rows show raw ISO strings (`2026-10-05T12:55:49.080Z`) and every row says \"<name> moved to <status>\" even when nothing moved (the row is just the last update). \"View all\" does nothing.",
    "where": "`frontend/components/(recruiter)/Dashboard.tsx:79-82` and `:282-301`.",
    "done_when": "times go through `formatDateTime`/relative time, the verb matches the event, and \"View all\" leads somewhere or is removed.",
-   "pr": "",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/17",
    "source": "production-readiness D7 (real event history needs SYN-056)."
   },
   {
