@@ -5,7 +5,7 @@ import { hash, compare } from 'bcryptjs'
 import type { Env } from '../types/bindings'
 import { loginSchema, signupSchema, apiResponse, AppError, zv } from '../types/api'
 import { findInvitationByTokenHash, invitationProblem } from '../db/queries/invitations'
-import { queueEmail } from '../db/queries/email'
+import { queueEmailStatement } from '../db/queries/email'
 import {
   signToken,
   authMiddleware,
@@ -259,7 +259,8 @@ router.post('/forgot-password', zv('json', forgotPasswordSchema), async (c) => {
   const db = c.env.DB
 
   // Counted for every address, known or not, and never reported: over the
-  // limit the answer is the same and nothing is sent.
+  // limit the answer is the same and nothing is sent. A KV read-then-write, so
+  // a burst of parallel requests can pass a few over — it bounds, it does not meter.
   const key = `rl:reset:${email}`
   const asked = parseInt((await c.env.KV_CACHE.get(key)) ?? '0', 10) || 0
   if (asked >= RESET_MAX_REQUESTS) return c.json(apiResponse(RESET_REQUESTED))
@@ -271,21 +272,23 @@ router.post('/forgot-password', zv('json', forgotPasswordSchema), async (c) => {
     const now = Date.now()
     // One link per user: a new one replaces the old, and an email for the old
     // one that has not gone out yet would carry a link that no longer works.
+    // One transaction, the new email included: two requests at the same moment
+    // leave one link and one email, and a failure leaves the old link working.
     await db.batch([
       db.prepare('DELETE FROM password_resets WHERE user_id = ?').bind(user.id),
       db.prepare('INSERT INTO password_resets (id, user_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?)')
         .bind(nanoid(), user.id, await hashToken(token), new Date(now).toISOString(), new Date(now + RESET_EXPIRY_MINUTES * 60_000).toISOString()),
       db.prepare("DELETE FROM email_queue WHERE status = 'pending' AND email_type = 'password_reset' AND recipient_email = ?").bind(user.email),
+      queueEmailStatement(db, {
+        recipientEmail: user.email,
+        emailType: 'password_reset',
+        templateData: {
+          resetUrl: `${c.env.FRONTEND_ORIGIN.replace(/\/+$/, '')}/reset-password/${token}`,
+          name: user.name,
+          expiresInMinutes: RESET_EXPIRY_MINUTES,
+        },
+      }),
     ])
-    await queueEmail(db, {
-      recipientEmail: user.email,
-      emailType: 'password_reset',
-      templateData: {
-        resetUrl: `${c.env.FRONTEND_ORIGIN.replace(/\/+$/, '')}/reset-password/${token}`,
-        name: user.name,
-        expiresInMinutes: RESET_EXPIRY_MINUTES,
-      },
-    })
   }
 
   return c.json(apiResponse(RESET_REQUESTED))
@@ -317,7 +320,9 @@ router.post('/reset-password', zv('json', resetPasswordSchema), async (c) => {
     db.prepare('UPDATE password_resets SET used_at = ?, claim = ? WHERE id = ? AND token_hash = ? AND used_at IS NULL AND expires_at > ?')
       .bind(now.toISOString(), claim, reset.id, await hashToken(token), now.toISOString()),
     db.prepare(`UPDATE users SET password_hash = ? WHERE id = ? AND ${claimedBy}`).bind(passwordHash, reset.user_id, reset.id, claim),
-    // Whoever knew the old password — or held a session — is signed out.
+    // Whoever knew the old password — or held a session — is signed out: every
+    // refresh token that exists now. (A /refresh already past its lookup can
+    // still issue one more; making the rotation conditional is SYN-049.)
     db.prepare(`UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL AND ${claimedBy}`)
       .bind(Math.floor(now.getTime() / 1000), reset.user_id, reset.id, claim),
   ])

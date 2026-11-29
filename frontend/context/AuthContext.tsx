@@ -11,7 +11,7 @@ interface AuthContextValue {
   signup: (email: string, password: string, name: string, company_name: string) => Promise<void>
   /** Creates the account an invitation is for and signs in. Resolves to the new user's role. */
   acceptInvite: (token: string, name: string, password: string) => Promise<StoredUser>
-  logout: () => Promise<void>
+  logout: (to?: string) => Promise<void>
 }
 
 const AuthContext = React.createContext<AuthContextValue | null>(null)
@@ -59,7 +59,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return u
   }
 
-  const logout = async () => {
+  /** Ends this browser's session, then opens `to` — a path on this site. */
+  const logout = async (to: string = '/login') => {
     try {
       await authApi.logout()
     } catch {
@@ -67,7 +68,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     removeToken()
     setUser(null)
-    if (typeof window !== 'undefined') window.location.href = '/login'
+    if (typeof window !== 'undefined') window.location.href = to
   }
 
   return (

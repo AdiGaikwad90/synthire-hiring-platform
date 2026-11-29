@@ -3,34 +3,33 @@ import { nanoid } from 'nanoid'
 import type { EmailType } from '../../types/email'
 import type { EmailLogRow, EmailPreferencesRow } from '../../types/db'
 
-export async function queueEmail(
-  db: D1Database,
-  opts: {
-    recipientEmail: string
-    emailType: EmailType
-    templateData: Record<string, unknown>
-    scheduledFor?: Date
-    maxRetries?: number
-  }
-): Promise<void> {
-  const id = nanoid()
-  const scheduledFor = opts.scheduledFor ?? new Date()
-  const maxRetries = opts.maxRetries ?? 3
+interface QueuedEmail {
+  recipientEmail: string
+  emailType: EmailType
+  templateData: Record<string, unknown>
+  scheduledFor?: Date
+  maxRetries?: number
+}
 
-  await db
+/** The insert that queues an email, not yet run — for a `db.batch` that must queue it with its other writes or not at all. */
+export function queueEmailStatement(db: D1Database, opts: QueuedEmail) {
+  return db
     .prepare(
       `INSERT INTO email_queue (id, recipient_email, email_type, template_data, scheduled_for, max_retries)
        VALUES (?, ?, ?, ?, ?, ?)`
     )
     .bind(
-      id,
+      nanoid(),
       opts.recipientEmail,
       opts.emailType,
       JSON.stringify(opts.templateData),
-      scheduledFor.toISOString(),
-      maxRetries
+      (opts.scheduledFor ?? new Date()).toISOString(),
+      opts.maxRetries ?? 3
     )
-    .run()
+}
+
+export async function queueEmail(db: D1Database, opts: QueuedEmail): Promise<void> {
+  await queueEmailStatement(db, opts).run()
 }
 
 export async function logEmail(

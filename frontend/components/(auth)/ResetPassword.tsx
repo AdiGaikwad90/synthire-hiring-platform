@@ -6,7 +6,7 @@ import { Icon } from "@/lib/icons";
 import { Button, Input } from "@/components/ui";
 import { useResetLink, useResetPassword } from "@/hooks/queries/usePasswordReset";
 import { apiErrorMessage } from "@/lib/api";
-import { removeToken } from "@/lib/auth";
+import { useAuth } from "@/context/AuthContext";
 
 /**
  * The page a reset link opens (SYN-045). It checks the link first, so an
@@ -17,6 +17,7 @@ export function ResetPassword() {
   const { token } = useParams() as { token: string };
   const link = useResetLink(token);
   const reset = useResetPassword();
+  const { logout } = useAuth();
   const [password, setPassword] = React.useState("");
   const [again, setAgain] = React.useState("");
 
@@ -27,14 +28,11 @@ export function ResetPassword() {
     e.preventDefault();
     if (!ready || reset.isPending) return;
     reset.mutate({ token, password }, {
-      onSuccess: () => {
-        // The reset ended every session on the server. Drop this browser's too:
-        // its access token would still pass for a few minutes, and the login
-        // page would forward a "signed-in" visitor straight past the notice.
-        removeToken();
-        // A full navigation: the login page starts clean, with the notice.
-        window.location.replace("/login?reset=1");
-      },
+      // The reset ended the account's sessions on the server. End this
+      // browser's too, whoever it belongs to — a still-valid access token, or
+      // another account's session, would make the login page forward the
+      // visitor straight past the notice. A full navigation follows.
+      onSuccess: () => { void logout("/login?reset=1"); },
     });
   };
 

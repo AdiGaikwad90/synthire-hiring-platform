@@ -43,8 +43,7 @@ const OLD = 'old password 123'
 const NEW = 'new password 456'
 
 /** A real account, made the way a user makes one — so it has a real password hash and a session. */
-async function signUp(name = 'Robin Reset') {
-  const email = `${testId('reset')}@example.com`.toLowerCase()
+async function signUp(name = 'Robin Reset', email = `${testId('reset')}@example.com`.toLowerCase()) {
   const res = await call('POST', '/api/auth/signup', { email, password: OLD, name, company_name: 'Reset Co' })
   expect(res.status).toBe(201)
   const refresh = /synthire_refresh=([^;]+)/.exec(res.cookies)![1]
@@ -77,6 +76,7 @@ async function linkFor(email: string) {
   return (await mailsFor(email)).at(-1)!.token
 }
 
+// Error contract: by design there is none to observe — every well-formed request is answered 200.
 describe('POST /api/auth/forgot-password — ask for a reset link (SYN-045)', () => {
   it('happy path: stores the hash of a one-hour token and queues one email with the link', async () => {
     const u = await signUp()
@@ -145,9 +145,36 @@ describe('POST /api/auth/forgot-password — ask for a reset link (SYN-045)', ()
     expect(unknown.body.data).toEqual(known.body.data)
     expect(unknown.body.error).toEqual(known.body.error)
     expect(Object.keys(unknown.body).sort()).toEqual(Object.keys(known.body).sort())
+    // Neither answer sets a cookie: a session would also tell them apart.
+    expect(unknown.cookies).toBe('')
+    expect(known.cookies).toBe('')
     expect(await mailsFor(stranger)).toEqual([])
-    const all = await env.DB.prepare('SELECT COUNT(*) AS n FROM password_resets pr JOIN users u ON u.id = pr.user_id WHERE u.email = ?').bind(stranger).first<{ n: number }>()
-    expect(all!.n).toBe(0)
+  })
+
+  it('stores nothing for an address with no account', async () => {
+    const count = async () => (await env.DB.prepare('SELECT COUNT(*) AS n FROM password_resets').first<{ n: number }>())!.n
+    const before = await count()
+    expect((await forgot(`${testId('nobody')}@example.com`)).status).toBe(200)
+    expect(await count()).toBe(before)
+  })
+
+  it('counts the hourly limit for an address before it has an account, too', async () => {
+    // Otherwise the limit would only exist for registered addresses — and tell them apart.
+    const email = `${testId('later')}@example.com`.toLowerCase()
+    await forgot(email); await forgot(email); await forgot(email)
+    const u = await signUp('Late Joiner', email)
+    expect((await forgot(email)).status).toBe(200)
+    expect(await resetRows(u.userId)).toEqual([])
+    expect(await mailsFor(email)).toEqual([])
+  })
+
+  it('concurrency: two requests at the same moment leave one link and one email, and that link works', async () => {
+    const u = await signUp()
+    await Promise.all([forgot(u.email), forgot(u.email)])
+    expect(await resetRows(u.userId)).toHaveLength(1)
+    const mails = await mailsFor(u.email)
+    expect(mails).toHaveLength(1)
+    expect((await check(mails[0].token)).status).toBe(200)
   })
 
   it('invalid input: something that is not an email address is refused with 422 and the field named', async () => {
@@ -159,6 +186,8 @@ describe('POST /api/auth/forgot-password — ask for a reset link (SYN-045)', ()
   })
 })
 
+// Positive variants, boundaries and empty: N/A — the route takes one value and answers one thing;
+// every state a link can be in (fresh, unknown, expired, used, replaced) has its case here or above.
 describe('POST /api/auth/reset-password/check — is this link still good? (SYN-045)', () => {
   it('happy path: a fresh link names the account it is for', async () => {
     const u = await signUp()
@@ -188,6 +217,7 @@ describe('POST /api/auth/reset-password/check — is this link still good? (SYN-
   })
 })
 
+// Empty: N/A — a reset has no "nothing" case; a missing token or password is the invalid-input case.
 describe('POST /api/auth/reset-password — set a new password with the link (SYN-045)', () => {
   it('happy path: the new password signs in, the old one does not, and the link is spent', async () => {
     const u = await signUp()
@@ -207,10 +237,15 @@ describe('POST /api/auth/reset-password — set a new password with the link (SY
     expect((await login(u.email, NEW)).status).toBe(200)
   })
 
-  it('signs every existing session out: a refresh token from before the reset no longer works', async () => {
+  it('signs every existing session out: no refresh token from before the reset works, on any device', async () => {
     const u = await signUp()
+    // A second device, signed in with the password.
+    const second = /synthire_refresh=([^;]+)/.exec((await login(u.email, OLD)).cookies)![1]
+    expect(second).not.toBe(u.refresh)
+
     expect((await reset(await linkFor(u.email))).status).toBe(200)
     expect((await refreshWith(u.refresh)).status).toBe(401)
+    expect((await refreshWith(second)).status).toBe(401)
   })
 
   it('positive variants: nobody else is touched — another user keeps their password and their session', async () => {
