@@ -38,6 +38,7 @@ export default defineConfig({
         'lib/paging.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
         'lib/insights.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
         'lib/job-labels.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
+        'lib/rounds.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
       },
     },
   },

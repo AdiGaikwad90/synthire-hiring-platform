@@ -25,9 +25,12 @@ describe('roundPickerState — positive variants and boundaries', () => {
     expect(roundPickerState({ isPending: false, isError: false, rounds: [round] })).toBe('ready')
   })
 
-  it('rounds already on hand stay on screen while they are fetched again, or when that fetch fails', () => {
-    expect(roundPickerState({ isPending: true, isError: false, rounds: [round] })).toBe('ready')
+  it('rounds already on hand stay on screen when fetching them again fails', () => {
     expect(roundPickerState({ isPending: false, isError: true, rounds: [round] })).toBe('ready')
+  })
+
+  it('rounds on hand win over every flag', () => {
+    expect(roundPickerState({ isPending: true, isError: true, rounds: [round] })).toBe('ready')
   })
 })
 
@@ -37,6 +40,10 @@ describe('roundPickerState — error contract', () => {
   it('a failed load is an error, not "no rounds"', () => {
     expect(roundPickerState({ isPending: false, isError: true, rounds: [] })).toBe('error')
     expect(roundPickerState({ isPending: false, isError: true, rounds: undefined })).toBe('error')
+  })
+
+  it('a failure wins over "still loading": it is what the recruiter can act on', () => {
+    expect(roundPickerState({ isPending: true, isError: true, rounds: undefined })).toBe('error')
   })
 
   it('nothing is claimed while the first load is still running', () => {

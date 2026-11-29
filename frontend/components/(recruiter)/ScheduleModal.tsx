@@ -162,14 +162,18 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
             <div className="small" style={{ color: "var(--text-2)", lineHeight: 1.6 }}>
               No interview rounds are set up yet. This interview will be scheduled without a round, for 60 minutes.
               {" "}To add rounds, go to{" "}
-              {/* /settings opens on Interview rounds. Leaving closes this form; nothing has been saved yet. */}
-              <Link href="/settings" className="tsLink" onClick={onClose}>Settings → Interview rounds</Link>.
+              {/* /settings opens on Interview rounds. In a new tab, so that what is typed here stays;
+                  the rounds are loaded again when this tab is looked at again. */}
+              <Link href="/settings" target="_blank" rel="noopener" className="tsLink">Settings → Interview rounds</Link> (opens in a new tab).
             </div>
           )}
           <div className="tsSched-rounds">
-            {interviewTypes.map((r) => (
-              <button key={r.id} className={`tsSched-round ${round === r.id ? "active" : ""}`} onClick={() => setRound(r.id)}>
-                <div className="tsSched-roundIcon">{r.position + 1}</div>
+            {/* A round is optional: a second click on the picked one takes it back. Numbered by place in
+                the list — the stored position can repeat or skip after a round is removed. */}
+            {interviewTypes.map((r, i) => (
+              <button key={r.id} className={`tsSched-round ${round === r.id ? "active" : ""}`} aria-pressed={round === r.id}
+                onClick={() => setRound(round === r.id ? '' : r.id)}>
+                <div className="tsSched-roundIcon">{i + 1}</div>
                 <div style={{ flex: 1, textAlign: "left" }}>
                   <div style={{ fontWeight: 500, fontSize: 13 }}>{r.name}</div>
                   <div className="small" style={{ color: "var(--muted)" }}>{r.duration_minutes} min</div>
@@ -178,6 +182,9 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
               </button>
             ))}
           </div>
+          {rounds === "ready" && !selRound && (
+            <div className="small" style={{ marginTop: 10, color: "var(--muted)" }}>Optional — with no round picked, the interview is scheduled for 60 minutes.</div>
+          )}
           {selRound && (
             <div className="small" style={{ marginTop: 10, color: "var(--text-2)", padding: "8px 12px", background: "var(--surface-2)", borderRadius: 8, borderLeft: "2px solid var(--primary)" }}>
               {selRound.description}

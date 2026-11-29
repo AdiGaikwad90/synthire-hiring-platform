@@ -902,11 +902,14 @@ a { color: inherit; text-decoration: none; }
   padding: 18px 24px 14px;
 }
 
-/* ---- Funnel ---- */
-/* A link inside running text, or a button that reads as one. */
-.tsLink { color: var(--primary-3); cursor: pointer; }
+/* A link inside running text, or a button that reads as one. No padding: a
+   button's own would leave gaps inside the sentence. The dark theme's colour is
+   too pale on a light page (under 3:1), so the light theme has its own. */
+.tsLink { color: var(--primary-3); cursor: pointer; padding: 0; }
 .tsLink:hover { text-decoration: underline; }
+[data-theme="light"] .tsLink { color: #4F46E5; }
 
+/* ---- Funnel ---- */
 .tsFunnel { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; }
 .tsFunnel-row { display: grid; grid-template-columns: 130px 1fr 40px; align-items: center; gap: 12px; }
 .tsFunnel-label { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12.5px; }
