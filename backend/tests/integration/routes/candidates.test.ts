@@ -424,6 +424,13 @@ describe('GET /api/candidates?search= — find a candidate by name or email (SYN
     await insertCandidate(env.DB, companyId, otherJob, 'Marcus Aurelius')
     expect(await names(await search('marcus'))).toEqual(['Marcus Aurelius', 'Marcus Lee'])
     expect(await names(await search('marcus', `&job_id=${jobId}`))).toEqual(['Marcus Lee'])
+
+    // With the stage and score filters: all of them must hold.
+    await env.DB.prepare("UPDATE candidates SET status = 'rejected', overall_score = 40 WHERE id = ?").bind(marcus).run()
+    expect(await names(await search('marcus', '&status=rejected'))).toEqual(['Marcus Lee'])
+    expect(await names(await search('marcus', '&status=shortlisted'))).toEqual([])
+    expect(await names(await search('marcus', '&min_score=50'))).toEqual([])
+    expect(await names(await search('marcus', '&min_score=40'))).toEqual(['Marcus Lee'])
   })
 
   it('boundaries: a term of 100 characters is accepted, paging applies to the matches, spaces around the term are ignored', async () => {
@@ -478,9 +485,9 @@ describe('GET /api/candidates?search= — find a candidate by name or email (SYN
     expect((await page(await search('marcus'))).pagination.total).toBe(1)
   })
 
-  it('does not find an upload that has not been read yet by its placeholder name', async () => {
+  it('does not find an upload that is still being processed by its placeholder name', async () => {
     const pending = await insertCandidate(env.DB, companyId, jobId, 'Processing...')
-    await env.DB.prepare("UPDATE candidates SET processing_status = 'processing' WHERE id = ?").bind(pending).run()
+    await env.DB.prepare("UPDATE candidates SET processing_status = 'parsing' WHERE id = ?").bind(pending).run()
     expect((await page(await search('Processing'))).items).toEqual([])
   })
 

@@ -384,6 +384,8 @@ export async function listCandidates(
     params.push(min_score)
   }
 
+  // Only processed candidates: until the resume is parsed the name column holds
+  // a placeholder. The failed-uploads list below is not narrowed by the term.
   const term = opts.search?.trim()
   if (term) {
     conditions.push(`processing_status = 'complete' AND (${containsText('name')} OR ${containsText('email')})`)

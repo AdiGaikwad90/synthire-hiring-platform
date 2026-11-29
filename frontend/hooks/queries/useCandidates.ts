@@ -65,6 +65,10 @@ export function useCandidateSearch(term: string) {
     queryFn: () => candidatesApi.list(params),
     enabled: term.length > 0,
     placeholderData: keepPreviousData,
+    // Offline, a query is paused by default: neither loading nor failed, so the
+    // palette showed the last term's rows as this term's answer. Always try —
+    // an offline search then fails, and says so.
+    networkMode: 'always',
   })
 }
 
