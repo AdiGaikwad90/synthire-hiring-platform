@@ -382,7 +382,7 @@ artifact page, which is no longer updated.
 **P2** · Navigation · Fake content · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** The bell always shows an unread dot and clicking it does nothing; "What's new" also does nothing.
-- **Where:** `frontend/components/shared/Navigation.tsx:75-79`.
+- **Where:** `frontend/components/shared/Navigation.tsx:75-79` (before the fix; removed).
 - **Done when:** notifications exist, or both buttons are removed.
 - **Fix (2026-11-29):** both buttons are removed from the top bar, for recruiters and interviewers: the bell with its permanent red dot, and "What's new". There is no notification record and no release-notes page in the product, so there was nothing for either to open. The divider beside them and the two CSS rules they alone used (`.tsTopBar-dot`, `.tsTopBar-divider`) are removed too. The account menu is unchanged.
 - **Tested:** live, local app in Chrome, signed in as a recruiter, on `/dashboard` and `/interviews` (the interviewer layout renders the same component; it was not opened): the right side of the top bar holds the account menu only; no "Notifications" or "What's new" control; the menu still opens with Settings and Sign out. Frontend lint, typecheck and test:coverage pass (348 tests). No automated test: a `.tsx` component is Tier D, and the change is a deletion.
