@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { uploadRow, uploadPollInterval, isSettledUploadStatus, UPLOAD_POLL_TICKS, UPLOAD_POLL_MS } from '@/lib/upload-status'
+import { UPLOAD_STATUS_LABELS } from '@/lib/upload-status'
 
 /**
  * SYN-005. The upload dialog kept its own row state with hand-rolled 2-second
@@ -105,3 +106,22 @@ describe('isSettledUploadStatus', () => {
   it.each(['done', 'error', 'background'] as const)('%s is settled', (s) => expect(isSettledUploadStatus(s)).toBe(true))
   it.each(['uploading', 'queued', 'parsing', 'scoring'] as const)('%s is not', (s) => expect(isSettledUploadStatus(s)).toBe(false))
 })
+
+/**
+ * SYN-025 — a file row with nothing else to say printed its state as the code
+ * holds it: "120 KB · queued", "· background".
+ */
+describe('UPLOAD_STATUS_LABELS', () => {
+  it('names every state a row can be in, in words a recruiter reads', () => {
+    expect(UPLOAD_STATUS_LABELS).toEqual({
+      uploading: 'Uploading',
+      queued: 'Waiting to be read',
+      parsing: 'Reading the resume',
+      scoring: 'Scoring against the job',
+      done: 'Done',
+      error: 'Failed',
+      background: 'Taking longer than usual',
+    })
+  })
+})
+

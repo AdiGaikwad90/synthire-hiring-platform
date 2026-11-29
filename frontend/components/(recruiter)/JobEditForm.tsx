@@ -117,7 +117,9 @@ export function JobEditForm({ jobId }: { jobId: string }) {
               label="Education requirement"
               value={form.education_requirement}
               onChange={e => set("education_requirement", e.target.value)}
-              options={[{ value: "", label: "No preference" }, ...EDUCATION_REQUIREMENTS]}
+              // "No preference" only while the job has none: once one is saved the API has no way to
+              // clear it (it takes one of the four values), so the form does not offer what it cannot do.
+              options={job?.education_requirement ? [...EDUCATION_REQUIREMENTS] : [{ value: "", label: "No preference" }, ...EDUCATION_REQUIREMENTS]}
             />
             <Textarea label="Description" value={form.description} onChange={e => set("description", e.target.value)} rows={6} placeholder="Describe the role…" />
           </div>

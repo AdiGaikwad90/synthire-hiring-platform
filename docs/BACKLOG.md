@@ -83,6 +83,8 @@ artifact page, which is no longer updated.
 | SYN-071 | P2 | In progress | Scheduling | Notes for the interviewer are saved but never shown |
 | SYN-075 | P2 | In progress | Analytics | The time-to-hire trend runs backwards, and Analytics labels do not match their numbers |
 | SYN-076 | P2 | In progress | Landing | The landing page promises speeds, customers, plans and integrations that do not exist |
+| SYN-078 | P2 | Open | Pipeline | Kanban cards show a made-up interview time and a made-up interviewer |
+| SYN-080 | P2 | Open | Interviews | Interview notes say "Auto-saved" but nothing is saved |
 | SYN-024 | P3 | In progress | UX | Buttons that do nothing |
 | SYN-025 | P3 | In progress | UX | Raw enum values shown to users |
 | SYN-026 | P3 | In progress | UX | Some dates bypass the shared date formatters |
@@ -121,6 +123,7 @@ artifact page, which is no longer updated.
 | SYN-069 | P3 | Open | Jobs | The job page never shows its candidate count |
 | SYN-074 | P3 | Open | Settings | Interview round "Move up" / "Move down" do nothing; round messages claim success before the server answers |
 | SYN-077 | P3 | Open | Landing | The landing page does not fit a phone screen |
+| SYN-079 | P3 | Open | Jobs | A job's education requirement cannot be cleared once it is set |
 
 ---
 
@@ -554,6 +557,22 @@ artifact page, which is no longer updated.
 - **Limits:** the test can keep old claims out, but cannot tell whether a new sentence is true. The page has no Terms or Privacy link because those pages do not exist (SYN-053). The page does not fit a phone screen (SYN-077; it did not before either).
 - **PR:** [#38](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/38) — open, not merged.
 
+### SYN-078 · Kanban cards show a made-up interview time and a made-up interviewer
+**P2** · Pipeline · Fake content · Status: **Open** · Found 2026-11-30
+
+- **Problem:** On the pipeline board every card in the Scheduled column says "Tomorrow 2:30 PM", and every card in the In Progress column shows the name "John Smith" with an avatar. Both are written into the component. A recruiter reads them as the candidate's interview time and interviewer; neither is true of anybody.
+- **Where:** `frontend/components/(recruiter)/PipelineKanban.tsx` (the two `tsKanban-meta` blocks in the card).
+- **Done when:** a card shows the time and the interviewer of the candidate's real interview, or shows neither.
+- **Source:** found by the claim check of SYN-025.
+
+### SYN-080 · Interview notes say "Auto-saved" but nothing is saved
+**P2** · Interviews · Fake content · Status: **Open** · Found 2026-11-30
+
+- **Problem:** On the interview page, 1.5 seconds after the interviewer types in the notes, the header shows "Auto-saved 1 min ago". Nothing was saved: the notes live in the page's memory only, and a reload or a closed tab loses them. The time is made by hand, shows "1 min ago" at once, and never changes. The notes reach the server only as part of the feedback, when it is submitted.
+- **Where:** `frontend/components/(interviewer)/InterviewConduct.tsx` (`savedAt`, the `setTimeout` that sets it, and the `tsNotes-saved` line).
+- **Done when:** the notes are really kept while the interviewer writes (and the line says when), or the line is gone and the page says the notes are sent with the feedback.
+- **Source:** found by the claim check of SYN-026.
+
 ## P3
 
 ### SYN-024 · Buttons that do nothing
@@ -575,11 +594,11 @@ artifact page, which is no longer updated.
 - **Where:** `JDUploadModal.tsx`, `JobForm.tsx` review step, job overview and candidates sidebar.
 - **Done when:** one label map is used everywhere ("Full-time", "Senior", "Bachelor's").
 - **Partly done (2026-11-15, with SYN-006):** the candidate card's stage badge now shows the stage's name ("In Progress", not "Inprogress") via `stageLabel()` in `frontend/lib/stages.ts`. The pipeline board still calls two stages "Technical" and "Culture fit" while the rest of the app says "In Progress" and "Feedback".
-- **Fix (2026-11-30):** one module, `frontend/lib/job-labels.ts`, holds the names and the option lists for employment type, experience level, education requirement, job status and interview status. Every screen that shows one of them takes its name from there: the JD preview ("Full-time · Senior"), the job form's review step, the job list, the job page (header, overview, status buttons), the candidates sidebar, the interview page and the interview lists ("Scheduled", not "scheduled"), and the dashboard's top candidates (the stage's name). The pipeline board's columns are named like the stages everywhere else ("In Progress", "Feedback"). The JD preview shows what the form will be filled with — the parsed text mapped to an option — so the two cannot disagree.
-- **Also fixed — the job edit form offered values the API refuses:** it kept its own lists, with "Internship", "Entry" and "Principal" (each a 422, shown as "Failed to update job.") and without "Junior", so a junior job opened with no level selected. Both job forms now use the shared lists, which a test compares with the API's.
-- **Tested:** 9 unit tests (`frontend/tests/job-labels.test.ts`): the lists equal the enums in `backend/src/types/api.ts` (read from that file); every name; an unknown value is made readable, never shown with an underscore; nothing stored gives nothing shown; what a parsed JD's text becomes. Live, local app in Chrome with a real JD parse: the preview showed "Full-time · Senior", the form's review step "Full-time", "Senior", "Bachelor's"; the job page and the job list showed the same names; the edit form's lists were the API's and showed the job's own values; the board's columns read New, Shortlisted, Scheduled, In Progress, Feedback, Hired, Rejected.
-- **Limits:** the mapping from a parsed JD's free text to an option matches on fragments (a text containing "ba" reads as a bachelor's degree) — moved as it was, pinned by a commented test. Scoring dimension names and the breadcrumb are still capitalised by CSS. An interview's date on the interviewer's list still bypasses the shared formatter (SYN-026).
-- **PR:** pending.
+- **Fix (2026-11-30):** one module, `frontend/lib/job-labels.ts`, holds the names and the option lists for employment type, experience level, education requirement, job status and interview status. Every screen that shows one of them takes its name from there: the JD preview ("Full-time · Senior"), the job form's review step, the job list (tabs, row and card badges), the job page (header, overview, status buttons and the message after a status change), the candidates sidebar, the interview page, the interview lists and the dashboard's interviews of today ("Scheduled", not "scheduled"), and the dashboard's top candidates (the stage's name). A resume upload row names its state ("Waiting to be read", "Reading the resume", not "queued", "parsing"). One function, `humanize()`, makes a value readable that no list knows; three files each had their own. The pipeline board's columns are named like the stages everywhere else ("In Progress", "Feedback"). The JD preview shows what the form will be filled with — the parsed text mapped to an option — so the two cannot disagree.
+- **Also fixed — the job edit form offered values the API refuses:** it kept its own lists, with "Internship", "Entry" and "Principal" (each a 422, shown as "Failed to update job.") and without "Junior", so a junior job opened with no level selected. Both job forms now use the shared lists, which a test compares with the API's. The edit form offers "No preference" for education only while the job has none: a saved requirement cannot be cleared (SYN-079), and the form no longer offers what it cannot do.
+- **Tested:** 12 unit tests in `frontend/tests/job-labels.test.ts`, 2 for `humanize()` in `tests/utils.test.ts` and 1 for the upload states in `tests/upload-status.test.ts`: the five lists equal the enums in `backend/src/types/api.ts` (read from that file, each from the schema that owns it); every name; an unknown value is made readable, never shown with an underscore; nothing stored gives nothing shown; what a parsed JD's text becomes. Live, local app in Chrome with a real JD parse: the preview showed "Full-time · Senior", the form's review step "Full-time", "Senior", "Bachelor's"; the job page and the job list showed the same names; the edit form's lists were the API's and showed the job's own values; the board's columns read New, Shortlisted, Scheduled, In Progress, Feedback, Hired, Rejected; the edit form of a job with a requirement offered the four values, and of a job without one also "No preference"; the dashboard's interviews of today read "Scheduled". Not checked live: the message after a status change and the upload row's state (both would write data).
+- **Limits:** the mapping from a parsed JD's free text to an option matches on fragments (a text containing "ba" reads as a bachelor's degree) — moved as it was, pinned by a commented test. Scoring dimension names and the breadcrumb are still capitalised by CSS. A sub-score is named from its key ("Soft"), while the job form calls it "Soft skills". The interview recommendation and the team role keep their own small maps. An interview's date on the interviewer's list still bypasses the shared formatter (SYN-026).
+- **PR:** [#40](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/40) — open, not merged.
 
 ### SYN-026 · Some dates bypass the shared date formatters
 **P3** · UX · Cosmetic · Status: **In progress** · Found 2026-10-24
@@ -587,10 +606,10 @@ artifact page, which is no longer updated.
 - **Problem:** Interview lists show "10/28/2026, 2:00:00 PM" and the candidate Activity tab "10/24/2026, 11:21:38 PM" via `toLocaleString()`, against the frontend rule to use `formatDateTime`.
 - **Where:** `frontend/components/(interviewer)/InterviewerHome.tsx:91`, `:118`, `:138`, `:158`; `frontend/components/(recruiter)/CandidateDetail.tsx:607-608`.
 - **Done when:** all go through `@/lib/utils` formatters.
-- **Fix (2026-11-30):** the four interview lists (today, upcoming, pending feedback, past) show their time through `formatDateTime()` — "Mon, Nov 30, 02:00 PM", not "11/30/2026, 2:00:00 PM". The scheduling calendar's header takes its month from a new `monthName()` in `@/lib/utils`; it used `toLocaleString('default', …)`, which follows the browser's language. The candidate Activity tab already used the shared formatters. A test now reads every component and fails on a date turned into text in place.
-- **Tested:** 4 new tests in `frontend/tests/utils.test.ts` (3 failed before): `monthName()` for 1–12 and for everything that is not a month number; no component under `components/` or `app/` calls `toLocaleDateString`, `toLocaleTimeString`, `toDateString`, `toUTCString`, or `toLocaleString` on a `new Date(…)`; the pattern catches those shapes and leaves a number's `toLocaleString()` alone. Live, local app in Chrome (browser in India): the Upcoming, Pending feedback and Past lists showed "Wed, Dec 9, 12:21 AM" for an interview stored as `2026-12-08T18:51:57.934Z`, and no date with slashes was left on the page; the calendar header read "November 2026", then "December 2026".
-- **Limits:** `formatDateTime()` shows no year, so an interview from another year reads like one from this year. Which interviews count as "today" still uses the UTC date (SYN-065). The scan matches `toLocaleString` only directly on `new Date(…)`: a date held in a variable and formatted with `toLocaleString()` would pass.
-- **PR:** pending.
+- **Fix (2026-11-30):** the four interview lists (today, upcoming, pending feedback, past) show their time through the shared formatters, not "11/30/2026, 2:00:00 PM": upcoming as "Mon, Nov 30, 02:00 PM"; pending feedback and past as "Nov 16, 2026 · 02:00 PM", with the year, because they can be old; today's card shows the day beside its time badge. The scheduling calendar's header takes its month from a new `monthName()` in `@/lib/utils`; it used `toLocaleString('default', …)`, which follows the browser's language. The candidate Activity tab already used the shared formatters. A test now reads every component and fails on a date turned into text in place.
+- **Tested:** 5 new tests in `frontend/tests/utils.test.ts` (3 of the first 4 failed before): `monthName()` for 1–12 and for everything that is not a month number; no component under `components/` or `app/` calls `toLocaleDateString`, `toLocaleTimeString`, `toDateString`, `toUTCString`, `toTimeString`, `Intl.DateTimeFormat`, `toLocaleString` on a `new Date(…)`, or cuts `toISOString()`; the one exception (the UTC "today" of SYN-065) must still be there; the pattern catches 11 shapes and leaves a number's `toLocaleString()` and a comment alone. Live, local app in Chrome (browser in India): the Upcoming list showed "Wed, Dec 9, 12:21 AM" for an interview stored as `2026-12-08T18:51:57.934Z`, Pending feedback "Nov 27, 2026 · 02:00 PM · awaiting feedback", Past "Nov 16, 2026 · 02:00 PM", and no date with slashes was left on the page; the calendar header read "November 2026", then "December 2026".
+- **Limits:** the Upcoming list shows no year. Which interviews count as "today" still uses the UTC date (SYN-065). The scan reads one line at a time and only `.tsx` files under `components/` and `app/`: it misses a date held in a variable and formatted with `toLocaleString()`, a call split over two lines, and a date built by hand from `getMonth()` and `getDate()`. The interview page's "Auto-saved N min ago" is not a date problem: nothing is saved (SYN-080).
+- **PR:** [#41](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/41) — open, not merged.
 
 ### SYN-027 · Scheduler allows dates in the past
 **P3** · Scheduling · Bug · Status: **Done** · Found 2026-10-24
@@ -817,7 +836,7 @@ artifact page, which is no longer updated.
 **P3** · Interviews · Bug · Status: **Open** · Found 2026-10-26
 
 - **Problem:** The interviewer home decides which interviews are "today" by comparing `scheduled_at` with today's date in UTC, so for anyone not on UTC the Today tab and count are wrong for part of the day (in India, interviews between midnight and 5:30 AM local count as the previous day).
-- **Where:** `frontend/components/(interviewer)/InterviewerHome.tsx:23-24` (`new Date().toISOString().split('T')[0]` + `startsWith`).
+- **Where:** `frontend/components/(interviewer)/InterviewerHome.tsx:25-26` (`new Date().toISOString().split('T')[0]` + `startsWith`).
 - **Done when:** "today" is the viewer's local calendar day, with a test around midnight.
 
 ### SYN-066 · An interview less than 24 h away gets its "reminder" immediately
@@ -859,6 +878,14 @@ artifact page, which is no longer updated.
 - **Done when:** at 390 px wide the page reads top to bottom with nothing overlapping: the illustration is below the text or hidden, and the feature cards are one column.
 - **Source:** found during the live check of SYN-076. Not caused by it: the layout rules are unchanged.
 
+
+### SYN-079 · A job's education requirement cannot be cleared once it is set
+**P3** · Jobs · Gap · Status: **Open** · Found 2026-11-30
+
+- **Problem:** A job saved with an education requirement keeps one for ever. The API takes one of four values for `education_requirement` and has no way to say "none stated": the edit form leaves the field out of the request when it is empty, so the old value stays. (The edit form no longer offers "No preference" on such a job, SYN-025; "None required" is the nearest choice.)
+- **Where:** `backend/src/types/api.ts` (`createJobSchema.education_requirement`, used by `updateJobSchema`), `frontend/components/(recruiter)/JobEditForm.tsx` (`handleSave`).
+- **Done when:** the edit form can set a job back to no stated requirement and the job page stops showing one.
+- **Source:** found by the claim check of SYN-025.
 ---
 
 ## Imported from production-readiness.md (2026-10-25)

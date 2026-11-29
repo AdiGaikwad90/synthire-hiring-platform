@@ -1,3 +1,5 @@
+import { humanize } from './utils'
+
 /**
  * The names of the values a job and an interview are stored with — the one
  * place they are written. The job forms build their dropdowns from these lists
@@ -5,8 +7,9 @@
  *
  * Each screen used to tidy the stored value its own way ("full time",
  * "Full Time", "bachelors"), and the job edit form kept its own lists, with
- * values the API refuses (SYN-025). The values mirror `createJobSchema` /
- * `updateJobSchema` in `backend/src/types/api.ts`; `tests/job-labels.test.ts`
+ * values the API refuses (SYN-025). The values mirror `createJobSchema`,
+ * `updateJobSchema` (job status) and `INTERVIEW_STATUSES` in
+ * `backend/src/types/api.ts`; `tests/job-labels.test.ts`
  * compares them with that file.
  */
 export const EMPLOYMENT_TYPES = [
@@ -35,7 +38,7 @@ export const JOB_STATUSES = [
   { value: 'closed', label: 'Closed' },
 ] as const
 
-const INTERVIEW_STATUSES = [
+export const INTERVIEW_STATUSES = [
   { value: 'scheduled', label: 'Scheduled' },
   { value: 'completed', label: 'Completed' },
 ] as const
@@ -48,11 +51,8 @@ type Options = readonly { value: string; label: string }[]
 
 /** The name of a stored value. One this build does not know is made readable ("no_show" → "No show"); nothing is "". */
 const labelIn = (options: Options) => (value: string | null | undefined): string => {
-  if (typeof value !== 'string' || !value) return ''
-  const known = options.find((o) => o.value === value)
-  if (known) return known.label
-  const words = value.replace(/_/g, ' ')
-  return words.charAt(0).toUpperCase() + words.slice(1)
+  if (typeof value !== 'string') return ''
+  return options.find((o) => o.value === value)?.label ?? humanize(value)
 }
 
 export const employmentTypeLabel = labelIn(EMPLOYMENT_TYPES)

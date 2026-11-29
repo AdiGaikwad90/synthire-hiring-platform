@@ -5,7 +5,7 @@ import { Icon } from "@/lib/icons";
 import { Card, Button, Badge, Avatar } from "@/components/ui";
 import { useAllInterviews } from "@/hooks/queries/useInterviews";
 import { useAuth } from "@/context/AuthContext";
-import { formatDateLong, formatDateTime, formatTime } from "@/lib/utils";
+import { formatDate, formatDateLong, formatDateTime, formatTime } from "@/lib/utils";
 import { interviewStatusLabel } from "@/lib/job-labels";
 import { ListLoadError } from "@/components/shared/ListLoadError";
 
@@ -95,7 +95,8 @@ function Interviewer() {
                   </div>
                   <div className="small" style={{ color: "var(--muted)", marginBottom: 12 }}>{interviewStatusLabel(iv.status)}</div>
                   <div className="tsIvr-meta">
-                    <span><Icon.Calendar size={12}/> {formatDateTime(iv.scheduled_at)}</span>
+                    {/* The time is in the badge above; here the day. */}
+                    <span><Icon.Calendar size={12}/> {formatDate(iv.scheduled_at)}</span>
                     <span><Icon.Clock size={12}/> {iv.duration_minutes} min</span>
                   </div>
                 </div>
@@ -142,7 +143,7 @@ function Interviewer() {
                 <Avatar name={iv.candidate_name ?? iv.candidate_id} size={44}/>
                 <div style={{ flex: 1 }}>
                   <div style={{ fontSize: 15, fontWeight: 500, marginBottom: 2 }}>{iv.candidate_name ?? 'Unknown'}</div>
-                  <div className="small" style={{ color: "var(--muted)" }}>{formatDateTime(iv.scheduled_at)} · awaiting feedback</div>
+                  <div className="small" style={{ color: "var(--muted)" }}>{formatDate(iv.scheduled_at)} · {formatTime(iv.scheduled_at)} · awaiting feedback</div>
                 </div>
                 <Badge variant="warning"><Icon.Clock size={11}/> Awaiting feedback</Badge>
                 <Button variant="primary" icon={<Icon.Pencil size={13}/>} onClick={() => router.push(`/interviews/${iv.id}`)}>Complete feedback</Button>
@@ -162,7 +163,8 @@ function Interviewer() {
                 <Avatar name={iv.candidate_name ?? iv.candidate_id} size={44}/>
                 <div style={{ flex: 1 }}>
                   <div style={{ fontSize: 15, fontWeight: 500, marginBottom: 2 }}>{iv.candidate_name ?? 'Unknown'}</div>
-                  <div className="small" style={{ color: "var(--muted)" }}>{formatDateTime(iv.scheduled_at)}</div>
+                  {/* A past interview can be from another year: the date carries it. */}
+                  <div className="small" style={{ color: "var(--muted)" }}>{formatDate(iv.scheduled_at)} · {formatTime(iv.scheduled_at)}</div>
                 </div>
                 <Badge variant="success"><Icon.Check size={11} stroke={3}/> Completed</Badge>
                 <Button variant="ghost" onClick={() => router.push(`/interviews/${iv.id}`)}>View feedback</Button>

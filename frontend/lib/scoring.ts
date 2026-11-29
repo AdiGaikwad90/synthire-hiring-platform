@@ -1,3 +1,4 @@
+import { humanize } from './utils'
 import type { ApiScoreAttribution, ApiSkillMatch, DimensionKey, SkillVerdict } from './api'
 
 /** Display order: strongest support first. */
@@ -124,8 +125,6 @@ export interface AttributionRow {
   score: number
   subDimensions: { key: string; label: string; score: number }[]
 }
-
-const humanize = (key: string) => key.charAt(0).toUpperCase() + key.slice(1).replace(/_/g, ' ')
 
 export function attributionRows(a: ApiScoreAttribution): AttributionRow[] {
   const total = DIMENSIONS.reduce((s, d) => s + Math.max(0, a.importances[d] ?? 0), 0)

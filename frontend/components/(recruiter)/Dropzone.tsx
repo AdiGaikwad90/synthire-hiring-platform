@@ -3,6 +3,7 @@ import * as React from "react";
 import { Icon } from "@/lib/icons";
 import { ScorePill, AIPill } from "@/components/ui";
 import type { UploadRowStatus } from "@/lib/upload-status";
+import { UPLOAD_STATUS_LABELS } from "@/lib/upload-status";
 
 interface DropzoneProps {
   onFiles: (files: File[] | { name: string }[]) => void;
@@ -86,7 +87,7 @@ export function FileRow({ name, size, status, score, sub }: FileRowProps) {
           {name}
         </div>
         <div className="small" style={{ color: "var(--muted)" }}>
-          {size} · {sub || (status === "error" ? "Failed" : status)}
+          {size} · {sub || UPLOAD_STATUS_LABELS[status]}
         </div>
       </div>
       {status === "uploading" && (

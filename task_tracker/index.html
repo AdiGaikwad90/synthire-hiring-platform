@@ -839,7 +839,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "The JD preview shows \"full_time · senior\"; the review step, job overview and job sidebar show \"bachelors\", \"full time\", \"senior\".",
    "where": "`JDUploadModal.tsx`, `JobForm.tsx` review step, job overview and candidates sidebar.",
    "done_when": "one label map is used everywhere (\"Full-time\", \"Senior\", \"Bachelor's\").",
-   "pr": "",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/40",
    "source": ""
   },
   {
@@ -855,7 +855,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "Interview lists show \"10/28/2026, 2:00:00 PM\" and the candidate Activity tab \"10/24/2026, 11:21:38 PM\" via `toLocaleString()`, against the frontend rule to use `formatDateTime`.",
    "where": "`frontend/components/(interviewer)/InterviewerHome.tsx:91`, `:118`, `:138`, `:158`; `frontend/components/(recruiter)/CandidateDetail.tsx:607-608`.",
    "done_when": "all go through `@/lib/utils` formatters.",
-   "pr": "",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/41",
    "source": ""
   },
   {
@@ -1417,9 +1417,74 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "done_when": "At 390 px wide the page reads top to bottom with nothing overlapping, and the feature cards are one column.",
    "pr": "",
    "source": "Found during the live check of SYN-076"
+  },
+  {
+   "id": "SYN-078",
+   "num": 78,
+   "title": "Kanban cards show a made-up interview time and a made-up interviewer",
+   "priority": "P2",
+   "area": "Pipeline",
+   "type": "Fake content",
+   "status": "open",
+   "found": "2026-11-30",
+   "updated": "2026-11-30",
+   "problem": "Every card in the Scheduled column says \"Tomorrow 2:30 PM\" and every card in the In Progress column shows \"John Smith\". Both are written into the component.",
+   "where": "`frontend/components/(recruiter)/PipelineKanban.tsx`",
+   "done_when": "A card shows the time and the interviewer of the candidate's real interview, or shows neither.",
+   "pr": "",
+   "source": "Found by the claim check of SYN-025"
+  },
+  {
+   "id": "SYN-079",
+   "num": 79,
+   "title": "A job's education requirement cannot be cleared once it is set",
+   "priority": "P3",
+   "area": "Jobs",
+   "type": "Gap",
+   "status": "open",
+   "found": "2026-11-30",
+   "updated": "2026-11-30",
+   "problem": "The API takes one of four values for a job's education requirement and has no way to say none is stated, so a saved requirement stays for ever.",
+   "where": "`backend/src/types/api.ts` (`createJobSchema`), `frontend/components/(recruiter)/JobEditForm.tsx`",
+   "done_when": "The edit form can set a job back to no stated requirement.",
+   "pr": "",
+   "source": "Found by the claim check of SYN-025"
+  },
+  {
+   "id": "SYN-080",
+   "num": 80,
+   "title": "Interview notes say \"Auto-saved\" but nothing is saved",
+   "priority": "P2",
+   "area": "Interviews",
+   "type": "Fake content",
+   "status": "open",
+   "found": "2026-11-30",
+   "updated": "2026-11-30",
+   "problem": "The interview page shows \"Auto-saved 1 min ago\" shortly after the interviewer types notes. Nothing is saved: a reload loses the notes. They reach the server only when feedback is submitted.",
+   "where": "`frontend/components/(interviewer)/InterviewConduct.tsx`",
+   "done_when": "The notes are really kept while the interviewer writes, or the line is gone and the page says the notes are sent with the feedback.",
+   "pr": "",
+   "source": "Found by the claim check of SYN-026"
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-29T20:15:00.000Z",
+   "text": "SYN-026 after review: past and pending interviews show the year, and the date scan covers more shapes. New: SYN-080, interview notes say \"Auto-saved\" but nothing is saved.",
+   "ids": [
+    "SYN-026",
+    "SYN-080"
+   ]
+  },
+  {
+   "at": "2026-11-29T20:11:00.000Z",
+   "text": "SYN-025 after review: job badges, the status message, today's interviews and upload rows also show names. New: SYN-078, kanban cards show a made-up interview time and interviewer; SYN-079, a job's education requirement cannot be cleared.",
+   "ids": [
+    "SYN-025",
+    "SYN-078",
+    "SYN-079"
+   ]
+  },
   {
    "at": "2026-11-29T20:07:00.000Z",
    "text": "SYN-028 in progress: the schedule form's round step says when no rounds are set up and links to Settings, and a failed load is shown as an error, not as \"no rounds\"; waiting for review.",
@@ -1602,32 +1667,6 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    ]
   },
   {
-   "at": "2026-11-29T13:20:00.000Z",
-   "text": "SYN-016 in progress: interview questions now target the skills the screening found missing, and Regenerate really regenerates; waiting for review. New SYN-073 (P1): Workers AI removed the primary parsing model, so parsing runs on the fallback alone. SYN-014: PR #18 and SYN-015: PR #19 opened.",
-   "ids": [
-    "SYN-016",
-    "SYN-073",
-    "SYN-014",
-    "SYN-015"
-   ]
-  },
-  {
-   "at": "2026-11-29T12:45:00.000Z",
-   "text": "SYN-015 in progress: candidate cards show no invented details, and the quick view shows the real strengths and concerns with a working Shortlist button; waiting for review.",
-   "ids": [
-    "SYN-015"
-   ]
-  },
-  {
-   "at": "2026-11-29T12:20:00.000Z",
-   "text": "SYN-014 in progress: the sidebar meter shows today's real AI usage against the daily limit; waiting for review. SYN-012: PR #16 and SYN-013: PR #17 opened.",
-   "ids": [
-    "SYN-014",
-    "SYN-012",
-    "SYN-013"
-   ]
-  },
-  {
    "at": "2026-11-29T14:05:00.000Z",
    "text": "SYN-013 in progress: the activity feed says what happened (\"moved to Shortlisted\", \"is a new candidate\") with relative times; waiting for review. SYN-011: PR #15 opened.",
    "ids": [
@@ -1644,10 +1683,27 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    ]
   },
   {
+   "at": "2026-11-29T13:20:00.000Z",
+   "text": "SYN-016 in progress: interview questions now target the skills the screening found missing, and Regenerate really regenerates; waiting for review. New SYN-073 (P1): Workers AI removed the primary parsing model, so parsing runs on the fallback alone. SYN-014: PR #18 and SYN-015: PR #19 opened.",
+   "ids": [
+    "SYN-016",
+    "SYN-073",
+    "SYN-014",
+    "SYN-015"
+   ]
+  },
+  {
    "at": "2026-11-29T13:05:00.000Z",
    "text": "SYN-011 in progress: the dashboard's AI Insights card now states a real count of strong candidates still waiting for review, or is not shown; waiting for review.",
    "ids": [
     "SYN-011"
+   ]
+  },
+  {
+   "at": "2026-11-29T12:45:00.000Z",
+   "text": "SYN-015 in progress: candidate cards show no invented details, and the quick view shows the real strengths and concerns with a working Shortlist button; waiting for review.",
+   "ids": [
+    "SYN-015"
    ]
   },
   {
@@ -1656,6 +1712,15 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "ids": [
     "SYN-010",
     "SYN-072"
+   ]
+  },
+  {
+   "at": "2026-11-29T12:20:00.000Z",
+   "text": "SYN-014 in progress: the sidebar meter shows today's real AI usage against the daily limit; waiting for review. SYN-012: PR #16 and SYN-013: PR #17 opened.",
+   "ids": [
+    "SYN-014",
+    "SYN-012",
+    "SYN-013"
    ]
   },
   {
@@ -1735,20 +1800,20 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    ]
   },
   {
-   "at": "2026-11-15T12:20:00.000Z",
-   "text": "SYN-007 and SYN-064 done: PR #7 merged and deployed. On production in WebKit a session survived past the 15-minute expiry and renewed itself; a wrong password now shows \"Invalid email or password\".",
-   "ids": [
-    "SYN-007",
-    "SYN-064"
-   ]
-  },
-  {
    "at": "2026-11-15T13:00:00.000Z",
    "text": "SYN-007 in progress: sessions also end after 15 minutes in Safari on production (found and confirmed). Fix built and tested locally: separate route-gate cookie, auth calls forwarded through the app so the renewal cookie is first-party. Also fixes SYN-064. Logged SYN-068.",
    "ids": [
     "SYN-007",
     "SYN-064",
     "SYN-068"
+   ]
+  },
+  {
+   "at": "2026-11-15T12:20:00.000Z",
+   "text": "SYN-007 and SYN-064 done: PR #7 merged and deployed. On production in WebKit a session survived past the 15-minute expiry and renewed itself; a wrong password now shows \"Invalid email or password\".",
+   "ids": [
+    "SYN-007",
+    "SYN-064"
    ]
   },
   {

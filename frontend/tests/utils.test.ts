@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest'
-import { readFileSync, readdirSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { cn, initials, formatDate, formatDateLong, formatTime, formatDateTime, formatRelative, localDayRange, monthName } from '@/lib/utils'
+import { ROOT, sourceFiles } from './source-files'
+import { cn, initials, formatDate, formatDateLong, formatTime, formatDateTime, formatRelative, localDayRange, monthName, humanize } from '@/lib/utils'
 
 /**
  * These formatters are the fix for 11 inline `toLocaleDateString()` calls in 4
@@ -254,6 +254,24 @@ describe('every formatter — a database timestamp without a zone is UTC', () =>
   })
 })
 
+/** One way to make a stored code readable — three files each had their own (SYN-025). */
+describe('humanize', () => {
+  it('turns a stored code into words with a capital first letter', () => {
+    expect(humanize('no_show')).toBe('No show')
+    expect(humanize('weekly-digest')).toBe('Weekly digest')
+    expect(humanize('years_relevant')).toBe('Years relevant')
+    expect(humanize('skills')).toBe('Skills')
+  })
+
+  it('boundaries and invalid input: one letter, repeated separators, nothing at all', () => {
+    expect(humanize('a')).toBe('A')
+    expect(humanize('__in__progress__')).toBe('In progress')
+    expect(humanize('')).toBe('')
+    expect(humanize(null as unknown as string)).toBe('')
+    expect(humanize(42 as unknown as string)).toBe('')
+  })
+})
+
 /**
  * SYN-026 — the scheduling calendar named its month with
  * `toLocaleString('default', …)`, which follows the browser's language: a
@@ -275,39 +293,59 @@ describe('monthName', () => {
 
 /**
  * SYN-026 — interview lists showed "10/28/2026, 2:00:00 PM": `toLocaleString()`
- * on a date, which follows the viewer's browser language and reads a database
- * timestamp as local time. The rule is that a component never formats a date
- * itself; this reads the components and holds them to it.
+ * on a date, which follows the language of the viewer's browser. The rule is
+ * that a component never turns a date into text itself; this reads the
+ * components and holds them to it.
+ *
+ * It reads one line at a time: a call split over two lines passes, and so does
+ * a date built by hand from `getMonth()` and `getDate()`. It does not read
+ * `.ts` files (hooks, `lib/`).
  */
 describe('components format dates through @/lib/utils', () => {
-  const ROOT = fileURLToPath(new URL('..', import.meta.url))
-  const files = (dir: string): string[] => readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name)
-    return entry.isDirectory() ? files(path) : entry.name.endsWith('.tsx') ? [path] : []
-  })
   // A date turned into text in place. `count.toLocaleString()` on a number is not one.
-  const BARE_DATE = /\.toLocale(?:Date|Time)String\(|new Date\([^)]*\)\.toLocaleString\(|\.toDateString\(|\.toUTCString\(/
+  const BARE_DATE = /\.toLocale(?:Date|Time)String\(|new Date\(.*\)\??\.toLocaleString\(|\.to(?:Date|UTC|Time)String\(|Intl\.DateTimeFormat|\.toISOString\(\)\.(?:split|slice|substring)\(/
+  const isComment = (line: string) => /^\s*(\/\/|\*|\/\*|\{\/\*)/.test(line)
+
+  /** `file: the line, trimmed` → why it may stay. Each must still be there, so the list shrinks. */
+  const EXCEPTIONS: Record<string, string> = {
+    "components/(interviewer)/InterviewerHome.tsx: const todayStr = new Date().toISOString().split('T')[0];": 'which interviews are "today" uses the UTC date — SYN-065',
+  }
+
+  const offenders = [...sourceFiles('components'), ...sourceFiles('app')].flatMap((file) =>
+    readFileSync(join(ROOT, file), 'utf8').split('\n')
+      .filter((line) => BARE_DATE.test(line) && !isComment(line))
+      .map((line) => `${file}: ${line.trim()}`))
 
   it('no component under components/ or app/ turns a date into text itself', () => {
-    const all = [...files('components'), ...files('app')]
-    expect(all.length).toBeGreaterThan(20)
-    const offenders = all.flatMap((file) =>
-      readFileSync(join(ROOT, file), 'utf8').split('\n')
-        .map((line, i) => (BARE_DATE.test(line) ? `${file}:${i + 1}` : null))
-        .filter((hit): hit is string => hit !== null))
-    expect(offenders).toEqual([])
+    expect(sourceFiles('components').length).toBeGreaterThan(20)
+    expect(offenders.filter((entry) => !(entry in EXCEPTIONS))).toEqual([])
   })
 
-  it('the pattern catches the shapes it is for, and leaves a number alone', () => {
+  it('has no exception that no longer applies', () => {
+    expect(Object.keys(EXCEPTIONS).filter((entry) => !offenders.includes(entry))).toEqual([])
+  })
+
+  it('the pattern catches the shapes it is for, and leaves a number and a comment alone', () => {
     for (const line of [
       '{new Date(iv.scheduled_at).toLocaleString()}',
+      '{new Date(Date.parse(iv.scheduled_at)).toLocaleString()}',
+      '{new Date(iv.scheduled_at)?.toLocaleString()}',
       "{new Date(calYear, calMonth - 1, 1).toLocaleString('default', { month: 'long' })}",
       'const day = date.toLocaleDateString()',
       'const at = when.toLocaleTimeString("en-US")',
       '{d.toDateString()}',
-    ]) expect(BARE_DATE.test(line), line).toBe(true)
-    expect(BARE_DATE.test('{d.count.toLocaleString()}')).toBe(false)
-    expect(BARE_DATE.test('{formatDateTime(iv.scheduled_at)}')).toBe(false)
+      '{d.toTimeString()}',
+      "const fmt = new Intl.DateTimeFormat('en-US', { month: 'long' })",
+      "const day = new Date().toISOString().split('T')[0]",
+      'const day = at.toISOString().slice(0, 10)',
+    ]) expect(BARE_DATE.test(line) && !isComment(line), line).toBe(true)
+    for (const line of [
+      '{d.count.toLocaleString()}',
+      '{formatDateTime(iv.scheduled_at)}',
+      'scheduled_at: instant.toISOString(),',
+      '// never write d.toLocaleDateString() in a component',
+      '{/* d.toLocaleDateString() follows the browser */}',
+    ]) expect(BARE_DATE.test(line) && !isComment(line), line).toBe(false)
   })
 })
 
