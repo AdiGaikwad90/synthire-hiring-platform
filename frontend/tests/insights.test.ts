@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { STRONG_SCORE, strongUnreviewedInsight } from '@/lib/insights'
+import { STRONG_SCORE, strongUnreviewedInsight, avgDaysToHire } from '@/lib/insights'
 
 /**
  * SYN-011 — the dashboard's "AI Insights" card named three invented people and
@@ -73,5 +73,35 @@ describe('strongUnreviewedInsight — invalid input', () => {
   it('treats a negative or fractional count as nothing to say', () => {
     expect(strongUnreviewedInsight(-1, [])).toBeNull()
     expect(strongUnreviewedInsight(Number.NaN, [])).toBeNull()
+  })
+})
+
+/**
+ * SYN-012 — the dashboard printed "26 days" for every account. The API sends
+ * avg_time_to_hire_days = 0 both when nobody was hired and when a hire took
+ * less than a day, so the hired count has to tell them apart.
+ */
+describe('avgDaysToHire', () => {
+  const summary = (total_hired: number, avg_time_to_hire_days: number) => ({ total_hired, avg_time_to_hire_days })
+
+  it('happy path: rounds the average to whole days', () => {
+    expect(avgDaysToHire(summary(4, 25.6))).toBe(26)
+  })
+
+  it('boundaries: a same-day hire is 0 days, not "unknown"', () => {
+    expect(avgDaysToHire(summary(1, 0))).toBe(0)
+    expect(avgDaysToHire(summary(2, 0.4))).toBe(0)
+  })
+
+  it('empty: nobody hired yet is unknown, whatever the average field holds', () => {
+    expect(avgDaysToHire(summary(0, 0))).toBeNull()
+    expect(avgDaysToHire(summary(0, 12))).toBeNull()
+  })
+
+  it('invalid input: no summary, or an average that is not a number, is unknown', () => {
+    expect(avgDaysToHire(undefined)).toBeNull()
+    expect(avgDaysToHire(null)).toBeNull()
+    expect(avgDaysToHire(summary(3, Number.NaN))).toBeNull()
+    expect(avgDaysToHire({ total_hired: 3, avg_time_to_hire_days: null as unknown as number })).toBeNull()
   })
 })

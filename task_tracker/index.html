@@ -449,9 +449,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P2",
    "area": "Dashboard",
    "type": "Fake content",
-   "status": "open",
+   "status": "in_progress",
    "found": "2026-10-24",
-   "updated": "2026-10-24",
+   "updated": "2026-11-29",
    "problem": "\"Last 30 days · 1,247 applicants\", time-to-hire \"26 days\" and \"23% YoY\", and the \"5 scheduled\" badge are constants. The 30 days / 90 days / YTD tabs do nothing, and \"Today's interviews\" lists any interview, not today's.",
    "where": "`frontend/components/(recruiter)/Dashboard.tsx:62-68`, `:98-101`, `:113-116`.",
    "done_when": "labels come from the data, the tabs filter or are removed, and the list is today's interviews.",
@@ -1340,6 +1340,14 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-29T13:35:00.000Z",
+   "text": "SYN-012 in progress: the dashboard's funnel, time-to-hire and today's-interviews cards now show real labels and today's interviews; waiting for review. SYN-010: PR #14 opened.",
+   "ids": [
+    "SYN-012",
+    "SYN-010"
+   ]
+  },
   {
    "at": "2026-11-29T13:05:00.000Z",
    "text": "SYN-011 in progress: the dashboard's AI Insights card now states a real count of strong candidates still waiting for review, or is not shown; waiting for review.",

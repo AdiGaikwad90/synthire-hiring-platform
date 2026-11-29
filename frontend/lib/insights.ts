@@ -30,3 +30,15 @@ export function strongUnreviewedInsight(
     detail: list ? `Highest: ${list}.` : '',
   }
 }
+
+/**
+ * Average days from application to hire, or null when unknown. The API sends 0
+ * both for "nobody hired yet" and for a same-day hire; the hired count tells
+ * them apart (SYN-012).
+ */
+export function avgDaysToHire(
+  summary: { total_hired: number; avg_time_to_hire_days: number } | null | undefined,
+): number | null {
+  if (!summary || summary.total_hired < 1 || !Number.isFinite(summary.avg_time_to_hire_days)) return null
+  return Math.round(summary.avg_time_to_hire_days)
+}

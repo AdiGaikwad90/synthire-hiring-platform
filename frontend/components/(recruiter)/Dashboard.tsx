@@ -10,7 +10,8 @@ import { candidateDisplay } from "@/lib/candidate-display";
 import { ResumeBatchModal } from "./ResumeBatchModal";
 import { formatDateLong, formatTime, localDayRange } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
-import { STRONG_SCORE, strongUnreviewedInsight } from "@/lib/insights";
+import { STRONG_SCORE, strongUnreviewedInsight, avgDaysToHire } from "@/lib/insights";
+import { stageLabel } from "@/lib/stages";
 
 // Dashboard screen
 function Dashboard() {
@@ -36,6 +37,11 @@ function Dashboard() {
   const interviewsToday = interviewsData?.pagination?.total;
   const newCandidates = funnelData ? (funnelData.find(f => f.status === "new")?.count ?? 0) : undefined;
   const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+  // The funnel and time-to-hire are all-time figures; nothing here is per period (SYN-012).
+  const funnelTotal = funnelData?.reduce((sum, f) => sum + f.count, 0);
+  const daysToHire = avgDaysToHire(summaryData);
+  const todaysInterviews = [...(interviewsData?.items ?? [])].sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at));
 
   const stats = [
     { label: "Active jobs", value: summaryData?.active_jobs ?? '—', icon: <Icon.Briefcase size={16}/>, sub: "open now" },
@@ -79,16 +85,11 @@ function Dashboard() {
             <div className="tsCardHead">
               <div>
                 <div className="h3">Hiring Funnel</div>
-                <div className="small">Last 30 days · 1,247 applicants</div>
-              </div>
-              <div className="tsTabs tsTabs-pill" style={{ alignSelf: "flex-start" }}>
-                <button className="tsTab tsTab-active">30 days</button>
-                <button className="tsTab">90 days</button>
-                <button className="tsTab">YTD</button>
+                <div className="small">All time{funnelTotal !== undefined && ` · ${plural(funnelTotal, "candidate")}`}</div>
               </div>
             </div>
             <div style={{ padding: "0 24px 24px" }}>
-              <FunnelChart data={(funnelData ?? []).map(f => ({ stage: f.status, count: f.count, color: 'var(--primary)' }))}/>
+              <FunnelChart data={(funnelData ?? []).map(f => ({ stage: stageLabel(f.status), count: f.count, color: 'var(--primary)' }))}/>
             </div>
           </Card>
 
@@ -111,14 +112,11 @@ function Dashboard() {
             <div className="tsCardHead">
               <div>
                 <div className="h3">Time-to-hire</div>
-                <div className="small">Average days from application to offer</div>
+                <div className="small">Average days from application to hire, all time</div>
               </div>
-              <div>
-                <div style={{ textAlign: "right" }}>
-                  <span className="mono" style={{ fontSize: 22, fontWeight: 600 }}>26</span>
-                  <span style={{ color: "var(--muted)", fontSize: 12, marginLeft: 4 }}>days</span>
-                </div>
-                <Badge variant="success" style={{ marginTop: 2 }}><Icon.ArrowDown size={10}/> 23% YoY</Badge>
+              <div style={{ textAlign: "right" }}>
+                <span className="mono" style={{ fontSize: 22, fontWeight: 600 }}>{daysToHire ?? "—"}</span>
+                {daysToHire !== null && <span style={{ color: "var(--muted)", fontSize: 12, marginLeft: 4 }}>{daysToHire === 1 ? "day" : "days"}</span>}
               </div>
             </div>
             <div style={{ padding: "0 24px 24px" }}>
@@ -130,15 +128,23 @@ function Dashboard() {
           <Card padded={false}>
             <div className="tsCardHead">
               <div className="h3">Today’s interviews</div>
-              <Badge variant="warning">5 scheduled</Badge>
+              {interviewsToday !== undefined && interviewsToday > 0 && <Badge variant="warning">{interviewsToday} today</Badge>}
             </div>
             <div style={{ padding: "0 24px 20px", display: "flex", flexDirection: "column", gap: 10 }}>
-              {(interviewsData?.items ?? []).slice(0,5).map(iv => (
-                <div key={iv.id} style={{padding:'8px 0',borderBottom:'1px solid var(--border)'}}>
-                  <div style={{fontWeight:500}}>{formatTime(iv.scheduled_at)}</div>
-                  <div style={{fontSize:12,color:'var(--muted)'}}>{iv.status}</div>
+              {interviewsData && todaysInterviews.length === 0 && (
+                <div className="small" style={{ color: "var(--muted)", padding: "8px 0" }}>No interviews today.</div>
+              )}
+              {todaysInterviews.slice(0, 5).map(iv => (
+                <div key={iv.id} className="tsCandRow" style={{ padding: "8px 0", borderBottom: "1px solid var(--border)" }} onClick={() => router.push(`/interviews/${iv.id}`)}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 500 }}>{formatTime(iv.scheduled_at)} · {candidateDisplay({ name: iv.candidate_name }).name}</div>
+                    <div style={{ fontSize: 12, color: "var(--muted)" }}>{iv.status === "completed" ? "Completed" : "Scheduled"}</div>
+                  </div>
                 </div>
               ))}
+              {todaysInterviews.length > 5 && (
+                <button className="tsLink small" style={{ alignSelf: "flex-start" }} onClick={() => router.push("/interviews")}>and {(interviewsToday ?? todaysInterviews.length) - 5} more →</button>
+              )}
             </div>
           </Card>
 

@@ -60,7 +60,7 @@ artifact page, which is no longer updated.
 | SYN-072 | P1 | In progress | Interviews | Interview lists show only 20 interviews |
 | SYN-010 | P2 | In progress | Dashboard | Dashboard header and stat cards are hardcoded |
 | SYN-011 | P2 | In progress | Dashboard | Dashboard AI Insights card is fake |
-| SYN-012 | P2 | Open | Dashboard | Dashboard funnel, time-to-hire and today's interviews carry fake labels |
+| SYN-012 | P2 | In progress | Dashboard | Dashboard funnel, time-to-hire and today's interviews carry fake labels |
 | SYN-013 | P2 | Open | Dashboard | Activity feed shows raw timestamps and the wrong verb |
 | SYN-014 | P2 | Open | Navigation | Sidebar "AI Credits" meter is hardcoded |
 | SYN-015 | P2 | Open | Candidates | Candidate cards show made-up details |
@@ -279,11 +279,14 @@ artifact page, which is no longer updated.
 - **Limits:** one fixed insight, not a generated one; the threshold is a constant; the button opens the candidates page without the filter applied.
 
 ### SYN-012 · Dashboard funnel, time-to-hire and today's interviews carry fake labels
-**P2** · Dashboard · Fake content · Status: **Open** · Found 2026-10-24
+**P2** · Dashboard · Fake content · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** "Last 30 days · 1,247 applicants", time-to-hire "26 days" and "23% YoY", and the "5 scheduled" badge are constants. The 30 days / 90 days / YTD tabs do nothing, and "Today's interviews" lists any interview, not today's.
 - **Where:** `frontend/components/(recruiter)/Dashboard.tsx:62-68`, `:98-101`, `:113-116`.
 - **Done when:** labels come from the data, the tabs filter or are removed, and the list is today's interviews.
+- **Fix (2026-11-29):** the funnel card says "All time · N candidates" (the sum of its own rows) and names stages through `stageLabel()`; the 30 days / 90 days / YTD tabs are removed, because the data is all-time and nothing filtered. Time-to-hire shows the API's average rounded to whole days — "—" when nobody was hired, 0 for a same-day hire (`avgDaysToHire()` in `frontend/lib/insights.ts`) — and the "23% YoY" badge is removed. "Today's interviews" shows a badge with today's real count (none when it is 0), today's interviews in time order with the candidate's name, "No interviews today." when there are none, and "and N more" after five; a row opens the interview.
+- **Tested:** 4 unit tests for `avgDaysToHire` (written first; all failed until it existed). Local Chrome pass on two local accounts: "All time · 242 candidates" and "All time · 16 candidates" equalled the funnel totals; time-to-hire read "0 days" with 31 same-day hires and "—" with none; today's list showed the two interviews of the day in time order ("2 today") and "No interviews today." on the other account; a row opened its interview.
+- **Limits:** no period filter (the funnel and time-to-hire are all-time); the funnel rows are still ordered by size, not by pipeline order; the time-to-hire chart needs two months of hires before it draws.
 
 ### SYN-013 · Activity feed shows raw timestamps and the wrong verb
 **P2** · Dashboard · Bug · Status: **Open** · Found 2026-10-24
