@@ -13,7 +13,7 @@ interface AuthLayoutProps {
 }
 
 const DEFAULT_VPS = [
-  { icon: <Icon.Zap size={16} />, t: "Screen 1,000s of resumes in minutes" },
+  { icon: <Icon.Zap size={16} />, t: "AI resume screening against your role" },
   { icon: <Icon.Target size={16} />, t: "AI-powered candidate matching" },
   { icon: <Icon.Kanban size={16} />, t: "Manage your entire pipeline in one place" },
 ];
@@ -40,7 +40,7 @@ export function AuthLayout({ children, heading, subtitle }: AuthLayoutProps) {
           </h1>
           <p className="tsLogin-sub">
             {subtitle ??
-              "The applicant tracking system your hiring team has been waiting for. AI-native, calmly designed, ridiculously fast."}
+              "AI applicant tracking for hiring teams: resume screening, a pipeline and interviews in one place."}
           </p>
 
           <div className="tsLogin-vps">

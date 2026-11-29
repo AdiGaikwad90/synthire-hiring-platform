@@ -10,7 +10,7 @@ export default function SignupPage() {
           Get started with <span className="ai-text">Synthire</span>
         </>
       }
-      subtitle="Create your workspace and start screening candidates in minutes."
+      subtitle="Create your workspace and start screening candidates."
     >
       <SignupForm />
     </AuthLayout>

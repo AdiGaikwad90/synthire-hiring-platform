@@ -16,12 +16,12 @@ const FEATURES = [
   {
     icon: <Icon.Zap size={20}/>, c: "#A855F7",
     t: "AI resume screening",
-    d: "Upload resumes as PDF or Word. Each one is read and scored against the role on skills, experience, education and achievements — and you set how much each of them counts.",
+    d: "Upload resumes as PDF or Word (.docx). Each one is read and scored against the role on skills, experience, education and achievements — and you set how much each of them counts.",
   },
   {
     icon: <Icon.Target size={20}/>, c: "#3B82F6",
     t: "Scores you can check",
-    d: "Every skill the role asks for gets a verdict: evidenced, transferable, listed but not evidenced, or missing. A breakdown shows what each part added to the score.",
+    d: "The skills the role asks for, up to 25, are each judged: evidenced, transferable, listed but not evidenced, or missing — and one that was not judged is shown as not evaluated. A breakdown shows what each part added to the score.",
   },
   {
     icon: <Icon.Kanban size={20}/>, c: "#10B981",
