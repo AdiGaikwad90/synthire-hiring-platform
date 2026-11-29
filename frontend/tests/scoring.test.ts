@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  VERDICT_META, VERDICT_ORDER, sortSkillMatches, verdictCounts, evaluationCoverage, parseAttribution, parseAiAnalysis, attributionRows, skillsUnavailableReason, candidatePollInterval, CANDIDATE_POLL_MS, candidateListPollInterval, CANDIDATE_LIST_POLL_MS,
+  VERDICT_META, VERDICT_ORDER, sortSkillMatches, verdictCounts, evaluationCoverage, parseAttribution, parseAiAnalysis, questionFocusLabel, attributionRows, skillsUnavailableReason, candidatePollInterval, CANDIDATE_POLL_MS, candidateListPollInterval, CANDIDATE_LIST_POLL_MS,
 } from '@/lib/scoring'
 import type { ApiSkillMatch, ApiScoreAttribution } from '@/lib/api'
 
@@ -247,5 +247,31 @@ describe('parseAiAnalysis', () => {
 
   it('invalid input: broken JSON that looks like an object is not shown as a summary', () => {
     expect(parseAiAnalysis('{"summary": "cut off')).toEqual({ summary: '', strengths: [], concerns: [] })
+  })
+})
+
+/**
+ * SYN-016 — the questions panel was labelled "Tailored to gaps" whatever the
+ * questions were based on. The label now says which gaps, from the API's answer.
+ */
+describe('questionFocusLabel', () => {
+  it('happy path: names the missing skills the questions are aimed at', () => {
+    expect(questionFocusLabel({ missing: ['Spark', 'Airflow'], unverified: ['Kafka'] })).toBe('Aimed at gaps: Spark, Airflow · to verify: Kafka')
+  })
+
+  it('positive variants: only missing skills, or only skills to verify', () => {
+    expect(questionFocusLabel({ missing: ['Spark'], unverified: [] })).toBe('Aimed at gaps: Spark')
+    expect(questionFocusLabel({ missing: [], unverified: ['Kafka', 'SQL'] })).toBe('To verify: Kafka, SQL')
+  })
+
+  it('empty: no gaps named means no label — the questions come from the resume and the job alone', () => {
+    expect(questionFocusLabel({ missing: [], unverified: [] })).toBeNull()
+    expect(questionFocusLabel(undefined)).toBeNull()
+    expect(questionFocusLabel(null)).toBeNull()
+  })
+
+  it('invalid input: lists that are missing or not lists, and entries that are not text, are ignored', () => {
+    expect(questionFocusLabel({} as never)).toBeNull()
+    expect(questionFocusLabel({ missing: 'Spark', unverified: [1, '', 'Kafka'] } as never)).toBe('To verify: Kafka')
   })
 })

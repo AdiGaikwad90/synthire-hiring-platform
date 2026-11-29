@@ -1,4 +1,5 @@
 import { Hono, type Context } from 'hono'
+import { z } from 'zod'
 import { zValidator } from '@hono/zod-validator'
 import type { Env } from '../types/bindings'
 import {
@@ -10,7 +11,7 @@ import {
 } from '../types/api'
 import { detectFileType, getExtension, getContentType } from '../services/parsing/detector'
 import { uploadToR2, getFromR2, r2Key } from '../services/storage/r2'
-import { buildQuestionMessages, validateQuestions } from '../services/ai/prompts/generate-questions'
+import { buildQuestionMessages, questionFocus, validateQuestions, type QuestionFocus } from '../services/ai/prompts/generate-questions'
 import { callWithFallback, buildLlmConfig } from '../services/ai/fallback'
 import { buildNeuronLimitConfig } from '../services/budget/neurons'
 import {
@@ -238,6 +239,15 @@ router.get('/:id/resume', async (c) => {
 
 // ── POST /:id/questions — generate AI interview questions ─────────────────────
 
+/** `regenerate: true` skips the cache and asks the model again (SYN-016). The body is optional. */
+const questionsBodySchema = z.object({ regenerate: z.boolean().optional() })
+
+/**
+ * What the cache holds. `v` marks answers written by the gap-aware prompt; an
+ * entry without it came from the old prompt and is not served.
+ */
+interface CachedQuestions { v: 2; questions: { q: string; why: string }[]; focus: QuestionFocus }
+
 router.post('/:id/questions', async (c) => {
   const payload = c.get('user')
   const id = c.req.param('id')
@@ -249,21 +259,39 @@ router.post('/:id/questions', async (c) => {
   // Before the cache and the model call: a refusal must cost no Neurons.
   await requireCandidateAccess(c, id)
 
-  // Check KV cache first
+  // Read by hand: every existing client posts with no body at all.
+  const raw = await c.req.text()
+  let json: unknown = {}
+  if (raw.trim()) {
+    try { json = JSON.parse(raw) } catch { throw new z.ZodError([{ code: 'custom', path: ['regenerate'], message: 'The request body is not valid JSON' }]) }
+  }
+  const { regenerate } = questionsBodySchema.parse(json)
+
   const cacheKey = `questions:${id}`
-  const cached = await c.env.KV_CACHE.get(cacheKey)
-  if (cached) {
-    return c.json(apiResponse(JSON.parse(cached)))
+  if (!regenerate) {
+    const cached = await c.env.KV_CACHE.get(cacheKey)
+    if (cached) {
+      try {
+        const hit = JSON.parse(cached) as Partial<CachedQuestions>
+        if (hit.v === 2 && Array.isArray(hit.questions)) {
+          return c.json(apiResponse({ questions: hit.questions, focus: hit.focus }))
+        }
+      } catch { /* unreadable entry: generate again */ }
+    }
   }
 
   const job = candidate.job_id ? await getJob(c.env.DB, candidate.job_id, payload.company_id) : null
+  const skillMatches = await listSkillMatches(c.env.DB, id, payload.company_id)
 
-  const messages = buildQuestionMessages(
-    candidate.name,
-    job?.title ?? 'this role',
-    candidate.technical_skills ?? [],
-    candidate.professional_experience ?? []
-  )
+  const messages = buildQuestionMessages({
+    candidateName: candidate.name,
+    jobTitle: job?.title ?? 'this role',
+    requiredSkills: job?.required_skills ?? [],
+    niceToHaveSkills: job?.nice_to_have_skills ?? [],
+    skillMatches,
+    technicalSkills: candidate.technical_skills ?? [],
+    experience: candidate.professional_experience ?? [],
+  })
 
   const result = await callWithFallback(
     c.env.AI,
@@ -276,17 +304,13 @@ router.post('/:id/questions', async (c) => {
   ) as { questions: Array<string | { q: string; why: string }> }
 
   // Normalize to {q, why} format regardless of model output shape
-  const questions = result.questions.map((item) => {
-    if (typeof item === 'string') {
-      return { q: item, why: '' }
-    }
-    return item
-  })
+  const questions = result.questions.map((item) =>
+    typeof item === 'string' ? { q: item, why: '' } : { q: item.q, why: typeof item.why === 'string' ? item.why : '' })
 
-  const payload_out = { questions }
-  await c.env.KV_CACHE.put(cacheKey, JSON.stringify(payload_out), { expirationTtl: 604800 }) // 7 days
+  const entry: CachedQuestions = { v: 2, questions, focus: questionFocus(skillMatches) }
+  await c.env.KV_CACHE.put(cacheKey, JSON.stringify(entry), { expirationTtl: 604800 }) // 7 days
 
-  return c.json(apiResponse(payload_out))
+  return c.json(apiResponse({ questions: entry.questions, focus: entry.focus }))
 })
 
 // ── DELETE /:id — delete candidate + R2 ──────────────────────────────────────

@@ -66,6 +66,12 @@ export interface ApiCandidate {
 export type ApiCandidateSummary = Omit<ApiCandidate,
   'professional_experience' | 'education_details' | 'certifications' | 'achievements' | 'ai_analysis' | 'skill_matches' | 'score_attribution'>
 
+/** Interview questions, with the gaps they are aimed at (empty lists when the candidate has no skill check). */
+export interface GeneratedQuestions {
+  questions: { q: string; why: string }[]
+  focus?: { missing: string[]; unverified: string[] }
+}
+
 /** A resume whose processing failed. Listed apart from candidates — it is not one (SYN-008). */
 export interface ApiFailedUpload {
   id: string; job_id: string
@@ -445,7 +451,9 @@ export const candidatesApi = {
   update: (id: string, data: { status?: string }) =>
     apiFetch<ApiCandidate>(`/api/candidates/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
   delete: (id: string) => apiFetch<{ deleted: boolean }>(`/api/candidates/${id}`, { method: 'DELETE' }),
-  generateQuestions: (id: string) => apiFetch<{ questions: { q: string; why: string }[] }>(`/api/candidates/${id}/questions`, { method: 'POST' }),
+  /** Cached for 7 days per candidate; `regenerate` asks the model again and replaces the cached answer. */
+  generateQuestions: (id: string, regenerate = false) =>
+    apiFetch<GeneratedQuestions>(`/api/candidates/${id}/questions`, { method: 'POST', body: regenerate ? JSON.stringify({ regenerate: true }) : undefined }),
 }
 
 // Group: Interviews

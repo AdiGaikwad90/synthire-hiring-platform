@@ -10,6 +10,7 @@ import { useJob } from "@/hooks/queries/useJobs";
 import { useParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { formatDate, formatDateTime } from "@/lib/utils";
+import { questionFocusLabel } from "@/lib/scoring";
 import { apiFetchBlob } from "@/lib/api";
 
 const { useState: useS_ic, useEffect: useE_ic, useRef: useR_ic } = React;
@@ -460,9 +461,11 @@ function AIQuestionsTab({ candidateId, candidateName }: { candidateId: string; c
   const { mutate: generate, isPending } = useGenerateQuestions(candidateId);
 
   const questions: { q: string; why: string }[] = (cached?.questions as any) ?? [];
+  const focusLabel = questionFocusLabel(cached?.focus);
 
+  // With questions on screen the button is "Regenerate": it must not return the cached answer.
   const handleGenerate = () => {
-    generate(undefined, {
+    generate({ regenerate: questions.length > 0 }, {
       onSuccess: (data) => qc.setQueryData(cacheKey, data),
     });
   };
@@ -474,8 +477,8 @@ function AIQuestionsTab({ candidateId, candidateName }: { candidateId: string; c
           <AIPill>Tailored questions</AIPill>
           <span className="small" style={{ color: "var(--muted)", flex: 1 }}>
             {questions.length > 0
-              ? `${questions.length} questions generated for ${candidateName}`
-              : `Generate questions tailored to ${candidateName}'s resume and this role`}
+              ? `${questions.length} questions generated for ${candidateName}${focusLabel ? ` · ${focusLabel}` : ""}`
+              : `Generate questions from ${candidateName}'s resume, this role's required skills and the gaps between them`}
           </span>
           <Button
             variant="ai"

@@ -151,6 +151,7 @@ export function useInterviewQuestions(candidateId: string) {
 
 export function useGenerateQuestions(candidateId: string) {
   return useMutation({
-    mutationFn: () => candidatesApi.generateQuestions(candidateId),
+    // { regenerate: true } replaces the cached answer; without it the API serves its cache.
+    mutationFn: (opts: { regenerate?: boolean } = {}) => candidatesApi.generateQuestions(candidateId, !!opts.regenerate),
   })
 }

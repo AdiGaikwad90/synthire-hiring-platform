@@ -146,7 +146,8 @@ beforeEach(async () => {
   await env.RESUME_BUCKET.put(jdKey, BLANK_PDF)
   await updateJob(env.DB, job, co, { jd_url: jdKey })
   // A cached question set, so the assigned-interviewer case never needs Workers AI.
-  await env.KV_CACHE.put(`questions:${candidate}`, JSON.stringify({ questions: [{ q: 'Why Go?', why: 'probe' }] }))
+  // In the route's current cache shape (v: 2), so the read is served without a model call.
+  await env.KV_CACHE.put(`questions:${candidate}`, JSON.stringify({ v: 2, questions: [{ q: 'Why Go?', why: 'probe' }], focus: { missing: [], unverified: [] } }))
 
   const interview = (await createInterview(env.DB, {
     candidate_id: candidate, job_id: job, company_id: co, interviewer_id: interviewer,

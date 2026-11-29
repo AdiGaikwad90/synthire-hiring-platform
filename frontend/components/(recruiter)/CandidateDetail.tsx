@@ -14,7 +14,7 @@ import { formatDate } from "@/lib/utils";
 import { apiFetchBlob } from "@/lib/api";
 import { candidateDisplay } from "@/lib/candidate-display";
 import type { ApiJob } from "@/lib/api";
-import { VERDICT_META, VERDICT_ORDER, attributionRows, evaluationCoverage, parseAiAnalysis, parseAttribution, skillsUnavailableReason, sortSkillMatches, verdictCounts } from "@/lib/scoring";
+import { VERDICT_META, VERDICT_ORDER, attributionRows, evaluationCoverage, parseAiAnalysis, parseAttribution, questionFocusLabel, skillsUnavailableReason, sortSkillMatches, verdictCounts } from "@/lib/scoring";
 
 // Candidate Detail — Resume + AI Analysis
 const { useState: useS_cd, useEffect: useE_cd } = React;
@@ -560,11 +560,13 @@ function BreakdownSection({ s }: any) {
 // ===== AI tab =====
 function AITab({ c }: any) {
   const [questions, setQuestions] = React.useState<{ q: string; why: string }[]>([]);
+  const [focusLabel, setFocusLabel] = React.useState<string | null>(null);
   const { mutate: generateQs, isPending } = useGenerateQuestions(c.id);
 
+  // With questions on screen the button is "Regenerate": it must not return the cached answer.
   const handleGenerate = () => {
-    generateQs(undefined, {
-      onSuccess: (data) => setQuestions(data.questions ?? []),
+    generateQs({ regenerate: questions.length > 0 }, {
+      onSuccess: (data) => { setQuestions(data.questions ?? []); setFocusLabel(questionFocusLabel(data.focus)); },
     });
   };
 
@@ -585,13 +587,19 @@ function AITab({ c }: any) {
 
       <Card padded={false}>
         <div className="tsCardHead">
-          <div className="h3">Suggested interview questions</div>
-          <Badge variant="ai"><Icon.Sparkles size={10}/> Tailored to gaps</Badge>
+          <div>
+            <div className="h3">Suggested interview questions</div>
+            {/* Says which gaps, from the API's answer — never a blanket "tailored to gaps" (SYN-016). */}
+            {focusLabel && <div className="small" style={{ color: "var(--muted)", marginTop: 2 }}>{focusLabel}</div>}
+          </div>
+          {questions.length > 0 && (
+            <Button variant="secondary" size="sm" icon={<Icon.Sparkles size={12}/>} loading={isPending} onClick={handleGenerate}>Regenerate</Button>
+          )}
         </div>
         <div style={{ padding: "0 24px 22px", display: "flex", flexDirection: "column", gap: 10 }}>
           {questions.length === 0 && !isPending && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <div className="small" style={{ color: 'var(--muted)', flex: 1 }}>Generate tailored questions based on this candidate’s profile and the job requirements.</div>
+              <div className="small" style={{ color: 'var(--muted)', flex: 1 }}>Generate questions from this candidate’s resume, the job’s required skills and the gaps between them.</div>
               <Button variant="secondary" size="sm" icon={<Icon.Sparkles size={12}/>} onClick={handleGenerate}>Generate</Button>
             </div>
           )}

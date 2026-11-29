@@ -174,3 +174,18 @@ export function parseAiAnalysis(raw: string | null | undefined): { summary: stri
     concerns: texts(o.concerns),
   }
 }
+
+/**
+ * What generated interview questions are aimed at, as the API reports it:
+ * "Aimed at gaps: Spark, Airflow · to verify: Kafka". Null when the answer
+ * names no gap — then nothing claims the questions are tailored to one (SYN-016).
+ */
+export function questionFocusLabel(focus: { missing?: unknown; unverified?: unknown } | null | undefined): string | null {
+  const names = (v: unknown): string =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim() !== '').join(', ') : ''
+  const missing = names(focus?.missing)
+  const unverified = names(focus?.unverified)
+  if (missing && unverified) return `Aimed at gaps: ${missing} · to verify: ${unverified}`
+  if (missing) return `Aimed at gaps: ${missing}`
+  return unverified ? `To verify: ${unverified}` : null
+}

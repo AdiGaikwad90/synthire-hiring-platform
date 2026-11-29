@@ -411,6 +411,22 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "source": "Found while fixing SYN-070"
   },
   {
+   "id": "SYN-073",
+   "num": 73,
+   "title": "The primary parsing model was removed by Workers AI; parsing runs on the fallback alone",
+   "priority": "P1",
+   "area": "AI",
+   "type": "Bug",
+   "status": "open",
+   "found": "2026-11-29",
+   "updated": "2026-11-29",
+   "problem": "Workers AI answers \"5028: @cf/meta/llama-3.1-8b-instruct-fp8 was deprecated on 2026-11-20\" for the primary model of resume parsing, JD parsing and question generation. Every call fails on the primary and succeeds only on the fallback, so there is no second model behind it. Seen in the local dev log; production uses the same model names.",
+   "where": "`LLM_MODEL_PRIMARY` in `backend/wrangler.toml` (all three environments), `backend/src/services/ai/fallback.ts`, the model tables in `CLAUDE.md` and `backend/CLAUDE.md`",
+   "done_when": "The primary is a model that exists, the fallback is equal or stronger and different, a live parse logs no 5028, and the docs name the new pair.",
+   "pr": "",
+   "source": "Found in the dev log while fixing SYN-016"
+  },
+  {
    "id": "SYN-010",
    "num": 10,
    "title": "Dashboard header and stat cards are hardcoded",
@@ -513,9 +529,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P2",
    "area": "AI",
    "type": "Bug",
-   "status": "open",
+   "status": "in_progress",
    "found": "2026-10-24",
-   "updated": "2026-10-24",
+   "updated": "2026-11-29",
    "problem": "The UI says \"Tailored to gaps\", but the prompt only receives the candidate's name, job title, skills and recent roles, never the required skills or skill matches. Marcus Lee was missing Spark, Airflow and Kafka; none of his 7 questions touched them. \"Regenerate\" returns the same 7-day KV cache entry.",
    "where": "`backend/src/services/ai/prompts/generate-questions.ts`, `backend/src/routes/candidates.ts:211-257` (cache at `:221`).",
    "done_when": "the prompt gets the job's required skills and the candidate's missing/transferable skills, and \"Regenerate\" really regenerates.",
@@ -1340,6 +1356,16 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-29T13:20:00.000Z",
+   "text": "SYN-016 in progress: interview questions now target the skills the screening found missing, and Regenerate really regenerates; waiting for review. New SYN-073 (P1): Workers AI removed the primary parsing model, so parsing runs on the fallback alone. SYN-014: PR #18 and SYN-015: PR #19 opened.",
+   "ids": [
+    "SYN-016",
+    "SYN-073",
+    "SYN-014",
+    "SYN-015"
+   ]
+  },
   {
    "at": "2026-11-29T12:45:00.000Z",
    "text": "SYN-015 in progress: candidate cards show no invented details, and the quick view shows the real strengths and concerns with a working Shortlist button; waiting for review.",

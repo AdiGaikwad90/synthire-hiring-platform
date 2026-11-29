@@ -58,13 +58,14 @@ artifact page, which is no longer updated.
 | SYN-060 | P1 | Done | Security | Production serves no security headers |
 | SYN-070 | P1 | In progress | Candidates | Lists show only the first 20 candidates |
 | SYN-072 | P1 | In progress | Interviews | Interview lists show only 20 interviews |
+| SYN-073 | P1 | Open | AI | The primary parsing model was removed by Workers AI; parsing runs on the fallback alone |
 | SYN-010 | P2 | In progress | Dashboard | Dashboard header and stat cards are hardcoded |
 | SYN-011 | P2 | In progress | Dashboard | Dashboard AI Insights card is fake |
 | SYN-012 | P2 | In progress | Dashboard | Dashboard funnel, time-to-hire and today's interviews carry fake labels |
 | SYN-013 | P2 | In progress | Dashboard | Activity feed shows raw timestamps and the wrong verb |
 | SYN-014 | P2 | In progress | Navigation | Sidebar "AI Credits" meter is hardcoded |
 | SYN-015 | P2 | In progress | Candidates | Candidate cards show made-up details |
-| SYN-016 | P2 | Open | AI | Interview questions ignore the job's requirements and the candidate's gaps |
+| SYN-016 | P2 | In progress | AI | Interview questions ignore the job's requirements and the candidate's gaps |
 | SYN-017 | P2 | Open | Candidates | No way to delete a candidate or a job from the UI |
 | SYN-018 | P2 | Open | Settings | "Saved templates" in Settings are fake |
 | SYN-019 | P2 | Open | Navigation | Notification bell has a permanent unread dot and does nothing |
@@ -254,6 +255,14 @@ artifact page, which is no longer updated.
 - **Limits:** every interview is loaded, including old completed ones — fine for hundreds; a company with thousands needs the API to filter by time range. The "Today" tab still uses the UTC date (SYN-065). The dashboard's interview numbers are SYN-010 and SYN-012.
 - **Source:** found while fixing SYN-070.
 
+### SYN-073 · The primary parsing model was removed by Workers AI; parsing runs on the fallback alone
+**P1** · AI · Bug · Status: **Open** · Found 2026-11-29
+
+- **Problem:** Workers AI answers `5028: @cf/meta/llama-3.1-8b-instruct-fp8 was deprecated on 2026-11-20` for the primary model of resume parsing, JD parsing and question generation. Every such call now fails on the primary first and succeeds only because the fallback (`@cf/meta/llama-3.3-70b-instruct-fp8-fast`) takes over, so there is no second model behind it: if the 70B fails or is removed too, parsing stops. Seen three times in the local dev log on 2026-11-29 (resume uploads and question generation all completed on the fallback). Production uses the same model names, so it is in the same state; not checked there.
+- **Where:** `LLM_MODEL_PRIMARY` in all three environments of `backend/wrangler.toml` (lines 26, 156, 262); `backend/src/services/ai/fallback.ts`; the model tables in the root `CLAUDE.md` and `backend/CLAUDE.md`.
+- **Done when:** the primary is a model that exists (check `npx wrangler ai models`), the fallback is equal or stronger and different from it, a live parse runs with no 5028 in the log, and the docs name the new pair. Consider an alert or a `/health` note when the primary fails on every call.
+- **Source:** found in the dev log while fixing SYN-016.
+
 ## P2
 
 ### SYN-010 · Dashboard header and stat cards are hardcoded
@@ -327,11 +336,14 @@ artifact page, which is no longer updated.
 - **Source:** production-readiness C3 (fixed on the candidate page; the cards still drop them).
 
 ### SYN-016 · Interview questions ignore the job's requirements and the candidate's gaps
-**P2** · AI · Bug · Status: **Open** · Found 2026-10-24
+**P2** · AI · Bug · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** The UI says "Tailored to gaps", but the prompt only receives the candidate's name, job title, skills and recent roles, never the required skills or skill matches. Marcus Lee was missing Spark, Airflow and Kafka; none of his 7 questions touched them. "Regenerate" returns the same 7-day KV cache entry.
 - **Where:** `backend/src/services/ai/prompts/generate-questions.ts`, `backend/src/routes/candidates.ts:211-257` (cache at `:221`).
 - **Done when:** the prompt gets the job's required skills and the candidate's missing/transferable skills, and "Regenerate" really regenerates.
+- **Fix (2026-11-29):** the prompt now carries the job's required and nice-to-have skills and the screening's verdict per skill, and asks for one question on each required skill not found in the resume, then on the ones that are only related or listed without evidence, then for depth. The API answers with the questions and `focus` — the gaps they are aimed at — and both panels show it ("Aimed at gaps: Apache Spark, Airflow · to verify: Kafka") where a blanket "Tailored to gaps" badge was. "Regenerate" sends `{ regenerate: true }`, which skips the 7-day cache, calls the model and replaces the cached answer; the candidate page gained the button. Answers cached by the old prompt are not served. Resume-derived values sit in a marked data block, one line each and length-capped.
+- **Tested:** 18 unit tests for the prompt and `questionFocus`, 12 integration tests for the route (cache hit, regenerate, old cache entry, bad body 422, budget used up 503 with the cache kept, other company 404) and 4 unit tests for the label; all written first. Local Chrome pass with the real model: Marcus Lee (missing Apache Spark and Airflow, Kafka only through Apache Pulsar) got 7 questions whose first three probe Spark, Airflow and Kafka; Regenerate spent 80 Neurons and returned different questions; after a reload Generate returned that set from the cache at no cost; the interview room's panel did the same.
+- **Limits:** a failed generation still shows nothing (SYN-059); the cache does not notice a job whose required skills were edited — use Regenerate; no cooldown on Regenerate beyond the request limit and the AI budget; the data block is prompt hygiene, not the full SYN-044 fix.
 
 ### SYN-017 · No way to delete a candidate or a job from the UI
 **P2** · Candidates · Gap · Status: **Open** · Found 2026-10-24
