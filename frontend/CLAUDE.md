@@ -90,7 +90,7 @@ React Query v5. Cache keys, stale times, and invalidation live inside the hooks 
 | `useInterviews.ts` | `useInterviews` (one page), `useAllInterviews` (every page), `useInterview`, `useScheduleInterview`, `useSubmitFeedback`, `useInterviewFeedback` |
 | `useAnalytics.ts` | `useFunnel`, `useTimeToHire`, `useAnalyticsSummary`, `useActivity`, `useEmailStats`, `useAiUsage` (sidebar AI budget meter — the company's own allowance for the day, and which limit is reached, SYN-046; every 5 min, on window focus, and when a resume finishes in the upload dialog) |
 | `useSettings.ts` | `useInterviewTypes` + create/update/delete |
-| `useEmail.ts` | `useEmailLogs`, `useEmailPreferences`, `useUpdateEmailPreferences` |
+| `useEmail.ts` | `useEmailLogs` (Settings → Email activity: every email for the company, newest first, with the reason when it failed or was not sent), `useEmailPreferences`, `useUpdateEmailPreferences` |
 | `usePasswordReset.ts` | `useRequestPasswordReset`, `useResetLink` (public: is this link still good, and for which account), `useResetPassword` |
 | `useTeam.ts` | `useTeam`, `useInviteMember`, `useRevokeInvitation`, `useInvitation` (public: what an invitation link is for) |
 
@@ -125,7 +125,7 @@ Both long-running backend calls return a job id at 202 and are polled from the c
 | `/pipeline` | `PipelineKanban` | `useAllCandidates()` + `useUpdateCandidateStage()` |
 | `/interviews` | `InterviewerHome` (reused by the recruiter route) | `useAllInterviews()` |
 | `/analytics` | `Analytics` | `useFunnel`, `useTimeToHire`, `useAnalyticsSummary` |
-| `/settings` | `Settings` (+ `TeamSettings` for the Team members tab) | `useInterviewTypes()`, `useTeam()` |
+| `/settings` | `Settings` (+ `TeamSettings` for the Team members tab, `EmailActivity` for the Email activity tab) | `useInterviewTypes()`, `useTeam()`, `useEmailLogs()`, `useEmailStats()` |
 | `/interviewer` | `InterviewerHome` | `useAllInterviews()` — role-filtered |
 | `/interviews/[interviewId]` | `InterviewConduct` | `useInterview(id)`, `useCandidate`, `useGenerateQuestions` |
 | `/invite/[token]` | `AcceptInvite` (public) | `useInvitation(token)`, `useAuth().acceptInvite` |

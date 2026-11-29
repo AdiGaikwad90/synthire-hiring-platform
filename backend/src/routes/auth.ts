@@ -280,6 +280,7 @@ router.post('/forgot-password', zv('json', forgotPasswordSchema), async (c) => {
         .bind(nanoid(), user.id, await hashToken(token), new Date(now).toISOString(), new Date(now + RESET_EXPIRY_MINUTES * 60_000).toISOString()),
       db.prepare("DELETE FROM email_queue WHERE status = 'pending' AND email_type = 'password_reset' AND recipient_email = ?").bind(user.email),
       queueEmailStatement(db, {
+        companyId: user.company_id,
         recipientEmail: user.email,
         emailType: 'password_reset',
         templateData: {

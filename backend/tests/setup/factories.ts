@@ -92,13 +92,15 @@ export async function insertQueuedEmail(
     scheduled_for: string
     max_retries: number
     status: string
+    /** The company the email is sent for; null for one that belongs to none. */
+    company_id: string | null
   }> = {},
 ): Promise<string> {
   const id = testId('eq')
   await db.prepare(
     `INSERT INTO email_queue
-       (id, recipient_email, email_type, template_data, scheduled_for, retry_count, max_retries, status)
-     VALUES (?, ?, ?, ?, ?, 0, ?, ?)`,
+       (id, recipient_email, email_type, template_data, scheduled_for, retry_count, max_retries, status, company_id)
+     VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)`,
   )
     .bind(
       id,
@@ -108,6 +110,7 @@ export async function insertQueuedEmail(
       over.scheduled_for ?? new Date(Date.now() - 1000).toISOString(),
       over.max_retries ?? 3,
       over.status ?? 'pending',
+      over.company_id ?? null,
     )
     .run()
   return id

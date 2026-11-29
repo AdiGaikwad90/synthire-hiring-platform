@@ -82,7 +82,7 @@ export default {
   fetch: fetchWithQuotaMetering,
   async scheduled(_event: ScheduledEvent, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(
-      processEmailQueue(env).catch((err) => reportError(env, ctx, err, { where: 'scheduled', extra: { task: 'processEmailQueue' } })),
+      processEmailQueue(env, ctx).catch((err) => reportError(env, ctx, err, { where: 'scheduled', extra: { task: 'processEmailQueue' } })),
     )
     ctx.waitUntil(
       failStaleProcessing(env.DB, {

@@ -4,6 +4,7 @@ import { Icon } from "@/lib/icons";
 import { Badge, Button, Input, Modal, Select, Textarea, Toggle, useToast } from "@/components/ui";
 import { useInterviewTypes, useCreateInterviewType, useUpdateInterviewType, useDeleteInterviewType } from "@/hooks/queries/useSettings";
 import { TeamSettings } from "./TeamSettings";
+import { EmailActivity } from "./EmailActivity";
 
 // Settings — Interview Rounds Configuration
 const { useState: useS_st } = React;
@@ -43,6 +44,7 @@ function Settings() {
   const sections = [
     { id: "profile",  label: "Profile",       icon: <Icon.Settings size={15}/> },
     { id: "team",     label: "Team members",  icon: <Icon.Users size={15}/> },
+    { id: "activity", label: "Email activity", icon: <Icon.Send size={15}/> },
     { id: "rounds",   label: "Interview rounds", icon: <Icon.Calendar size={15}/> },
     { id: "email",    label: "Email templates", icon: <Icon.Mail size={15}/> },
     { id: "integ",    label: "Integrations",  icon: <Icon.LinkIcon size={15}/> },
@@ -103,7 +105,8 @@ function Settings() {
           )}
 
           {section === "team" && <TeamSettings/>}
-          {section !== "rounds" && section !== "team" && <ComingSoonSection name={sections.find(s => s.id === section)?.label}/>}
+          {section === "activity" && <EmailActivity/>}
+          {section !== "rounds" && section !== "team" && section !== "activity" && <ComingSoonSection name={sections.find(s => s.id === section)?.label}/>}
         </div>
       </div>
 

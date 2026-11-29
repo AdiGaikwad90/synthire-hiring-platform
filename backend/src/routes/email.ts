@@ -3,7 +3,7 @@ import { zValidator } from '@hono/zod-validator'
 import { z } from 'zod'
 import type { Env } from '../types/bindings'
 import { recruiterOnly } from '../middleware/authorize'
-import { apiResponse, paginatedResponse, updateEmailPreferencesSchema } from '../types/api'
+import { apiResponse, paginatedResponse, updateEmailPreferencesSchema, zv } from '../types/api'
 import { authMiddleware } from '../middleware/auth'
 import {
   updateEmailLogStatus,
@@ -205,13 +205,14 @@ router.use('/preferences', authMiddleware)
 router.get(
   '/logs',
   recruiterOnly,
-  zValidator(
+  zv(
     'query',
     z.object({
-      type: z.string().optional(),
-      status: z.string().optional(),
-      page: z.coerce.number().default(1),
-      limit: z.coerce.number().default(20),
+      type: z.string().max(50).optional(),
+      // What a log row can hold (logEmail), so a typo is refused instead of answered "nothing".
+      status: z.enum(['queued', 'sent', 'delivered', 'bounced', 'failed', 'skipped']).optional(),
+      page: z.coerce.number().int().positive().default(1),
+      limit: z.coerce.number().int().positive().max(100).default(20),
     })
   ),
   async (c) => {

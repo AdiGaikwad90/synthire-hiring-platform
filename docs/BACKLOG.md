@@ -79,7 +79,7 @@ artifact page, which is no longer updated.
 | SYN-047 | P2 | In progress | Observability | Production errors are invisible |
 | SYN-059 | P2 | In progress | AI | AI question generation fails silently |
 | SYN-064 | P2 | Done | Auth | A wrong password shows "Session expired" |
-| SYN-067 | P2 | Open | Email | Email failures are invisible: logs carry no company |
+| SYN-067 | P2 | In progress | Email | Email failures are invisible: logs carry no company |
 | SYN-071 | P2 | Open | Scheduling | Notes for the interviewer are saved but never shown |
 | SYN-075 | P2 | Open | Analytics | The time-to-hire trend runs backwards, and Analytics labels do not match their numbers |
 | SYN-076 | P2 | Open | Landing | The landing page promises speeds, customers, plans and integrations that do not exist |
@@ -505,12 +505,16 @@ artifact page, which is no longer updated.
 - **Fix (2026-11-15, with SYN-007 in [PR #7](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/7), merged 2026-11-15):** a 401 from login, signup or logout is treated as that call's own answer and never triggers a refresh; the login form now shows "Invalid email or password". Verified locally in Chrome. On production the sign-in call answers a wrong password with 401 "Invalid email or password".
 
 ### SYN-067 · Email failures are invisible: logs carry no company
-**P2** · Email · Gap · Status: **Open** · Found 2026-11-14
+**P2** · Email · Gap · Status: **In progress** · Found 2026-11-14
 
 - **Problem:** Every row the email queue writes to `email_logs` has `company_id = NULL`, because a queued email does not record which company it belongs to. `GET /api/email/logs` and `GET /api/analytics/email-stats` both filter by the caller's company, so they always come back empty, and no screen shows email logs at all. When email stopped in June (SYN-004) nothing told a recruiter or the owner for months.
 - **Where:** `backend/src/services/email/queue.ts` (calls `sendEmail()` without `companyId`; `email_queue` has no company column), `backend/src/db/queries/email.ts::listEmailLogs`, `backend/src/db/queries/analytics.ts::getEmailStats`; `useEmailLogs` / `useEmailStats` are used by no component.
 - **Done when:** queued emails carry their company through to `email_logs`, a recruiter can see failed and skipped emails (with the reason) somewhere in the app, and a run of failures is surfaced to the operator (ties in with the error tracker gap).
 - **Source:** split out of SYN-004's original "done when".
+- **Fix (2026-11-30):** a queued email now records the company it is sent for (`email_queue.company_id`, migration `0015`), and the queue writes it on every log row; every sender names it — interview invitation, reminder and assignment, team invitation, password reset. Settings has a new tab, **Email activity**: every email sent or tried for the company, newest first, with what it was, who it was for, what happened (Sent, Failed, Not sent …) and the reason in full; tabs filter to Failed, Not sent or Sent; three counts (logged, sent, failed) come from the statistics endpoint, which is no longer all zero. When emails fail for good in a run of the queue — for a reason other than the address itself — the operator gets one report through the error reporter (SYN-047): how many and the first reason, never the addresses. The log endpoint now refuses a status that does not exist and a page size over 100.
+- **Tested:** 13 integration tests (`email/visibility.test.ts`): sent, skipped and failed emails logged for their company and listed for its recruiter; the statistics; another company and an email of no company not listed; 401 and 403; paging and invalid queries; a team invitation and a password reset queued with the company; one report for a run of failures without the addresses, none for a retry or a clean run. One more in the scheduling tests for the interview emails. 6 unit tests for the screen's wording (`frontend/tests/email.test.ts`). 11 of the 13 failed before the change. Live, local app in Chrome: Email activity was empty; after a team invitation and a scheduled interview it listed three emails — "Team invitation", "Interview assignment", "Interview invitation" — each "Not sent" with "Reserved test address — not sent", the counts equal to the API's; the Failed tab said "No failed emails."
+- **Limits:** emails logged before this change have no company and stay invisible; they are not backfilled. No failed email could be produced in the local app without sending to a real address, so the Failed rows are covered by the integration tests only. The tab shows the log, not the queue: an email still waiting or being retried appears once an attempt is logged. Delivery and bounce updates from the provider's webhook are shown as the log has them. Recipient addresses are shown to recruiters and admins of the company only. The operator's report needs the error reporter to be set up (SYN-047: Workers Logs always; Sentry when its secret is set).
+- **PR:** pending.
 
 ### SYN-071 · Notes for the interviewer are saved but never shown
 **P2** · Scheduling · Bug · Status: **Open** · Found 2026-11-20

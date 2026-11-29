@@ -171,6 +171,7 @@ router.post('/', recruiterOnly, zv('json', createInterviewSchema), async (c) => 
       if (interviewer) {
         // 1b. Magic link to registered interviewer
         await queueEmail(db, {
+          companyId: user.company_id,
           recipientEmail: interviewer.email,
           emailType: 'magic_link',
           templateData: {
@@ -191,6 +192,7 @@ router.post('/', recruiterOnly, zv('json', createInterviewSchema), async (c) => 
       // 2. Interview scheduled notification to candidate
       if (candidateEmail) {
         await queueEmail(db, {
+          companyId: user.company_id,
           recipientEmail: candidateEmail,
           emailType: 'interview_scheduled',
           templateData: {
@@ -213,6 +215,7 @@ router.post('/', recruiterOnly, zv('json', createInterviewSchema), async (c) => 
 
       if (interviewer) {
         await queueEmail(db, {
+          companyId: user.company_id,
           recipientEmail: interviewer.email,
           emailType: 'interview_reminder',
           templateData: {
@@ -234,6 +237,7 @@ router.post('/', recruiterOnly, zv('json', createInterviewSchema), async (c) => 
 
       if (candidateEmail) {
         await queueEmail(db, {
+          companyId: user.company_id,
           recipientEmail: candidateEmail,
           emailType: 'interview_reminder',
           templateData: {

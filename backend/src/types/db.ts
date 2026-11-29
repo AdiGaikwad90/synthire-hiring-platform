@@ -160,4 +160,5 @@ export interface EmailQueueRow {
   claimed_at?: number | null
   status?: string
   limit_deferrals: number  // hour-long waits taken because every provider was at its limit
+  company_id: string | null  // the company the email is sent for; null for none, and for rows from before SYN-067
 }

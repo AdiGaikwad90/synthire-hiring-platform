@@ -4,6 +4,12 @@ import type { EmailType } from '../../types/email'
 import type { EmailLogRow, EmailPreferencesRow } from '../../types/db'
 
 interface QueuedEmail {
+  /**
+   * The company the email is sent for — it is what makes the email show in
+   * that company's log (SYN-067). Not optional: every sender has to decide.
+   * Null only for an email that belongs to no company.
+   */
+  companyId: string | null
   recipientEmail: string
   emailType: EmailType
   templateData: Record<string, unknown>
@@ -15,8 +21,8 @@ interface QueuedEmail {
 export function queueEmailStatement(db: D1Database, opts: QueuedEmail) {
   return db
     .prepare(
-      `INSERT INTO email_queue (id, recipient_email, email_type, template_data, scheduled_for, max_retries)
-       VALUES (?, ?, ?, ?, ?, ?)`
+      `INSERT INTO email_queue (id, recipient_email, email_type, template_data, scheduled_for, max_retries, company_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
       nanoid(),
@@ -24,7 +30,8 @@ export function queueEmailStatement(db: D1Database, opts: QueuedEmail) {
       opts.emailType,
       JSON.stringify(opts.templateData),
       (opts.scheduledFor ?? new Date()).toISOString(),
-      opts.maxRetries ?? 3
+      opts.maxRetries ?? 3,
+      opts.companyId
     )
 }
 

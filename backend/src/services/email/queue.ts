@@ -19,7 +19,8 @@ const MAX_LIMIT_DEFERRALS = 24
 const WITHOUT_CREDENTIAL =
   "CASE WHEN email_type IN ('team_invite', 'password_reset') AND json_valid(template_data) THEN json_remove(template_data, '$.inviteUrl', '$.resetUrl') ELSE template_data END"
 
-export async function processEmailQueue(env: Env): Promise<void> {
+/** `ctx` keeps the Worker alive for the report of a run of failures; without one the report is started and not awaited. */
+export async function processEmailQueue(env: Env, ctx: Pick<ExecutionContext, 'waitUntil'> | null = null): Promise<void> {
   // Before claiming anything: a mistyped provider must stop the drain loudly
   // and leave every email pending, not burn each one's retries.
   resolveEmailProviders(env)
@@ -63,6 +64,10 @@ export async function processEmailQueue(env: Env): Promise<void> {
 
   if (emails.length === 0) return
 
+  // Emails that failed for good in this run, for a reason that is not the
+  // address itself — what a provider outage looks like (SYN-067).
+  const lost: string[] = []
+
   for (const item of emails) {
     try {
       let templateData: Record<string, unknown>
@@ -80,6 +85,8 @@ export async function processEmailQueue(env: Env): Promise<void> {
         subject,
         html,
         emailType: item.email_type as EmailType,
+        // Without it the log row belongs to no company, and no recruiter can see it.
+        companyId: item.company_id ?? undefined,
       })
       if (sentBy === null) {
         // Reserved test address: closed without a send, so it is neither "sent" nor a failure.
@@ -102,11 +109,22 @@ export async function processEmailQueue(env: Env): Promise<void> {
         // A bad address fails the same way every time — retrying it is pointless.
         await env.DB.prepare(`UPDATE email_queue SET failed_at=?, last_error=?, status='failed', template_data=${WITHOUT_CREDENTIAL} WHERE id=?`)
           .bind(now, reason, item.id).run()
+        // A mistyped address is the recruiter's to see, in the log. Anything else is ours.
+        if (kind !== 'recipient') lost.push(reason)
       } else {
         const retryAt = new Date(Date.now() + backoffMs).toISOString()
         await env.DB.prepare("UPDATE email_queue SET retry_count=?, scheduled_for=?, last_error=?, status='pending' WHERE id=?")
           .bind(retries, retryAt, reason, item.id).run()
       }
     }
+  }
+
+  // One report for the run, not one per email: when email stops, it stops for
+  // all of them. The reason, never the addresses.
+  if (lost.length > 0) {
+    reportError(env, ctx, new Error(`${lost.length} email(s) failed for good in one run of the queue`), {
+      where: 'scheduled',
+      extra: { task: 'processEmailQueue', failed: lost.length, firstReason: lost[0].slice(0, 300) },
+    })
   }
 }

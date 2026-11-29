@@ -71,6 +71,17 @@ describe('POST /api/interviews — happy path', () => {
     expect(row).toEqual({ scheduled_at: FUTURE, timezone: 'America/Los_Angeles' })
   })
 
+  // SYN-067: without the company the emails land in nobody's log.
+  it('queues the interview emails for the company', async () => {
+    await schedule({ scheduled_at: FUTURE, timezone: 'America/Los_Angeles' })
+    const rows = (await env.DB.prepare('SELECT email_type, company_id FROM email_queue WHERE recipient_email = ? ORDER BY email_type').bind(candidateEmail)
+      .all<{ email_type: string; company_id: string | null }>()).results
+    expect(rows).toEqual([
+      { email_type: 'interview_reminder', company_id: companyId },
+      { email_type: 'interview_scheduled', company_id: companyId },
+    ])
+  })
+
   it('renders the candidate emails in the picked zone, not UTC', async () => {
     await schedule({ scheduled_at: FUTURE, timezone: 'America/Los_Angeles' })
     const emails = await queuedFor(candidateEmail)

@@ -66,6 +66,7 @@ export async function inviteToTeam(
   // An earlier email for this invitation that has not gone out carries a link that just stopped working.
   await dropUnsentInviteEmails(db, invitation.id)
   await queueEmail(db, {
+    companyId: opts.companyId,
     recipientEmail: email,
     emailType: 'team_invite',
     templateData: {
