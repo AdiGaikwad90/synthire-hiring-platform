@@ -1,10 +1,10 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test'
 import worker from '../../../src/index'
 import { createJob } from '../../../src/db/queries/jobs'
 import { replaceSkillMatches } from '../../../src/db/queries/skill-matches'
 import type { Env } from '../../../src/types/bindings'
-import { seedCompanyAndRecruiter, makeJobData, insertCandidate, signTestToken, authHeader } from '../../setup/factories'
+import { seedCompanyAndRecruiter, makeJobData, insertCandidate, signTestToken, authHeader, setNeuronsUsedToday } from '../../setup/factories'
 
 /**
  * SYN-016. Interview questions were "tailored to gaps" in name only — the
@@ -22,7 +22,6 @@ let prompts: string[]
 let reply: unknown
 
 const QUESTIONS = (tag: string) => ({ questions: [{ q: `${tag}: how would you run Spark?`, why: 'Spark is not in the resume' }] })
-const todayKey = () => `neurons:daily:${new Date().toISOString().slice(0, 10)}`
 
 beforeEach(async () => {
   const s = await seedCompanyAndRecruiter(env.DB)
@@ -41,8 +40,11 @@ beforeEach(async () => {
   token = await signTestToken(env.JWT_SECRET, { sub: s.recruiterId, company_id: companyId, role: 'recruiter' })
   prompts = []
   reply = QUESTIONS('first')
-  await env.KV_CACHE.delete(todayKey())
+  await setNeuronsUsedToday(env.DB, companyId, 0)
 })
+
+// A company left at its limit would count towards the service-wide cap of later tests.
+afterEach(() => setNeuronsUsedToday(env.DB, companyId, 0))
 
 type Body = { success: boolean; data: { questions: { q: string; why: string }[]; focus: { missing: string[]; unverified: string[] } }; details?: { fieldErrors: Record<string, string[]> } }
 
@@ -153,7 +155,7 @@ describe('POST /api/candidates/:id/questions — cache and Regenerate (SYN-016)'
 
   it('error contract: with the AI budget used up, Regenerate answers 503 and keeps the cached questions', async () => {
     await ask()
-    await env.KV_CACHE.put(todayKey(), String(Number(env.NEURONS_DAILY_LIMIT)))
+    await setNeuronsUsedToday(env.DB, companyId, Number(env.NEURONS_DAILY_LIMIT))
     const refused = await ask({ regenerate: true })
     expect(refused.status).toBe(503)
     expect(prompts).toHaveLength(1)

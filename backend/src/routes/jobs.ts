@@ -27,7 +27,7 @@ import { extractPdfText } from '../services/parsing/pdf'
 import { extractDocxText } from '../services/parsing/docx'
 import { uploadToR2, getFromR2, deleteFromR2 } from '../services/storage/r2'
 import { callWithFallback, buildLlmConfig } from '../services/ai/fallback'
-import { buildNeuronLimitConfig } from '../services/budget/neurons'
+import { neuronBudgetFor } from '../db/queries/ai-usage'
 import type { WorkersAIRequest } from '../services/ai/workers-ai'
 import {
   JD_PARSE_TTL_SECONDS,
@@ -207,8 +207,7 @@ router.post('/parse-jd', recruiterOnly, async (c) => {
 
         const raw = await callWithFallback(
           env.AI,
-          env.KV_CACHE,
-          buildNeuronLimitConfig(env),
+          neuronBudgetFor(env, user.company_id),
           messages,
           validateParsedJd,
           'LLM_PARSE',

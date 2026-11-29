@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { env } from 'cloudflare:test'
 import {
   flushUsage,
@@ -10,12 +10,9 @@ import {
   QUOTA_DEFAULTS,
 } from '../../../src/services/budget/quotas'
 import { meterD1, meterKV, newTally } from '../../../src/services/budget/meters'
-import {
-  checkNeuronBudget,
-  deductNeurons,
-  buildNeuronLimitConfig,
-  NEURON_COSTS,
-} from '../../../src/services/budget/neurons'
+import { checkNeuronBudget, deductNeurons, NEURON_COSTS } from '../../../src/services/budget/neurons'
+import { d1NeuronLedger, neuronBudgetFor } from '../../../src/db/queries/ai-usage'
+import { seedCompanyAndRecruiter } from '../../setup/factories'
 import type { Env } from '../../../src/types/bindings'
 
 /**
@@ -111,33 +108,82 @@ describe('meters — against real bindings', () => {
   })
 })
 
-describe('neuron budget — against real KV', () => {
-  const key = () => `neurons:daily:${utcDay()}`
+describe('neuron ledger — against real D1 (SYN-046)', () => {
+  let me: string
+  let other: string
+  const day = () => utcDay()
+  const ledger = () => d1NeuronLedger(env.DB)
+  const budget = (companyId: string, over: Partial<Env> = {}) => neuronBudgetFor({ ...testEnv(), ...over } as Env, companyId)
 
   beforeEach(async () => {
-    await env.KV_CACHE.delete(key())
+    me = (await seedCompanyAndRecruiter(env.DB)).companyId
+    other = (await seedCompanyAndRecruiter(env.DB)).companyId
+  })
+  // Usage counts towards the service-wide cap of every later test.
+  afterEach(async () => {
+    await env.DB.prepare('DELETE FROM ai_usage WHERE company_id IN (?, ?)').bind(me, other).run()
   })
 
-  it('deducts and persists the running total in real KV', async () => {
-    await deductNeurons(env.KV_CACHE, 'LLM_PARSE')
-    await deductNeurons(env.KV_CACHE, 'EMBEDDING')
-    const stored = await env.KV_CACHE.get(key())
-    expect(Number(stored)).toBe(NEURON_COSTS.LLM_PARSE + NEURON_COSTS.EMBEDDING)
+  it('happy path: deducts and persists a company\'s running total', async () => {
+    await deductNeurons(budget(me), 'LLM_PARSE')
+    await deductNeurons(budget(me), 'EMBEDDING')
+    expect((await ledger().read(day(), me)).company).toBe(NEURON_COSTS.LLM_PARSE + NEURON_COSTS.EMBEDDING)
   })
 
-  it('blocks once the persisted total exceeds the configured cap', async () => {
-    await env.KV_CACHE.put(key(), '9999')
-    const cfg = buildNeuronLimitConfig({ ...testEnv(), NEURONS_DAILY_LIMIT: '10000' })
-    await expect(checkNeuronBudget(env.KV_CACHE, 'LLM_PARSE', cfg))
-      .rejects.toMatchObject({ statusCode: 503 })
+  it('positive variants: each company has its own count, and the total is their sum', async () => {
+    const before = (await ledger().read(day(), me)).total
+    await ledger().add(day(), me, 300)
+    await ledger().add(day(), other, 700)
+    expect(await ledger().read(day(), me)).toEqual({ company: 300, total: before + 1000 })
+    expect(await ledger().read(day(), other)).toEqual({ company: 700, total: before + 1000 })
+  })
+
+  it('boundaries: another day is another count', async () => {
+    await ledger().add('2020-01-01', me, 4999)
+    expect((await ledger().read(day(), me)).company).toBe(0)
+    expect((await ledger().read('2020-01-01', me)).company).toBe(4999)
+    await env.DB.prepare("DELETE FROM ai_usage WHERE day = '2020-01-01'").run()
+  })
+
+  it('empty: a company with no row today has used 0', async () => {
+    expect((await ledger().read(day(), me)).company).toBe(0)
+  })
+
+  // The KV counter read, added and wrote back: two calls at the same moment
+  // lost one count. One upsert per call cannot.
+  it('concurrency: twenty deductions at the same moment are all counted', async () => {
+    await Promise.all(Array.from({ length: 20 }, () => ledger().add(day(), me, 7)))
+    expect((await ledger().read(day(), me)).company).toBe(140)
+  })
+
+  it('error contract: blocks a company at its own allowance, and only that company', async () => {
+    await ledger().add(day(), me, 5000)
+    const limits = { NEURONS_DAILY_LIMIT: '100000', NEURONS_COMPANY_DAILY_LIMIT: '5000' }
+    await expect(checkNeuronBudget(budget(me, limits), 'LLM_PARSE')).rejects.toMatchObject({ statusCode: 503, scope: 'company' })
+    await expect(checkNeuronBudget(budget(other, limits), 'LLM_PARSE')).resolves.toBeUndefined()
+  })
+
+  it('error contract: blocks every company once the service-wide cap is reached', async () => {
+    const total = (await ledger().read(day(), me)).total
+    await ledger().add(day(), other, 600)
+    // A cap just under what is now counted, whatever other tests have left behind.
+    const limits = { NEURONS_DAILY_LIMIT: String(total + 600), NEURONS_COMPANY_DAILY_LIMIT: String(total + 600) }
+    await expect(checkNeuronBudget(budget(me, limits), 'LLM_PARSE')).rejects.toMatchObject({ statusCode: 503, scope: 'service' })
   })
 
   it('keeps counting while the kill switch is off, so usage stays visible', async () => {
-    await env.KV_CACHE.put(key(), '999999')
-    const off = buildNeuronLimitConfig({ ...testEnv(), LLM_LIMITS_ENABLED: 'false' })
-    await expect(checkNeuronBudget(env.KV_CACHE, 'LLM_PARSE', off)).resolves.toBeUndefined()
+    await ledger().add(day(), me, 999999)
+    const off = budget(me, { LLM_LIMITS_ENABLED: 'false' })
+    await expect(checkNeuronBudget(off, 'LLM_PARSE')).resolves.toBeUndefined()
+    await deductNeurons(off, 'LLM_PARSE')
+    expect((await ledger().read(day(), me)).company).toBe(999999 + NEURON_COSTS.LLM_PARSE)
+  })
 
-    await deductNeurons(env.KV_CACHE, 'LLM_PARSE')
-    expect(Number(await env.KV_CACHE.get(key()))).toBe(999999 + NEURON_COSTS.LLM_PARSE)
+  it('spends no KV write: the counter no longer eats the budget it is next to', async () => {
+    const tally = newTally()
+    const metered = { ...testEnv(), KV_CACHE: meterKV(env.KV_CACHE, tally) } as Env
+    await checkNeuronBudget(neuronBudgetFor(metered, me), 'LLM_PARSE')
+    await deductNeurons(neuronBudgetFor(metered, me), 'LLM_PARSE')
+    expect(tally).toMatchObject({ kvReads: 0, kvWrites: 0 })
   })
 })

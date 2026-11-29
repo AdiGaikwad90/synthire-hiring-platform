@@ -5,7 +5,7 @@ import worker from '../../../src/index'
 import { DEAD_LETTER_MESSAGE, handleResumeQueue, handleDeadLetters } from '../../../src/queue/handler'
 import { createJob } from '../../../src/db/queries/jobs'
 import type { Env } from '../../../src/types/bindings'
-import { seedCompanyAndRecruiter, makeJobData, insertCandidate } from '../../setup/factories'
+import { seedCompanyAndRecruiter, makeJobData, insertCandidate, setNeuronsUsedToday } from '../../setup/factories'
 import { stubAi, stubVectorize } from '../../setup/ai-stub'
 
 /** A batch built by hand, with ack/retry spies, for asserting call args directly. */
@@ -110,8 +110,7 @@ describe('resume queue consumer', () => {
   })
 
   it('F3: requeues via RESUME_QUEUE.send + ack (not retry) when the Neuron budget is exhausted', async () => {
-    const key = `neurons:daily:${new Date().toISOString().slice(0, 10)}`
-    await env.KV_CACHE.put(key, '10000')
+    await setNeuronsUsedToday(env.DB, companyId, 10000)
     try {
       await env.RESUME_BUCKET.put(r2Key(), new Uint8Array([0x50, 0x4b]))
       const { batch, ack, retry } = fakeBatch('synthire-resume-jobs-test', body(), 1)
@@ -127,13 +126,12 @@ describe('resume queue consumer', () => {
       expect(retry).not.toHaveBeenCalled()
       expect((await status())?.s).toBe('queued')
     } finally {
-      await env.KV_CACHE.delete(key)
+      await setNeuronsUsedToday(env.DB, companyId, 0)
     }
   })
 
   it('F3: falls back to message.retry with the budget delay when RESUME_QUEUE.send throws', async () => {
-    const key = `neurons:daily:${new Date().toISOString().slice(0, 10)}`
-    await env.KV_CACHE.put(key, '10000')
+    await setNeuronsUsedToday(env.DB, companyId, 10000)
     try {
       await env.RESUME_BUCKET.put(r2Key(), new Uint8Array([0x50, 0x4b]))
       const { batch, ack, retry } = fakeBatch('synthire-resume-jobs-test', body(), 1)
@@ -146,7 +144,7 @@ describe('resume queue consumer', () => {
       expect(call.delaySeconds).toBeGreaterThan(60)
       expect(ack).not.toHaveBeenCalled()
     } finally {
-      await env.KV_CACHE.delete(key)
+      await setNeuronsUsedToday(env.DB, companyId, 0)
     }
   })
 

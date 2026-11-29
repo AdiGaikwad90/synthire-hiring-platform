@@ -13,7 +13,7 @@ import { detectFileType, getExtension, getContentType } from '../services/parsin
 import { uploadToR2, getFromR2, r2Key } from '../services/storage/r2'
 import { buildQuestionMessages, questionFocus, validateQuestions, type QuestionFocus } from '../services/ai/prompts/generate-questions'
 import { callWithFallback, buildLlmConfig } from '../services/ai/fallback'
-import { buildNeuronLimitConfig } from '../services/budget/neurons'
+import { neuronBudgetFor } from '../db/queries/ai-usage'
 import {
   createCandidate,
   updateCandidateError,
@@ -23,7 +23,9 @@ import {
   updateCandidateStatus,
   deleteCandidate,
   setCandidateResumeUrl,
+  countUploadsToday,
 } from '../db/queries/candidates'
+import { isGuardrailEnabled } from '../utils/env'
 import { listSkillMatches } from '../db/queries/skill-matches'
 import { getJob } from '../db/queries/jobs'
 import { authMiddleware } from '../middleware/auth'
@@ -88,6 +90,22 @@ router.post('/upload', recruiterOnly, async (c) => {
   const job = await getJob(c.env.DB, jobId, companyId)
   if (!job) {
     return c.json({ success: false, error: 'Job not found' }, 404)
+  }
+
+  // A company's own number of uploads a day (SYN-046). The request limit is
+  // per IP address and cannot tell companies apart; like it, this is off where
+  // RATE_LIMIT_ENABLED is "false".
+  // ponytail: counted, then inserted — a burst of parallel uploads can pass a
+  // few over the limit. A counter row with a conditional update if that matters.
+  if (isGuardrailEnabled(c.env.RATE_LIMIT_ENABLED)) {
+    const configured = parseInt(c.env.UPLOADS_COMPANY_DAILY_LIMIT ?? '', 10)
+    const limit = Number.isFinite(configured) && configured > 0 ? configured : 200
+    if ((await countUploadsToday(c.env.DB, companyId)) >= limit) {
+      return c.json(
+        { success: false, error: `Your company has uploaded ${limit} resumes today, which is the daily limit. Uploads start again at 00:00 UTC.` },
+        429,
+      )
+    }
   }
 
   // Create candidate row with processing_status='queued'
@@ -296,8 +314,8 @@ router.post('/:id/questions', async (c) => {
 
   const result = await callWithFallback(
     c.env.AI,
-    c.env.KV_CACHE,
-    buildNeuronLimitConfig(c.env),
+    // The candidate's company pays — an interviewer belongs to the same one.
+    neuronBudgetFor(c.env, candidate.company_id),
     messages,
     validateQuestions,
     'LLM_QUESTIONS',

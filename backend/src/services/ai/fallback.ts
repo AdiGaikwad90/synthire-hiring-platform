@@ -1,11 +1,10 @@
 import type { Ai } from '@cloudflare/workers-types'
-import type { KVNamespace } from '@cloudflare/workers-types'
 import { AppError } from '../../types/api'
 import { callWorkersAI } from './workers-ai'
 import type { WorkersAIRequest } from './workers-ai'
 import type { Env } from '../../types/bindings'
 import { checkNeuronBudget, deductNeurons } from '../budget/neurons'
-import type { NeuronOperation, NeuronLimitConfig } from '../budget/neurons'
+import type { NeuronOperation, NeuronBudget } from '../budget/neurons'
 
 export interface LlmConfig {
   models: string[]
@@ -78,26 +77,26 @@ export function extractJson(raw: string): string {
 
 export async function callWithFallback(
   ai: Ai,
-  kv: KVNamespace,
-  neuronConfig: NeuronLimitConfig,
+  /** Whose Neurons this call spends (SYN-046). */
+  budget: NeuronBudget,
   messages: WorkersAIRequest['messages'],
   validateFn: (parsed: unknown) => boolean,
   operation: NeuronOperation,
   config: LlmConfig
 ): Promise<unknown> {
   // Hard stop — check budget before attempting any model
-  await checkNeuronBudget(kv, operation, neuronConfig)
+  await checkNeuronBudget(budget, operation)
 
   const errors: string[] = []
 
   for (const model of config.models) {
     console.info(`[llm] trying model=${model}`)
     try {
-      const budget = MAX_TOKENS_BY_OPERATION[operation] || config.maxTokens
+      const maxTokens = MAX_TOKENS_BY_OPERATION[operation] || config.maxTokens
       const { content, finishReason } = await callWorkersAI(ai, model, {
         messages,
         temperature: config.temperature,
-        max_tokens: budget,
+        max_tokens: maxTokens,
       })
 
       let parsed: unknown
@@ -109,7 +108,7 @@ export async function callWithFallback(
         // that simply wrapped its answer in prose.
         const truncated = finishReason === 'length'
         const detail = truncated
-          ? `output hit the ${budget}-token budget and was truncated`
+          ? `output hit the ${maxTokens}-token budget and was truncated`
           : 'output was not parseable JSON'
         errors.push(`${model}: ${detail}`)
         console.warn(
@@ -121,7 +120,7 @@ export async function callWithFallback(
 
       if (validateFn(parsed)) {
         // Deduct Neurons only on success
-        await deductNeurons(kv, operation)
+        await deductNeurons(budget, operation)
         console.info(`[llm] success model=${model}`)
         return parsed
       }

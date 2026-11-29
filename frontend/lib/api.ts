@@ -119,13 +119,15 @@ export interface ActivityItem {
   candidateId: string; candidateName: string; status: string; jobTitle: string; updatedAt: string
 }
 
-/** Today's AI usage against the daily limit — one counter for every company. */
+/** The company's AI usage today against its own daily allowance (SYN-046). */
 export interface AiUsage {
   used: number; limit: number
   /** False when the limit is switched off. */
   enforced: boolean
   /** True when a resume uploaded now would not be fully processed today; it then waits for `resets_at`. */
   exhausted: boolean
+  /** Which limit makes it so: the company's own allowance, or the cap every company shares. Null when not exhausted. */
+  limited_by: 'company' | 'service' | null
   resets_at: string
 }
 

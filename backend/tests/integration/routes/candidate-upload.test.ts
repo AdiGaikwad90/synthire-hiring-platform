@@ -34,14 +34,14 @@ function queueSpy(fail = false) {
   return { sent, queue: { send: async (m: unknown) => { if (fail) throw new Error('queue down'); sent.push(m) } } }
 }
 
-async function upload(queue: { send: (m: unknown) => Promise<void> }) {
+async function upload(queue: { send: (m: unknown) => Promise<void> }, over: Partial<Env> = {}, as: { token: string; jobId: string } = { token, jobId }) {
   const form = new FormData()
-  form.append('jobId', jobId)
+  form.append('jobId', as.jobId)
   form.append('file', new File([BLANK_PDF], 'resume.pdf', { type: 'application/pdf' }))
   const ctx = createExecutionContext()
   const res = await worker.fetch(
-    new Request('https://test.local/api/candidates/upload', { method: 'POST', body: form, headers: authHeader(token) }),
-    { ...env, RESUME_QUEUE: queue } as unknown as Env,
+    new Request('https://test.local/api/candidates/upload', { method: 'POST', body: form, headers: authHeader(as.token) }),
+    { ...env, RESUME_QUEUE: queue, ...over } as unknown as Env,
     ctx,
   )
   await waitOnExecutionContext(ctx)
@@ -128,5 +128,68 @@ describe('POST /api/candidates/upload — enqueues processing', () => {
     expect(res.status).toBeGreaterThanOrEqual(400)
     const body = (await res.json()) as { error?: string }
     expect(body.error ?? '').not.toMatch(/D1 unavailable/)
+  })
+})
+
+/**
+ * SYN-046. Uploads were held back only by the request limit per IP address, so
+ * one company could queue any number of resumes in a day. Each company now has
+ * a daily number of uploads; it applies wherever the request limit is on.
+ */
+describe("POST /api/candidates/upload — a company's daily upload limit (SYN-046)", () => {
+  const LIMITED = { RATE_LIMIT_ENABLED: 'true', UPLOADS_COMPANY_DAILY_LIMIT: '2' } as Partial<Env>
+  const rows = (company = companyId) =>
+    env.DB.prepare('SELECT COUNT(*) AS n FROM candidates WHERE company_id = ?').bind(company).first<{ n: number }>().then((r) => r!.n)
+
+  it('boundaries: uploads up to the limit are accepted; the next one is refused with 429 and changes nothing', async () => {
+    const spy = queueSpy()
+    expect((await upload(spy.queue, LIMITED)).status).toBe(202)
+    expect((await upload(spy.queue, LIMITED)).status).toBe(202)
+
+    const third = await upload(spy.queue, LIMITED)
+    expect(third.status).toBe(429)
+    const body = (await third.json()) as { success: boolean; error: string }
+    expect(body.success).toBe(false)
+    expect(body.error).toMatch(/2 resumes today/)
+    expect(body.error).toMatch(/00:00 UTC/)
+    // No partial write: no row, no message, no file for the refused upload.
+    expect(await rows()).toBe(2)
+    expect(spy.sent).toHaveLength(2)
+    const files = await env.RESUME_BUCKET.list({ prefix: `resumes/${companyId}/` })
+    expect(files.objects).toHaveLength(2)
+  })
+
+  it('happy path: one company at its limit does not stop another company', async () => {
+    const spy = queueSpy()
+    await upload(spy.queue, LIMITED)
+    await upload(spy.queue, LIMITED)
+    expect((await upload(spy.queue, LIMITED)).status).toBe(429)
+
+    const other = await seedCompanyAndRecruiter(env.DB)
+    const otherJob = (await createJob(env.DB, makeJobData(other.companyId, other.recruiterId))).id
+    const otherToken = await signTestToken(env.JWT_SECRET, { sub: other.recruiterId, company_id: other.companyId, role: 'recruiter' })
+    expect((await upload(spy.queue, LIMITED, { token: otherToken, jobId: otherJob })).status).toBe(202)
+  })
+
+  it('positive variants: only today counts — yesterday\'s uploads do not hold a company back', async () => {
+    const spy = queueSpy()
+    await upload(spy.queue, LIMITED)
+    await upload(spy.queue, LIMITED)
+    await env.DB.prepare("UPDATE candidates SET created_at = datetime('now', '-1 day') WHERE company_id = ?").bind(companyId).run()
+    expect((await upload(spy.queue, LIMITED)).status).toBe(202)
+  })
+
+  it('is off where the request limit is off (local development)', async () => {
+    const spy = queueSpy()
+    const off = { ...LIMITED, RATE_LIMIT_ENABLED: 'false' } as Partial<Env>
+    for (let i = 0; i < 3; i++) expect((await upload(spy.queue, off)).status, `upload ${i + 1}`).toBe(202)
+  })
+
+  it('invalid input: a limit that is not a positive number means the default of 200, not "no uploads"', async () => {
+    const spy = queueSpy()
+    for (const bad of ['0', 'abc', '-3', '']) {
+      const res = await upload(spy.queue, { RATE_LIMIT_ENABLED: 'true', UPLOADS_COMPANY_DAILY_LIMIT: bad } as Partial<Env>)
+      expect(res.status, `"${bad}"`).toBe(202)
+    }
   })
 })

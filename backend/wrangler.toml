@@ -39,6 +39,10 @@ LLM_TEMPERATURE = "0.1"
 # invalid JSON" rather than as an obvious truncation.
 LLM_MAX_TOKENS = "4000"
 NEURONS_DAILY_LIMIT = "10000"
+# What ONE company may use of that in a UTC day (SYN-046). Until this existed,
+# one company's bulk upload could use up the day for every other company.
+# Unset, it is half of NEURONS_DAILY_LIMIT; it can never be more than it.
+NEURONS_COMPANY_DAILY_LIMIT = "5000"
 LLM_LIMITS_ENABLED = "true"
 
 # ── Quota guardrails ─────────────────────────────────────────────────────────
@@ -55,6 +59,9 @@ LLM_LIMITS_ENABLED = "true"
 # the UI stuck loading with no way to recover. Production keys on a real client
 # IP, so it is enabled there.
 RATE_LIMIT_ENABLED = "false"
+# Resumes ONE company may upload in a UTC day (SYN-046). Applies only where
+# RATE_LIMIT_ENABLED is "true"; the request limit itself is per IP address.
+UPLOADS_COMPANY_DAILY_LIMIT = "200"
 RATE_LIMIT_REQUESTS = "300"          # keep in sync with [[ratelimits]] simple.limit
 RATE_LIMIT_WINDOW_SECONDS = "60"     # keep in sync with [[ratelimits]] simple.period
 
@@ -173,6 +180,10 @@ LLM_TEMPERATURE = "0.1"
 # invalid JSON" rather than as an obvious truncation.
 LLM_MAX_TOKENS = "4000"
 NEURONS_DAILY_LIMIT = "10000"
+# What ONE company may use of that in a UTC day (SYN-046). Until this existed,
+# one company's bulk upload could use up the day for every other company.
+# Unset, it is half of NEURONS_DAILY_LIMIT; it can never be more than it.
+NEURONS_COMPANY_DAILY_LIMIT = "5000"
 LLM_LIMITS_ENABLED = "true"
 
 # ── Quota guardrails ─────────────────────────────────────────────────────────
@@ -183,6 +194,9 @@ LLM_LIMITS_ENABLED = "true"
 # The short-poll endpoints (candidate status, JD parse status) are exempted in
 # middleware/rate-limit.ts, so batch uploads are unaffected.
 RATE_LIMIT_ENABLED = "true"
+# Resumes ONE company may upload in a UTC day (SYN-046). Applies only where
+# RATE_LIMIT_ENABLED is "true"; the request limit itself is per IP address.
+UPLOADS_COMPANY_DAILY_LIMIT = "200"
 RATE_LIMIT_REQUESTS = "300"          # keep in sync with [[ratelimits]] simple.limit
 RATE_LIMIT_WINDOW_SECONDS = "60"     # keep in sync with [[ratelimits]] simple.period
 
@@ -280,6 +294,10 @@ LLM_SCORE_MODEL_FALLBACK = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 LLM_TEMPERATURE = "0.1"
 LLM_MAX_TOKENS = "2000"
 NEURONS_DAILY_LIMIT = "1000"
+# What ONE company may use of that in a UTC day (SYN-046). Until this existed,
+# one company's bulk upload could use up the day for every other company.
+# Unset, it is half of NEURONS_DAILY_LIMIT; it can never be more than it.
+NEURONS_COMPANY_DAILY_LIMIT = "500"
 LLM_LIMITS_ENABLED = "true"
 
 # ── Quota guardrails ─────────────────────────────────────────────────────────
@@ -290,6 +308,9 @@ LLM_LIMITS_ENABLED = "true"
 # The short-poll endpoints (candidate status, JD parse status) are exempted in
 # middleware/rate-limit.ts, so batch uploads are unaffected.
 RATE_LIMIT_ENABLED = "true"
+# Resumes ONE company may upload in a UTC day (SYN-046). Applies only where
+# RATE_LIMIT_ENABLED is "true"; the request limit itself is per IP address.
+UPLOADS_COMPANY_DAILY_LIMIT = "200"
 RATE_LIMIT_REQUESTS = "300"          # keep in sync with [[ratelimits]] simple.limit
 RATE_LIMIT_WINDOW_SECONDS = "60"     # keep in sync with [[ratelimits]] simple.period
 

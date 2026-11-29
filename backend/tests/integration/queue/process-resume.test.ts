@@ -7,7 +7,7 @@ import { createJob } from '../../../src/db/queries/jobs'
 import { updateCandidateParsed } from '../../../src/db/queries/candidates'
 import type { Env } from '../../../src/types/bindings'
 import type { ProcessResumeMessage } from '../../../src/queue/messages'
-import { seedCompanyAndRecruiter, makeJobData, insertCandidate } from '../../setup/factories'
+import { seedCompanyAndRecruiter, makeJobData, insertCandidate, setNeuronsUsedToday } from '../../setup/factories'
 import { stubAi, stubVectorize, STUB_PARSED_RESUME, STUB_SCORES } from '../../setup/ai-stub'
 
 // 863-byte blank one-page PDF (no extractable text) — same bytes as tests/integration/routes/candidate-upload.test.ts.
@@ -113,10 +113,13 @@ describe('processResume — transient failures propagate for retry', () => {
 
   it('rethrows the budget error as NeuronBudgetError', async () => {
     await putDocx()
-    await env.KV_CACHE.put(`neurons:daily:${new Date().toISOString().slice(0, 10)}`, '10000')
-    const { env: e } = withStubs()
-    await expect(processResume(e, msg())).rejects.toBeInstanceOf(NeuronBudgetError)
-    await env.KV_CACHE.delete(`neurons:daily:${new Date().toISOString().slice(0, 10)}`)
+    await setNeuronsUsedToday(env.DB, companyId, 10000)
+    try {
+      const { env: e } = withStubs()
+      await expect(processResume(e, msg())).rejects.toBeInstanceOf(NeuronBudgetError)
+    } finally {
+      await setNeuronsUsedToday(env.DB, companyId, 0)
+    }
   })
 })
 

@@ -7,7 +7,8 @@ import { cosineSimilarity } from '../embeddings/similarity'
 import { callWithFallback, buildScoringLlmConfig } from '../ai/fallback'
 import { buildScoringMessages, validateLLMScores, type LLMScores } from '../ai/prompts/score-candidate'
 import { aggregateScore, buildScoreConfig } from './aggregator'
-import { checkNeuronBudget, deductNeurons, buildNeuronLimitConfig } from '../budget/neurons'
+import { checkNeuronBudget, deductNeurons } from '../budget/neurons'
+import { neuronBudgetFor } from '../../db/queries/ai-usage'
 import { selectSkillsForAdjudication, normalizeSkillMatches, type SkillMatch } from './skill-matches'
 import { buildAttribution } from './attribution'
 
@@ -55,18 +56,18 @@ export async function runScoringPipeline(
     scoringWeights,
   } = input
 
-  const neuronConfig = buildNeuronLimitConfig(env)
+  const budget = neuronBudgetFor(env, companyId)
 
   // Step 1: Generate embedding for resume text
-  await checkNeuronBudget(env.KV_CACHE, 'EMBEDDING', neuronConfig)
+  await checkNeuronBudget(budget, 'EMBEDDING')
   const resumeEmbedding = await generateEmbedding(env.AI, resumeText)
-  if (resumeEmbedding) await deductNeurons(env.KV_CACHE, 'EMBEDDING')
+  if (resumeEmbedding) await deductNeurons(budget, 'EMBEDDING')
 
   // Step 2: Generate embedding for job description (use jobTitle if no description)
   const jobText = jobDescription ?? jobTitle
-  await checkNeuronBudget(env.KV_CACHE, 'EMBEDDING', neuronConfig)
+  await checkNeuronBudget(budget, 'EMBEDDING')
   const jobEmbedding = await generateEmbedding(env.AI, jobText)
-  if (jobEmbedding) await deductNeurons(env.KV_CACHE, 'EMBEDDING')
+  if (jobEmbedding) await deductNeurons(budget, 'EMBEDDING')
 
   // Step 3: Upsert candidate embedding to Vectorize (skip if text was too short; non-fatal in local dev)
   if (resumeEmbedding) {
@@ -101,8 +102,7 @@ export async function runScoringPipeline(
   const config = buildScoringLlmConfig(env)
   const llmResult = await callWithFallback(
     env.AI,
-    env.KV_CACHE,
-    neuronConfig,
+    budget,
     messages,
     validateLLMScores,
     'LLM_SCORE',

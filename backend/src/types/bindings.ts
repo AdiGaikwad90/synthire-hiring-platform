@@ -39,7 +39,9 @@ export interface Env {
   LLM_SCORE_MODEL_FALLBACK?: string  // default: "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
   LLM_TEMPERATURE: string            // default: "0.1"
   LLM_MAX_TOKENS: string             // default: "2000"
-  NEURONS_DAILY_LIMIT: string        // default: "10000" — hard cap, stops AI calls when reached
+  NEURONS_DAILY_LIMIT: string        // default: "10000" — hard cap for all companies together, stops AI calls when reached
+  NEURONS_COMPANY_DAILY_LIMIT?: string // default: half of NEURONS_DAILY_LIMIT — what one company may use in a day (SYN-046)
+  UPLOADS_COMPANY_DAILY_LIMIT?: string // default: "200" — resumes one company may upload in a day; applies when RATE_LIMIT_ENABLED
   LLM_LIMITS_ENABLED: string         // default: "true" — "false" keeps counting Neurons but never blocks
 
   // Scoring composition

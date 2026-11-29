@@ -43,11 +43,13 @@ LLM_SCORE_MODEL_FALLBACK = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 LLM_TEMPERATURE = "0.1"
 LLM_MAX_TOKENS = "800"
 NEURONS_DAILY_LIMIT = "10000"
+NEURONS_COMPANY_DAILY_LIMIT = "5000"
 LLM_LIMITS_ENABLED = "true"
 
 # Off by default so tests are not throttled; the rate-limit tests turn it on
 # per-test with their own env override.
 RATE_LIMIT_ENABLED = "false"
+UPLOADS_COMPANY_DAILY_LIMIT = "200"
 RATE_LIMIT_REQUESTS = "100"
 RATE_LIMIT_WINDOW_SECONDS = "60"
 

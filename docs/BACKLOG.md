@@ -75,7 +75,7 @@ artifact page, which is no longer updated.
 | SYN-023 | P2 | In progress | Interviews | Feedback "avg score" counts unrated categories as zero |
 | SYN-044 | P2 | In progress | AI | Resume text can steer parsing and scoring |
 | SYN-045 | P2 | In progress | Auth | No password reset |
-| SYN-046 | P2 | Open | AI | All companies share one daily AI budget |
+| SYN-046 | P2 | In progress | AI | All companies share one daily AI budget |
 | SYN-047 | P2 | Open | Observability | Production errors are invisible |
 | SYN-059 | P2 | Open | AI | AI question generation fails silently |
 | SYN-064 | P2 | Done | Auth | A wrong password shows "Session expired" |
@@ -462,12 +462,16 @@ artifact page, which is no longer updated.
 - **PR:** [#31](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/31) — open, not merged.
 
 ### SYN-046 · All companies share one daily AI budget
-**P2** · AI · Gap · Status: **Open** · Found 2026-10-25
+**P2** · AI · Gap · Status: **In progress** · Found 2026-10-25
 
 - **Problem:** The Neuron budget is a single global daily counter (`neurons:daily:<date>`), and uploads are limited only by the global per-IP request limit. One company uploading in bulk can use up the day's AI budget for every other company.
-- **Where:** `backend/src/services/budget/neurons.ts:40`, `backend/src/routes/candidates.ts:36`, `backend/src/middleware/rate-limit.ts:52` (keyed by IP).
+- **Where:** `backend/src/services/budget/neurons.ts:40`, `backend/src/routes/candidates.ts:36`, `backend/src/middleware/rate-limit.ts:52` (keyed by IP) — before the fix.
 - **Done when:** each company has its own daily allowance and upload limit under the global cap, hitting it affects only that company, and the counters don't spend the 1,000/day KV write budget (keep them in D1 `quota_usage`).
 - **Source:** production-readiness D3, A8.
+- **Fix (2026-11-29):** each company has its own Neuron allowance for the UTC day (`NEURONS_COMPANY_DAILY_LIMIT`, set to 5,000 in production against the service-wide 10,000; unset it is half the service limit and it can never exceed it). A company that reaches it gets "Your company's daily AI allowance is used" and its resumes wait for the reset; every other company carries on. The service-wide cap still holds for all of them together. The counts moved from one KV number to D1 (`ai_usage`, a row per company per day, one upsert per count): no KV writes are spent — the old counter used four per resume — and two counts at the same moment are no longer lost. Uploads have a per-company daily limit too (`UPLOADS_COMPANY_DAILY_LIMIT`, 200), answered 429, wherever the request limit is on. The sidebar meter now shows the company's own usage, and says when it is the service's limit rather than the company's that makes resumes wait.
+- **Tested:** unit — 33 tests for the budget rules (own allowance, another company's usage not counting against you, the service cap, boundaries, the kill switch, bad config). Integration, real D1 — 9 for the ledger (per-company counts, the total, another day, twenty deductions at once all counted, each limit blocking the right companies, no KV read or write), 7 for `GET /api/analytics/ai-usage` (a company sees only its own usage; `limited_by`), 5 for the upload limit (the limit, another company unaffected, yesterday not counted, off in development, bad config); the queue and question tests now put a company at its limit through the ledger. Frontend: 2 new tests for the meter. Live, local app in Chrome with real Workers AI: the meter started at 0% of 5,000; one upload took it to 256 (5%); with another company's row at the service cap the meter said "The service's daily limit is reached"; with the company's own row near its allowance it said "Used up", a question generation that still fit was served and the next was refused with the company message. The rows added for the check were removed.
+- **Limits:** **one company can now use at most half the day's budget (about 19 resumes of the 39 the service can process)** — raise `NEURONS_COMPANY_DAILY_LIMIT` in `wrangler.toml` if one company should have more; there is no per-company override or plan. Deploying starts the day's count again (the KV number is not carried over). The upload limit is counted then written, so a burst can pass a few over it; it was not exercised live because the request limit is off in local development. A deleted candidate frees an upload. The costs are still fixed estimates per operation. Not tried in production.
+- **PR:** pending.
 
 ### SYN-047 · Production errors are invisible
 **P2** · Observability · Gap · Status: **Open** · Found 2026-10-25

@@ -14,6 +14,7 @@ import { getR2Usage } from '../services/storage/r2-limits'
 import { buildR2LimitConfig } from '../services/storage/r2'
 import { buildQuotaConfig, getQuotaSnapshot } from '../services/budget/quotas'
 import { buildNeuronLimitConfig, getNeuronUsage } from '../services/budget/neurons'
+import { d1NeuronLedger } from '../db/queries/ai-usage'
 
 const router = new Hono<{ Bindings: Env }>()
 
@@ -88,9 +89,9 @@ router.get('/quota-usage', async (c) => {
   return c.json(apiResponse(snapshot))
 })
 
-// GET /api/analytics/ai-usage  (recruiter/admin only — today's Neuron usage against the daily limit)
+// GET /api/analytics/ai-usage  (recruiter/admin only — the company's Neuron usage today against its allowance)
 router.get('/ai-usage', async (c) => {
-  const usage = await getNeuronUsage(c.env.KV_CACHE, buildNeuronLimitConfig(c.env))
+  const usage = await getNeuronUsage(d1NeuronLedger(c.env.DB), c.get('user').company_id, buildNeuronLimitConfig(c.env))
   return c.json(apiResponse(usage))
 })
 

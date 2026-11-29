@@ -200,3 +200,16 @@ export async function insertInvitation(db: D1Database, companyId: string, invite
   ).bind(id, companyId, email ?? `${id}@example.com`, `hash-${id}`, invitedBy).run()
   return id
 }
+
+/**
+ * Sets how many Neurons a company has used today — to put a test at a budget
+ * limit. 0 clears it. Clear it when the test is done: every company's usage
+ * also counts towards the service-wide cap that other tests run under.
+ */
+export async function setNeuronsUsedToday(db: D1Database, companyId: string, neurons: number): Promise<void> {
+  const day = new Date().toISOString().slice(0, 10)
+  await db.prepare('DELETE FROM ai_usage WHERE day = ? AND company_id = ?').bind(day, companyId).run()
+  if (neurons > 0) {
+    await db.prepare('INSERT INTO ai_usage (day, company_id, neurons) VALUES (?, ?, ?)').bind(day, companyId, neurons).run()
+  }
+}

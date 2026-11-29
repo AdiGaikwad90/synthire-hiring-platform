@@ -342,6 +342,19 @@ export type CandidateSummary = Omit<Pick<CandidateRow, (typeof LIST_COLUMNS)[num
 }
 
 /**
+ * Resumes a company has uploaded on the current UTC day, whatever became of
+ * them (a failed upload counts; a deleted one does not). For the company's
+ * daily upload limit (SYN-046).
+ */
+export async function countUploadsToday(db: D1Database, companyId: string): Promise<number> {
+  const row = await db
+    .prepare("SELECT COUNT(*) AS n FROM candidates WHERE company_id = ? AND date(created_at) = date('now')")
+    .bind(companyId)
+    .first<{ n: number }>()
+  return row?.n ?? 0
+}
+
+/**
  * SQL for "this column contains the bound text", ignoring ASCII case.
  *
  * instr(), not LIKE: D1 refuses a LIKE pattern over 50 bytes ("LIKE or GLOB

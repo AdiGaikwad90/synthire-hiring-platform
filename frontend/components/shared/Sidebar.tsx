@@ -88,7 +88,7 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
       <div className="tsSidebar-foot">
         {/* Today's real AI usage; no meter while it is unknown, failed, or not limited (SYN-014). */}
         {!collapsed && meter && (
-          <div className="tsUpgrade" title={`One daily AI limit covers parsing and scoring for every workspace. It resets at ${formatTime(aiUsage?.resets_at)}.`}>
+          <div className="tsUpgrade" title={`Your company's AI allowance for today: reading and scoring resumes, and interview questions. It starts again at ${formatTime(aiUsage?.resets_at)}.`}>
             <div className="tsUpgrade-head">
               <Icon.Sparkles size={14} /> <span>AI budget today</span>
             </div>
@@ -97,7 +97,8 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
             </div>
             <div className="tsUpgrade-meta">
               {meter.exhausted
-                ? <>Used up · new resumes wait until <span className="mono">{formatTime(aiUsage?.resets_at)}</span></>
+                // The bar is this company's. When the shared cap is what stops a resume, the bar alone would not explain it.
+                ? <>{meter.limitedBy === "service" ? "The service's daily limit is reached" : "Used up"} · new resumes wait until <span className="mono">{formatTime(aiUsage?.resets_at)}</span></>
                 : <><span className="mono">{meter.percent}%</span> <span style={{ color: "var(--muted)" }}>used</span></>}
             </div>
           </div>

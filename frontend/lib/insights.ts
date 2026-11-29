@@ -44,17 +44,20 @@ export function avgDaysToHire(
 }
 
 /**
- * The sidebar's AI budget meter: how much of today's limit is used, and whether
- * it is used up. Null — no meter — while unknown or when the limit is switched
+ * The sidebar's AI budget meter: how much of the company's allowance for today
+ * is used, and whether a resume uploaded now would wait. Null — no meter — while unknown or when the limit is switched
  * off; a bar against a limit that is not applied would mislead (SYN-014).
  */
 export function aiBudgetMeter(
-  usage: { used: number; limit: number; enforced: boolean; exhausted: boolean } | null | undefined,
-): { percent: number; exhausted: boolean } | null {
+  usage: { used: number; limit: number; enforced: boolean; exhausted: boolean; limited_by?: string | null } | null | undefined,
+): { percent: number; exhausted: boolean; limitedBy: 'company' | 'service' | null } | null {
   if (!usage || !usage.enforced) return null
   if (!Number.isFinite(usage.used) || !Number.isFinite(usage.limit) || usage.limit <= 0) return null
   const percent = Math.min(100, Math.max(0, Math.round((usage.used / usage.limit) * 100)))
-  return { percent, exhausted: usage.exhausted }
+  // Which limit stops a resume now: the company's own allowance, or the cap
+  // every company shares — the bar is the company's, so the second needs saying (SYN-046).
+  const limitedBy = usage.exhausted && (usage.limited_by === 'company' || usage.limited_by === 'service') ? usage.limited_by : null
+  return { percent, exhausted: usage.exhausted, limitedBy }
 }
 
 /**

@@ -48,9 +48,9 @@ All resource IDs are already committed in `wrangler.toml` for dev, staging, and 
 
 ## Database (D1)
 
-15 tables across migrations `0001`–`0013`: `companies`, `users`, `jobs`, `candidates`, `interview_types`, `interviews`, `interview_feedback`, `email_logs`, `email_preferences`, `email_queue`, `refresh_tokens`, `quota_usage`, `candidate_skill_matches`, `invitations`, `password_resets`.
+16 tables across migrations `0001`–`0014`: `companies`, `users`, `jobs`, `candidates`, `interview_types`, `interviews`, `interview_feedback`, `email_logs`, `email_preferences`, `email_queue`, `refresh_tokens`, `quota_usage`, `candidate_skill_matches`, `invitations`, `password_resets`, `ai_usage`.
 
-Notable migrations: `0003` rebuilt `interviews` to make `interviewer_id` nullable (via `interviews_new` + rename), `0006` added `status` + `claimed_at` to `email_queue` for atomic dequeue, `0007` added `refresh_tokens`, `0008` added `quota_usage` (daily D1/KV counters — kept in D1 rather than KV so counting a write does not itself spend the KV write budget), `0009` added `candidate_skill_matches` (per-skill verdicts, NOCASE-unique per candidate) and `candidates.score_attribution`, `0010` added `interviews.timezone` (the IANA zone an interview was scheduled in; NULL for older rows), `0011` added `email_logs.provider` (who handled each attempt) and `email_queue.limit_deferrals` (hour-long waits taken at a sending limit), `0012` added `invitations` (one row per company and address, token stored as a SHA-256 hash). `0013` added `password_resets` (one row per user with a live reset link: `token_hash`, `expires_at`, `used_at`, `claim`).
+Notable migrations: `0003` rebuilt `interviews` to make `interviewer_id` nullable (via `interviews_new` + rename), `0006` added `status` + `claimed_at` to `email_queue` for atomic dequeue, `0007` added `refresh_tokens`, `0008` added `quota_usage` (daily D1/KV counters — kept in D1 rather than KV so counting a write does not itself spend the KV write budget), `0009` added `candidate_skill_matches` (per-skill verdicts, NOCASE-unique per candidate) and `candidates.score_attribution`, `0010` added `interviews.timezone` (the IANA zone an interview was scheduled in; NULL for older rows), `0011` added `email_logs.provider` (who handled each attempt) and `email_queue.limit_deferrals` (hour-long waits taken at a sending limit), `0012` added `invitations` (one row per company and address, token stored as a SHA-256 hash). `0013` added `password_resets` (one row per user with a live reset link: `token_hash`, `expires_at`, `used_at`, `claim`). `0014` added `ai_usage` (Neurons per company per UTC day).
 
 ---
 
@@ -125,7 +125,7 @@ no such table: quota_usage` warnings appear on every request:
   returns an upstream internal error; gpt-oss-120b was not tried. Valid JSON
   comes from an adequate budget plus `extractJson()` and Zod validation.
 - `extractJson()` strips ``` fences and finds the first balanced `{...}`/`[...]` — smaller models routinely wrap JSON in prose.
-- **Neurons budget** (`src/services/budget/neurons.ts`): checked *before* any model runs, deducted only on success. Costs per call — `LLM_PARSE` 100, `LLM_SCORE` 150, `LLM_QUESTIONS` 80, `EMBEDDING` 3. Daily key `neurons:daily:YYYY-MM-DD`, expires at midnight UTC. Over budget throws 503 and does **not** fall through to the next model.
+- **Neurons budget** (`src/services/budget/neurons.ts`): checked *before* any model runs, deducted only on success. Costs per call — `LLM_PARSE` 100, `LLM_SCORE` 150, `LLM_QUESTIONS` 80, `EMBEDDING` 3. **Each company has its own allowance for the UTC day** (`NEURONS_COMPANY_DAILY_LIMIT`; unset: half the service limit, never above it) under the service-wide cap (`NEURONS_DAILY_LIMIT`) — one company's bulk upload used to use up the day for all of them (SYN-046). The counts are one row per (day, company) in D1 `ai_usage`, added to with one upsert (`d1NeuronLedger()` in `db/queries/ai-usage.ts`); the service total is the day's sum. Not KV: the old `neurons:daily:<date>` counter spent four of KV's 1,000 daily writes per resume and its read-then-write lost counts. Every model call names who pays — `callWithFallback(ai, neuronBudgetFor(env, companyId), …)`. Over budget throws `NeuronBudgetError` (503, `scope: 'company' | 'service'`) and does **not** fall through to the next model; the queue waits for the reset either way. `services/budget/neurons.ts` stays free of D1 (it takes a `NeuronLedger`), so its unit tests and coverage floor still hold.
 
 Embeddings: `@cf/baai/bge-large-en-v1.5` → 1024-dim → Vectorize (`synthire-embeddings`, cosine), metadata `{ candidateId, jobId, companyId }`. The `companyId` metadata index must exist for tenant isolation:
 
@@ -233,15 +233,17 @@ disables, so a typo can never silently uncap billing.
 
 | Guard | Module | Switch | Free-tier ceiling |
 |---|---|---|---|
-| Neurons (Workers AI) | `services/budget/neurons.ts` | `LLM_LIMITS_ENABLED` | `NEURONS_DAILY_LIMIT`, 10k/day |
+| Neurons (Workers AI) | `services/budget/neurons.ts` | `LLM_LIMITS_ENABLED` | `NEURONS_DAILY_LIMIT`, 10k/day for the service; `NEURONS_COMPANY_DAILY_LIMIT`, 5k/day for one company |
+| Uploads per company | `routes/candidates.ts` (`countUploadsToday()`) | `RATE_LIMIT_ENABLED` | `UPLOADS_COMPANY_DAILY_LIMIT`, 200 resumes/day — 429 past it |
 | D1 + KV daily ops | `services/budget/quotas.ts` | `QUOTA_LIMITS_ENABLED` | D1 5M read / 100k write; KV 100k read / **1k write** |
 | R2 storage + ops | `services/storage/r2-limits.ts` | `R2_LIMITS_ENABLED` | 10 GB, 1M Class A, 10M Class B / month |
 | Request rate | `middleware/rate-limit.ts` | `RATE_LIMIT_ENABLED` | native `[[ratelimits]]` binding |
 | Login brute force | `routes/auth.ts` | **none, by design** | `LOGIN_MAX_ATTEMPTS` / `LOGIN_ATTEMPT_WINDOW_SECONDS` |
 
 **KV writes (1,000/day) are the tightest constraint in the whole app.** Consumers:
-the neuron counter, R2 op/storage tracking, the login limiter, the JD-parse and
-question caches, and the webhook replay guard. Think before adding a `kv.put` to
+R2 op/storage tracking, the login and password-reset limiters, the JD-parse and
+question caches, and the webhook replay guard. (The neuron counter was the
+largest until it moved to D1, SYN-046.) Think before adding a `kv.put` to
 a hot path.
 
 - **Rate limiting uses Cloudflare's native `[[ratelimits]]` binding, not KV** — a
@@ -256,7 +258,7 @@ a hot path.
   with zero call-site changes. One aggregate upsert to `quota_usage` is flushed
   per request via `waitUntil`, using the **raw** DB handle — metering the flush
   would make the counter count itself.
-- Inspect live usage: `GET /api/analytics/r2-usage`, `GET /api/analytics/quota-usage`, and `GET /api/analytics/ai-usage` — today's Neuron count against `NEURONS_DAILY_LIMIT` as `{ used, limit, enforced, exhausted, resets_at }` (`getNeuronUsage()` in `services/budget/neurons.ts`; read-only, spends no KV write). `exhausted` uses the same test as `checkNeuronBudget()` for everything one resume spends (`NEURONS_PER_RESUME`: parse + two embeddings + scoring), so it turns true exactly when a resume uploaded now would not be scored today. Smaller operations (JD parsing, questions) can still succeed after that. The counter is one for every company (SYN-046), so the answer is the same whoever asks; the sidebar meter shows it (SYN-014).
+- Inspect live usage: `GET /api/analytics/r2-usage`, `GET /api/analytics/quota-usage`, and `GET /api/analytics/ai-usage` — the asking company's Neuron count today against its own allowance, as `{ used, limit, enforced, exhausted, limited_by, resets_at }` (`getNeuronUsage()` in `services/budget/neurons.ts`; read-only). `exhausted` uses the same test as `checkNeuronBudget()` for everything one resume spends (`NEURONS_PER_RESUME`: parse + two embeddings + scoring), so it turns true exactly when a resume uploaded now would not be scored today; `limited_by` says which limit does it — `company` (its own allowance) or `service` (the cap all companies share). Smaller operations (JD parsing, questions) can still succeed after that; the sidebar meter shows it (SYN-014).
 
 ---
 

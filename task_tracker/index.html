@@ -689,11 +689,11 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P2",
    "area": "AI",
    "type": "Gap",
-   "status": "open",
+   "status": "in_progress",
    "found": "2026-10-25",
-   "updated": "2026-10-25",
+   "updated": "2026-11-29",
    "problem": "The Neuron budget is a single global daily counter (`neurons:daily:<date>`), and uploads are limited only by the global per-IP request limit. One company uploading in bulk can use up the day's AI budget for every other company.",
-   "where": "`backend/src/services/budget/neurons.ts:40`, `backend/src/routes/candidates.ts:36`, `backend/src/middleware/rate-limit.ts:52` (keyed by IP).",
+   "where": "`backend/src/services/budget/neurons.ts:40`, `backend/src/routes/candidates.ts:36`, `backend/src/middleware/rate-limit.ts:52` (keyed by IP) (before the fix).",
    "done_when": "each company has its own daily allowance and upload limit under the global cap, hitting it affects only that company, and the counters don't spend the 1,000/day KV write budget (keep them in D1 `quota_usage`).",
    "pr": "",
    "source": "production-readiness D3, A8."
@@ -1404,6 +1404,14 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-29T17:34:00.000Z",
+   "text": "SYN-046 in progress: each company has its own daily AI allowance and upload limit under the service-wide cap; the counts moved from KV to D1; waiting for review. SYN-045: PR #31 opened.",
+   "ids": [
+    "SYN-046",
+    "SYN-045"
+   ]
+  },
   {
    "at": "2026-11-29T17:18:00.000Z",
    "text": "SYN-045 in progress: a forgotten password can be reset with an emailed single-use link that lasts an hour; the reset signs every session out; waiting for review. SYN-044: PR #30 opened.",

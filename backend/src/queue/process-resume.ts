@@ -7,7 +7,7 @@ import { extractDocxText } from '../services/parsing/docx'
 import { hasReadableResumeText } from '../services/parsing/detector'
 import { buildResumeParseMessages, validateParsedResume, type ParsedResume } from '../services/ai/prompts/parse-resume'
 import { callWithFallback, buildLlmConfig } from '../services/ai/fallback'
-import { buildNeuronLimitConfig } from '../services/budget/neurons'
+import { neuronBudgetFor } from '../db/queries/ai-usage'
 import { runScoringPipeline } from '../services/scoring/pipeline'
 import { getCandidate, setProcessingStatus, updateCandidateParsed, updateCandidateScores } from '../db/queries/candidates'
 import { replaceSkillMatches } from '../db/queries/skill-matches'
@@ -33,7 +33,7 @@ export async function processResume(env: Env, msg: ProcessResumeMessage): Promis
   if (!parsed) {
     await setProcessingStatus(env.DB, msg.candidateId, 'parsing')
     parsed = await callWithFallback(
-      env.AI, env.KV_CACHE, buildNeuronLimitConfig(env),
+      env.AI, neuronBudgetFor(env, msg.companyId),
       buildResumeParseMessages(resumeText), validateParsedResume, 'LLM_PARSE', buildLlmConfig(env),
     ) as ParsedResume
     await updateCandidateParsed(env.DB, msg.candidateId, parsed, msg.r2Key) // → 'scoring'

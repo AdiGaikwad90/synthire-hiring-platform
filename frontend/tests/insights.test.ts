@@ -113,11 +113,11 @@ describe('avgDaysToHire', () => {
  * account. The meter now shows today's real AI usage, or nothing.
  */
 describe('aiBudgetMeter', () => {
-  const usage = (used: number, over: Partial<{ limit: number; enforced: boolean; exhausted: boolean }> = {}) =>
+  const usage = (used: number, over: Partial<{ limit: number; enforced: boolean; exhausted: boolean; limited_by: 'company' | 'service' | null }> = {}) =>
     ({ used, limit: 10000, enforced: true, exhausted: false, resets_at: '2026-11-30T00:00:00.000Z', ...over })
 
   it('happy path: the share of the daily limit used so far', () => {
-    expect(aiBudgetMeter(usage(3200))).toEqual({ percent: 32, exhausted: false })
+    expect(aiBudgetMeter(usage(3200))).toEqual({ percent: 32, exhausted: false, limitedBy: null })
   })
 
   it('positive variants: rounds to a whole percent', () => {
@@ -127,12 +127,25 @@ describe('aiBudgetMeter', () => {
 
   it('boundaries: nothing used is 0%, the limit is 100%, and over the limit stays at 100%', () => {
     expect(aiBudgetMeter(usage(0))?.percent).toBe(0)
-    expect(aiBudgetMeter(usage(10000, { exhausted: true }))).toEqual({ percent: 100, exhausted: true })
+    expect(aiBudgetMeter(usage(10000, { exhausted: true }))).toMatchObject({ percent: 100, exhausted: true })
     expect(aiBudgetMeter(usage(12500, { exhausted: true }))?.percent).toBe(100)
   })
 
   it('boundaries: "exhausted" is the server\'s word — 99% can already be used up', () => {
-    expect(aiBudgetMeter(usage(9900, { exhausted: true }))).toEqual({ percent: 99, exhausted: true })
+    expect(aiBudgetMeter(usage(9900, { exhausted: true }))).toMatchObject({ percent: 99, exhausted: true })
+  })
+
+  // SYN-046: the meter is the company's own allowance, and two limits can stop a resume.
+  it('says which limit stops a resume: the company\'s own allowance, or the one all companies share', () => {
+    expect(aiBudgetMeter(usage(5000, { limit: 5000, exhausted: true, limited_by: 'company' }))).toEqual({ percent: 100, exhausted: true, limitedBy: 'company' })
+    // The company has used 2% of its own, but the service as a whole is at its cap.
+    expect(aiBudgetMeter(usage(100, { limit: 5000, exhausted: true, limited_by: 'service' }))).toEqual({ percent: 2, exhausted: true, limitedBy: 'service' })
+  })
+
+  it('names no limit while nothing is exhausted, or when the server sends a value it does not know', () => {
+    expect(aiBudgetMeter(usage(100, { limited_by: 'company' }))?.limitedBy).toBeNull()
+    expect(aiBudgetMeter(usage(100, { exhausted: true }))?.limitedBy).toBeNull()
+    expect(aiBudgetMeter(usage(100, { exhausted: true, limited_by: 'galaxy' as never }))?.limitedBy).toBeNull()
   })
 
   it('empty: no meter while the usage is unknown', () => {

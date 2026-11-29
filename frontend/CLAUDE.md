@@ -88,7 +88,7 @@ React Query v5. Cache keys, stale times, and invalidation live inside the hooks 
 | `useJobs.ts` | `useJobs` (every job, all pages), `useJob`, `useCreateJob`, `useUpdateJob`, `useDeleteJob` |
 | `useCandidates.ts` | `useCandidates` (one page), `useAllCandidates` (every page), `useCandidateSearch` (the command palette: name or email, searched by the API), `useCandidate`, `useUploadResume`, `useUploadProgress`, `useUpdateCandidateStage`, `useDeleteCandidate`, `useGenerateQuestions`, `useInterviewQuestions` |
 | `useInterviews.ts` | `useInterviews` (one page), `useAllInterviews` (every page), `useInterview`, `useScheduleInterview`, `useSubmitFeedback`, `useInterviewFeedback` |
-| `useAnalytics.ts` | `useFunnel`, `useTimeToHire`, `useAnalyticsSummary`, `useActivity`, `useEmailStats`, `useAiUsage` (sidebar AI budget meter; every 5 min, on window focus, and when a resume finishes in the upload dialog) |
+| `useAnalytics.ts` | `useFunnel`, `useTimeToHire`, `useAnalyticsSummary`, `useActivity`, `useEmailStats`, `useAiUsage` (sidebar AI budget meter — the company's own allowance for the day, and which limit is reached, SYN-046; every 5 min, on window focus, and when a resume finishes in the upload dialog) |
 | `useSettings.ts` | `useInterviewTypes` + create/update/delete |
 | `useEmail.ts` | `useEmailLogs`, `useEmailPreferences`, `useUpdateEmailPreferences` |
 | `usePasswordReset.ts` | `useRequestPasswordReset`, `useResetLink` (public: is this link still good, and for which account), `useResetPassword` |

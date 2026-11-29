@@ -126,7 +126,7 @@ alone until SYN-073. Verify names against `npx wrangler ai models list` before
 changing them; `backend/tests/unit/config/llm-models.test.ts` refuses a known
 removed name and a chain whose two models are the same.
 
-Invalid JSON or schema failure → next model. Hard stop at `NEURONS_DAILY_LIMIT` (10000/day prod) → throws 503. See `backend/src/services/ai/fallback.ts`.
+Invalid JSON or schema failure → next model. Hard stop at a company's own daily allowance (`NEURONS_COMPANY_DAILY_LIMIT`, 5000/day prod) or at the service-wide `NEURONS_DAILY_LIMIT` (10000/day prod) → throws 503. See `backend/src/services/ai/fallback.ts`.
 
 Resume text extraction: `unpdf` for PDF, `mammoth` for DOCX (file type validated by magic bytes, not extension).
 Embeddings: `@cf/baai/bge-large-en-v1.5` → 1024-dim → Vectorize. Score = cosine similarity (30%) + LLM dimension scores (70%). Scoring is v2: each dimension's importance is set independently 0–100 and the backend normalizes by weighted average — there is **no** "must sum to 100" rule.
