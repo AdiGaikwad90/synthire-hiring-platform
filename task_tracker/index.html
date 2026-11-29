@@ -781,18 +781,34 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   {
    "id": "SYN-075",
    "num": 75,
-   "title": "The time-to-hire trend runs backwards, and two Analytics labels do not match their numbers",
+   "title": "The time-to-hire trend runs backwards, and Analytics labels do not match their numbers",
    "priority": "P2",
    "area": "Analytics",
    "type": "Bug",
    "status": "open",
    "found": "2026-11-29",
    "updated": "2026-11-29",
-   "problem": "The time-to-hire API returns months newest first and the chart draws them in that order, on the dashboard and on Analytics. Analytics shows the oldest month as the \"latest\" figure. The card says \"6 months average\" for up to 12 months. \"Offers made\" shows the hired count.",
-   "where": "`backend/src/db/queries/analytics.ts` (`getTimeToHireData`), `frontend/components/(recruiter)/Analytics.tsx`, `frontend/components/(recruiter)/Dashboard.tsx`",
-   "done_when": "The trend is drawn oldest to newest on both screens, the figure beside it is the newest month's, the card states the period the API returns, and the KPI is named for what it counts.",
+   "problem": "The time-to-hire API returns the 12 newest months with a hire, newest first, and the chart draws them in that order, on the dashboard and on Analytics. The unlabeled figure beside the Analytics chart is the oldest month's. \"Offers made\" shows the hired count. The funnel's \"conversion\" compares buckets sorted by size.",
+   "where": "`backend/src/db/queries/analytics.ts` (`getTimeToHireData`, `getFunnelData`), `frontend/components/(recruiter)/Analytics.tsx`, `frontend/components/(recruiter)/Dashboard.tsx` (`LineChart`, `FunnelChart`)",
+   "done_when": "The trend is drawn oldest to newest on both screens, the figure beside it is the newest month's and is labelled, the KPI is named for what it counts, and the funnel's percentages are between stages in pipeline order (or are not called conversion).",
    "pr": "",
    "source": "Found while fixing SYN-021; read from the code, the local data has no hire"
+  },
+  {
+   "id": "SYN-076",
+   "num": 76,
+   "title": "The landing page promises speeds, customers, plans and integrations that do not exist",
+   "priority": "P2",
+   "area": "Landing",
+   "type": "Fake content",
+   "status": "open",
+   "found": "2026-11-29",
+   "updated": "2026-11-29",
+   "problem": "The public landing page states \"Score 1,000 resumes in 90 seconds\", a quotation attributed to a named person at a real company, a customer rating, a 14-day trial, priced plans with limits and integrations, and footer links and a newsletter form that go nowhere. None of these exist.",
+   "where": "`frontend/components/(auth)/Landing.tsx`",
+   "done_when": "Every statement on the page is true of the product, or is removed; nothing is attributed to a real person or company without their consent.",
+   "pr": "",
+   "source": "Found by the claim check of SYN-020"
   },
   {
    "id": "SYN-024",
@@ -1389,15 +1405,17 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
  ],
  "changes": [
   {
-   "at": "2026-11-29T18:30:00.000Z",
-   "text": "SYN-021 in progress: the Analytics period tabs, the Export button and the placeholder insights card are gone; the page says \"All time\"; waiting for review. SYN-075 logged: the time-to-hire trend runs backwards.",
+   "at": "2026-11-29T16:34:00.000Z",
+   "text": "SYN-021 in progress: the Analytics period tabs, the Export button and the placeholder insights card are gone; the page says \"All time\"; waiting for review. SYN-075 logged: the time-to-hire trend runs backwards. SYN-076 logged: the landing page's claims. SYN-020: PR #26 opened.",
    "ids": [
     "SYN-021",
-    "SYN-075"
+    "SYN-075",
+    "SYN-076",
+    "SYN-020"
    ]
   },
   {
-   "at": "2026-11-29T18:00:00.000Z",
+   "at": "2026-11-29T16:31:00.000Z",
    "text": "SYN-020 in progress: the upload screens state the real file types, size limit and timing; the invented ETA and the timed JD progress steps are gone; waiting for review. SYN-019: PR #25 opened.",
    "ids": [
     "SYN-020",
@@ -1405,7 +1423,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    ]
   },
   {
-   "at": "2026-11-29T17:30:00.000Z",
+   "at": "2026-11-29T16:26:00.000Z",
    "text": "SYN-019 in progress: the notification bell with its permanent red dot and the \"What's new\" button are gone from the top bar; waiting for review. SYN-073: PR #23 opened. SYN-018: PR #24 opened.",
    "ids": [
     "SYN-019",
@@ -1414,7 +1432,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    ]
   },
   {
-   "at": "2026-11-29T17:00:00.000Z",
+   "at": "2026-11-29T16:22:00.000Z",
    "text": "SYN-018 in progress: the invented \"Saved templates\" and the dead \"Apply template\" button are gone from Settings; waiting for review. SYN-074 logged: round move buttons do nothing.",
    "ids": [
     "SYN-018",
@@ -1422,7 +1440,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    ]
   },
   {
-   "at": "2026-11-29T16:30:00.000Z",
+   "at": "2026-11-29T16:19:00.000Z",
    "text": "SYN-073 in progress: parsing, JD parsing and questions now run on llama-3.3-70b first with gpt-oss-120b behind it; a config test refuses a removed model name; waiting for review. SYN-003: PR #22 opened.",
    "ids": [
     "SYN-073",

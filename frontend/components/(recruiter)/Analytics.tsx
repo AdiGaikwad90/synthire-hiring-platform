@@ -1,5 +1,4 @@
 "use client";
-import * as React from "react";
 import { Icon } from "@/lib/icons";
 import { Card } from "@/components/ui";
 import { useFunnel, useTimeToHire, useAnalyticsSummary } from "@/hooks/queries/useAnalytics";
@@ -55,8 +54,9 @@ function Analytics() {
       <div className="tsPage-head">
         <div className="tsPage-headMain">
           <div className="h1">Analytics</div>
-          {/* "All time" is what the API returns: no analytics query takes a date range.
-              The 7D / 30D / 90D / YTD tabs that sat here changed nothing (SYN-021). */}
+          {/* No analytics query takes a date range: the KPIs and the funnel are all
+              time, and the trend card states its own period. The 7D / 30D / 90D /
+              YTD tabs that sat here changed nothing (SYN-021). */}
           <div className="small" style={{ color: "var(--muted)" }}>Hiring performance across all roles · All time</div>
         </div>
       </div>
@@ -98,7 +98,7 @@ function Analytics() {
           <div className="tsCardHead">
             <div>
               <div className="h3">Time-to-hire trend</div>
-              <div className="small" style={{ color: "var(--muted)" }}>6 months average</div>
+              <div className="small" style={{ color: "var(--muted)" }}>Monthly average · the 12 most recent months with a hire</div>
             </div>
             {latestTrendDays && (
               <div style={{ textAlign: "right" }}>

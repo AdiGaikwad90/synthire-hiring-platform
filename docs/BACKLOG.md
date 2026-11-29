@@ -81,7 +81,8 @@ artifact page, which is no longer updated.
 | SYN-064 | P2 | Done | Auth | A wrong password shows "Session expired" |
 | SYN-067 | P2 | Open | Email | Email failures are invisible: logs carry no company |
 | SYN-071 | P2 | Open | Scheduling | Notes for the interviewer are saved but never shown |
-| SYN-075 | P2 | Open | Analytics | The time-to-hire trend runs backwards, and two Analytics labels do not match their numbers |
+| SYN-075 | P2 | Open | Analytics | The time-to-hire trend runs backwards, and Analytics labels do not match their numbers |
+| SYN-076 | P2 | Open | Landing | The landing page promises speeds, customers, plans and integrations that do not exist |
 | SYN-024 | P3 | Open | UX | Buttons that do nothing |
 | SYN-025 | P3 | Open | UX | Raw enum values shown to users |
 | SYN-026 | P3 | Open | UX | Some dates bypass the shared date formatters |
@@ -407,9 +408,9 @@ artifact page, which is no longer updated.
 - **Problem:** 7D / 30D / 90D / YTD change a local state value that no query uses. "Export" does nothing.
 - **Where:** `frontend/components/(recruiter)/Analytics.tsx:11`, `:65`, `:70` (before the fix; removed).
 - **Done when:** the range reaches the analytics queries, or the tabs are removed.
-- **Fix (2026-11-29):** the 7D / 30D / 90D / YTD tabs and the "Export" button are removed, and the page header says "All time" — which is what every analytics query returns; none takes a date range. The "AI insights · This period" card is removed too: it named a period that does not exist and promised insights that nothing produces. The KPI cards, the funnel and the charts are unchanged.
+- **Fix (2026-11-29):** the 7D / 30D / 90D / YTD tabs and the "Export" button are removed, and the page header says "All time". No analytics query takes a date range: the KPIs and the funnel are all time, and the time-to-hire trend is the 12 most recent months that have a hire — its card now says so (it said "6 months average"). The "AI insights · This period" card is removed too: it named a period that does not exist and promised insights that nothing produces. The KPI cards, the funnel and the charts are unchanged.
 - **Tested:** live, local app in Chrome: Analytics shows "Hiring performance across all roles · All time", no tabs, no Export, no insights card; the KPI numbers equal `GET /api/analytics/summary` (19 candidates, 11 interviews, 0 hired). Frontend lint, typecheck and test:coverage pass (348 tests). No automated test: a `.tsx` component is Tier D, and the change is a deletion.
-- **Limits:** there is no date filter and no export. Three more faults on this screen are logged as SYN-075 (the trend runs newest-first, its "latest" figure is the oldest month, and two labels do not match their numbers).
+- **Limits:** there is no date filter and no export. More faults on this screen are logged as SYN-075 (the trend runs newest-first, the figure beside it is the oldest month's, "Offers made" counts hires, the funnel's "conversion" compares buckets sorted by size). The landing page's claims are logged as SYN-076.
 - **PR:** pending.
 
 ### SYN-022 · Search only finds 5 candidates and 3 jobs
@@ -490,13 +491,21 @@ artifact page, which is no longer updated.
 - **Done when:** the assigned interviewer sees the notes on the interview page (and in their email, if wanted); the candidate never does.
 - **Source:** found while fixing SYN-009.
 
-### SYN-075 · The time-to-hire trend runs backwards, and two Analytics labels do not match their numbers
+### SYN-075 · The time-to-hire trend runs backwards, and Analytics labels do not match their numbers
 **P2** · Analytics · Bug · Status: **Open** · Found 2026-11-29
 
-- **Problem:** `GET /api/analytics/time-to-hire` returns months newest first (`ORDER BY month DESC LIMIT 12`) and the chart draws the points in that order, so the trend on the dashboard and on Analytics reads right to left. Analytics takes the last point as the "latest" figure beside the chart, which is the oldest month. The card says "6 months average" while the API returns up to 12 months, and only months that have a hire. The KPI "Offers made" shows the number of hired candidates (its own subtitle says "N hired"); the product has no offer record.
-- **Where:** `backend/src/db/queries/analytics.ts` (`getTimeToHireData`), `frontend/components/(recruiter)/Analytics.tsx` (`latestTrendDays`, "6 months average", "Offers made"), `frontend/components/(recruiter)/Dashboard.tsx` (`LineChart` call).
-- **Done when:** the trend is drawn oldest to newest on both screens, the figure beside it is the newest month's, the card states the period the API returns, and the KPI is named for what it counts.
+- **Problem:** `GET /api/analytics/time-to-hire` returns the 12 newest months that have a hire, newest first (`ORDER BY month DESC LIMIT 12`), and the chart draws the points in that order, so the trend on the dashboard and on Analytics reads right to left and the pulsing marker on its last point sits on the oldest month. The unlabeled figure beside the Analytics chart is the last point, which is the oldest month; it is hidden when that month's average is 0 days, and with exactly one month it shows while the chart says "No trend data yet". The KPI "Offers made" shows the number of hired candidates (its own subtitle says "N hired"); the product has no offer record. The funnel card says "Conversion at each stage", but its rows arrive sorted by count, so each percentage compares a stage with the next-largest bucket, and Rejected counts as a stage.
+- **Where:** `backend/src/db/queries/analytics.ts` (`getTimeToHireData`, `getFunnelData`), `frontend/components/(recruiter)/Analytics.tsx` (`latestTrendDays`, "Offers made", the funnel subtitle), `frontend/components/(recruiter)/Dashboard.tsx` (`LineChart`, `FunnelChart`).
+- **Done when:** the trend is drawn oldest to newest on both screens, the figure beside it is the newest month's and is labelled, the KPI is named for what it counts, and the funnel's percentages are between stages in pipeline order (or are not called conversion).
 - **Source:** found while fixing SYN-021. Not seen on screen: the local data has no hired candidate, so the chart was empty; read from the code.
+
+### SYN-076 · The landing page promises speeds, customers, plans and integrations that do not exist
+**P2** · Landing · Fake content · Status: **Open** · Found 2026-11-29
+
+- **Problem:** The public landing page states as fact things the product does not do or have: "Score 1,000 resumes in 90 seconds" and "the top 5% in the first minute" (a resume takes about 40 s and five run at a time); filtering by "certifications, even open-source contributions" and "every score links back to the resume line"; an "offer" step; a quotation attributed to a named person at a real company and an "average customer rating"; a "14-day trial" and two priced plans with limits ("500 AI screens / mo", "Slack, Greenhouse, Ashby") although there is no billing, no plan and no integration; footer links (Docs, API, Changelog, Careers …) and a newsletter form that go nowhere.
+- **Where:** `frontend/components/(auth)/Landing.tsx`.
+- **Done when:** every statement on the page is true of the product, or is removed; nothing is attributed to a real person or company without their consent.
+- **Source:** found by the claim check of SYN-020.
 
 ## P3
 
