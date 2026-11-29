@@ -12,7 +12,7 @@ import { useAuth } from "@/context/AuthContext";
 import { formatDate, formatDateTime } from "@/lib/utils";
 import { questionFocusLabel } from "@/lib/scoring";
 import { ratingAveragePercent } from "@/lib/insights";
-import { apiFetchBlob } from "@/lib/api";
+import { apiFetchBlob, aiFailure } from "@/lib/api";
 
 const { useState: useS_ic, useEffect: useE_ic, useRef: useR_ic } = React;
 
@@ -459,7 +459,9 @@ function AIQuestionsTab({ candidateId, candidateName }: { candidateId: string; c
   const qc = useQueryClient();
   const cacheKey = ['candidates', candidateId, 'questions'];
   const { data: cached } = useInterviewQuestions(candidateId);
-  const { mutate: generate, isPending } = useGenerateQuestions(candidateId);
+  const { mutate: generate, isPending, error } = useGenerateQuestions(candidateId);
+  // A failed generation says what happened; questions already on screen stay (SYN-059).
+  const failure = error && !isPending ? aiFailure(error) : null;
 
   const questions: { q: string; why: string }[] = (cached?.questions as any) ?? [];
   const focusLabel = questionFocusLabel(cached?.focus);
@@ -493,7 +495,17 @@ function AIQuestionsTab({ candidateId, candidateName }: { candidateId: string; c
         </div>
       </div>
 
-      {questions.length === 0 && !isPending && (
+      {failure && (
+        <div role="alert" style={{ display: "flex", alignItems: "center", gap: 12, padding: "4px 2px" }}>
+          <div className="small" style={{ color: "var(--danger)", flex: 1 }}>
+            {questions.length > 0 ? "New questions could not be generated; the ones below are the earlier set. " : "Questions could not be generated. "}
+            {failure.message}
+          </div>
+          {failure.retry && <Button variant="secondary" size="sm" onClick={handleGenerate}>Try again</Button>}
+        </div>
+      )}
+
+      {questions.length === 0 && !isPending && !failure && (
         <div style={{ padding: "32px 0", textAlign: "center", color: "var(--muted)", fontSize: 13 }}>
           <Icon.Sparkles size={28} style={{ display: "block", margin: "0 auto 10px", opacity: 0.4 }}/>
           Click “Generate questions” to get interview questions<br/>from this candidate’s resume and the job’s required skills.

@@ -165,6 +165,27 @@ describe('POST /api/candidates/:id/questions — cache and Regenerate (SYN-016)'
     expect(cached.body.data.questions[0].q).toMatch(/^first:/)
   })
 
+  // SYN-059: what the screens must be able to tell the user. Both models answer
+  // with something that is not the questions format.
+  it('error contract: when no model gives a usable answer, the answer is 503, nothing is cached and the old questions stay', async () => {
+    reply = { not: 'questions' } as never
+    const first = await ask()
+    expect(first.status).toBe(503)
+    expect((first.body as unknown as { error: string }).error).toMatch(/exhausted/i)
+    expect(prompts.length).toBeGreaterThanOrEqual(2) // primary, then fallback
+    expect(await env.KV_CACHE.get(`questions:${candidateId}`)).toBeNull()
+
+    // A good set, then a failed Regenerate: the good set is still served.
+    reply = QUESTIONS('first')
+    expect((await ask()).status).toBe(200)
+    reply = { not: 'questions' } as never
+    expect((await ask({ regenerate: true })).status).toBe(503)
+    reply = QUESTIONS('second')
+    const cached = await ask()
+    expect(cached.status).toBe(200)
+    expect(cached.body.data.questions[0].q).toMatch(/^first:/)
+  })
+
   it('error contract: another company gets 404 and no model call', async () => {
     const other = await seedCompanyAndRecruiter(env.DB)
     const otherToken = await signTestToken(env.JWT_SECRET, { sub: other.recruiterId, company_id: other.companyId, role: 'recruiter' })

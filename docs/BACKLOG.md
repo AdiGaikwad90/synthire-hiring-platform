@@ -77,7 +77,7 @@ artifact page, which is no longer updated.
 | SYN-045 | P2 | In progress | Auth | No password reset |
 | SYN-046 | P2 | In progress | AI | All companies share one daily AI budget |
 | SYN-047 | P2 | In progress | Observability | Production errors are invisible |
-| SYN-059 | P2 | Open | AI | AI question generation fails silently |
+| SYN-059 | P2 | In progress | AI | AI question generation fails silently |
 | SYN-064 | P2 | Done | Auth | A wrong password shows "Session expired" |
 | SYN-067 | P2 | Open | Email | Email failures are invisible: logs carry no company |
 | SYN-071 | P2 | Open | Scheduling | Notes for the interviewer are saved but never shown |
@@ -355,7 +355,7 @@ artifact page, which is no longer updated.
 - **Fix (2026-11-29):** the prompt now carries the job's required and nice-to-have skills and the screening's verdict for each required skill, and asks for one question on each required skill not found in the resume, then on the ones that are only related or listed without evidence, then for depth. The API answers with the questions and `focus` — the gaps they are aimed at — and both panels show it ("Aimed at gaps: Apache Spark, Airflow · to verify: Kafka") where a blanket "Tailored to gaps" badge was. "Regenerate" sends `{ regenerate: true }`, which skips the 7-day cache, calls the model and replaces the cached answer; the candidate page gained the button. Answers cached by the old prompt are not served. Resume-derived values sit in a marked data block, one line each, length-capped and without angle brackets. The interview room no longer calls the questions "tailored" unconditionally.
 - **PR:** [#20](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/20) — open, not merged.
 - **Tested:** 20 unit tests for the prompt and `questionFocus`, 12 integration tests for the route (cache hit, regenerate, old cache entry, bad body 422, budget used up 503 with the cache kept, other company 404) and 4 unit tests for the label; all written first. Local Chrome pass with the real model: Marcus Lee (missing Apache Spark and Airflow, Kafka only through Apache Pulsar) got 7 questions whose first three probe Spark, Airflow and Kafka; Regenerate spent 80 Neurons and returned different questions; after a reload Generate returned that set from the cache at no cost; the interview room's panel did the same.
-- **Limits:** a failed generation still shows nothing (SYN-059); after a job's required skills are edited, Regenerate uses the new list but the skill verdicts from when the candidate was scored — the gaps named can then be out of date until the candidate is scored again; no cooldown on Regenerate beyond the request limit and the AI budget, each generation costs 80 Neurons of the company's own allowance (per company since SYN-046) and a KV write; an assigned interviewer's Regenerate replaces the set the recruiter sees; the data block is prompt hygiene; the raw resume text in the parse and scoring prompts is fenced by SYN-044.
+- **Limits:** a failed generation showed nothing until SYN-059; after a job's required skills are edited, Regenerate uses the new list but the skill verdicts from when the candidate was scored — the gaps named can then be out of date until the candidate is scored again; no cooldown on Regenerate beyond the request limit and the AI budget, each generation costs 80 Neurons of the company's own allowance (per company since SYN-046) and a KV write; an assigned interviewer's Regenerate replaces the set the recruiter sees; the data block is prompt hygiene; the raw resume text in the parse and scoring prompts is fenced by SYN-044.
 
 ### SYN-017 · No way to delete a candidate or a job from the UI
 **P2** · Candidates · Gap · Status: **In progress** · Found 2026-10-24
@@ -486,11 +486,15 @@ artifact page, which is no longer updated.
 - **PR:** pending.
 
 ### SYN-059 · AI question generation fails silently
-**P2** · AI · Bug · Status: **Open** · Found 2026-10-25
+**P2** · AI · Bug · Status: **In progress** · Found 2026-10-25
 
 - **Problem:** When `POST /api/candidates/:id/questions` fails (a transient Workers AI error returned 503 during the 2026-10-25 pass), the AI questions panel quietly returns to its empty "Generate questions" state with no message, so the user can't tell it failed or that retrying will help.
-- **Where:** `frontend/components/(interviewer)/InterviewConduct.tsx:464-468` (`generate()` has no `onError`); check the candidate page's generator the same way.
+- **Where:** `frontend/components/(interviewer)/InterviewConduct.tsx:464-468` before the fix (`generate()` had no `onError`); check the candidate page's generator the same way.
 - **Done when:** a failed generation shows what happened and offers a retry on every screen that generates questions, and the 503 path is covered by a test.
+- **Fix (2026-11-29):** both panels that generate questions — the interview page and the candidate page — now show what happened when a generation fails, in the user's terms: the AI gave no usable answer (try again), a daily AI limit is reached (the server's sentence, which says when it resets, and no retry button because retrying cannot help), too many requests, a server fault, or no connection. "Try again" appears only when it can help. Questions already on screen stay, and the message says they are the earlier set. One function decides the wording, `aiFailure()` in `frontend/lib/api.ts`.
+- **Tested:** 6 unit tests for `aiFailure()` (they failed first: the function did not exist). One new backend integration test pins the 503 path: when no model gives a usable answer the API answers 503, caches nothing, and a failed Regenerate leaves the earlier questions served. Live, local app in Chrome, on both screens: a request that got no answer showed "Could not reach the server…" with "Try again"; a 503 "no usable answer" showed its message with "Try again", and trying again with the API back gave seven questions and removed the message; a real refusal by the company's AI allowance showed the server's sentence with no retry button; a failed Regenerate kept the seven questions on screen under the message.
+- **Limits:** the wording for a daily limit is the server's sentence, recognised by the words "allowance" or "limit" in a 503. The 503 "no usable answer" and the lost connection were produced in the browser by replacing the request's answer; the budget refusal was real. The resume upload dialog and JD parsing have their own error display and are unchanged.
+- **PR:** pending.
 
 ### SYN-064 · A wrong password shows "Session expired"
 **P2** · Auth · Bug · Status: **Done** (2026-11-15) · Found 2026-10-25

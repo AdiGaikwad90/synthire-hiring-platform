@@ -179,6 +179,28 @@ export function apiErrorMessage(err: unknown, fallback: string): string {
   return first ?? (err.message || fallback)
 }
 
+/**
+ * Why an AI action (generating questions) failed, in words a user can act on,
+ * and whether trying again can help (SYN-059). A failure used to put the panel
+ * back in its empty state with no message at all.
+ */
+export function aiFailure(err: unknown): { message: string; retry: boolean } {
+  // Not an answer from the API: the request never got one.
+  if (!(err instanceof ApiError)) {
+    return { message: 'Could not reach the server. Check your connection, then try again.', retry: true }
+  }
+  const said = err.message?.trim()
+  if (err.status === 503) {
+    // A daily AI limit: the server's sentence says which one and when it resets.
+    if (said && /allowance|limit/i.test(said)) return { message: said, retry: false }
+    return { message: 'The AI did not give a usable answer this time. This usually passes — try again.', retry: true }
+  }
+  if (err.status === 429) return { message: 'Too many requests just now. Wait a moment, then try again.', retry: true }
+  if (err.status >= 500) return { message: 'Something went wrong on the server. Try again.', retry: true }
+  // 4xx: the same request gets the same answer — show it, do not offer a retry.
+  return { message: said || 'This request could not be completed.', retry: false }
+}
+
 // ── Refresh coalescing ────────────────────────────────────────────────────────
 
 let _isRefreshing = false

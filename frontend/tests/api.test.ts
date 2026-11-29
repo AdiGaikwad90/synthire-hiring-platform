@@ -7,7 +7,7 @@
  * still logic testing, not component rendering (TESTING.md tier D).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { apiFetch, apiFetchBlob, apiUpload, authApi, ApiError, apiErrorMessage } from '@/lib/api'
+import { apiFetch, apiFetchBlob, apiUpload, authApi, ApiError, apiErrorMessage, aiFailure } from '@/lib/api'
 import { setToken, getToken } from '@/lib/auth'
 
 const ok = (data: unknown, status = 200) =>
@@ -461,5 +461,53 @@ describe('apiErrorMessage', () => {
     expect(apiErrorMessage(new Error(''), 'fallback')).toBe('fallback')
     expect(apiErrorMessage('not an error', 'fallback')).toBe('fallback')
     expect(apiErrorMessage(null, 'fallback')).toBe('fallback')
+  })
+})
+
+/**
+ * SYN-059. When question generation failed, the panel went back to its empty
+ * "Generate questions" state with no message: the user could not tell that it
+ * had failed, why, or whether trying again would help.
+ */
+describe('aiFailure — why an AI action failed, and whether trying again can help', () => {
+  it('happy path: the AI gave no usable answer (503) — say so, and that a retry can help', () => {
+    const f = aiFailure(new ApiError('All AI models exhausted without a valid response', 503))
+    expect(f.message).toMatch(/did not give a usable answer/i)
+    expect(f.message).not.toMatch(/exhausted|models/i) // the server's internal wording stays out
+    expect(f.retry).toBe(true)
+  })
+
+  it('positive variants: a daily AI limit (503) is shown in the server\'s words — it says when it resets — and a retry will not help', () => {
+    const company = "Your company's daily AI allowance is used (4980/5000 Neurons). Resets in 6h 27m at midnight UTC."
+    expect(aiFailure(new ApiError(company, 503))).toEqual({ message: company, retry: false })
+    const service = "The service's daily AI limit is reached. Resets in 2h 0m at midnight UTC."
+    expect(aiFailure(new ApiError(service, 503))).toEqual({ message: service, retry: false })
+  })
+
+  it('positive variants: too many requests, and a server fault, can be tried again', () => {
+    expect(aiFailure(new ApiError('Rate limit exceeded', 429))).toMatchObject({ retry: true })
+    expect(aiFailure(new ApiError('Rate limit exceeded', 429)).message).toMatch(/wait a moment/i)
+    expect(aiFailure(new ApiError('Internal server error', 500))).toMatchObject({ retry: true })
+    expect(aiFailure(new ApiError('Bad gateway', 502)).message).toMatch(/server/i)
+  })
+
+  it('boundaries: an answer that will be the same next time is shown as the server said it, with no retry', () => {
+    const pending = 'This resume is still being processed — try again when it has finished'
+    expect(aiFailure(new ApiError(pending, 409))).toEqual({ message: pending, retry: false })
+    expect(aiFailure(new ApiError('Candidate not found', 404))).toMatchObject({ retry: false })
+    expect(aiFailure(new ApiError('Forbidden', 403))).toMatchObject({ retry: false })
+  })
+
+  it('invalid input: something that is not an API answer — the network failed — is a connection problem', () => {
+    for (const err of [new TypeError('Failed to fetch'), new Error('boom'), 'a string', null, undefined]) {
+      const f = aiFailure(err)
+      expect(f.message, String(err)).toMatch(/could not reach the server/i)
+      expect(f.retry, String(err)).toBe(true)
+    }
+  })
+
+  it('empty: an API answer with no message still says something', () => {
+    expect(aiFailure(new ApiError('', 409)).message.length).toBeGreaterThan(10)
+    expect(aiFailure(new ApiError('', 503)).message).toMatch(/did not give a usable answer/i)
   })
 })
