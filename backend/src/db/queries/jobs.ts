@@ -78,6 +78,8 @@ export async function listJobs(
 
   const total = countResult?.total ?? 0
 
+  // `j.id` last: jobs created at the same moment must keep one order, or two
+  // pages of the list could repeat a job or skip one (SYN-070).
   const rows = await db
     .prepare(
       `SELECT j.*, COUNT(c.id) as candidate_count
@@ -85,7 +87,7 @@ export async function listJobs(
        LEFT JOIN candidates c ON c.job_id = j.id AND c.${NOT_A_FAILED_UPLOAD}
        WHERE ${where}
        GROUP BY j.id
-       ORDER BY j.created_at DESC LIMIT ? OFFSET ?`
+       ORDER BY j.created_at DESC, j.id LIMIT ? OFFSET ?`
     )
     .bind(...params, limit, offset)
     .all<JobRow & { candidate_count: number }>()

@@ -75,7 +75,8 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
 ├── components/
 │   ├── ui/                   # ← design system. Reusable, no business logic, no hooks/queries.
 │   ├── shared/               # ← cross-role composites: Sidebar, Navigation,
-│   │                         #    CommandPalette, TweaksPanel, Logo, NotificationToast
+│   │                         #    CommandPalette, TweaksPanel, Logo, NotificationToast,
+│   │                         #    ListLoadError ("Could not load …" + Retry)
 │   ├── (auth)/ (recruiter)/ (interviewer)/    # screens, by role
 ├── hooks/queries/            # ← ALL data access. One file per domain.
 ├── context/AuthContext.tsx   # session only
@@ -88,6 +89,7 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
     ├── stages.ts             # the candidate stages, their names, filter options and badge tone (pure, tested)
     ├── candidate-display.ts  # a candidate row's state, display name and score — null until scored (pure, tested)
     ├── invitation.ts         # the schedule form's default message to the candidate + its length limit (pure, tested)
+    ├── paging.ts             # fetchAllPages(): loads a whole list from a paged endpoint, all or nothing (pure, tested)
     ├── upload-status.ts      # resume upload-row state transitions (pure, tested)
     ├── security-headers.ts   # CSP + framing/HSTS headers, applied by middleware.ts (pure, tested)
     ├── timezones.ts          # wall time in a chosen zone ↔ instant, zone picker options (pure, tested)
@@ -193,6 +195,14 @@ the server adds them. The form used to build a whole email locally — with a
 different subject and with the interviewer's notes in it — that was never sent,
 and rebuilt it on every field change, wiping the recruiter's edits (SYN-009).
 Do not re-create server-rendered text in a component; show its inputs.
+
+**A list shows all of it, or says it could not.** A screen that lists, counts,
+sorts or searches rows loads the whole list (`fetchAllPages()` in `@/lib/paging`,
+through a hook such as `useAllCandidates()`), never the API's first page as if
+it were everything (SYN-070). When the load fails, render
+`<ListLoadError what="…" onRetry={refetch}/>` from `components/shared/` — not
+the empty state, and not a count of 0. If an earlier complete list is still in
+hand, keep it on screen under the error.
 
 **A candidate's name and score go through `candidateDisplay()`** from
 `@/lib/candidate-display`. Never print `c.name` or `c.overall_score ?? 0` from

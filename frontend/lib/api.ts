@@ -53,10 +53,18 @@ export interface ApiCandidate {
   status: string; processing_status: string; created_at: string; updated_at: string
   /** Why processing failed, when processing_status is 'error'. */
   processing_error?: string | null
-  /** skill_matches is detail-endpoint only; score_attribution is on every candidate (list and detail). [] = scored before skill matching shipped. */
+  /** Detail endpoint only. [] = scored before skill matching shipped. */
   skill_matches?: ApiSkillMatch[]
   score_attribution?: ApiScoreAttribution | null
 }
+
+/**
+ * A candidate as a list returns it: what a list, a card or the pipeline board
+ * shows. The resume detail comes with `candidatesApi.get()` only — screens
+ * load whole lists, so a list row has to stay light (SYN-070).
+ */
+export type ApiCandidateSummary = Omit<ApiCandidate,
+  'professional_experience' | 'education_details' | 'certifications' | 'achievements' | 'ai_analysis' | 'skill_matches' | 'score_attribution'>
 
 /** A resume whose processing failed. Listed apart from candidates — it is not one (SYN-008). */
 export interface ApiFailedUpload {
@@ -69,7 +77,7 @@ export interface ApiFailedUpload {
   created_at: string
 }
 
-export interface CandidateList extends PaginatedData<ApiCandidate> {
+export interface CandidateList extends PaginatedData<ApiCandidateSummary> {
   /** `items` holds at most 50; `total` is the full count. */
   failed_uploads: { items: ApiFailedUpload[]; total: number }
 }

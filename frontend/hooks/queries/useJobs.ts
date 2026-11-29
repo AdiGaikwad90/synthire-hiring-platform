@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { jobsApi } from '@/lib/api'
+import { fetchAllPages } from '@/lib/paging'
 
 export const jobKeys = {
   all: ['jobs'] as const,
@@ -7,8 +8,16 @@ export const jobKeys = {
   detail: (id: string) => ['jobs', id] as const,
 }
 
+/**
+ * Every job, not the API's first page of 20: the candidates page, the pipeline
+ * filter and the upload job picker are built from this list, so a missing job
+ * hides its candidates too (SYN-070). 100 is the largest page `GET /api/jobs` accepts.
+ */
 export function useJobs(params?: Record<string, string>) {
-  return useQuery({ queryKey: jobKeys.list(params), queryFn: () => jobsApi.list(params) })
+  return useQuery({
+    queryKey: jobKeys.list(params),
+    queryFn: () => fetchAllPages((page) => jobsApi.list({ ...params, page: String(page), limit: '100' })),
+  })
 }
 
 export function useJob(id: string) {

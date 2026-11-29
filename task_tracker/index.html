@@ -385,14 +385,30 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P1",
    "area": "Candidates",
    "type": "Bug",
-   "status": "open",
+   "status": "in_progress",
    "found": "2026-11-16",
-   "updated": "2026-11-16",
+   "updated": "2026-11-29",
    "problem": "Every candidate list asks the API for one page of 20 and never asks for more, and there is no paging control. A job's 21st candidate is not on its candidates page, the all-candidates page or the pipeline board, and the job page's count reads 20. Found in the code; not yet seen on screen.",
    "where": "`frontend/hooks/queries/useCandidates.ts`, `frontend/components/(recruiter)/Candidates.tsx`, `PipelineKanban.tsx`, `backend/src/types/api.ts` (`listCandidatesSchema`)",
    "done_when": "Every candidate of a job can be reached from its list and the pipeline, and the counts shown match the API's total.",
    "pr": "",
    "source": "Found while fixing SYN-008"
+  },
+  {
+   "id": "SYN-072",
+   "num": 72,
+   "title": "Interview lists show only 20 interviews",
+   "priority": "P1",
+   "area": "Interviews",
+   "type": "Bug",
+   "status": "open",
+   "found": "2026-11-29",
+   "updated": "2026-11-29",
+   "problem": "The interview lists ask the API for one page of 20 (latest scheduled time first) and treat it as the whole list. With more than 20 interviews, today's interviews and overdue feedback drop off \"Your interviews\" and the Interviews page. Found by reading the code; not yet seen on screen.",
+   "where": "`frontend/hooks/queries/useInterviews.ts`, `frontend/components/(interviewer)/InterviewerHome.tsx`, `backend/src/routes/interviews.ts`, `backend/src/db/queries/interviews.ts`",
+   "done_when": "Every interview a user may see is on their list, and the list order ends in `id`.",
+   "pr": "",
+   "source": "Found while fixing SYN-070"
   },
   {
    "id": "SYN-010",
@@ -1324,6 +1340,14 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-29T10:50:00.000Z",
+   "text": "SYN-070 in progress: candidate lists, the pipeline and the job list now load every page; fix tested locally and waiting for review. New SYN-072: interview lists have the same 20-row cap.",
+   "ids": [
+    "SYN-070",
+    "SYN-072"
+   ]
+  },
   {
    "at": "2026-11-20T06:50:00.000Z",
    "text": "SYN-009 done: PR #11 merged and deployed. On production the recruiter edits the invitation message and the candidate receives exactly that text; role, time and link are added by the server.",

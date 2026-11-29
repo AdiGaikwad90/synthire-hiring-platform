@@ -3,20 +3,21 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/lib/icons";
 import { Modal, Button, Card, Badge, Avatar, ScoreRing, ScoreBar, ScorePill, StagePill, Slider, Toggle, Checkbox, SearchInput, AIPill, Select, useToast } from "@/components/ui";
-import { useCandidates, useUpdateCandidateStage } from "@/hooks/queries/useCandidates";
+import { useAllCandidates, useUpdateCandidateStage } from "@/hooks/queries/useCandidates";
 import { useJob, useJobs } from "@/hooks/queries/useJobs";
 import { useParams } from "next/navigation";
 import { ResumeBatchModal } from "./ResumeBatchModal";
-import type { ApiJob, ApiCandidate } from "@/lib/api";
+import type { ApiJob, ApiCandidateSummary } from "@/lib/api";
 import { candidateDisplay } from "@/lib/candidate-display";
 import { FailedUploads } from "./FailedUploads";
+import { ListLoadError } from "@/components/shared/ListLoadError";
 import { formatDate } from "@/lib/utils";
 import { STAGE_FILTER_OPTIONS, stageLabel, stageTone } from "@/lib/stages";
 
 const { useState: useS_c } = React;
 
 /** API candidate → what the card, the list row and the quick view render. */
-function toCard(c: ApiCandidate) {
+function toCard(c: ApiCandidateSummary) {
   return {
     ...c,
     ...candidateDisplay(c), // state, name, score (null until scored)
@@ -135,7 +136,7 @@ function JobCandidateSection({ job, search, stageFilter, onUpload, onViewJob }: 
   const [detailCand, setDetailCand] = useS_c<any>(null);
   const queryParams: Record<string, string> = { job_id: job.id };
   if (stageFilter) queryParams.status = stageFilter;
-  const { data, isLoading } = useCandidates(queryParams);
+  const { data, isLoading, isError, refetch } = useAllCandidates(queryParams);
   const updateStage = useUpdateCandidateStage();
   const candidates = data?.items ?? [];
   const filtered = search
@@ -158,7 +159,8 @@ function JobCandidateSection({ job, search, stageFilter, onUpload, onViewJob }: 
         </button>
         {job.department && <span className="small" style={{ color: "var(--muted)" }}>{job.department}</span>}
         <span className="small" style={{ color: "var(--muted)" }}>·</span>
-        <span className="small" style={{ color: "var(--muted)" }}>{candidates.length} candidate{candidates.length !== 1 ? "s" : ""}</span>
+        {/* No count until the list is in: "0 candidates" beside a list that failed to load would be false. */}
+        <span className="small" style={{ color: "var(--muted)" }}>{data ? `${candidates.length} candidate${candidates.length !== 1 ? "s" : ""}` : isError ? "Not loaded" : "…"}</span>
         <div style={{ flex: 1 }}/>
         <button className="tsLink small" onClick={onViewJob}>View all →</button>
         <Button variant="secondary" icon={<Icon.Upload size={13}/>} size="sm" onClick={onUpload}>
@@ -166,11 +168,16 @@ function JobCandidateSection({ job, search, stageFilter, onUpload, onViewJob }: 
         </Button>
       </div>
 
+      {/* A failed refresh keeps the last complete list on screen, under the error. */}
+      {isError && <ListLoadError what="these candidates" onRetry={() => refetch()}/>}
+
       {!search && <FailedUploads uploads={data?.failed_uploads}/>}
 
       {/* Cards or empty state */}
       {isLoading ? (
         <div style={{ padding: "20px 0", color: "var(--muted)", fontSize: 13 }}>Loading...</div>
+      ) : isError && candidates.length === 0 ? (
+        null
       ) : filtered.length === 0 ? (
         <div style={{
           border: "1px dashed var(--border)",
@@ -285,7 +292,7 @@ function CandidatesScoped({ jobId, hideUpload }: { jobId: string; hideUpload?: b
       min_score: filters.minOverall > 0 ? String(filters.minOverall) : undefined,
     }).filter(([, v]) => v !== undefined) as [string, string][]
   );
-  const { data: candidateData, isLoading: candidatesLoading } = useCandidates(candidateParams);
+  const { data: candidateData, isLoading: candidatesLoading, isError: candidatesError, refetch: reloadCandidates } = useAllCandidates(candidateParams);
   const rawCandidates = candidateData?.items ?? [];
 
   // Client-side filter by individual dimension scores
@@ -399,9 +406,11 @@ function CandidatesScoped({ jobId, hideUpload }: { jobId: string; hideUpload?: b
 
             {candidatesLoading && <div style={{ padding: 32, color: "var(--muted)" }}>Loading candidates...</div>}
 
+            {candidatesError && <ListLoadError what="the candidates" onRetry={() => reloadCandidates()}/>}
+
             <FailedUploads uploads={candidateData?.failed_uploads}/>
 
-            {!candidatesLoading && candidates.length === 0 && (
+            {!candidatesLoading && !candidatesError && candidates.length === 0 && (
               <div style={{ padding: "48px 0", textAlign: "center", color: "var(--muted)" }}>
                 <Icon.Users size={32} style={{ marginBottom: 12 }}/>
                 <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 6 }}>No candidates yet</div>

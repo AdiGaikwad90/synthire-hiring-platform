@@ -56,7 +56,8 @@ artifact page, which is no longer updated.
 | SYN-043 | P1 | Done | Security | Interviewers can change recruiter data |
 | SYN-058 | P1 | Done | Candidates | Resume and JD previews are blank in Safari |
 | SYN-060 | P1 | Done | Security | Production serves no security headers |
-| SYN-070 | P1 | Open | Candidates | Lists show only the first 20 candidates |
+| SYN-070 | P1 | In progress | Candidates | Lists show only the first 20 candidates |
+| SYN-072 | P1 | Open | Interviews | Interview lists show only 20 interviews |
 | SYN-010 | P2 | Open | Dashboard | Dashboard header and stat cards are hardcoded |
 | SYN-011 | P2 | Open | Dashboard | Dashboard AI Insights card is fake |
 | SYN-012 | P2 | Open | Dashboard | Dashboard funnel, time-to-hire and today's interviews carry fake labels |
@@ -230,12 +231,23 @@ artifact page, which is no longer updated.
 - **PR:** https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/3 (fixed with SYN-058) — merged 2026-10-25 as `e09a5e9`. Production `/login` and the `/dashboard` redirect now carry CSP (`frame-ancestors 'self'`, `connect-src` = production API), `X-Frame-Options: SAMEORIGIN`, HSTS, `nosniff`, `Referrer-Policy`, `Permissions-Policy`; the production login page in Safari shows no CSP violations and its API calls go through.
 
 ### SYN-070 · Lists show only the first 20 candidates
-**P1** · Candidates · Bug · Status: **Open** · Found 2026-11-16
+**P1** · Candidates · Bug · Status: **In progress** · Found 2026-11-16
 
 - **Problem:** Every candidate list asks the API for one page and never asks for more. `GET /api/candidates` returns 20 rows unless told otherwise (`limit` default 20, max 200), no screen sends `limit` or `page`, and there is no paging control. A job's 21st candidate (by score) is therefore not on the job's candidates page, the all-candidates page or the pipeline board, and the job page's "N candidates" reads 20. The sidebar count is right, because it uses the API's total. Found by reading the code; local data has no job with more than 20 candidates, so it has not been seen on screen.
 - **Where:** `frontend/hooks/queries/useCandidates.ts` (`useCandidates` passes its params through, none set `limit`), `frontend/components/(recruiter)/Candidates.tsx` (both lists, `totalCands = candidates.length`), `PipelineKanban.tsx`, `backend/src/types/api.ts` (`listCandidatesSchema`).
 - **Done when:** every candidate of a job can be reached from its list and from the pipeline (paging, "load more" or a full fetch), and the counts shown match the API's total.
+- **Fix (2026-11-29):** the job page, the all-candidates sections and the pipeline board load every page (`useAllCandidates()` → `fetchAllPages()` in `frontend/lib/paging.ts`, 200 rows a request, one after another, all or nothing); `useJobs()` does the same at 100, because the candidates page, the pipeline filter and the upload job picker are built from the job list and a 21st job hid its candidates too. The sidebar count, dashboard top 5 and command palette still ask for one page. On the API, both lists now end their sort with `id`, so pages never repeat or skip a row when scores or times tie, and a candidate list row is a summary (20 fields; the parsed resume, work history, education, analysis and score breakdown stay with `GET /api/candidates/:id`). A list that fails to load shows "Could not load …" with Retry (`ListLoadError`) in place of the empty state, keeps an earlier complete list on screen, and the section count reads "Not loaded", not 0.
+- **Tested:** 7 new integration tests for `GET /api/candidates` and 3 for `listJobs` (the tie-order and list-row tests failed before the fix), 11 unit tests for `fetchAllPages`. Local Chrome pass on a separate local test company (`syn070@synthire.test`: 24 jobs, one with 220 seeded candidates, one with 21): Jobs shows 24; the job page shows 220 cards and "220 candidates" in two requests (a 200-row page is 98 KB); sort and the minimum-score filter act on all of them; the all-candidates page shows 24 sections with "220" and "21" and search finds the lowest-ranked candidate; the pipeline shows 241 across its columns and a drag of that candidate is saved; one real upload (real Workers AI) took the lists to 221 without a reload; a simulated failure of page 2 showed the error with Retry and no partial list.
+- **Limits:** everything is loaded and rendered at once — fine into the low thousands of candidates per screen; beyond that the lists need server-side search, sort and paging per pipeline column. The command palette still searches 5 candidates (SYN-022). Interview lists have the same 20-row cap (SYN-072).
 - **Source:** found while fixing SYN-008.
+
+### SYN-072 · Interview lists show only 20 interviews
+**P1** · Interviews · Bug · Status: **Open** · Found 2026-11-29
+
+- **Problem:** `useInterviews()` asks `GET /api/interviews` for one page (20 rows, latest scheduled time first) and every screen treats it as the whole list. With more than 20 interviews, "Your interviews" (today, upcoming, pending feedback, past) and the recruiter's Interviews page are built from the 20 with the latest times only, so today's interviews and overdue feedback drop off as soon as 20 later ones exist. Found by reading the code; local data has fewer than 20 interviews, so it has not been seen on screen.
+- **Where:** `frontend/hooks/queries/useInterviews.ts`, `frontend/components/(interviewer)/InterviewerHome.tsx`, `backend/src/routes/interviews.ts` (`listInterviewsQuerySchema`, default 20, max 100), `backend/src/db/queries/interviews.ts` (`ORDER BY i.scheduled_at DESC`, no last sort key).
+- **Done when:** every interview a user may see is on their list (load every page with `fetchAllPages()`, or ask the API for the time range shown), and the list order ends in `id`.
+- **Source:** found while fixing SYN-070.
 
 ## P2
 

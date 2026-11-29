@@ -325,11 +325,27 @@ export interface FailedUpload {
   created_at: string
 }
 
+/**
+ * What a list row carries: everything a list, a card or the pipeline board
+ * shows. The parsed resume, work history, education, analysis and score
+ * breakdown stay with `GET /api/candidates/:id` — screens load whole lists,
+ * and those columns are most of a row's weight (SYN-070).
+ */
+const LIST_COLUMNS = [
+  'id', 'job_id', 'company_id', 'name', 'email', 'phone', 'location', 'resume_url', 'technical_skills',
+  'overall_score', 'semantic_score', 'skills_score', 'experience_score', 'education_score', 'achievements_score',
+  'status', 'processing_status', 'processing_error', 'created_at', 'updated_at',
+] as const satisfies readonly (keyof CandidateRow)[]
+
+export type CandidateSummary = Omit<Pick<CandidateRow, (typeof LIST_COLUMNS)[number]>, 'technical_skills'> & {
+  technical_skills: string[]
+}
+
 export async function listCandidates(
   db: D1Database,
   companyId: string,
   opts: { job_id?: string; status?: string; min_score?: number; page: number; limit: number }
-): Promise<{ items: ReturnType<typeof toCandidate>[]; total: number; failed_uploads: { items: FailedUpload[]; total: number } }> {
+): Promise<{ items: CandidateSummary[]; total: number; failed_uploads: { items: FailedUpload[]; total: number } }> {
   const { job_id, status, min_score, page, limit } = opts
   const offset = (page - 1) * limit
 
@@ -367,12 +383,19 @@ export async function listCandidates(
 
   const rows = await db
     .prepare(
-      `SELECT * FROM candidates WHERE ${where} ORDER BY overall_score DESC, created_at DESC LIMIT ? OFFSET ?`
+      // `id` last: rows that tie on score and time must keep one order, or two
+      // pages of the same list could repeat a row or skip one (SYN-070).
+      `SELECT ${LIST_COLUMNS.join(', ')} FROM candidates WHERE ${where}
+        ORDER BY overall_score DESC, created_at DESC, id LIMIT ? OFFSET ?`
     )
     .bind(...params, limit, offset)
-    .all<CandidateRow>()
+    .all<Pick<CandidateRow, (typeof LIST_COLUMNS)[number]>>()
 
-  const items = (rows.results ?? []).map(toCandidate)
+  const items = (rows.results ?? []).map((row) => {
+    let technical_skills: string[] = []
+    try { technical_skills = JSON.parse(row.technical_skills) } catch { technical_skills = [] }
+    return { ...row, technical_skills }
+  })
 
   // The name column holds a placeholder until the resume has been read.
   const failed = await db

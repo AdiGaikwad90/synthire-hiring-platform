@@ -3,6 +3,7 @@ import { candidatePollInterval, candidateListPollInterval } from '@/lib/scoring'
 import { uploadPollInterval } from '@/lib/upload-status'
 import { useQuery, useQueries, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { candidatesApi } from '@/lib/api'
+import { fetchAllPages } from '@/lib/paging'
 import { jobKeys } from './useJobs'
 
 export const candidateKeys = {
@@ -28,6 +29,23 @@ export function useCandidates(params?: Record<string, string>) {
     queryKey: candidateKeys.list(params),
     queryFn: () => candidatesApi.list(params),
     // Stays live while anything listed is still being processed (SYN-005).
+    refetchInterval: (query) => candidateListPollInterval(query.state.data?.items),
+  })
+}
+
+/** The largest page `GET /api/candidates` accepts (`listCandidatesSchema`, backend). */
+const CANDIDATES_PAGE_SIZE = '200'
+
+/**
+ * Every candidate that matches, not one page of them — for a screen that
+ * lists, counts, sorts or searches candidates (SYN-070). `useCandidates()`
+ * stays for a total or a "top few".
+ */
+export function useAllCandidates(params?: Record<string, string>) {
+  return useQuery({
+    queryKey: [...candidateKeys.list(params), 'all'] as const,
+    queryFn: () => fetchAllPages((page) =>
+      candidatesApi.list({ ...params, page: String(page), limit: CANDIDATES_PAGE_SIZE })),
     refetchInterval: (query) => candidateListPollInterval(query.state.data?.items),
   })
 }

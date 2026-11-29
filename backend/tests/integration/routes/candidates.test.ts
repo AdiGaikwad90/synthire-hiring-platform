@@ -164,3 +164,114 @@ describe('GET /api/candidates?status= — stage filter', () => {
     expect(await items(res)).toEqual([])
   })
 })
+
+/**
+ * SYN-070. Every candidate screen showed one page of 20 and never asked for
+ * more, so a job's 21st candidate could not be reached. The screens now load
+ * every page, which needs three things from this endpoint: pages that never
+ * repeat or skip a row, a total that counts everything, and rows light enough
+ * to load by the hundred.
+ */
+describe('GET /api/candidates — paging through the whole list (SYN-070)', () => {
+  type Row = Record<string, unknown> & { id: string }
+  type Page = { data: { items: Row[]; pagination: { total: number; page: number; limit: number } } }
+
+  const page = async (query: string) => {
+    const res = await SELF.fetch(`https://test.local/api/candidates${query}`, { headers: authHeader(token) })
+    return { status: res.status, body: (await res.json()) as Page }
+  }
+
+  /** `n` more candidates on the job, all with the same score and the same creation time. */
+  async function seedTied(n: number) {
+    const ids = [candidateId]
+    for (let i = 0; i < n; i++) ids.push(await insertCandidate(env.DB, companyId, jobId))
+    await env.DB.prepare("UPDATE candidates SET overall_score = 70, created_at = '2026-01-01 00:00:00' WHERE job_id = ?").bind(jobId).run()
+    return ids
+  }
+
+  it('happy path: walking the pages returns every candidate exactly once', async () => {
+    const ids = await seedTied(24) // 25 in all
+    const seen: string[] = []
+    for (const p of [1, 2, 3]) {
+      const { status, body } = await page(`?job_id=${jobId}&limit=10&page=${p}`)
+      expect(status).toBe(200)
+      expect(body.data.pagination.total).toBe(25)
+      seen.push(...body.data.items.map((c) => c.id))
+    }
+    expect(seen).toHaveLength(25)
+    expect(new Set(seen)).toEqual(new Set(ids))
+  })
+
+  it('boundaries: rows that tie on score and time come back in id order, whatever order they are stored in', async () => {
+    // Without a last sort key the order of tied rows is whatever the storage
+    // gives, and may differ from one page request to the next. Moving the first
+    // row to the end of the table makes storage order and id order disagree.
+    const ids = await seedTied(3)
+    await env.DB.prepare('UPDATE candidates SET rowid = rowid + 100000 WHERE id = ?').bind(ids[0]).run()
+
+    const { body } = await page(`?job_id=${jobId}`)
+    expect(body.data.items.map((c) => c.id)).toEqual([...ids].sort())
+  })
+
+  it('boundaries: the default page is 20, 200 is the largest page, and the total counts everything', async () => {
+    await seedTied(20) // 21 in all
+    const byDefault = await page(`?job_id=${jobId}`)
+    expect(byDefault.body.data.items).toHaveLength(20)
+    expect(byDefault.body.data.pagination.total).toBe(21)
+
+    const largest = await page(`?job_id=${jobId}&limit=200`)
+    expect(largest.status).toBe(200)
+    expect(largest.body.data.items).toHaveLength(21)
+  })
+
+  it('empty: a page past the end is empty and still reports the total', async () => {
+    const { status, body } = await page(`?job_id=${jobId}&page=5`)
+    expect(status).toBe(200)
+    expect(body.data.items).toEqual([])
+    expect(body.data.pagination.total).toBe(1)
+  })
+
+  it('invalid input: a page size over 200, page 0 and a page that is not a number are refused', async () => {
+    for (const bad of ['limit=201', 'page=0', 'page=abc', 'limit=1.5']) {
+      const res = await SELF.fetch(`https://test.local/api/candidates?${bad}`, { headers: authHeader(token) })
+      expect(res.status, bad).toBe(422)
+      const body = (await res.json()) as { success: boolean; details: { fieldErrors: Record<string, string[]> } }
+      expect(body.details.fieldErrors[bad.split('=')[0]]?.[0], bad).toBeTruthy()
+    }
+  })
+
+  it('positive variants: a list row carries what lists show and none of the resume detail', async () => {
+    await env.DB.prepare(
+      `UPDATE candidates SET email = 'dana@example.com', location = 'Pune', technical_skills = '["Go","SQL"]',
+              parsed_resume = '{"name":"Dana"}', professional_experience = '[{"company":"X"}]',
+              education_details = '[{"degree":"BSc"}]', certifications = '["AWS"]', achievements = '["Award"]',
+              ai_analysis = '{"summary":"x"}', score_attribution = ?, overall_score = 72, skills_score = 80
+        WHERE id = ?`,
+    ).bind(JSON.stringify(ATTRIBUTION), candidateId).run()
+
+    const row = (await page(`?job_id=${jobId}`)).body.data.items[0]
+    expect(row).toMatchObject({
+      id: candidateId, job_id: jobId, email: 'dana@example.com', location: 'Pune',
+      technical_skills: ['Go', 'SQL'], overall_score: 72, skills_score: 80,
+      status: 'new', processing_status: 'complete',
+    })
+    expect(row.created_at).toBeTruthy()
+    for (const heavy of ['parsed_resume', 'professional_experience', 'education_details', 'certifications', 'achievements', 'ai_analysis', 'score_attribution']) {
+      expect(row, `${heavy} belongs to the candidate page, not to a list row`).not.toHaveProperty(heavy)
+    }
+
+    // The candidate page still gets all of it.
+    const detail = ((await (await get(candidateId)).json()) as { data: Record<string, unknown> }).data
+    expect(detail.professional_experience).toEqual([{ company: 'X' }])
+    expect(detail.score_attribution).toEqual(ATTRIBUTION)
+  })
+
+  it('invalid input: a list row with unreadable stored skills lists no skills instead of failing', async () => {
+    await env.DB.prepare("UPDATE candidates SET technical_skills = '{not json' WHERE id = ?").bind(candidateId).run()
+    const { status, body } = await page(`?job_id=${jobId}`)
+    expect(status).toBe(200)
+    expect(body.data.items[0].technical_skills).toEqual([])
+  })
+
+  // Error contract (401, other company) is covered by the stage-filter block above and by role-scoping.test.ts.
+})

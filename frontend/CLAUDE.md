@@ -77,14 +77,16 @@ React Query v5. Cache keys, stale times, and invalidation live inside the hooks 
 
 | Hook file | Exports |
 |---|---|
-| `useJobs.ts` | `useJobs`, `useJob`, `useCreateJob`, `useUpdateJob` |
-| `useCandidates.ts` | `useCandidates`, `useCandidate`, `useUploadResume`, `useUploadProgress`, `useUpdateCandidateStage`, `useDeleteCandidate`, `useGenerateQuestions`, `useInterviewQuestions` |
+| `useJobs.ts` | `useJobs` (every job, all pages), `useJob`, `useCreateJob`, `useUpdateJob` |
+| `useCandidates.ts` | `useCandidates` (one page), `useAllCandidates` (every page), `useCandidate`, `useUploadResume`, `useUploadProgress`, `useUpdateCandidateStage`, `useDeleteCandidate`, `useGenerateQuestions`, `useInterviewQuestions` |
 | `useInterviews.ts` | `useInterviews`, `useInterview`, `useScheduleInterview`, `useSubmitFeedback`, `useInterviewFeedback` |
 | `useAnalytics.ts` | `useFunnel`, `useTimeToHire`, `useAnalyticsSummary`, `useActivity`, `useEmailStats` |
 | `useSettings.ts` | `useInterviewTypes` + create/update/delete |
 | `useEmail.ts` | `useEmailLogs`, `useEmailPreferences`, `useUpdateEmailPreferences` |
 
-`useActivity()` refetches every 30s. **`useCandidates()` re-checks every 10 s while any listed candidate is still being processed** and stops when all are finished or failed (`candidateListPollInterval()` in `lib/scoring.ts`) — so a list never needs a reload to show an upload's result, whoever uploaded it. A mutation that adds or changes candidates must also invalidate the job counts and `['analytics']`; `useUploadResume()` shows how. `useUpdateCandidateStage()` does an optimistic update with rollback on error — copy that pattern for any mutation needing instant feedback.
+**A screen that lists, counts, sorts or searches candidates uses `useAllCandidates()`**, which loads every page through `fetchAllPages()` (`lib/paging.ts`); `useCandidates()` returns one page of 20 and is only for a total or a "top few" (sidebar, dashboard, command palette). The lists used to show the first page as if it were everything, so a job's 21st candidate could not be reached (SYN-070). List rows are summaries (`ApiCandidateSummary`) — the resume detail comes from `useCandidate(id)`. A list that fails to load shows `ListLoadError` (with Retry), never the empty state.
+
+`useActivity()` refetches every 30s. **`useCandidates()` and `useAllCandidates()` re-check every 10 s while any listed candidate is still being processed** and stops when all are finished or failed (`candidateListPollInterval()` in `lib/scoring.ts`) — so a list never needs a reload to show an upload's result, whoever uploaded it. A mutation that adds or changes candidates must also invalidate the job counts and `['analytics']`; `useUploadResume()` shows how. `useUpdateCandidateStage()` does an optimistic update with rollback on error — copy that pattern for any mutation needing instant feedback.
 
 ---
 
@@ -106,11 +108,11 @@ Both long-running backend calls return a job id at 202 and are polled from the c
 | `/dashboard` | `Dashboard` | `useAnalyticsSummary`, `useFunnel`, `useActivity`, `useInterviews` |
 | `/jobs` | `Jobs` | `useJobs()` |
 | `/jobs/new` | `JobForm` | `useCreateJob()` |
-| `/jobs/[jobId]` | `Candidates` | `useCandidates({ job_id })` |
+| `/jobs/[jobId]` | `Candidates` | `useAllCandidates({ job_id })` |
 | `/jobs/[jobId]/edit` | `JobEditForm` | `useJob()` + `useUpdateJob()` |
-| `/candidates` | `Candidates` | `useCandidates()` |
+| `/candidates` | `Candidates` | `useJobs()` + `useAllCandidates({ job_id })` per job |
 | `/candidates/[candidateId]` | `CandidateDetail` | `useCandidate(id)` (incl. `skill_matches`, `score_attribution`), `useJob(job_id)` |
-| `/pipeline` | `PipelineKanban` | `useCandidates()` + `useUpdateCandidateStage()` |
+| `/pipeline` | `PipelineKanban` | `useAllCandidates()` + `useUpdateCandidateStage()` |
 | `/interviews` | `InterviewerHome` (reused by the recruiter route) | `useInterviews()` |
 | `/analytics` | `Analytics` | `useFunnel`, `useTimeToHire`, `useAnalyticsSummary` |
 | `/settings` | `Settings` | `useInterviewTypes()` |

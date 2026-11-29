@@ -3,7 +3,8 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/lib/icons";
 import { Avatar, Button, IconButton, ScorePill, SearchInput, Select } from "@/components/ui";
-import { useCandidates, useUpdateCandidateStage } from "@/hooks/queries/useCandidates";
+import { useAllCandidates, useUpdateCandidateStage } from "@/hooks/queries/useCandidates";
+import { ListLoadError } from "@/components/shared/ListLoadError";
 import { useJobs } from "@/hooks/queries/useJobs";
 import { candidateDisplay } from "@/lib/candidate-display";
 
@@ -33,7 +34,7 @@ function Pipeline() {
   const [showFilters, setShowFilters] = React.useState(false);
 
   const { data: jobsData } = useJobs();
-  const { data: candidateData } = useCandidates(selectedJob ? { job_id: selectedJob } : undefined);
+  const { data: candidateData, isError, refetch } = useAllCandidates(selectedJob ? { job_id: selectedJob } : undefined);
   const { mutate: updateStage } = useUpdateCandidateStage();
 
   const selectedJobTitle = React.useMemo(() => {
@@ -163,6 +164,12 @@ function Pipeline() {
               </button>
             </>
           )}
+        </div>
+      )}
+
+      {isError && (
+        <div style={{ padding: "0 24px" }}>
+          <ListLoadError what="the pipeline" onRetry={() => refetch()}/>
         </div>
       )}
 

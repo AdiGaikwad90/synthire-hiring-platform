@@ -120,3 +120,50 @@ describe('toJob — called directly', () => {
     expect(toJob(row).required_skills).toEqual([])
   })
 })
+
+/**
+ * SYN-070. The job list is now read page after page until it is complete —
+ * the candidates page, the pipeline filter and the upload job picker are built
+ * from it. Pages must therefore never repeat or skip a job.
+ */
+describe('listJobs — paging through the whole list (SYN-070)', () => {
+  /** `n` jobs created at the same moment, as a bulk import or a fast test would. */
+  async function seedTied(n: number) {
+    const ids: string[] = []
+    for (let i = 0; i < n; i++) ids.push((await createJob(env.DB, makeJobData(companyId, recruiterId, { title: `Job ${i}` }))).id)
+    await env.DB.prepare("UPDATE jobs SET created_at = '2026-01-01 00:00:00' WHERE company_id = ?").bind(companyId).run()
+    return ids
+  }
+
+  it('happy path: walking the pages returns every job exactly once, with the full total', async () => {
+    const ids = await seedTied(7)
+    const seen: string[] = []
+    for (const page of [1, 2, 3]) {
+      const res = await listJobs(env.DB, companyId, { page, limit: 3 })
+      expect(res.total).toBe(7)
+      seen.push(...res.items.map((j) => j.id))
+    }
+    expect(seen).toHaveLength(7)
+    expect(new Set(seen)).toEqual(new Set(ids))
+  })
+
+  it('boundaries: jobs created at the same moment come back in id order, whatever order they are stored in', async () => {
+    // Moving the first row to the end of the table makes storage order and id
+    // order disagree; without a last sort key the list follows storage.
+    const ids = await seedTied(3)
+    await env.DB.prepare('UPDATE jobs SET rowid = rowid + 100000 WHERE id = ?').bind(ids[0]).run()
+
+    const res = await listJobs(env.DB, companyId, { page: 1, limit: 20 })
+    expect(res.items.map((j) => j.id)).toEqual([...ids].sort())
+  })
+
+  it('empty: a page past the end is empty and still reports the total', async () => {
+    await seedTied(2)
+    const res = await listJobs(env.DB, companyId, { page: 4, limit: 20 })
+    expect(res.items).toEqual([])
+    expect(res.total).toBe(2)
+  })
+
+  // Invalid input and error contract: N/A here — page and limit are validated
+  // by listJobsSchema before this function is called.
+})
