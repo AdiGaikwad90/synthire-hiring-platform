@@ -222,7 +222,7 @@ export async function updateJob(
   return getJob(db, id, companyId)
 }
 
-// ── Delete job (soft delete) ──────────────────────────────────────────────────
+// ── Delete job  ──────────────────────────────────────────────────
 
 export type DeleteJobResult =
   | { deleted: true; jdUrl: string | null }

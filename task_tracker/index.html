@@ -548,7 +548,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "status": "in_progress",
    "found": "2026-10-24",
    "updated": "2026-11-29",
-   "problem": "The API supports deletion (and the queue purge works), but no hook or button calls it, so failed uploads and test jobs can't be cleaned up.",
+   "problem": "No button deletes a processed candidate, one stuck in processing, or a job, so test data can't be cleaned up. (Failed uploads got a Remove button with SYN-008.) The API has a delete endpoint for each, but the job one only closes the job.",
    "where": "`candidatesApi.delete` / `jobsApi.delete` in `frontend/lib/api.ts:359` and `:369` are unused.",
    "done_when": "recruiters can delete a candidate and a job with a confirmation step.",
    "pr": "",

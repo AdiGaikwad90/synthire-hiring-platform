@@ -433,7 +433,8 @@ export const jobsApi = {
   get: (id: string) => apiFetch<ApiJob>(`/api/jobs/${id}`),
   create: (data: unknown) => apiFetch<ApiJob>('/api/jobs', { method: 'POST', body: JSON.stringify(data) }),
   update: (id: string, data: unknown) => apiFetch<ApiJob>(`/api/jobs/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
-  delete: (id: string) => apiFetch<{ deleted: boolean }>(`/api/jobs/${id}`, { method: 'DELETE' }),
+  /** Refused with 409 while the job has candidates. To stop hiring and keep the history, set status to closed. */
+  delete: (id: string) => apiFetch<{ deleted: true; id: string }>(`/api/jobs/${id}`, { method: 'DELETE' }),
 }
 
 // Group: Candidates

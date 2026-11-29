@@ -123,7 +123,7 @@ function CandidateDetail({ candidateId }: { candidateId?: string }) {
             </div>
             {shown.state === "failed" ? (
               <div className="small" role="alert" style={{ color: "var(--danger)", overflowWrap: "anywhere" }}>
-                {apiCandidate.processing_error?.trim() || "Processing failed"} — remove it from the job&apos;s candidates page and upload the resume again.
+                {apiCandidate.processing_error?.trim() || "Processing failed"} — delete it here and upload the resume again.
               </div>
             ) : (
               <div className="small" style={{ color: "var(--muted)" }}>
@@ -158,7 +158,7 @@ function CandidateDetail({ candidateId }: { candidateId?: string }) {
             </>
           )}
           {/* Any state: a failed upload or a stuck one is exactly what needs removing. */}
-          {user?.role !== 'interviewer' && (
+          {user && user.role !== 'interviewer' && (
             <IconButton icon={<Icon.Trash size={15}/>} label="Delete candidate" onClick={() => { setDeleteError(null); setConfirmDelete(true); }} />
           )}
         </div>

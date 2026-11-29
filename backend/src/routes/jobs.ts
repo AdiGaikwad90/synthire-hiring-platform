@@ -322,7 +322,6 @@ router.patch('/:id', recruiterOnly, zv('json', updateJobSchema), async (c) => {
   return c.json(apiResponse({ ...job, jd_attached: jdUrl !== null }))
 })
 
-// DELETE /api/jobs/:id — soft delete (set status='closed')
 // DELETE /api/jobs/:id — delete a job that has no candidates (to stop hiring, set its status)
 router.delete('/:id', recruiterOnly, async (c) => {
   const user = c.get('user')

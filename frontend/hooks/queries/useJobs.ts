@@ -51,8 +51,11 @@ export function useDeleteJob() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => jobsApi.delete(id),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: jobKeys.all })
+    // Dropped on success, not refetched: Back must not show a job that is gone.
+    onSuccess: (_data, id) => qc.removeQueries({ queryKey: jobKeys.detail(id) }),
+    // Also on failure: "already deleted" or "has candidates" must leave the lists showing what is there.
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ['jobs', 'list'] })
       qc.invalidateQueries({ queryKey: ['analytics'] })
     },
   })
