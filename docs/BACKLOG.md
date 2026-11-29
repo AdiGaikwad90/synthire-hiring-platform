@@ -82,7 +82,7 @@ artifact page, which is no longer updated.
 | SYN-067 | P2 | In progress | Email | Email failures are invisible: logs carry no company |
 | SYN-071 | P2 | In progress | Scheduling | Notes for the interviewer are saved but never shown |
 | SYN-075 | P2 | In progress | Analytics | The time-to-hire trend runs backwards, and Analytics labels do not match their numbers |
-| SYN-076 | P2 | Open | Landing | The landing page promises speeds, customers, plans and integrations that do not exist |
+| SYN-076 | P2 | In progress | Landing | The landing page promises speeds, customers, plans and integrations that do not exist |
 | SYN-024 | P3 | Open | UX | Buttons that do nothing |
 | SYN-025 | P3 | Open | UX | Raw enum values shown to users |
 | SYN-026 | P3 | Open | UX | Some dates bypass the shared date formatters |
@@ -120,6 +120,7 @@ artifact page, which is no longer updated.
 | SYN-068 | P3 | Open | Auth | The API still accepts its access cookie as a login |
 | SYN-069 | P3 | Open | Jobs | The job page never shows its candidate count |
 | SYN-074 | P3 | Open | Settings | Interview round "Move up" / "Move down" do nothing; round messages claim success before the server answers |
+| SYN-077 | P3 | Open | Landing | The landing page does not fit a phone screen |
 
 ---
 
@@ -541,12 +542,17 @@ artifact page, which is no longer updated.
 - **PR:** [#37](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/37) — open, not merged.
 
 ### SYN-076 · The landing page promises speeds, customers, plans and integrations that do not exist
-**P2** · Landing · Fake content · Status: **Open** · Found 2026-11-29
+**P2** · Landing · Fake content · Status: **In progress** · Found 2026-11-29
 
 - **Problem:** The public landing page states as fact things the product does not do or have: "Score 1,000 resumes in 90 seconds" and "the top 5% in the first minute" (a resume takes about 40 s and five run at a time); filtering by "certifications, even open-source contributions" and "every score links back to the resume line"; an "offer" step; a quotation attributed to a named person at a real company and an "average customer rating"; a "14-day trial" and two priced plans with limits ("500 AI screens / mo", "Slack, Greenhouse, Ashby") although there is no billing, no plan and no integration; footer links (Docs, API, Changelog, Careers …) and a newsletter form that go nowhere.
 - **Where:** `frontend/components/(auth)/Landing.tsx`.
 - **Done when:** every statement on the page is true of the product, or is removed; nothing is attributed to a real person or company without their consent.
 - **Source:** found by the claim check of SYN-020.
+- **Fix (2026-11-30):** the page now says only what the product does. Removed: the "10× faster" headline and every figure (1,000 resumes in 90 seconds, top 5%, 70%, 500+, 2.1M, 4.9/5), the "Trusted by" row of real company names, the quotation and its named author, the trial, the two priced plans with their limits and integrations, the "SOC 2 Type II · GDPR compliant" line, the "New · Resume Breakdown 2.0" banner, the "Watch demo" and "Learn more" buttons (each only showed "coming soon"), the nav and footer links to `#`, the social buttons and the newsletter form. What is left is a headline, three features worded from what is built (resumes as PDF or Word scored on four dimensions with weights the recruiter sets; a verdict per skill and a score breakdown; pipeline, interview rounds, scheduling by time zone, feedback, questions aimed at the gaps), a closing call to sign up, and a footer with two working links. The illustration is marked "Example", its made-up candidates no longer carry real company names, and it is hidden from assistive technology. The CSS of the removed sections is deleted.
+- **Also fixed — nobody signed out could read the page:** the session check that runs on every page failed for a visitor with no account, and its failure sent the browser to `/login`, because `/` was not among the public pages. The landing page flashed and was replaced by the login form. `/` is now public for that check (matched exactly, so protected pages still redirect).
+- **Tested:** 5 tests read the page's source (`frontend/tests/landing.test.ts`; 4 failed before): none of the retired claims, no real company, no dead link, every button has a handler, sign-up and sign-in are still linked. 2 tests for the redirect (`frontend/tests/api.test.ts`; 1 failed before): a failed session check on `/` does not navigate, and on `/jobs` it still does. Live, local app in Chrome, in a signed-out browser window: the page stayed on `/`; each of the five buttons and two footer links went to `/login` or `/signup`; `/dashboard` still redirected to `/login`.
+- **Limits:** the test can keep old claims out, but cannot tell whether a new sentence is true. The page has no Terms or Privacy link because those pages do not exist (SYN-053). The page does not fit a phone screen (SYN-077; it did not before either).
+- **PR:** pending.
 
 ## P3
 
@@ -828,6 +834,15 @@ artifact page, which is no longer updated.
 - **Done when:** the move buttons change the order and the order survives a reload (or the buttons are removed), and each message is shown only after the server confirms, with the error shown on failure.
 - **Source:** found while fixing SYN-018.
 
+
+---
+### SYN-077 · The landing page does not fit a phone screen
+**P3** · Landing · Cosmetic · Status: **Open** · Found 2026-11-30
+
+- **Problem:** At a phone width (390 px) the hero illustration lies over the headline and the text, the headline breaks into six lines, and the feature cards stay in three narrow columns. The stylesheet has no rule for narrow screens on this page.
+- **Where:** `frontend/app/globals.css` (`.tsLanding-*`, `.tsHeroVis`), `frontend/components/(auth)/Landing.tsx`.
+- **Done when:** at 390 px wide the page reads top to bottom with nothing overlapping: the illustration is below the text or hidden, and the feature cards are one column.
+- **Source:** found during the live check of SYN-076. Not caused by it: the layout rules are unchanged.
 ---
 
 ## Imported from production-readiness.md (2026-10-25)

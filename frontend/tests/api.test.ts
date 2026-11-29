@@ -237,6 +237,27 @@ describe('apiFetch — session expiry while already on an auth page (regression)
     })
   }
 
+  // SYN-076: the landing page is public. A visitor with no account was sent to
+  // /login the moment the session probe failed, so nobody signed out could read it.
+  it('does NOT navigate away from the landing page', async () => {
+    setPathname('/')
+    deadSession()
+
+    await expect(apiFetch('/api/auth/me')).rejects.toMatchObject({ status: 401 })
+    expect(redirectedTo, 'a signed-out visitor could never read the landing page').toBeNull()
+  })
+
+  // "/" is matched exactly: every path starts with it, and a prefix match would
+  // switch the redirect off everywhere.
+  it('DOES still navigate from a protected page whose path merely starts with "/"', async () => {
+    setPathname('/jobs')
+    setToken('stale')
+    deadSession()
+
+    await expect(apiFetch('/api/auth/me')).rejects.toMatchObject({ status: 401 })
+    expect(redirectedTo).toBe('/login')
+  })
+
   it('still clears the stale token even though it does not navigate', async () => {
     setPathname('/login')
     setToken('stale')

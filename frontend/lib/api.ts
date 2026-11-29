@@ -313,7 +313,10 @@ const AUTH_PAGES = ['/login', '/signup', '/invite/', '/forgot-password', '/reset
 
 function isLoginPage(): boolean {
   if (typeof window === 'undefined') return false
-  return AUTH_PAGES.some((p) => window.location.pathname.startsWith(p))
+  const { pathname } = window.location
+  // "/" is the public landing page, matched exactly (every path starts with it).
+  // Without it a signed-out visitor was sent to /login before reading it (SYN-076).
+  return pathname === '/' || AUTH_PAGES.some((p) => pathname.startsWith(p))
 }
 
 // ── apiFetch ──────────────────────────────────────────────────────────────────
