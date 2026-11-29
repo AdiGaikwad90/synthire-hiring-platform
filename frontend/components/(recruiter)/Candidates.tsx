@@ -54,7 +54,7 @@ function CandidatesGlobal() {
   const [jobFilter, setJobFilter] = useS_c("");
   const [showUpload, setShowUpload] = useS_c(false);
   const [uploadJobId, setUploadJobId] = useS_c("");
-  const { data: jobsData, isLoading } = useJobs();
+  const { data: jobsData, isLoading, isError: jobsError, refetch: reloadJobs } = useJobs();
   const jobs = jobsData?.items ?? [];
 
   const jobOptions = [
@@ -63,6 +63,8 @@ function CandidatesGlobal() {
   ];
 
   if (isLoading) return <div className="tsPage"><div style={{ padding: 32, color: "var(--muted)" }}>Loading...</div></div>;
+  // Nothing to show at all: "No jobs yet" would be false.
+  if (jobsError && !jobsData) return <div className="tsPage"><div style={{ padding: 32 }}><ListLoadError what="the jobs" onRetry={() => reloadJobs()}/></div></div>;
 
   return (
     <div className="tsPage">
@@ -343,7 +345,10 @@ function CandidatesScoped({ jobId, hideUpload }: { jobId: string; hideUpload?: b
                 <div style={{ borderTop: "1px solid var(--border)", margin: "4px 0" }}/>
                 <div>
                   <div className="tiny" style={{ marginBottom: 8 }}>Candidates</div>
-                  <PipeMini label="Total" count={totalCands} max={Math.max(totalCands, 1)} color="var(--stage-new)"/>
+                  {/* No count until the list is in: "0" beside a failed load would be false. */}
+                  {candidateData
+                    ? <PipeMini label="Total" count={totalCands} max={Math.max(totalCands, 1)} color="var(--stage-new)"/>
+                    : <span className="small" style={{ color: "var(--muted)" }}>{candidatesError ? "Not loaded" : "…"}</span>}
                 </div>
                 {job.required_skills?.length > 0 && (
                   <div>
@@ -373,7 +378,7 @@ function CandidatesScoped({ jobId, hideUpload }: { jobId: string; hideUpload?: b
             <div className="tsCands-toolbar">
               <div>
                 <div style={{ fontSize: 13.5, fontWeight: 500 }}>
-                  {candidatesLoading ? "…" : totalCands} candidates
+                  {candidateData ? `${totalCands} candidates` : candidatesError ? "Not loaded" : "…"}
                 </div>
                 <div className="small" style={{ color: "var(--muted)" }}>
                   {sortBy === "overall" ? "Sorted by overall score" : sortBy === "skills" ? "Sorted by skills match" : sortBy === "experience" ? "Sorted by experience" : sortBy === "education" ? "Sorted by education" : sortBy === "achievements" ? "Sorted by achievements" : sortBy === "recent" ? "Most recently applied" : "Sorted by overall score"}

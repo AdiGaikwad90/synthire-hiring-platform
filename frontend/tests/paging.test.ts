@@ -107,6 +107,15 @@ describe('fetchAllPages — invalid input and error contract', () => {
     expect(fetchPage).toHaveBeenCalledTimes(2)
   })
 
+  it('stops when the server ignores the page number and keeps sending the same rows', async () => {
+    const fetchPage = vi.fn(async (page: number) => ({
+      items: rows(SIZE),
+      pagination: { total: 9999, page, limit: SIZE, pages: 50, has_more: true },
+    }))
+    expect((await fetchAllPages(fetchPage)).items).toHaveLength(SIZE)
+    expect(fetchPage).toHaveBeenCalledTimes(2)
+  })
+
   it('fails as a whole when one page fails — never a partial list that looks complete', async () => {
     const ok = endpoint(rows(450))
     const fetchPage = (page: number) => (page === 2 ? Promise.reject(new Error('HTTP 429')) : ok(page))

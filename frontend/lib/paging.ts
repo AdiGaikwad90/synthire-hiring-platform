@@ -7,7 +7,8 @@ import type { PaginatedData } from './api'
  *
  * A row that moves between pages while the list loads is kept once. One failed
  * page fails the whole load — a screen must never show part of a list as all
- * of it (SYN-070).
+ * of it (SYN-070). A row removed elsewhere in the middle of a load can push
+ * one later row past the walk; the next refresh brings it back.
  *
  * ponytail: loads everything, one page after another. Fine into the low
  * thousands of rows; past that the list needs server-side search, sort and
@@ -20,11 +21,14 @@ export async function fetchAllPages<T extends { id: string }, P extends Paginate
   const byId = new Map(first.items.map((row) => [row.id, row]))
   let last = first
 
-  // An empty page ends the walk whatever has_more says: rows can be removed
-  // while it runs, and a loop must not depend on the server's arithmetic.
-  for (let page = 2; last.pagination.has_more && last.items.length > 0; page++) {
+  // A page that brings nothing new ends the walk whatever has_more says: rows
+  // can be removed while it runs, a server can ignore `page`, and a loop must
+  // not depend on the server's arithmetic.
+  for (let page = 2, grew = true; last.pagination.has_more && grew; page++) {
+    const before = byId.size
     last = await fetchPage(page)
     for (const row of last.items) if (!byId.has(row.id)) byId.set(row.id, row)
+    grew = byId.size > before
   }
 
   return {

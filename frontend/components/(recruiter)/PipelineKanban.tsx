@@ -101,7 +101,7 @@ function Pipeline() {
             {selectedJobTitle ? `${selectedJobTitle} · Pipeline` : "Pipeline"}
           </div>
           <div className="small" style={{ color: "var(--muted)" }}>
-            {totalVisible} candidate{totalVisible !== 1 ? "s" : ""} · drag cards between stages
+            {candidateData ? `${totalVisible} candidate${totalVisible !== 1 ? "s" : ""}` : isError ? "Not loaded" : "…"} · drag cards between stages
           </div>
         </div>
         <div style={{ flex: 1 }}/>

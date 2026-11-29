@@ -8,6 +8,7 @@ import { ResumeBatchModal } from "./ResumeBatchModal";
 import { Candidates } from "./Candidates";
 import type { ApiJob } from "@/lib/api";
 import { formatDate } from "@/lib/utils";
+import { ListLoadError } from "@/components/shared/ListLoadError";
 
 const { useState: useS_jobs, useEffect, useRef } = React;
 
@@ -83,7 +84,7 @@ function Jobs() {
   const [search, setSearch] = useS_jobs("");
   const [view, setView] = useS_jobs("table");
 
-  const { data, isLoading } = useJobs();
+  const { data, isLoading, isError, refetch } = useJobs();
   const updateJob = useUpdateJob();
 
   const handleStatusChange = (jobId: string, status: string) => {
@@ -99,6 +100,8 @@ function Jobs() {
   );
 
   if (isLoading) return <div className="tsPage"><div style={{padding:32,color:'var(--muted)'}}>Loading jobs...</div></div>;
+  // Nothing to show at all: an empty table would read as "no jobs".
+  if (isError && !data) return <div className="tsPage"><div style={{ padding: 32 }}><ListLoadError what="the jobs" onRetry={() => refetch()}/></div></div>;
 
   return (
     <div className="tsPage">
