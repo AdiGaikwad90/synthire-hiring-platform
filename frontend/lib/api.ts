@@ -281,7 +281,7 @@ async function doRefreshOnce(): Promise<void> {
  * because /login carries a ?from= query string.
  */
 // /invite/: the invitee has no account yet (SYN-003) — the form must stay.
-const AUTH_PAGES = ['/login', '/signup', '/invite/']
+const AUTH_PAGES = ['/login', '/signup', '/invite/', '/forgot-password', '/reset-password/']
 
 function isLoginPage(): boolean {
   if (typeof window === 'undefined') return false
@@ -431,6 +431,15 @@ export const authApi = {
     apiFetch<{ user: StoredUser; token?: string }>('/api/auth/accept-invite', {
       method: 'POST', body: JSON.stringify({ token, name, password })
     }),
+  /** Asks for a reset link. The answer is the same for every address — it never says whether an account exists. */
+  requestPasswordReset: (email: string) =>
+    apiFetch<{ message: string }>('/api/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) }),
+  /** Whether a reset link can still be used, and for which account. The token goes in the body, never in a URL sent to the API. */
+  checkPasswordReset: (token: string) =>
+    apiFetch<{ email: string }>('/api/auth/reset-password/check', { method: 'POST', body: JSON.stringify({ token }) }),
+  /** Sets the new password. Creates no session: the user signs in with it next. */
+  resetPassword: (token: string, password: string) =>
+    apiFetch<{ message: string }>('/api/auth/reset-password', { method: 'POST', body: JSON.stringify({ token, password }) }),
 }
 
 // Group: Team (recruiter and admin)

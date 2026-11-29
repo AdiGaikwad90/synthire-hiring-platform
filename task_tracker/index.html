@@ -673,11 +673,11 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P2",
    "area": "Auth",
    "type": "Gap",
-   "status": "open",
+   "status": "in_progress",
    "found": "2026-10-25",
-   "updated": "2026-10-25",
+   "updated": "2026-11-29",
    "problem": "\"Forgot?\" on the login page only shows a \"Password reset coming soon\" toast and the backend has no reset route, so a user who forgets their password is locked out for good.",
-   "where": "`frontend/components/(auth)/LoginForm.tsx:127`, `backend/src/routes/auth.ts`.",
+   "where": "`frontend/components/(auth)/LoginForm.tsx:127` (before the fix), `backend/src/routes/auth.ts`.",
    "done_when": "a user can request an emailed, single-use, expiring reset link and set a new password (delivery depends on SYN-004).",
    "pr": "",
    "source": "production-readiness B1, B10."
@@ -1404,6 +1404,14 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-29T17:18:00.000Z",
+   "text": "SYN-045 in progress: a forgotten password can be reset with an emailed single-use link that lasts an hour; the reset signs every session out; waiting for review. SYN-044: PR #30 opened.",
+   "ids": [
+    "SYN-045",
+    "SYN-044"
+   ]
+  },
   {
    "at": "2026-11-29T17:02:00.000Z",
    "text": "SYN-044 in progress: a resume is fenced as data in the parse and scoring prompts; a resume that told the AI to score it 100 went from 85% to 20–28% (clean: 20–23%) and the attempt is shown as a concern; waiting for review. SYN-022: PR #28, SYN-023: PR #29 opened.",

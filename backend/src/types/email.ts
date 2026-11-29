@@ -5,6 +5,7 @@ export type EmailType =
   | 'feedback_reminder'
   | 'interview_reminder'
   | 'team_invite'
+  | 'password_reset'
 
 export interface MagicLinkTemplateData {
   interviewId: string
@@ -83,6 +84,7 @@ export type TemplateData =
   | FeedbackReminderTemplateData
   | InterviewReminderTemplateData
   | TeamInviteTemplateData
+  | PasswordResetTemplateData
 
 /** SYN-003 — an invitation to join a company. `inviteUrl` carries the one-time token. */
 export interface TeamInviteTemplateData {
@@ -94,4 +96,11 @@ export interface TeamInviteTemplateData {
   expiresInDays: number
   /** Set when the invitation comes from scheduling an interview with this person: what they are asked to do. */
   interview?: { candidateName: string; jobTitle: string; scheduledAt: string; timeZone?: string | null; durationMinutes: number }
+}
+
+/** SYN-045 — a link to choose a new password. `resetUrl` carries the one-time token. */
+export interface PasswordResetTemplateData {
+  resetUrl: string
+  name: string
+  expiresInMinutes: number
 }

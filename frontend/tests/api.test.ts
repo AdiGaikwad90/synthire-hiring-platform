@@ -224,6 +224,19 @@ describe('apiFetch — session expiry while already on an auth page (regression)
     expect(redirectedTo, 'the invitee would lose the accept form').toBeNull()
   })
 
+  // SYN-045: the same for someone who forgot their password — they are signed
+  // out by definition, and the reset pages must stay on screen.
+  for (const page of ['/forgot-password', '/reset-password/some-token']) {
+    it(`does NOT navigate away from ${page}`, async () => {
+      setPathname(page)
+      setToken('stale')
+      deadSession()
+
+      await expect(apiFetch('/api/auth/me')).rejects.toMatchObject({ status: 401 })
+      expect(redirectedTo, 'the reset form would be taken away').toBeNull()
+    })
+  }
+
   it('still clears the stale token even though it does not navigate', async () => {
     setPathname('/login')
     setToken('stale')

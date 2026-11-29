@@ -74,7 +74,7 @@ artifact page, which is no longer updated.
 | SYN-022 | P2 | In progress | Search | Search only finds 5 candidates and 3 jobs |
 | SYN-023 | P2 | In progress | Interviews | Feedback "avg score" counts unrated categories as zero |
 | SYN-044 | P2 | In progress | AI | Resume text can steer parsing and scoring |
-| SYN-045 | P2 | Open | Auth | No password reset |
+| SYN-045 | P2 | In progress | Auth | No password reset |
 | SYN-046 | P2 | Open | AI | All companies share one daily AI budget |
 | SYN-047 | P2 | Open | Observability | Production errors are invisible |
 | SYN-059 | P2 | Open | AI | AI question generation fails silently |
@@ -450,12 +450,16 @@ artifact page, which is no longer updated.
 - **PR:** [#30](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/30) — open, not merged.
 
 ### SYN-045 · No password reset
-**P2** · Auth · Gap · Status: **Open** · Found 2026-10-25
+**P2** · Auth · Gap · Status: **In progress** · Found 2026-10-25
 
 - **Problem:** "Forgot?" on the login page only shows a "Password reset coming soon" toast and the backend has no reset route, so a user who forgets their password is locked out for good.
-- **Where:** `frontend/components/(auth)/LoginForm.tsx:127`, `backend/src/routes/auth.ts`.
+- **Where:** `frontend/components/(auth)/LoginForm.tsx:127` (before the fix), `backend/src/routes/auth.ts`.
 - **Done when:** a user can request an emailed, single-use, expiring reset link and set a new password (delivery depends on SYN-004).
 - **Source:** production-readiness B1, B10.
+- **Fix (2026-11-29):** "Forgot?" on the login page opens `/forgot-password`. The user enters an address and always gets the same answer — the screen never says whether the address has an account. An address with an account is emailed a link, `/reset-password/<token>`, that works once and for 60 minutes; only the hash of the token is stored, and the link is cut out of the queued email once that email is sent. Asking again replaces the link; an address can ask three times an hour. The reset page checks the link before a password is typed, takes the new password twice (8 characters or more), changes it, signs every session of the account out, and sends the user to the login page with "Your password has been changed." No session starts on the reset page. New: migration `0013_password_resets.sql`, three public routes (`POST /api/auth/forgot-password`, `/reset-password/check`, `/reset-password`), the `password_reset` email.
+- **Tested:** 20 integration tests (`password-reset.test.ts`): the link and its hash, case and spaces in the address, a second request replacing the first, the hourly limit, an unknown address answered the same with nothing stored, invalid addresses; check — valid, unknown (404), expired and used (410); reset — new password signs in and the old does not, the link is spent, earlier refresh tokens stop working, another user is untouched, 7 and 8 characters, an expired or replaced link changes nothing, two uses at the same moment (exactly one wins); the link gone from the email queue after sending; the email escapes the name and refuses a non-https link. All 20 failed before the change. Two frontend tests keep the reset pages on screen for a signed-out visitor. Live, local app in Chrome, a new local account: the full path — "Forgot?", the same "Check your email" for an unknown and a known address, one stored row holding only a 64-character hash, the reset page naming the account, Submit off for a short or mismatched password, the notice on the login page, the old password refused, the new one signing in, the used link and an invented link refused. The token appeared in no line of the API log.
+- **Limits:** the email is not sent locally (the queue's cron does not run in `wrangler dev`; the link was read from the local queue) and production delivery was not tried. The answer is the same for every address, but a known one takes a few database writes longer — and signup still says "Email already registered", so addresses can be checked there. Access tokens issued before the reset work until they expire (15 minutes at most). No "your password was changed" email is sent. The token is in the frontend page's URL (as an invitation's is), so it can reach the frontend host's access log and the browser history. The hourly limit is per address, not per sender.
+- **PR:** pending.
 
 ### SYN-046 · All companies share one daily AI budget
 **P2** · AI · Gap · Status: **Open** · Found 2026-10-25

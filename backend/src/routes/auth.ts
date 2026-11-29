@@ -5,6 +5,7 @@ import { hash, compare } from 'bcryptjs'
 import type { Env } from '../types/bindings'
 import { loginSchema, signupSchema, apiResponse, AppError, zv } from '../types/api'
 import { findInvitationByTokenHash, invitationProblem } from '../db/queries/invitations'
+import { queueEmail } from '../db/queries/email'
 import {
   signToken,
   authMiddleware,
@@ -220,6 +221,112 @@ router.post('/accept-invite', zv('json', acceptInviteSchema), async (c) => {
     }),
     201
   )
+})
+
+// ── Password reset (SYN-045) — public: the token in the link is the credential ─
+
+/** How long a reset link works. */
+const RESET_EXPIRY_MINUTES = 60
+/** Links one address can ask for in RESET_WINDOW_SECONDS — keeps the form from being an email cannon. */
+const RESET_MAX_REQUESTS = 3
+const RESET_WINDOW_SECONDS = 3600
+/** One answer for every address, so the form does not say which ones have accounts. */
+const RESET_REQUESTED = { message: 'If that address has an account, a link to reset its password is on the way.' }
+
+const forgotPasswordSchema = z.object({ email: z.string().trim().email().max(254) })
+const resetTokenSchema = z.object({ token: z.string().min(1).max(200) })
+const resetPasswordSchema = resetTokenSchema.extend({ password: z.string().min(8).max(200) })
+
+/** The reset a link points at: 404 if nobody issued it (or a newer link replaced it), 410 if it is spent or expired. */
+async function usableReset(db: Env['DB'], token: string) {
+  const row = await db
+    .prepare(
+      `SELECT pr.id, pr.user_id, pr.expires_at, pr.used_at, u.email
+         FROM password_resets pr JOIN users u ON u.id = pr.user_id
+        WHERE pr.token_hash = ?`,
+    )
+    .bind(await hashToken(token))
+    .first<{ id: string; user_id: string; expires_at: string; used_at: string | null; email: string }>()
+  if (!row) throw new AppError('This reset link is not valid. Ask for a new one.', 404)
+  if (row.used_at) throw new AppError('This reset link has already been used. Ask for a new one.', 410)
+  if (Date.parse(row.expires_at) <= Date.now()) throw new AppError('This reset link has expired. Ask for a new one.', 410)
+  return row
+}
+
+// POST /api/auth/forgot-password — email a reset link, if the address has an account
+router.post('/forgot-password', zv('json', forgotPasswordSchema), async (c) => {
+  const email = c.req.valid('json').email.toLowerCase()
+  const db = c.env.DB
+
+  // Counted for every address, known or not, and never reported: over the
+  // limit the answer is the same and nothing is sent.
+  const key = `rl:reset:${email}`
+  const asked = parseInt((await c.env.KV_CACHE.get(key)) ?? '0', 10) || 0
+  if (asked >= RESET_MAX_REQUESTS) return c.json(apiResponse(RESET_REQUESTED))
+  await c.env.KV_CACHE.put(key, String(asked + 1), { expirationTtl: RESET_WINDOW_SECONDS })
+
+  const user = await findUserByEmail(db, email)
+  if (user) {
+    const token = generateRefreshToken()
+    const now = Date.now()
+    // One link per user: a new one replaces the old, and an email for the old
+    // one that has not gone out yet would carry a link that no longer works.
+    await db.batch([
+      db.prepare('DELETE FROM password_resets WHERE user_id = ?').bind(user.id),
+      db.prepare('INSERT INTO password_resets (id, user_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?)')
+        .bind(nanoid(), user.id, await hashToken(token), new Date(now).toISOString(), new Date(now + RESET_EXPIRY_MINUTES * 60_000).toISOString()),
+      db.prepare("DELETE FROM email_queue WHERE status = 'pending' AND email_type = 'password_reset' AND recipient_email = ?").bind(user.email),
+    ])
+    await queueEmail(db, {
+      recipientEmail: user.email,
+      emailType: 'password_reset',
+      templateData: {
+        resetUrl: `${c.env.FRONTEND_ORIGIN.replace(/\/+$/, '')}/reset-password/${token}`,
+        name: user.name,
+        expiresInMinutes: RESET_EXPIRY_MINUTES,
+      },
+    })
+  }
+
+  return c.json(apiResponse(RESET_REQUESTED))
+})
+
+// POST /api/auth/reset-password/check — what the reset page shows before a password is typed.
+// The token travels in the body, not the path, so it never reaches the request log.
+router.post('/reset-password/check', zv('json', resetTokenSchema), async (c) => {
+  const reset = await usableReset(c.env.DB, c.req.valid('json').token)
+  return c.json(apiResponse({ email: reset.email }))
+})
+
+// POST /api/auth/reset-password — set the new password and sign every session out
+router.post('/reset-password', zv('json', resetPasswordSchema), async (c) => {
+  const { token, password } = c.req.valid('json')
+  const db = c.env.DB
+  const reset = await usableReset(db, token)
+
+  const passwordHash = await hash(password, 10)
+  const now = new Date()
+  // One transaction, and the two later statements depend on the first one
+  // having claimed the link. Hashing above takes long enough for the link to
+  // be used, replaced or to expire meanwhile: the claim re-checks all of it.
+  // The claim is a value of this request alone — a timestamp could be shared by
+  // two requests in the same millisecond, and both would then change the password.
+  const claim = nanoid()
+  const claimedBy = 'EXISTS (SELECT 1 FROM password_resets WHERE id = ? AND claim = ?)'
+  const [claimed] = await db.batch([
+    db.prepare('UPDATE password_resets SET used_at = ?, claim = ? WHERE id = ? AND token_hash = ? AND used_at IS NULL AND expires_at > ?')
+      .bind(now.toISOString(), claim, reset.id, await hashToken(token), now.toISOString()),
+    db.prepare(`UPDATE users SET password_hash = ? WHERE id = ? AND ${claimedBy}`).bind(passwordHash, reset.user_id, reset.id, claim),
+    // Whoever knew the old password — or held a session — is signed out.
+    db.prepare(`UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL AND ${claimedBy}`)
+      .bind(Math.floor(now.getTime() / 1000), reset.user_id, reset.id, claim),
+  ])
+
+  if ((claimed.meta?.changes ?? 0) === 0) {
+    throw new AppError('This reset link can no longer be used. Ask for a new one.', 410)
+  }
+
+  return c.json(apiResponse({ message: 'Your password has been changed. Sign in with the new one.' }))
 })
 
 // ── POST /api/auth/login ──────────────────────────────────────────────────────

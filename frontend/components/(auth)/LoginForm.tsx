@@ -7,6 +7,7 @@ import { useAuth, useForwardSignedIn } from "@/context/AuthContext";
 import { postLoginPath } from "@/lib/auth";
 import { ApiError } from "@/lib/api";
 import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 
 // Login page
 const { useState: useS_lg } = React;
@@ -109,6 +110,13 @@ function Login() {
           <div className="tsLogin-formH">Sign in to your account</div>
           <div className="tsLogin-formSub">Welcome back — let’s get hiring.</div>
 
+          {/* Arriving from the reset page (SYN-045). */}
+          {searchParams.get('reset') === '1' && (
+            <div role="status" className="small" style={{ color: "var(--success)", marginBottom: 16 }}>
+              Your password has been changed. Sign in with the new one.
+            </div>
+          )}
+
           <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
             <div style={{ position: "relative" }}>
               <Input label="Email" value={email} onChange={e => { setEmail(e.target.value); if (errors.email) setErrors(er => ({ ...er, email: null })); }}
@@ -125,7 +133,7 @@ function Login() {
               <Input label={
                 <span style={{ display: "flex", justifyContent: "space-between", width: "100%" }}>
                   <span>Password</span>
-                  <a style={{ color: "var(--primary-3)", fontSize: 11.5, cursor: "pointer" }} onClick={(e) => { e.preventDefault(); toast({ message: 'Password reset coming soon' }); }}>Forgot?</a>
+                  <Link href="/forgot-password" style={{ color: "var(--primary-3)", fontSize: 11.5 }}>Forgot?</Link>
                 </span>
               }
                 value={password} onChange={e => setPassword(e.target.value)}

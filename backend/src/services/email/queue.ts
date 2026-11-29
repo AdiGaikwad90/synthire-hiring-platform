@@ -16,7 +16,7 @@ const MAX_LIMIT_DEFERRALS = 24
  * row still to be retried keeps it: it has to be rendered again.
  */
 const WITHOUT_CREDENTIAL =
-  "CASE WHEN email_type = 'team_invite' AND json_valid(template_data) THEN json_remove(template_data, '$.inviteUrl') ELSE template_data END"
+  "CASE WHEN email_type IN ('team_invite', 'password_reset') AND json_valid(template_data) THEN json_remove(template_data, '$.inviteUrl', '$.resetUrl') ELSE template_data END"
 
 export async function processEmailQueue(env: Env): Promise<void> {
   // Before claiming anything: a mistyped provider must stop the drain loudly

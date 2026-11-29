@@ -42,6 +42,9 @@ const ACCESS: Record<string, Access> = {
   'POST /api/auth/logout': 'public',
   'GET /api/auth/invitations/:token': 'public',
   'POST /api/auth/accept-invite': 'public',
+  'POST /api/auth/forgot-password': 'public',
+  'POST /api/auth/reset-password/check': 'public',
+  'POST /api/auth/reset-password': 'public',
   'GET /api/auth/me': 'any',
 
   'GET /api/jobs': 'recruiter',
