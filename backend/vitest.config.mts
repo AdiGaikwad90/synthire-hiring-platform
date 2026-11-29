@@ -101,7 +101,7 @@ export default defineConfig({
         'src/queue/failures.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
         'src/middleware/authorize.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
         'src/services/ai/prompts/untrusted.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
-        // Measured 97 / 88 / 100 / 97 (SYN-047).
+        // Floors a little under what the suite measures (SYN-047).
         'src/services/observability/report.ts': { statements: 95, branches: 85, functions: 100, lines: 95 },
       },
     },

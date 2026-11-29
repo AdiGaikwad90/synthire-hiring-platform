@@ -146,6 +146,23 @@ describe('reportError', () => {
     await expect(run(undefined, { where: 'fetch' })).resolves.toBeDefined()
   })
 
+  it('error contract: something that cannot even be printed — a circular object — is still reported', async () => {
+    const circular: Record<string, unknown> = { name: 'loop' }
+    circular.self = circular
+    const { logged, sent } = await run(circular, { where: 'queue' })
+    expect(logged).toHaveLength(1)
+    expect(logged[0].name).toBe('NonError')
+    expect(sent).toHaveLength(1)
+  })
+
+  it('error contract: when writing the log line itself fails, nothing is thrown at the caller', () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 200 }))
+    vi.spyOn(console, 'error').mockImplementation(() => { throw new Error('logging is broken') })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(() => reportError({ SENTRY_DSN: DSN } as never, null, new Error('boom'), { where: 'fetch' })).not.toThrow()
+    expect(warn).toHaveBeenCalledWith('[report] reporting failed', 'logging is broken')
+  })
+
   it('works with no execution context: the send is started and not awaited', () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 200 }))
     vi.spyOn(console, 'error').mockImplementation(() => {})
