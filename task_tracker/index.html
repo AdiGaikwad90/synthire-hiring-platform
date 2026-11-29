@@ -391,7 +391,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "Every candidate list asks the API for one page of 20 and never asks for more, and there is no paging control. A job's 21st candidate is not on its candidates page, the all-candidates page or the pipeline board, and the job page's count reads 20. Found in the code; not yet seen on screen.",
    "where": "`frontend/hooks/queries/useCandidates.ts`, `frontend/components/(recruiter)/Candidates.tsx`, `PipelineKanban.tsx`, `backend/src/types/api.ts` (`listCandidatesSchema`)",
    "done_when": "Every candidate of a job can be reached from its list and the pipeline, and the counts shown match the API's total.",
-   "pr": "",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/12",
    "source": "Found while fixing SYN-008"
   },
   {
