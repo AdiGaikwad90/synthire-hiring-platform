@@ -10,13 +10,14 @@ import { ROOT, sourceFiles } from './source-files'
  * and interviewer. The same kind of thing was found before on the dashboard
  * (SYN-010, SYN-011) — each time by a person noticing it.
  *
- * This reads the components for the two shapes those took: a person's name
- * written into an `<Avatar>`, and a clock time written into the page. It
- * cannot see other invented data (a number, a sentence); a screen still has to
- * be checked against the API.
+ * This reads the components, one line at a time, for the two shapes those
+ * took: a person's name written into an `<Avatar>`, and a 12-hour clock time
+ * ("2:30 PM") written into the page. It cannot see other invented data — a
+ * name held in a variable, a name with no avatar, "Tomorrow" with no time, a
+ * date, a number, a sentence. A screen still has to be checked against the API.
  */
-const PERSON = /<Avatar\b[^>]*\bname="[^"{]+"/
-const CLOCK = /\b\d{1,2}:\d{2} ?[AP]M\b/
+const PERSON = /<Avatar\b[^>]*\bname=(?:"[^"{]+"|'[^']+'|\{\s*["'`][^"'`]+["'`]\s*\})/
+const CLOCK = /\b\d{1,2}:\d{2}\s?[AaPp]\.?[Mm]\b/
 // A time inside an example for a text box is a hint, not data.
 const isHintOrComment = (line: string) => /^\s*(\/\/|\*|\/\*|\{\/\*)/.test(line) || /\b(placeholder|hint)=/.test(line)
 
@@ -51,6 +52,9 @@ describe('no person or clock time is written into a screen (SYN-078)', () => {
       '<Icon.Clock size={10}/> Tomorrow 2:30 PM',
       '<div>Tomorrow at 2:30 PM</div>',
       '<Avatar size={22} color="#EC4899" name="Priya Sharma" />',
+      "<Avatar name='Dana Cho' />",
+      '<Avatar name={"Dana Cho"} />',
+      '<span>Starts 9:05am</span>',
     ]) expect((PERSON.test(line) || CLOCK.test(line)) && !isHintOrComment(line), line).toBe(true)
     for (const line of [
       '<Avatar name={c.shown.name} size={28}/>',
