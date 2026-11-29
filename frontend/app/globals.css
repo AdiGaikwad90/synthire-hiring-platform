@@ -1799,10 +1799,6 @@ a { color: inherit; text-decoration: none; }
   overflow-y: auto;
 }
 .tsNotes-body [contenteditable]:focus { outline: none; }
-.tsNotes-saved {
-  display: inline-flex; align-items: center; gap: 4px;
-  font-size: 11px; color: var(--success);
-}
 
 /* Quick scoring */
 .tsScoring {

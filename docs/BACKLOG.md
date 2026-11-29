@@ -84,7 +84,7 @@ artifact page, which is no longer updated.
 | SYN-075 | P2 | In progress | Analytics | The time-to-hire trend runs backwards, and Analytics labels do not match their numbers |
 | SYN-076 | P2 | In progress | Landing | The landing page promises speeds, customers, plans and integrations that do not exist |
 | SYN-078 | P2 | In progress | Pipeline | Kanban cards show a made-up interview time and a made-up interviewer |
-| SYN-080 | P2 | Open | Interviews | Interview notes say "Auto-saved" but nothing is saved |
+| SYN-080 | P2 | In progress | Interviews | Interview notes say "Auto-saved" but nothing is saved |
 | SYN-024 | P3 | In progress | UX | Buttons that do nothing |
 | SYN-025 | P3 | In progress | UX | Raw enum values shown to users |
 | SYN-026 | P3 | In progress | UX | Some dates bypass the shared date formatters |
@@ -571,12 +571,16 @@ artifact page, which is no longer updated.
 - **PR:** pending.
 
 ### SYN-080 · Interview notes say "Auto-saved" but nothing is saved
-**P2** · Interviews · Fake content · Status: **Open** · Found 2026-11-30
+**P2** · Interviews · Fake content · Status: **In progress** · Found 2026-11-30
 
 - **Problem:** On the interview page, 1.5 seconds after the interviewer types in the notes, the header shows "Auto-saved 1 min ago". Nothing was saved: the notes live in the page's memory only, and a reload or a closed tab loses them. The time is made by hand, shows "1 min ago" at once, and never changes. The notes reach the server only as part of the feedback, when it is submitted.
 - **Where:** `frontend/components/(interviewer)/InterviewConduct.tsx` (`savedAt`, the `setTimeout` that sets it, and the `tsNotes-saved` line).
 - **Done when:** the notes are really kept while the interviewer writes (and the line says when), or the line is gone and the page says the notes are sent with the feedback.
 - **Source:** found by the claim check of SYN-026.
+- **Fix (2026-11-30):** the "Auto-saved" line is gone. Under the notes the page says what is true: "Not saved yet — your notes are sent with your feedback. Until then they are kept on this page only." While there are notes on the page that have not been sent, the browser asks before a reload or a closed tab. Once feedback is submitted the line reads "Feedback has been submitted. Notes can no longer be added." and the box is read-only — typing there went nowhere.
+- **Tested:** 7 unit tests (`frontend/tests/interview-notes.test.ts`): typed notes not yet sent are at risk; one character counts; nothing is at risk once feedback is submitted; no notes or only spaces are nothing to lose; the two lines of text, neither saying "auto-saved". Live, local app in Chrome: on an interview without feedback the line showed, typing a note brought no "Auto-saved" after 2.5 seconds, the leave-page check was on with a note and off with none or only spaces, and "Complete feedback" opened with the note in its Notes field; on an interview with feedback the box was read-only with the second line.
+- **Limits:** the notes are still not kept across a reload — the browser warns, it does not save. Moving to another page inside the app does not trigger the browser's warning. Keeping a draft (on the server or in the browser) is not built.
+- **PR:** pending.
 
 ## P3
 

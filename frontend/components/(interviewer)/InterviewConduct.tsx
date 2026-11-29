@@ -11,6 +11,7 @@ import { useParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { formatDate, formatDateTime } from "@/lib/utils";
 import { employmentTypeLabel, interviewStatusLabel } from "@/lib/job-labels";
+import { notesAreUnsent, notesHint } from "@/lib/interview-notes";
 import { questionFocusLabel } from "@/lib/scoring";
 import { ratingAveragePercent } from "@/lib/insights";
 import { apiFetchBlob, aiFailure } from "@/lib/api";
@@ -34,7 +35,6 @@ function InterviewConduct({ interviewId }: { interviewId?: string }) {
   const [feedbackOpen, setFeedbackOpen] = useS_ic(false);
   const [scores, setScores] = useS_ic({ tech: 0, comm: 0, problem: 0, culture: 0 });
   const [notes, setNotes] = useS_ic("");
-  const [savedAt, setSavedAt] = useS_ic<Date | null>(null);
 
   useE_ic(() => {
     if (!timerStarted) return;
@@ -42,11 +42,17 @@ function InterviewConduct({ interviewId }: { interviewId?: string }) {
     return () => clearInterval(t);
   }, [timerStarted]);
 
+  // The notes are on this page only until feedback is submitted (they are sent with it).
+  // The header used to say "Auto-saved" although nothing was saved (SYN-080). While
+  // there are notes to lose, the browser asks before a reload or a closed tab.
+  const feedbackSubmitted = interview?.status === 'completed' || !!existingFeedback;
+  const unsentNotes = notesAreUnsent(notes, feedbackSubmitted);
   useE_ic(() => {
-    if (!notes) return;
-    const t = setTimeout(() => setSavedAt(new Date()), 1500);
-    return () => clearTimeout(t);
-  }, [notes]);
+    if (!unsentNotes) return;
+    const ask = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, [unsentNotes]);
 
   const totalSeconds = (interview?.duration_minutes ?? 60) * 60;
   const mm = String(Math.floor(seconds / 60)).padStart(2, "0");
@@ -182,25 +188,23 @@ function InterviewConduct({ interviewId }: { interviewId?: string }) {
             <div className="tsNotes-head">
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <span className="h3" style={{ fontWeight: 500 }}>Interview notes</span>
-                {savedAt && (
-                  <span className="tsNotes-saved">
-                    <Icon.Check size={11} stroke={3}/>
-                    Auto-saved {Math.max(1, Math.floor((Date.now() - savedAt.getTime()) / 60000))} min ago
-                  </span>
-                )}
               </div>
             </div>
             <div className="tsNotes-toolbar">
               {/* The notes are plain text: the formatting buttons that sat here did nothing (SYN-024). */}
-              <div style={{ flex: 1 }}/>
+              {/* What is true of the notes: not saved until feedback is sent (SYN-080). */}
+              <span id="interview-notes-hint" className="small" style={{ flex: 1, color: "var(--muted)" }}>{notesHint(feedbackSubmitted)}</span>
               <span className="tiny" style={{ color: "var(--muted)" }}>{notes.length} chars</span>
             </div>
             <div className="tsNotes-body">
               <textarea
                 value={notes}
                 onChange={e => setNotes(e.target.value)}
+                readOnly={feedbackSubmitted}
+                aria-label="Interview notes"
+                aria-describedby="interview-notes-hint"
                 style={{ width: "100%", height: "100%", background: "transparent", border: 0, outline: "none", color: "var(--text)", fontFamily: "inherit", fontSize: 14, lineHeight: 1.6, resize: "none" }}
-                placeholder="Take notes during interview…"
+                placeholder={feedbackSubmitted ? "" : "Take notes during interview…"}
               />
             </div>
           </div>
