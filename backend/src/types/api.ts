@@ -143,6 +143,8 @@ export const listCandidatesSchema = z.object({
   // that does not exist ("applied") came back empty instead of failing (SYN-006).
   status: z.enum(CANDIDATE_STAGES).optional(),
   min_score: z.coerce.number().optional(),
+  // Part of a name or an email address (SYN-022). Blank means no filter.
+  search: z.string().trim().max(100).optional(),
   page: z.coerce.number().int().positive().default(1),
   limit: z.coerce.number().int().positive().max(200).default(20),
 })

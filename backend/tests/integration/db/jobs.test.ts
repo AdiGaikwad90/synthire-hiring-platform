@@ -167,3 +167,45 @@ describe('listJobs — paging through the whole list (SYN-070)', () => {
   // Invalid input and error contract: N/A here — page and limit are validated
   // by listJobsSchema before this function is called.
 })
+
+describe('listJobs — search (SYN-022)', () => {
+  const titles = async (search: string) =>
+    (await listJobs(env.DB, companyId, { search, page: 1, limit: 100 })).items.map((j) => j.title).sort()
+
+  beforeEach(async () => {
+    await createJob(env.DB, makeJobData(companyId, recruiterId, { title: 'Senior Data Engineer', department: 'Data Platform', location: 'Remote' }))
+    await createJob(env.DB, makeJobData(companyId, recruiterId, { title: 'Backend Engineer', department: 'Core', location: 'Pune' }))
+  })
+
+  it('happy path: finds a job by part of its title, whatever the case', async () => {
+    expect(await titles('data eng')).toEqual(['Senior Data Engineer'])
+  })
+
+  it('positive variants: matches the department and the location too', async () => {
+    expect(await titles('core')).toEqual(['Backend Engineer'])
+    expect(await titles('pune')).toEqual(['Backend Engineer'])
+    expect(await titles('engineer')).toEqual(['Backend Engineer', 'Senior Data Engineer'])
+  })
+
+  it('boundary: a term longer than 50 bytes is searched, not an error', async () => {
+    // D1 refuses a LIKE pattern over 50 bytes; this threw D1_ERROR before.
+    const long = 'Principal ' + 'x'.repeat(60)
+    await createJob(env.DB, makeJobData(companyId, recruiterId, { title: long }))
+    expect(await titles(long)).toEqual([long])
+  })
+
+  it('invalid input: % and _ are text, not wildcards', async () => {
+    expect(await titles('B_ckend')).toEqual([])
+    expect(await titles('Senior%Engineer')).toEqual([])
+  })
+
+  it('empty: no match is an empty list; no term is every job', async () => {
+    expect(await titles('zzz-nothing')).toEqual([])
+    expect((await listJobs(env.DB, companyId, { page: 1, limit: 100 })).total).toBe(2)
+  })
+
+  it('error contract: another company\'s job is never found', async () => {
+    const other = await seedCompanyAndRecruiter(env.DB)
+    expect((await listJobs(env.DB, other.companyId, { search: 'engineer', page: 1, limit: 100 })).items).toEqual([])
+  })
+})

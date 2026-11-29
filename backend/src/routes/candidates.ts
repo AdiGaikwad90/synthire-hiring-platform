@@ -136,12 +136,13 @@ router.post('/upload', recruiterOnly, async (c) => {
 
 router.get('/', recruiterOnly, zv('query', listCandidatesSchema), async (c) => {
   const payload = c.get('user')
-  const { job_id, status, min_score, page, limit } = c.req.valid('query')
+  const { job_id, status, min_score, search, page, limit } = c.req.valid('query')
 
   const { items, total, failed_uploads } = await listCandidates(c.env.DB, payload.company_id, {
     job_id,
     status,
     min_score,
+    search,
     page,
     limit,
   })

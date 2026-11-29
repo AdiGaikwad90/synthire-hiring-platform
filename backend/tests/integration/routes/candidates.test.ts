@@ -383,3 +383,111 @@ describe('PATCH /api/candidates/:id — the same stage is not a move (SYN-013)',
   // Invalid stage (422), unprocessed row (409), other company (404) and interviewer (403):
   // covered by role-scoping.test.ts and failed-uploads.test.ts.
 })
+
+describe('GET /api/candidates?search= — find a candidate by name or email (SYN-022)', () => {
+  type Item = { id: string; name: string; job_id: string }
+  type Page = { items: Item[]; pagination: { total: number; has_more: boolean } }
+
+  const search = (term: string, extra = '', t: string | null = token) =>
+    SELF.fetch(`https://test.local/api/candidates?search=${encodeURIComponent(term)}${extra}`, { headers: t ? authHeader(t) : {} })
+  const page = async (res: Response) => ((await res.json()) as { data: Page }).data
+  const names = async (res: Response) => (await page(res)).items.map((c) => c.name).sort()
+  const setEmail = (id: string, email: string) =>
+    env.DB.prepare('UPDATE candidates SET email = ? WHERE id = ?').bind(email, id).run()
+
+  let marcus: string
+  let priya: string
+
+  beforeEach(async () => {
+    marcus = await insertCandidate(env.DB, companyId, jobId, 'Marcus Lee')
+    priya = await insertCandidate(env.DB, companyId, jobId, 'Priya Raman')
+    await setEmail(marcus, 'marcus.lee@example.com')
+    await setEmail(priya, 'priya@example.org')
+  })
+
+  it('happy path: finds a candidate by part of the name, whatever the case, with the job on the row', async () => {
+    const res = await search('marc')
+    expect(res.status).toBe(200)
+    const body = await page(res)
+    expect(body.items.map((c) => c.id)).toEqual([marcus])
+    expect(body.items[0].job_id).toBe(jobId)
+    expect(body.pagination.total).toBe(1)
+  })
+
+  it('positive variants: matches the email, the middle of a name, and narrows with job_id', async () => {
+    expect(await names(await search('example.org'))).toEqual(['Priya Raman'])
+    expect(await names(await search('Raman'))).toEqual(['Priya Raman'])
+
+    // A second job in the same company.
+    const recruiter = await env.DB.prepare('SELECT id FROM users WHERE company_id = ? LIMIT 1').bind(companyId).first<{ id: string }>()
+    const otherJob = (await createJob(env.DB, makeJobData(companyId, recruiter!.id))).id
+    await insertCandidate(env.DB, companyId, otherJob, 'Marcus Aurelius')
+    expect(await names(await search('marcus'))).toEqual(['Marcus Aurelius', 'Marcus Lee'])
+    expect(await names(await search('marcus', `&job_id=${jobId}`))).toEqual(['Marcus Lee'])
+  })
+
+  it('boundaries: a term of 100 characters is accepted, paging applies to the matches, spaces around the term are ignored', async () => {
+    // D1 refuses a LIKE pattern over 50 bytes ("LIKE or GLOB pattern too
+    // complex") — a 500 here is why the query uses instr(), not LIKE.
+    const long = 'Marcus ' + 'x'.repeat(93)
+    await insertCandidate(env.DB, companyId, jobId, long)
+    const hit = await search(long)
+    expect(hit.status).toBe(200)
+    expect(await names(hit)).toEqual([long])
+    await env.DB.prepare('DELETE FROM candidates WHERE name = ?').bind(long).run()
+
+    await insertCandidate(env.DB, companyId, jobId, 'Marcus Two')
+    const first = await page(await search('marcus', '&limit=1'))
+    expect(first.items).toHaveLength(1)
+    expect(first.pagination).toMatchObject({ total: 2, has_more: true })
+
+    expect(await names(await search('  priya  '))).toEqual(['Priya Raman'])
+  })
+
+  it('invalid input: a term over 100 characters is refused with 422 and the field named', async () => {
+    const res = await search('x'.repeat(101))
+    expect(res.status).toBe(422)
+    expect(JSON.stringify(await res.json())).toContain('search')
+  })
+
+  it('empty: no match is an empty list, and a blank term is no filter at all', async () => {
+    const none = await page(await search('zzz-nobody'))
+    expect(none.items).toEqual([])
+    expect(none.pagination.total).toBe(0)
+
+    // The candidate from the file's beforeEach plus the two seeded here.
+    expect((await page(await search('   '))).pagination.total).toBe(3)
+  })
+
+  it('treats % and _ as text, not as wildcards', async () => {
+    await insertCandidate(env.DB, companyId, jobId, '100% Remote_Dev')
+    expect(await names(await search('%'))).toEqual(['100% Remote_Dev'])
+    expect(await names(await search('e_D'))).toEqual(['100% Remote_Dev'])
+    expect(await names(await search('100%'))).toEqual(['100% Remote_Dev'])
+    // As wildcards these would match "Marcus Lee".
+    expect(await names(await search('M_rcus'))).toEqual([])
+    expect(await names(await search('M%Lee'))).toEqual([])
+  })
+
+  it('hostile: SQL in the term is only text', async () => {
+    for (const term of ["' OR 1=1 --", "'; DROP TABLE candidates; --", '%\' OR \'1\'=\'1']) {
+      const res = await search(term)
+      expect(res.status, term).toBe(200)
+      expect((await page(res)).items, term).toEqual([])
+    }
+    expect((await page(await search('marcus'))).pagination.total).toBe(1)
+  })
+
+  it('does not find an upload that has not been read yet by its placeholder name', async () => {
+    const pending = await insertCandidate(env.DB, companyId, jobId, 'Processing...')
+    await env.DB.prepare("UPDATE candidates SET processing_status = 'processing' WHERE id = ?").bind(pending).run()
+    expect((await page(await search('Processing'))).items).toEqual([])
+  })
+
+  it('error contract: another company never sees the match, and no token is 401', async () => {
+    const other = await seedCompanyAndRecruiter(env.DB)
+    const otherToken = await signTestToken(env.JWT_SECRET, { sub: other.recruiterId, company_id: other.companyId, role: 'recruiter' })
+    expect((await page(await search('marcus', '', otherToken))).items).toEqual([])
+    expect((await search('marcus', '', null)).status).toBe(401)
+  })
+})

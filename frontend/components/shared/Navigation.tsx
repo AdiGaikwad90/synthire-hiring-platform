@@ -66,7 +66,7 @@ export function Navigation({ onSearchClick }: NavigationProps) {
         <SearchInput
           value=""
           onChange={() => {}}
-          placeholder="Search candidates, jobs, interviews…"
+          placeholder="Search candidates and jobs…"
           kbd="⌘K"
         />
       </div>

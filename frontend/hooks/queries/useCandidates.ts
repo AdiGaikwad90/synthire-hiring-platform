@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { candidatePollInterval, candidateListPollInterval } from '@/lib/scoring'
 import { uploadPollInterval } from '@/lib/upload-status'
-import { useQuery, useQueries, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useQuery, useQueries, useMutation, useQueryClient, keepPreviousData, type QueryClient } from '@tanstack/react-query'
 import { candidatesApi } from '@/lib/api'
 import { fetchAllPages } from '@/lib/paging'
 import { jobKeys } from './useJobs'
@@ -47,6 +47,24 @@ export function useAllCandidates(params?: Record<string, string>) {
     queryFn: () => fetchAllPages((page) =>
       candidatesApi.list({ ...params, page: String(page), limit: CANDIDATES_PAGE_SIZE })),
     refetchInterval: (query) => candidateListPollInterval(query.state.data?.items),
+  })
+}
+
+/** How many matches the command palette asks for; the response's total says how many there are. */
+export const CANDIDATE_SEARCH_LIMIT = 8
+
+/**
+ * Candidates whose name or email contains the term, searched by the API across
+ * the whole company (SYN-022). Idle for an empty term. The last answer stays on
+ * screen while the next one loads, so the list does not blink between keys.
+ */
+export function useCandidateSearch(term: string) {
+  const params = { search: term, limit: String(CANDIDATE_SEARCH_LIMIT) }
+  return useQuery({
+    queryKey: candidateKeys.list(params),
+    queryFn: () => candidatesApi.list(params),
+    enabled: term.length > 0,
+    placeholderData: keepPreviousData,
   })
 }
 

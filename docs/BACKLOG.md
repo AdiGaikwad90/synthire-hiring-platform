@@ -71,7 +71,7 @@ artifact page, which is no longer updated.
 | SYN-019 | P2 | In progress | Navigation | Notification bell has a permanent unread dot and does nothing |
 | SYN-020 | P2 | In progress | Upload | Upload screens promise features that don't exist |
 | SYN-021 | P2 | In progress | Analytics | Analytics period tabs don't filter anything |
-| SYN-022 | P2 | Open | Search | Search only finds 5 candidates and 3 jobs |
+| SYN-022 | P2 | In progress | Search | Search only finds 5 candidates and 3 jobs |
 | SYN-023 | P2 | Open | Interviews | Feedback "avg score" counts unrated categories as zero |
 | SYN-044 | P2 | Open | AI | Resume text can steer parsing and scoring |
 | SYN-045 | P2 | Open | Auth | No password reset |
@@ -414,12 +414,16 @@ artifact page, which is no longer updated.
 - **PR:** [#27](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/27) — open, not merged.
 
 ### SYN-022 · Search only finds 5 candidates and 3 jobs
-**P2** · Search · Bug · Status: **Open** · Found 2026-10-24
+**P2** · Search · Bug · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** The command palette filters a fixed slice of the first 5 candidates and 3 jobs. Searching "Marcus" returned "No results."; "Pr" returned three identical "Priya Raman" rows with no job to tell them apart.
 - **Where:** `frontend/components/shared/CommandPalette.tsx` (`slice(0, 5)`, `slice(0, 3)`).
 - **Done when:** search covers every candidate and job (server-side search) and rows show the job.
 - **Source:** production-readiness B12 (the bar now opens the palette; what's left is the palette's scope).
+- **Fix (2026-11-29):** the command palette searches everything. Candidates are searched by the API: `GET /api/candidates?search=` matches part of the name or the email across the whole company (any case, at most 100 characters, only resumes that have been read). The palette asks 200 ms after the last key, shows 8 matches with each candidate's job and stage, and says "8 of N candidates shown — keep typing" when there are more. Jobs are filtered from the whole job list by title, department or location (5 shown, the rest counted). A failed search shows "could not be searched", never "No results." With nothing typed the palette lists pages and actions only — "Upload resumes…" used to be cut off by an 8-row limit. Also fixed on the way: `GET /api/jobs?search=` answered 500 for a term over 50 bytes and read `%` and `_` as wildcards (D1 limits a LIKE pattern to 50 bytes); both searches now use `instr()`.
+- **Tested:** 9 integration tests for the candidate search (name, email, case, job filter, paging, 100/101 characters, blank term, `%` and `_`, SQL text, unread uploads, another company, no token) and 6 for the job search; 8 unit tests for the palette's helpers (`frontend/tests/search.test.ts`). 8 of the 9 candidate tests and 2 of the job tests failed before the change. Live, local app in Chrome: "Marcus" found all 7 Marcus Lee rows (it found none before), each with its job and stage; "example" (part of an email) showed 8 of 19 with the count line, equal to the API's total; "data" listed the matching jobs; a blocked request showed the error and typing again recovered; five keys typed quickly sent one request; a click opened the candidate.
+- **Limits:** the search is a scan of one company's rows (`instr`), fine into the tens of thousands; no ranking beyond the list's own order (score, then newest); no keyboard arrows in the palette (there were none); interviews are not searched (the search bar said "candidates, jobs, interviews"; it now says "candidates and jobs"); the candidate list screen's own filter box is unchanged (it already loads every candidate, SYN-070); case-folding is ASCII only.
+- **PR:** pending.
 
 ### SYN-023 · Feedback "avg score" counts unrated categories as zero
 **P2** · Interviews · Bug · Status: **Open** · Found 2026-10-24

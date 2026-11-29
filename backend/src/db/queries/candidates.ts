@@ -341,10 +341,22 @@ export type CandidateSummary = Omit<Pick<CandidateRow, (typeof LIST_COLUMNS)[num
   technical_skills: string[]
 }
 
+/**
+ * SQL for "this column contains the bound text", ignoring ASCII case.
+ *
+ * instr(), not LIKE: D1 refuses a LIKE pattern over 50 bytes ("LIKE or GLOB
+ * pattern too complex" — a 500 for a long search), and LIKE reads `%` and `_`
+ * in the text as wildcards. instr() has neither problem.
+ *
+ * ponytail: a scan of one company's rows; FTS5 when a company has tens of
+ * thousands.
+ */
+export const containsText = (column: string): string => `instr(lower(${column}), lower(?)) > 0`
+
 export async function listCandidates(
   db: D1Database,
   companyId: string,
-  opts: { job_id?: string; status?: string; min_score?: number; page: number; limit: number }
+  opts: { job_id?: string; status?: string; min_score?: number; search?: string; page: number; limit: number }
 ): Promise<{ items: CandidateSummary[]; total: number; failed_uploads: { items: FailedUpload[]; total: number } }> {
   const { job_id, status, min_score, page, limit } = opts
   const offset = (page - 1) * limit
@@ -370,6 +382,12 @@ export async function listCandidates(
   if (min_score !== undefined) {
     conditions.push('overall_score >= ?')
     params.push(min_score)
+  }
+
+  const term = opts.search?.trim()
+  if (term) {
+    conditions.push(`processing_status = 'complete' AND (${containsText('name')} OR ${containsText('email')})`)
+    params.push(term, term)
   }
 
   const where = conditions.join(' AND ')

@@ -625,9 +625,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P2",
    "area": "Search",
    "type": "Bug",
-   "status": "open",
+   "status": "in_progress",
    "found": "2026-10-24",
-   "updated": "2026-10-24",
+   "updated": "2026-11-29",
    "problem": "The command palette filters a fixed slice of the first 5 candidates and 3 jobs. Searching \"Marcus\" returned \"No results.\"; \"Pr\" returned three identical \"Priya Raman\" rows with no job to tell them apart.",
    "where": "`frontend/components/shared/CommandPalette.tsx` (`slice(0, 5)`, `slice(0, 3)`).",
    "done_when": "search covers every candidate and job (server-side search) and rows show the job.",
@@ -1404,6 +1404,14 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-29T16:45:00.000Z",
+   "text": "SYN-022 in progress: the command palette searches every candidate (by the API, name or email) and every job, and shows each candidate's job; waiting for review. SYN-021: PR #27 opened.",
+   "ids": [
+    "SYN-022",
+    "SYN-021"
+   ]
+  },
   {
    "at": "2026-11-29T16:34:00.000Z",
    "text": "SYN-021 in progress: the Analytics period tabs, the Export button and the placeholder insights card are gone; the page says \"All time\"; waiting for review. SYN-075 logged: the time-to-hire trend runs backwards. SYN-076 logged: the landing page's claims. SYN-020: PR #26 opened.",

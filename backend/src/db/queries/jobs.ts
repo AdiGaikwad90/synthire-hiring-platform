@@ -2,7 +2,7 @@ import { nanoid } from 'nanoid'
 import type { D1Database } from '@cloudflare/workers-types'
 import type { JobRow } from '../../types/db'
 import { AppError } from '../../types/api'
-import { NOT_A_FAILED_UPLOAD } from './candidates'
+import { NOT_A_FAILED_UPLOAD, containsText } from './candidates'
 import {
   normalizeScoringDimensions,
   DEFAULT_SCORING_DIMENSIONS,
@@ -52,7 +52,7 @@ export async function listJobs(
   opts: { status?: string; search?: string; page: number; limit: number }
 ): Promise<{ items: ReturnType<typeof toJob>[]; total: number }> {
   const { status, page, limit } = opts
-  const search = opts.search && opts.search.length > 500 ? opts.search.slice(0, 500) : opts.search
+  const search = opts.search?.trim().slice(0, 500)
   const offset = (page - 1) * limit
 
   const conditions: string[] = ['j.company_id = ?']
@@ -64,9 +64,8 @@ export async function listJobs(
   }
 
   if (search) {
-    conditions.push('(j.title LIKE ? OR j.department LIKE ? OR j.location LIKE ?)')
-    const pattern = `%${search}%`
-    params.push(pattern, pattern, pattern)
+    conditions.push(`(${containsText('j.title')} OR ${containsText('j.department')} OR ${containsText('j.location')})`)
+    params.push(search, search, search)
   }
 
   const where = conditions.join(' AND ')

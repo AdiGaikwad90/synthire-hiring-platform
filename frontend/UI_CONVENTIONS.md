@@ -92,6 +92,7 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
     ├── invitation.ts         # the schedule form's default message to the candidate + its length limit (pure, tested)
     ├── insights.ts           # figures built from API data: the insight sentence (null = no card), avgDaysToHire(), aiBudgetMeter() (pure, tested)
     ├── paging.ts             # fetchAllPages(): loads a whole list from a paged endpoint — complete or an error (pure, tested)
+    ├── search.ts             # searchTerm(), matchJobs(): what the command palette sends and how it filters jobs (pure, tested)
     ├── upload-status.ts      # resume upload-row state transitions (pure, tested)
     ├── security-headers.ts   # CSP + framing/HSTS headers, applied by middleware.ts (pure, tested)
     ├── timezones.ts          # wall time in a chosen zone ↔ instant, zone picker options (pure, tested)
