@@ -79,12 +79,12 @@ React Query v5. Cache keys, stale times, and invalidation live inside the hooks 
 |---|---|
 | `useJobs.ts` | `useJobs` (every job, all pages), `useJob`, `useCreateJob`, `useUpdateJob` |
 | `useCandidates.ts` | `useCandidates` (one page), `useAllCandidates` (every page), `useCandidate`, `useUploadResume`, `useUploadProgress`, `useUpdateCandidateStage`, `useDeleteCandidate`, `useGenerateQuestions`, `useInterviewQuestions` |
-| `useInterviews.ts` | `useInterviews`, `useInterview`, `useScheduleInterview`, `useSubmitFeedback`, `useInterviewFeedback` |
+| `useInterviews.ts` | `useInterviews` (one page), `useAllInterviews` (every page), `useInterview`, `useScheduleInterview`, `useSubmitFeedback`, `useInterviewFeedback` |
 | `useAnalytics.ts` | `useFunnel`, `useTimeToHire`, `useAnalyticsSummary`, `useActivity`, `useEmailStats` |
 | `useSettings.ts` | `useInterviewTypes` + create/update/delete |
 | `useEmail.ts` | `useEmailLogs`, `useEmailPreferences`, `useUpdateEmailPreferences` |
 
-**A screen that lists, counts, sorts or searches candidates uses `useAllCandidates()`**, which loads every page through `fetchAllPages()` (`lib/paging.ts`); `useCandidates()` returns one page of 20 and is only for a total or a "top few" (sidebar, dashboard, command palette). The lists used to show the first page as if it were everything, so a job's 21st candidate could not be reached (SYN-070). List rows are summaries (`ApiCandidateSummary`) — the resume detail comes from `useCandidate(id)`. `fetchAllPages()` returns the complete list or fails: one failed page fails the load, and a list that changes between two page requests (a row removed, added or re-ranked) is read again, up to three times. A candidate or job list that fails to load shows `ListLoadError` (with Retry), never the empty state or a count of 0 — that includes the pipeline board, the pipeline job filter and the upload job picker. Use `isPending`, not `isLoading`, for "no data yet": a paused (offline) first load is not loading and has no data.
+**The interviews screen uses `useAllInterviews()`** for the same reason (SYN-072); `useInterviews()` is one page, for a total. **A screen that lists, counts, sorts or searches candidates uses `useAllCandidates()`**, which loads every page through `fetchAllPages()` (`lib/paging.ts`); `useCandidates()` returns one page of 20 and is only for a total or a "top few" (sidebar, dashboard, command palette). The lists used to show the first page as if it were everything, so a job's 21st candidate could not be reached (SYN-070). List rows are summaries (`ApiCandidateSummary`) — the resume detail comes from `useCandidate(id)`. `fetchAllPages()` returns the complete list or fails: one failed page fails the load, and a list that changes between two page requests (a row removed, added or re-ranked) is read again, up to three times. A candidate or job list that fails to load shows `ListLoadError` (with Retry), never the empty state or a count of 0 — that includes the pipeline board, the pipeline job filter and the upload job picker. Use `isPending`, not `isLoading`, for "no data yet": a paused (offline) first load is not loading and has no data.
 
 `useActivity()` refetches every 30s. **`useCandidates()` and `useAllCandidates()` re-check every 10 s while any listed candidate is still being processed** and stops when all are finished or failed (`candidateListPollInterval()` in `lib/scoring.ts`) — so a list never needs a reload to show an upload's result, whoever uploaded it. A mutation that adds or changes candidates must also invalidate the job counts and `['analytics']`; `useUploadResume()` shows how. `useUpdateCandidateStage()` does an optimistic update with rollback on error — copy that pattern for any mutation needing instant feedback.
 
@@ -113,10 +113,10 @@ Both long-running backend calls return a job id at 202 and are polled from the c
 | `/candidates` | `Candidates` | `useJobs()` + `useAllCandidates({ job_id })` per job |
 | `/candidates/[candidateId]` | `CandidateDetail` | `useCandidate(id)` (incl. `skill_matches`, `score_attribution`), `useJob(job_id)` |
 | `/pipeline` | `PipelineKanban` | `useAllCandidates()` + `useUpdateCandidateStage()` |
-| `/interviews` | `InterviewerHome` (reused by the recruiter route) | `useInterviews()` |
+| `/interviews` | `InterviewerHome` (reused by the recruiter route) | `useAllInterviews()` |
 | `/analytics` | `Analytics` | `useFunnel`, `useTimeToHire`, `useAnalyticsSummary` |
 | `/settings` | `Settings` | `useInterviewTypes()` |
-| `/interviewer` | `InterviewerHome` | `useInterviews()` — role-filtered |
+| `/interviewer` | `InterviewerHome` | `useAllInterviews()` — role-filtered |
 | `/interviews/[interviewId]` | `InterviewConduct` | `useInterview(id)`, `useCandidate`, `useGenerateQuestions` |
 
 `app/(recruiter)/layout.tsx` wraps recruiter routes in Sidebar + Topbar; `app/(interviewer)/layout.tsx` bounces recruiters to `/dashboard` unless the path starts with `/interviews/`.

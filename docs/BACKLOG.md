@@ -57,7 +57,7 @@ artifact page, which is no longer updated.
 | SYN-058 | P1 | Done | Candidates | Resume and JD previews are blank in Safari |
 | SYN-060 | P1 | Done | Security | Production serves no security headers |
 | SYN-070 | P1 | In progress | Candidates | Lists show only the first 20 candidates |
-| SYN-072 | P1 | Open | Interviews | Interview lists show only 20 interviews |
+| SYN-072 | P1 | In progress | Interviews | Interview lists show only 20 interviews |
 | SYN-010 | P2 | Open | Dashboard | Dashboard header and stat cards are hardcoded |
 | SYN-011 | P2 | Open | Dashboard | Dashboard AI Insights card is fake |
 | SYN-012 | P2 | Open | Dashboard | Dashboard funnel, time-to-hire and today's interviews carry fake labels |
@@ -243,11 +243,14 @@ artifact page, which is no longer updated.
 - **Source:** found while fixing SYN-008.
 
 ### SYN-072 · Interview lists show only 20 interviews
-**P1** · Interviews · Bug · Status: **Open** · Found 2026-11-29
+**P1** · Interviews · Bug · Status: **In progress** · Found 2026-11-29
 
 - **Problem:** `useInterviews()` asks `GET /api/interviews` for one page (20 rows, latest scheduled time first) and every screen treats it as the whole list. With more than 20 interviews, "Your interviews" (today, upcoming, pending feedback, past) and the recruiter's Interviews page are built from the 20 with the latest times only, so today's interviews and overdue feedback drop off as soon as 20 later ones exist. Found by reading the code; local data has fewer than 20 interviews, so it has not been seen on screen.
 - **Where:** `frontend/hooks/queries/useInterviews.ts`, `frontend/components/(interviewer)/InterviewerHome.tsx`, `backend/src/routes/interviews.ts` (`listInterviewsQuerySchema`, default 20, max 100), `backend/src/db/queries/interviews.ts` (`ORDER BY i.scheduled_at DESC`, no last sort key).
 - **Done when:** every interview a user may see is on their list (load every page with `fetchAllPages()`, or ask the API for the time range shown), and the list order ends in `id`.
+- **Fix (2026-11-29):** the interviews screen (recruiter and interviewer) reads every page with `useAllInterviews()` → `fetchAllPages()`, 100 rows a request; the sidebar and dashboard keep `useInterviews()` for one page. `listInterviews` ends its sort with `id`. Until the list is in, the screen shows the title and "Loading…" or "Could not load your interviews" with Retry — no "0 interviews today"; a failed refresh keeps the last list under the error.
+- **Tested:** 7 new integration tests in `interviews-list.test.ts` (the tie-order test failed before the fix), with a new `insertInterview()` factory. Local Chrome pass with 30 seeded interviews in the local volume company: the API's first page held only later interviews, and the screen now shows Today 1, Upcoming 26, Pending feedback 2, Completed 2; a simulated failure showed the error with no counts, and Retry loaded the list.
+- **Limits:** every interview is loaded, including old completed ones — fine for hundreds; a company with thousands needs the API to filter by time range. The "Today" tab still uses the UTC date (SYN-065). The dashboard's interview numbers are SYN-010 and SYN-012.
 - **Source:** found while fixing SYN-070.
 
 ## P2

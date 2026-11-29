@@ -175,3 +175,18 @@ export async function insertCandidate(
     .run()
   return id
 }
+
+/** An interview row, without the emails and checks that `POST /api/interviews` adds. */
+export async function insertInterview(
+  db: D1Database,
+  ids: { companyId: string; jobId: string; candidateId: string; interviewerId: string },
+  overrides: { scheduled_at?: string; status?: string } = {},
+): Promise<string> {
+  const id = testId('int')
+  await db.prepare(
+    `INSERT INTO interviews (id, candidate_id, job_id, company_id, interviewer_id, scheduled_at, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  ).bind(id, ids.candidateId, ids.jobId, ids.companyId, ids.interviewerId,
+    overrides.scheduled_at ?? '2030-01-01T10:00:00.000Z', overrides.status ?? 'scheduled').run()
+  return id
+}

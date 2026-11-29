@@ -401,7 +401,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P1",
    "area": "Interviews",
    "type": "Bug",
-   "status": "open",
+   "status": "in_progress",
    "found": "2026-11-29",
    "updated": "2026-11-29",
    "problem": "The interview lists ask the API for one page of 20 (latest scheduled time first) and treat it as the whole list. With more than 20 interviews, today's interviews and overdue feedback drop off \"Your interviews\" and the Interviews page. Found by reading the code; not yet seen on screen.",
@@ -1340,6 +1340,13 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-29T12:10:00.000Z",
+   "text": "SYN-072 in progress: the interviews screen now loads every interview; fix tested locally and waiting for review.",
+   "ids": [
+    "SYN-072"
+   ]
+  },
   {
    "at": "2026-11-29T10:50:00.000Z",
    "text": "SYN-070 in progress: candidate lists, the pipeline and the job list now load every page; fix tested locally and waiting for review. New SYN-072: interview lists have the same 20-row cap.",

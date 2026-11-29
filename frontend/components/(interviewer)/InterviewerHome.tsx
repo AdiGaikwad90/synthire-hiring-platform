@@ -3,9 +3,10 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/lib/icons";
 import { Card, Button, Badge, Avatar } from "@/components/ui";
-import { useInterviews } from "@/hooks/queries/useInterviews";
+import { useAllInterviews } from "@/hooks/queries/useInterviews";
 import { useAuth } from "@/context/AuthContext";
 import { formatDateLong, formatTime } from "@/lib/utils";
+import { ListLoadError } from "@/components/shared/ListLoadError";
 
 // Interviewer Portal (minimalist)
 const { useState: useS_iv } = React;
@@ -18,7 +19,8 @@ function Interviewer() {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 
-  const { data: interviewsData, isLoading, isError, error, refetch } = useInterviews();
+  // isPending, not isLoading: a paused (offline) first load has no data either.
+  const { data: interviewsData, isPending: isLoading, isError, refetch } = useAllInterviews();
   const allInterviews = interviewsData?.items ?? [];
   const todayStr = new Date().toISOString().split('T')[0];
   const todayInterviews = allInterviews.filter(iv => iv.scheduled_at.startsWith(todayStr));
@@ -32,6 +34,16 @@ function Interviewer() {
     { label: "Completed", val: past.length, sub: "this month" },
     { label: "Pending", val: pendingFeedback.length, sub: "feedbacks" },
   ];
+
+  // No counts until the list is in: "0 interviews today" beside a failed load would be false.
+  if (!interviewsData) return (
+    <div className="tsIvr">
+      <div className="tsIvr-head"><div><div className="h1">Your interviews</div></div></div>
+      {isError
+        ? <ListLoadError what="your interviews" onRetry={() => refetch()}/>
+        : <div style={{ padding: 32, color: "var(--muted)" }}>Loading interviews...</div>}
+    </div>
+  );
 
   return (
     <div className="tsIvr">
@@ -64,13 +76,8 @@ function Interviewer() {
         </div>
       </div>
 
-      {isLoading && <div style={{padding:32,color:'var(--muted)'}}>Loading interviews...</div>}
-      {isError && (
-        <div style={{padding:32}}>
-          <p style={{color:'var(--danger)'}}>Failed to load interviews: {(error as Error)?.message}</p>
-          <Button variant="secondary" onClick={() => refetch()}>Retry</Button>
-        </div>
-      )}
+      {/* A failed refresh keeps the last list on screen, under the error. */}
+      {isError && <ListLoadError what="your interviews" onRetry={() => refetch()}/>}
 
       {tab === "today" && (
         <div className="tsIvr-list">

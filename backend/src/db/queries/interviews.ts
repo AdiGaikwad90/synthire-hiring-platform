@@ -196,13 +196,15 @@ export async function listInterviews(
 
   const total = countResult?.total ?? 0
 
+  // `i.id` last: interviews at the same time must keep one order, or two pages
+  // of the list could repeat an interview or skip one (SYN-072).
   const rows = await db
     .prepare(
       `SELECT i.*, c.name AS candidate_name
        FROM interviews i
        LEFT JOIN candidates c ON c.id = i.candidate_id
        WHERE ${where}
-       ORDER BY i.scheduled_at DESC
+       ORDER BY i.scheduled_at DESC, i.id
        LIMIT ? OFFSET ?`
     )
     .bind(...params, limit, offset)

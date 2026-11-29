@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { interviewsApi, ApiInterviewFeedback } from '@/lib/api'
+import { fetchAllPages } from '@/lib/paging'
 
 export const interviewKeys = {
   all: ['interviews'] as const,
@@ -9,6 +10,18 @@ export const interviewKeys = {
 
 export function useInterviews(params?: Record<string, string>) {
   return useQuery({ queryKey: interviewKeys.list(params), queryFn: () => interviewsApi.list(params) })
+}
+
+/**
+ * Every interview the user may see, not one page of 20 — for a screen that
+ * sorts them into today / upcoming / overdue / past (SYN-072). `useInterviews()`
+ * stays for a total. 100 is the largest page `GET /api/interviews` accepts.
+ */
+export function useAllInterviews(params?: Record<string, string>) {
+  return useQuery({
+    queryKey: [...interviewKeys.list(params), 'all'] as const,
+    queryFn: () => fetchAllPages((page) => interviewsApi.list({ ...params, page: String(page), limit: '100' })),
+  })
 }
 
 export function useInterview(id: string) {
