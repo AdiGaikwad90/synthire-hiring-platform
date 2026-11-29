@@ -119,9 +119,9 @@ function Pipeline() {
           Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
         </Button>
         <div className="tsViewToggle">
-          <button onClick={() => router.push("/candidates")}><Icon.Grid size={14}/></button>
-          <button onClick={() => router.push("/candidates")}><Icon.List size={14}/></button>
-          <button className="active" aria-current="page"><Icon.Kanban size={14}/></button>
+          {/* Two views: the candidates by job, and this board. A third button, "List", opened the same page as the first (SYN-024). */}
+          <button aria-label="Candidates by job" title="Candidates by job" onClick={() => router.push("/candidates")}><Icon.Grid size={14}/></button>
+          <button className="active" aria-current="page" aria-label="Pipeline board" title="Pipeline board"><Icon.Kanban size={14}/></button>
         </div>
       </div>
 

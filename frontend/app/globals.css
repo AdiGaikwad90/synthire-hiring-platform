@@ -696,6 +696,7 @@ a { color: inherit; text-decoration: none; }
   overflow-y: auto;
 }
 .tsSidebar-collapsed .tsSidebar-nav { align-items: center; padding: 12px 8px; }
+.tsSidebar-foot:empty { display: none; }
 .tsSidebar-foot {
   padding: 12px;
   border-top: 1px solid var(--border-soft);
@@ -1822,7 +1823,8 @@ a { color: inherit; text-decoration: none; }
   color: var(--border-strong);
   transition: color 0.15s, transform 0.15s;
 }
-.tsStars button:hover { transform: scale(1.15); }
+.tsStars button:not(:disabled):hover { transform: scale(1.15); }
+.tsStars button:disabled { cursor: default; }
 .tsStars button.active { color: var(--warning); }
 
 /* Feedback modal */

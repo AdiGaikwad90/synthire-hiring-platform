@@ -63,9 +63,10 @@ export function Navigation({ onSearchClick }: NavigationProps) {
       </div>
 
       <div className="tsTopBar-search" onClick={onSearchClick}>
+        {/* The box only opens the search dialog: by a click, or by typing in it after reaching it with Tab. */}
         <SearchInput
           value=""
-          onChange={() => {}}
+          onChange={() => onSearchClick?.()}
           placeholder="Search candidates and jobs…"
           kbd="⌘K"
         />

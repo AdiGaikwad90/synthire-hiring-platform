@@ -607,7 +607,7 @@ function PrevFeedbackTab({ feedback }: { feedback: any }) {
             <div key={s.label} style={{ padding: 12, background: "var(--surface-2)", borderRadius: 8, border: "1px solid var(--border)" }}>
               <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 6 }}>{s.label}</div>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <Stars value={s.value} onChange={() => {}} max={5}/>
+                <Stars value={s.value} max={5}/>
                 <span className="mono small" style={{ color: "var(--text-2)" }}>{s.value}/5</span>
               </div>
             </div>
@@ -646,10 +646,13 @@ function PrevFeedbackTab({ feedback }: { feedback: any }) {
 }
 
 // ----- Stars -----
-const Stars = ({ value, onChange, max = 5 }: any) => (
-  <div className="tsStars">
+// With `onChange` the stars are a rating to set. Without it they show a rating
+// that was given: the buttons are disabled, so nothing looks clickable that is
+// not (the submitted feedback had 20 buttons that did nothing, SYN-024).
+const Stars = ({ value, onChange, max = 5 }: { value: number; onChange?: (v: number) => void; max?: number }) => (
+  <div className="tsStars" role={onChange ? undefined : "img"} aria-label={onChange ? undefined : `${value ?? 0} of ${max}`}>
     {Array.from({ length: max }, (_, i) => (
-      <button key={i} className={i < value ? "active" : ""} onClick={() => onChange(i + 1)}>
+      <button key={i} type="button" className={i < value ? "active" : ""} disabled={!onChange} aria-label={`${i + 1} of ${max}`} onClick={() => onChange?.(i + 1)}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill={i < value ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.5">
           <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
         </svg>
