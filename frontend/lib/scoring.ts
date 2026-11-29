@@ -148,3 +148,29 @@ export function attributionRows(a: ApiScoreAttribution): AttributionRow[] {
     row('semantic', a.semanticWeight * 100),
   ]
 }
+
+/**
+ * The stored AI analysis as the screens show it. The scoring pipeline writes
+ * JSON text `{ summary, strengths[], concerns[] }`; older rows hold a plain
+ * sentence. Never returns raw JSON as the summary — a cut-off or foreign
+ * object shows nothing (SYN-015).
+ */
+export function parseAiAnalysis(raw: string | null | undefined): { summary: string; strengths: string[]; concerns: string[] } {
+  const text = (raw ?? '').trim()
+  const texts = (v: unknown): string[] =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').map((x) => x.trim()).filter(Boolean) : []
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    // Not JSON: a plain sentence — unless it is JSON that was cut off.
+    return { summary: /^[{[]/.test(text) ? '' : text, strengths: [], concerns: [] }
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { summary: '', strengths: [], concerns: [] }
+  const o = parsed as { summary?: unknown; strengths?: unknown; concerns?: unknown }
+  return {
+    summary: typeof o.summary === 'string' ? o.summary.trim() : '',
+    strengths: texts(o.strengths),
+    concerns: texts(o.concerns),
+  }
+}

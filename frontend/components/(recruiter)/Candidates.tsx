@@ -3,7 +3,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/lib/icons";
 import { Modal, Button, Card, Badge, Avatar, ScoreRing, ScoreBar, ScorePill, StagePill, Slider, Toggle, Checkbox, SearchInput, AIPill, Select, useToast } from "@/components/ui";
-import { useAllCandidates, useUpdateCandidateStage } from "@/hooks/queries/useCandidates";
+import { useAllCandidates, useCandidate, useUpdateCandidateStage } from "@/hooks/queries/useCandidates";
 import { useJob, useJobs } from "@/hooks/queries/useJobs";
 import { useParams } from "next/navigation";
 import { ResumeBatchModal } from "./ResumeBatchModal";
@@ -13,6 +13,7 @@ import { FailedUploads } from "./FailedUploads";
 import { ListLoadError } from "@/components/shared/ListLoadError";
 import { formatDate } from "@/lib/utils";
 import { STAGE_FILTER_OPTIONS, stageLabel, stageTone } from "@/lib/stages";
+import { parseAiAnalysis } from "@/lib/scoring";
 
 const { useState: useS_c } = React;
 
@@ -27,11 +28,6 @@ function toCard(c: ApiCandidateSummary) {
     achScore: c.achievements_score ?? 0,
     skills: c.technical_skills ?? [],
     stage: c.status,
-    strengths: [],
-    concerns: [],
-    avatar: "",
-    title: "",
-    years: 0,
   };
 }
 
@@ -561,7 +557,7 @@ function CandidateCard({ c, idx, onView, onProfile, onShortlist, onReject }: any
   return (
     <div className="tsCandCard" style={{ animationDelay: `${idx * 30}ms` }}>
       <div className="tsCandCard-head">
-        <Avatar name={c.name} color={c.avatar} size={40}/>
+        <Avatar name={c.name} size={40}/>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
             <div style={{ fontWeight: 500, fontSize: 14 }}>{c.name}</div>
@@ -571,7 +567,8 @@ function CandidateCard({ c, idx, onView, onProfile, onShortlist, onReject }: any
               </Badge>
             )}
           </div>
-          <div className="small" style={{ color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.title || "—"}</div>
+          {/* The list API carries no job title or years of experience; the location is what it has. */}
+          {c.location && <div className="small" style={{ color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.location}</div>}
         </div>
         {scored ? (
           <div className={`tsCandCard-score tsCandCard-score-${tone}`}>
@@ -602,30 +599,11 @@ function CandidateCard({ c, idx, onView, onProfile, onShortlist, onReject }: any
 
       {c.skills.length > 0 && (
         <div className="tsCandCard-chips">
-          {c.skills.slice(0, 4).map((s: string, i: number) => (
-            <span key={s} className={`tsChip ${i < 2 ? "tsChip-required" : ""}`} style={{ fontSize: 10.5 }}>
-              {i < 2 && <Icon.Check size={9} stroke={3}/>}
-              {s}
-            </span>
+          {/* The resume's skills, as listed. Which ones the job asks for is on the candidate page (SYN-015). */}
+          {c.skills.slice(0, 4).map((s: string) => (
+            <span key={s} className="tsChip" style={{ fontSize: 10.5 }}>{s}</span>
           ))}
           {c.skills.length > 4 && <span className="tsChip" style={{ fontSize: 10.5, color: "var(--muted)" }}>+{c.skills.length - 4}</span>}
-        </div>
-      )}
-
-      {c.concerns.length > 0 && (
-        <div className="tsCandCard-flags tsCandCard-flags-warn">
-          <div className="tiny" style={{ color: "var(--warning)", display: "flex", alignItems: "center", gap: 4 }}>
-            <Icon.AlertTriangle size={10}/>Concerns
-          </div>
-          {c.concerns.slice(0, 2).map((s: string, i: number) => <div key={i} className="small">{s}</div>)}
-        </div>
-      )}
-      {c.strengths.length > 0 && (
-        <div className="tsCandCard-flags tsCandCard-flags-good">
-          <div className="tiny" style={{ color: "var(--success)", display: "flex", alignItems: "center", gap: 4 }}>
-            <Icon.Check size={10} stroke={3}/>Strengths
-          </div>
-          {c.strengths.slice(0, 2).map((s: string, i: number) => <div key={i} className="small">{s}</div>)}
         </div>
       )}
 
@@ -648,10 +626,10 @@ function CandidateCard({ c, idx, onView, onProfile, onShortlist, onReject }: any
 function CandidateListRow({ c, onClick }: any) {
   return (
     <div className="tsCandRowFull" onClick={onClick}>
-      <Avatar name={c.name} color={c.avatar} size={36}/>
+      <Avatar name={c.name} size={36}/>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontWeight: 500 }}>{c.name}</div>
-        <div className="small" style={{ color: "var(--muted)" }}>{c.title} · {c.years} yr</div>
+        {c.location && <div className="small" style={{ color: "var(--muted)" }}>{c.location}</div>}
       </div>
       <div style={{ display: "flex", gap: 4 }}>
         {c.skills.slice(0, 3).map((s: string) => <span key={s} className="tsChip" style={{ fontSize: 10 }}>{s}</span>)}
@@ -666,51 +644,73 @@ function CandidateListRow({ c, onClick }: any) {
 }
 
 // ===== Quick view modal =====
+// Scores come from the list row; strengths and concerns are part of the AI
+// analysis, which only the candidate itself carries — so the dialog loads it.
 function CandidateQuickModal({ c, onClose, onProfile }: any) {
+  const toast = useToast();
+  const { data: detail, isPending, isError, refetch } = useCandidate(c.id);
+  const updateStage = useUpdateCandidateStage();
+  const analysis = parseAiAnalysis(detail?.ai_analysis);
+  const stage = detail?.status ?? c.stage;
+  const scored = c.score != null;
+
+  const flags = (items: string[]) =>
+    isPending ? <div className="small" style={{ color: "var(--muted)" }}>Loading…</div>
+    : isError ? <div className="small" style={{ color: "var(--muted)" }}>Could not load. <button className="tsLink" onClick={() => refetch()}>Retry</button></div>
+    : items.length ? items.map((s, i) => <div key={i} className="small" style={{ marginBottom: 4 }}>• {s}</div>)
+    : <div className="small" style={{ color: "var(--muted)" }}>{scored ? "None flagged." : "—"}</div>;
+
   return (
     <Modal open={true} onClose={onClose} width={580}
       title={
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <Avatar name={c.name} color={c.avatar} size={40}/>
+          <Avatar name={c.name} size={40}/>
           <div>
             <div>{c.name}</div>
-            <div className="small" style={{ color: "var(--muted)" }}>{c.title || "—"}</div>
+            {c.location && <div className="small" style={{ color: "var(--muted)" }}>{c.location}</div>}
           </div>
         </div>
       }
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>Close</Button>
-          <Button variant="secondary" icon={<Icon.Check size={13} stroke={3}/>}>Shortlist</Button>
+          <Button variant="secondary" icon={<Icon.Check size={13} stroke={3}/>}
+            disabled={stage === "shortlisted" || updateStage.isPending}
+            onClick={() => updateStage.mutate({ id: c.id, status: "shortlisted" }, {
+              onSuccess: () => toast({ message: "Candidate moved to Shortlisted." }),
+              onError: () => toast({ message: "Failed to update.", variant: "error" }),
+            })}>
+            {stage === "shortlisted" ? "Shortlisted" : "Shortlist"}
+          </Button>
           <Button variant="primary" icon={<Icon.ArrowRight size={13}/>} onClick={() => { onClose(); onProfile(); }}>View full profile</Button>
         </>
       }
     >
-      <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: 24, alignItems: "center" }}>
-        <ScoreRing score={c.score ?? 0} size={120} label="Overall"/>
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <ScoreBar label="Technical skills" value={c.skillsScore}/>
-          <ScoreBar label="Experience relevance" value={c.expScore}/>
-          <ScoreBar label="Education fit" value={c.eduScore}/>
-          <ScoreBar label="Achievements impact" value={c.achScore}/>
+      {scored ? (
+        <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: 24, alignItems: "center" }}>
+          <ScoreRing score={c.score} size={120} label="Overall"/>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <ScoreBar label="Technical skills" value={c.skillsScore}/>
+            <ScoreBar label="Experience relevance" value={c.expScore}/>
+            <ScoreBar label="Education fit" value={c.eduScore}/>
+            <ScoreBar label="Achievements impact" value={c.achScore}/>
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="small" style={{ color: "var(--muted)" }}>No score was recorded for this candidate.</div>
+      )}
       <div style={{ marginTop: 24, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
         <div className="tsFlagBox tsFlagBox-warn">
           <div className="tiny" style={{ color: "var(--warning)", marginBottom: 8, display: "flex", alignItems: "center", gap: 4 }}>
             <Icon.AlertTriangle size={11}/> Concerns
           </div>
-          {c.concerns.length
-            ? c.concerns.map((s: string, i: number) => <div key={i} className="small" style={{ marginBottom: 4 }}>• {s}</div>)
-            : <div className="small" style={{ color: "var(--muted)" }}>None flagged.</div>}
+          {flags(analysis.concerns)}
         </div>
         <div className="tsFlagBox tsFlagBox-good">
           <div className="tiny" style={{ color: "var(--success)", marginBottom: 8, display: "flex", alignItems: "center", gap: 4 }}>
             <Icon.Check size={11} stroke={3}/> Strengths
           </div>
-          {c.strengths.length
-            ? c.strengths.map((s: string, i: number) => <div key={i} className="small" style={{ marginBottom: 4 }}>• {s}</div>)
-            : <div className="small" style={{ color: "var(--muted)" }}>None flagged.</div>}
+          {flags(analysis.strengths)}
         </div>
       </div>
     </Modal>

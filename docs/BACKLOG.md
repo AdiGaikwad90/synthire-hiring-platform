@@ -63,7 +63,7 @@ artifact page, which is no longer updated.
 | SYN-012 | P2 | In progress | Dashboard | Dashboard funnel, time-to-hire and today's interviews carry fake labels |
 | SYN-013 | P2 | In progress | Dashboard | Activity feed shows raw timestamps and the wrong verb |
 | SYN-014 | P2 | In progress | Navigation | Sidebar "AI Credits" meter is hardcoded |
-| SYN-015 | P2 | Open | Candidates | Candidate cards show made-up details |
+| SYN-015 | P2 | In progress | Candidates | Candidate cards show made-up details |
 | SYN-016 | P2 | Open | AI | Interview questions ignore the job's requirements and the candidate's gaps |
 | SYN-017 | P2 | Open | Candidates | No way to delete a candidate or a job from the UI |
 | SYN-018 | P2 | Open | Settings | "Saved templates" in Settings are fake |
@@ -314,11 +314,14 @@ artifact page, which is no longer updated.
 - **Limits:** the budget is one counter for every company (SYN-046), so the meter shows the shared figure, not this company's own use; the percent is of Neurons as the app counts them (fixed cost per operation), not Cloudflare's bill.
 
 ### SYN-015 · Candidate cards show made-up details
-**P2** · Candidates · Fake content · Status: **Open** · Found 2026-10-24
+**P2** · Candidates · Fake content · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** The first two skill chips always get a check mark, so Pulumi and AWS were "ticked" for a Data Engineer job that requires neither. Strengths and concerns are forced empty, so the quick view says "None flagged." when the AI analysis lists several. The title is forced blank ("—") and years to 0 ("· 0 yr" in list view). The quick view's "Shortlist" button has no handler.
 - **Where:** `frontend/components/(recruiter)/Candidates.tsx:589-592`, `:197-201`, `:425-429`, `:664`.
 - **Done when:** ticks reflect `skill_matches` (or are removed), strengths and concerns come from `ai_analysis`, nothing shows an invented value, and Shortlist works.
+- **Fix (2026-11-29):** the cards and list rows show only what a list row carries: skill chips without ticks (which skills the job asks for is on the candidate page), the candidate's location where the invented title and "· 0 yr" were, and no strengths/concerns blocks (a list row has no analysis). The quick view loads the candidate and shows the real strengths and concerns from `ai_analysis` through `parseAiAnalysis()` (`frontend/lib/scoring.ts`, now also used by the candidate page) — "Loading…" while it loads, "Could not load" with Retry on failure, "None flagged." only when the analysis lists none. Its Shortlist button works, and reads "Shortlisted" (disabled) once the candidate is. An unscored candidate's quick view says so and does not draw a 0% ring.
+- **Tested:** 8 unit tests for `parseAiAnalysis` (written first, all failing until it existed). Local Chrome pass: 14 cards with no tick marks and no "—" title; Priya Raman's quick view listed the 3 concerns and 4 strengths the API holds for her, word for word; Shortlist moved her to Shortlisted (API, button and card badge agreed); list rows read "Dana Cho | Denver, CO | …" with no "· 0 yr".
+- **Limits:** the quick view makes one request per opened candidate; cards still show no strengths or concerns at a glance — that needs them in the list row.
 - **Source:** production-readiness C3 (fixed on the candidate page; the cards still drop them).
 
 ### SYN-016 · Interview questions ignore the job's requirements and the candidate's gaps

@@ -14,7 +14,7 @@ import { formatDate } from "@/lib/utils";
 import { apiFetchBlob } from "@/lib/api";
 import { candidateDisplay } from "@/lib/candidate-display";
 import type { ApiJob } from "@/lib/api";
-import { VERDICT_META, VERDICT_ORDER, attributionRows, evaluationCoverage, parseAttribution, skillsUnavailableReason, sortSkillMatches, verdictCounts } from "@/lib/scoring";
+import { VERDICT_META, VERDICT_ORDER, attributionRows, evaluationCoverage, parseAiAnalysis, parseAttribution, skillsUnavailableReason, sortSkillMatches, verdictCounts } from "@/lib/scoring";
 
 // Candidate Detail — Resume + AI Analysis
 const { useState: useS_cd, useEffect: useE_cd } = React;
@@ -93,17 +93,7 @@ function CandidateDetail({ candidateId }: { candidateId?: string }) {
     experience: (apiCandidate.professional_experience as any[]) ?? [],
     education: (apiCandidate.education_details as any[]) ?? [],
     ...(() => {
-      let summary = apiCandidate.ai_analysis ?? '';
-      let strengths: string[] = [];
-      let concerns: string[] = [];
-      try {
-        const parsed = JSON.parse(apiCandidate.ai_analysis ?? '');
-        if (parsed && typeof parsed === 'object' && parsed.summary) {
-          summary = parsed.summary;
-          strengths = Array.isArray(parsed.strengths) ? parsed.strengths : [];
-          concerns = Array.isArray(parsed.concerns) ? parsed.concerns : [];
-        }
-      } catch {}
+      const { summary, strengths, concerns } = parseAiAnalysis(apiCandidate.ai_analysis);
       return { ai_analysis: summary, strengths, concerns };
     })(),
     avatar: '',

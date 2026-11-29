@@ -497,9 +497,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P2",
    "area": "Candidates",
    "type": "Fake content",
-   "status": "open",
+   "status": "in_progress",
    "found": "2026-10-24",
-   "updated": "2026-10-24",
+   "updated": "2026-11-29",
    "problem": "The first two skill chips always get a check mark, so Pulumi and AWS were \"ticked\" for a Data Engineer job that requires neither. Strengths and concerns are forced empty, so the quick view says \"None flagged.\" when the AI analysis lists several. The title is forced blank (\"—\") and years to 0 (\"· 0 yr\" in list view). The quick view's \"Shortlist\" button has no handler.",
    "where": "`frontend/components/(recruiter)/Candidates.tsx:589-592`, `:197-201`, `:425-429`, `:664`.",
    "done_when": "ticks reflect `skill_matches` (or are removed), strengths and concerns come from `ai_analysis`, nothing shows an invented value, and Shortlist works.",
@@ -1340,6 +1340,13 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-29T12:45:00.000Z",
+   "text": "SYN-015 in progress: candidate cards show no invented details, and the quick view shows the real strengths and concerns with a working Shortlist button; waiting for review.",
+   "ids": [
+    "SYN-015"
+   ]
+  },
   {
    "at": "2026-11-29T12:20:00.000Z",
    "text": "SYN-014 in progress: the sidebar meter shows today's real AI usage against the daily limit; waiting for review. SYN-012: PR #16 and SYN-013: PR #17 opened.",

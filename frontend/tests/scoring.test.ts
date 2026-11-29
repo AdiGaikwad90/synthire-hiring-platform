@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  VERDICT_META, VERDICT_ORDER, sortSkillMatches, verdictCounts, evaluationCoverage, parseAttribution, attributionRows, skillsUnavailableReason, candidatePollInterval, CANDIDATE_POLL_MS, candidateListPollInterval, CANDIDATE_LIST_POLL_MS,
+  VERDICT_META, VERDICT_ORDER, sortSkillMatches, verdictCounts, evaluationCoverage, parseAttribution, parseAiAnalysis, attributionRows, skillsUnavailableReason, candidatePollInterval, CANDIDATE_POLL_MS, candidateListPollInterval, CANDIDATE_LIST_POLL_MS,
 } from '@/lib/scoring'
 import type { ApiSkillMatch, ApiScoreAttribution } from '@/lib/api'
 
@@ -195,5 +195,57 @@ describe('candidateListPollInterval (SYN-005)', () => {
       expect(() => candidateListPollInterval(items as never), JSON.stringify(items)).not.toThrow()
       expect(candidateListPollInterval(items as never)).toBe(false)
     }
+  })
+})
+
+/**
+ * SYN-015 — the candidate cards' quick view said "None flagged." under
+ * Strengths and Concerns for every candidate, because the card dropped the
+ * AI analysis. The scoring pipeline stores it as JSON text:
+ * { summary, strengths[], concerns[] }.
+ */
+describe('parseAiAnalysis', () => {
+  const stored = (o: unknown) => JSON.stringify(o)
+
+  it('happy path: reads the summary, strengths and concerns the pipeline stored', () => {
+    expect(parseAiAnalysis(stored({ summary: 'Strong fit.', strengths: ['Go', 'Kafka'], concerns: ['No Spark'] })))
+      .toEqual({ summary: 'Strong fit.', strengths: ['Go', 'Kafka'], concerns: ['No Spark'] })
+  })
+
+  it('positive variants: empty lists stay empty — "none flagged" is then true', () => {
+    expect(parseAiAnalysis(stored({ summary: 'Fine.', strengths: [], concerns: [] })))
+      .toEqual({ summary: 'Fine.', strengths: [], concerns: [] })
+  })
+
+  it('positive variants: analysis stored as plain text before the JSON format is the summary', () => {
+    expect(parseAiAnalysis('A solid backend engineer.')).toEqual({ summary: 'A solid backend engineer.', strengths: [], concerns: [] })
+  })
+
+  it('boundaries: trims entries and drops blank ones', () => {
+    expect(parseAiAnalysis(stored({ summary: ' Good. ', strengths: [' Go ', '', '   '], concerns: ['x'] })))
+      .toEqual({ summary: 'Good.', strengths: ['Go'], concerns: ['x'] })
+  })
+
+  it('empty: nothing stored is nothing to show', () => {
+    for (const none of [null, undefined, '', '   ']) {
+      expect(parseAiAnalysis(none), String(none)).toEqual({ summary: '', strengths: [], concerns: [] })
+    }
+  })
+
+  it('invalid input: lists that are not lists, and entries that are not text, are left out', () => {
+    expect(parseAiAnalysis(stored({ summary: 'S', strengths: 'Go', concerns: [1, null, { a: 1 }, 'Real concern'] })))
+      .toEqual({ summary: 'S', strengths: [], concerns: ['Real concern'] })
+  })
+
+  it('invalid input: JSON that is not the analysis object shows no raw JSON', () => {
+    for (const odd of ['[]', '{}', '"text"', '42', 'null', stored({ strengths: ['Go'] })]) {
+      const got = parseAiAnalysis(odd)
+      expect(got.summary, odd).not.toMatch(/[{[\]}]/)
+    }
+    expect(parseAiAnalysis(stored({ strengths: ['Go'] }))).toEqual({ summary: '', strengths: ['Go'], concerns: [] })
+  })
+
+  it('invalid input: broken JSON that looks like an object is not shown as a summary', () => {
+    expect(parseAiAnalysis('{"summary": "cut off')).toEqual({ summary: '', strengths: [], concerns: [] })
   })
 })
