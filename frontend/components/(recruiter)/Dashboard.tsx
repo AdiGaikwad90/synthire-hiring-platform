@@ -23,7 +23,9 @@ function Dashboard() {
   const { data: trendData } = useTimeToHire();
   const { data: activityData } = useActivity();
   // "Today" is the viewer's day; the API filters by the two instants (SYN-010).
-  const day = React.useMemo(() => localDayRange(), []);
+  // Keyed on the date shown in the header, so a tab left open past midnight moves on with it.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const day = React.useMemo(() => localDayRange(), [today]);
   const { data: interviewsData } = useInterviews({ ...day, limit: "100" });
   const { data: candidatesData } = useCandidates();
   const { user } = useAuth();
@@ -37,7 +39,7 @@ function Dashboard() {
 
   const stats = [
     { label: "Active jobs", value: summaryData?.active_jobs ?? '—', icon: <Icon.Briefcase size={16}/>, sub: "open now" },
-    { label: "New candidates", value: newCandidates ?? '—', icon: <Icon.Users size={16}/>, sub: "waiting for review" },
+    { label: "New candidates", value: newCandidates ?? '—', icon: <Icon.Users size={16}/>, sub: "in the New stage" },
     { label: "Interviews today", value: interviewsToday ?? '—', icon: <Icon.Calendar size={16}/>, sub: "scheduled for today" },
     { label: "Hired", value: summaryData?.total_hired ?? '—', icon: <Icon.Award size={16}/>, sub: "all time" },
   ];
