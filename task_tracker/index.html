@@ -231,7 +231,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "Nobody can invite an interviewer. Signup always creates a new company with the user as recruiter, so an interviewer can never be in the recruiter's company. An interviewer who isn't a user gets a \"magic link\" email that is only a link to `/interviews/:id`, which requires a login. The schedule modal says the interviewer \"must be a registered Synthire user\", which the backend doesn't require.",
    "where": "`backend/src/routes/auth.ts:68-78`, `backend/src/routes/interviews.ts:65-74` and `:116-131`, Settings → Team members (\"coming soon\"), copy in `ScheduleModal.tsx`.",
    "done_when": "a recruiter can invite an interviewer by email who lands in the same company with the `interviewer` role (or a real passwordless link works), and the modal copy matches the behaviour.",
-   "pr": "",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/22",
    "source": "production-readiness B2."
   },
   {
