@@ -41,8 +41,8 @@ PR** — see "Keeping these docs current" in the root `CLAUDE.md`.
 - **Never call `lib/api.ts` auth functions directly** — `useAuth()` is the only entry point for `login` / `logout` / `signup`.
 - Every data-dependent component needs a loading and an error guard:
   ```tsx
-  const { data, isLoading, isError } = useJobs()
-  if (isLoading) return <Skeleton />
+  const { data, isPending, isError } = useJobs()
+  if (isPending) return <Skeleton />
   if (isError)   return <ErrorState />
   ```
 - Imports use the `@/` alias; UI primitives come from the `@/components/ui` barrel.

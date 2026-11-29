@@ -16,8 +16,9 @@ const MAX_WALKS = 3
  *   requests shifts the pages, so the walk is done again, at most MAX_WALKS
  *   times.
  *
- * Known gap, pinned by a test: one row removed AND one added during the same
- * walk cancel out and are not noticed until the next refresh.
+ * Known gap, pinned by a test: equal numbers of rows leaving and entering the
+ * list during the same walk (removed or added, or no longer or newly matching
+ * a filter) cancel out and are not noticed until the next refresh.
  *
  * ponytail: loads everything, one page after another. Fine into the low
  * thousands of rows; past that the list needs server-side search, sort and
