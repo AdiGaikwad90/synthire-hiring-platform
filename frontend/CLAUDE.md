@@ -132,6 +132,8 @@ Both long-running backend calls return a job id at 202 and are polled from the c
 | `/forgot-password` | `ForgotPassword` (public) | `useRequestPasswordReset()` |
 | `/reset-password/[token]` | `ResetPassword` (public) | `useResetLink(token)`, `useResetPassword()` |
 
+**The stage chart is not a funnel (SYN-075).** `FunnelChart` (in `Dashboard.tsx`, used by the dashboard and Analytics) takes `stageBreakdown(funnelData)` from `@/lib/insights`: every stage in pipeline order with its count and its share of all candidates. The API's counts are where candidates are now — no "conversion" between rows can be worked out, so none is shown; do not add one without a record of stage history. `LineChart` draws its points in the order given (the API sends months oldest first), marks the last one as the newest, and draws a single month as one point. The figure beside the Analytics trend is `latestTrendPoint()`: the newest month, labelled, shown also at 0 days. The KPI "Hired" counts candidates in the Hired stage; the product has no offer record.
+
 `app/(recruiter)/layout.tsx` wraps recruiter routes in Sidebar + Topbar; `app/(interviewer)/layout.tsx` bounces recruiters to `/dashboard` unless the path starts with `/interviews/`.
 
 Provider order in `app/providers.tsx`: `QueryClientProvider` → `AuthProvider` → `ToastProvider`.

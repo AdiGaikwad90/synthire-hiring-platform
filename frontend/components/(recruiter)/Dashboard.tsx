@@ -10,8 +10,8 @@ import { candidateDisplay } from "@/lib/candidate-display";
 import { ResumeBatchModal } from "./ResumeBatchModal";
 import { formatDateLong, formatDateTime, formatRelative, formatTime, localDayRange } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
-import { STRONG_SCORE, strongUnreviewedInsight, avgDaysToHire } from "@/lib/insights";
-import { stageEvent, stageLabel } from "@/lib/stages";
+import { STRONG_SCORE, strongUnreviewedInsight, avgDaysToHire, stageBreakdown, type StageRow } from "@/lib/insights";
+import { stageEvent } from "@/lib/stages";
 
 // Dashboard screen
 function Dashboard() {
@@ -80,16 +80,16 @@ function Dashboard() {
           {/* AI Insights */}
           <AIInsightsCard/>
 
-          {/* Hiring Funnel */}
+          {/* Candidates by stage */}
           <Card padded={false}>
             <div className="tsCardHead">
               <div>
-                <div className="h3">Hiring Funnel</div>
+                <div className="h3">Candidates by stage</div>
                 <div className="small">All time{funnelTotal !== undefined && ` · ${plural(funnelTotal, "candidate")}`}</div>
               </div>
             </div>
             <div style={{ padding: "0 24px 24px" }}>
-              <FunnelChart data={(funnelData ?? []).map(f => ({ stage: stageLabel(f.status), count: f.count, color: 'var(--primary)' }))}/>
+              <FunnelChart data={stageBreakdown(funnelData)}/>
             </div>
           </Card>
 
@@ -226,39 +226,37 @@ const AIInsightsCard = () => {
 ); };
 
 // ----- Funnel chart -----
-const FunnelChart = ({ data }: any) => {
-  if (!data || data.length === 0) return <div style={{ padding: '32px 0', textAlign: 'center', color: 'var(--muted)', fontSize: 13 }}>No funnel data yet</div>;
-  const max = data[0].count;
+// Where candidates are now: one bar per stage, in pipeline order, with its share
+// of all candidates. `data` is `stageBreakdown()`'s rows. It is not a funnel of
+// conversions — nothing records the stages a candidate passed through (SYN-075).
+const FunnelChart = ({ data }: { data: StageRow[] }) => {
+  if (!data || data.length === 0) return <div style={{ padding: '32px 0', textAlign: 'center', color: 'var(--muted)', fontSize: 13 }}>No candidates yet</div>;
   return (
     <div className="tsFunnel">
-      {data.map((d, i) => {
-        const w = (d.count / max) * 100;
-        const conv = i === 0 ? 100 : Math.round((d.count / data[i-1].count) * 100);
-        return (
-          <div key={d.stage} className="tsFunnel-row">
-            <div className="tsFunnel-label">
-              <span>{d.stage}</span>
-              <span className="mono small" style={{ color: "var(--muted)" }}>{d.count.toLocaleString()}</span>
-            </div>
-            <div className="tsFunnel-bar">
-              <div className="tsFunnel-fill" style={{ width: `${w}%`, background: `linear-gradient(90deg, ${d.color}AA, ${d.color})` }}/>
-              <span className="tsFunnel-pct mono" style={{ color: i === 0 ? "white" : "var(--text)" }}>
-                {Math.round((d.count / max) * 100)}%
-              </span>
-            </div>
-            <div className="tsFunnel-conv mono small">{i > 0 ? `${conv}%` : ""}</div>
+      {data.map((d) => (
+        <div key={d.status} className="tsFunnel-row">
+          <div className="tsFunnel-label">
+            <span>{d.label}</span>
+            <span className="mono small" style={{ color: "var(--muted)" }}>{d.count.toLocaleString()}</span>
           </div>
-        );
-      })}
+          <div className="tsFunnel-bar">
+            <div className="tsFunnel-fill" style={{ width: `${d.width}%`, background: "linear-gradient(90deg, color-mix(in srgb, var(--primary) 67%, transparent), var(--primary))" }}/>
+            {/* The figure sits at the right end of the track: on the fill only when the bar reaches it. */}
+            <span className="tsFunnel-pct mono" style={{ color: d.width > 88 ? "white" : "var(--text)" }}>{d.share}</span>
+          </div>
+        </div>
+      ))}
     </div>
   );
 };
 
 // ----- Line chart -----
 const LineChart = ({ data, color = "#6366F1" }: any) => {
-  if (!data || data.length < 2) return <div style={{ padding: '32px 0', textAlign: 'center', color: 'var(--muted)', fontSize: 13 }}>No trend data yet</div>;
+  if (!data || data.length === 0) return <div style={{ padding: '32px 0', textAlign: 'center', color: 'var(--muted)', fontSize: 13 }}>No trend data yet</div>;
   const w = 480, h = 140;
-  const xs = data.map((_, i) => (i / (data.length - 1)) * (w - 40) + 30);
+  // `data` runs oldest to newest; the marker below is on the newest month. One
+  // month of hires is one point in the middle, not "no data" (SYN-075).
+  const xs = data.map((_, i) => data.length === 1 ? w / 2 : (i / (data.length - 1)) * (w - 40) + 30);
   const max = Math.max(...data.map(d => d.days)) + 4;
   const min = Math.min(...data.map(d => d.days)) - 4;
   const ys = data.map(d => h - 30 - ((d.days - min) / (max - min)) * (h - 50));
@@ -281,7 +279,8 @@ const LineChart = ({ data, color = "#6366F1" }: any) => {
       {data.map((d, i) => (
         <g key={i}>
           <circle cx={xs[i]} cy={ys[i]} r="4" fill="var(--bg-2)" stroke={color} strokeWidth="2"/>
-          <text x={xs[i]} y={h - 8} textAnchor="middle" fill="var(--muted)" fontSize="10.5" fontFamily="var(--font-mono)">{d.month}</text>
+          {/* The newest month's label ends at its point: centred, it ran off the right edge. */}
+          <text x={xs[i]} y={h - 8} textAnchor={data.length > 1 && i === data.length - 1 ? "end" : "middle"} fill="var(--muted)" fontSize="10.5" fontFamily="var(--font-mono)">{d.month}</text>
         </g>
       ))}
       <circle cx={xs[xs.length-1]} cy={ys[ys.length-1]} r="6" fill={color} opacity="0.3">

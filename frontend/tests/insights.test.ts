@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { STRONG_SCORE, strongUnreviewedInsight, avgDaysToHire, aiBudgetMeter, ratingAveragePercent } from '@/lib/insights'
+import { STRONG_SCORE, strongUnreviewedInsight, avgDaysToHire, aiBudgetMeter, ratingAveragePercent, stageBreakdown, latestTrendPoint, monthLabel } from '@/lib/insights'
 
 /**
  * SYN-011 — the dashboard's "AI Insights" card named three invented people and
@@ -203,3 +203,131 @@ describe('ratingAveragePercent — the "avg score" of interview feedback (SYN-02
     expect(ratingAveragePercent(null)).toBeNull()
   })
 })
+
+/**
+ * SYN-075 — the "Hiring funnel" card said "Conversion at each stage", but the
+ * API returns one count per stage sorted by size, so each percentage compared a
+ * stage with the next-largest bucket, and Rejected counted as a step. The
+ * counts are where candidates are *now*; nothing records which stages a
+ * candidate passed through, so no conversion can be worked out. The card now
+ * shows each stage in pipeline order with its share of all candidates.
+ */
+const row = (status: string, count: number) => ({ status, count })
+const pick = (rows: ReturnType<typeof stageBreakdown>) => rows.map((r) => [r.label, r.count, r.share])
+
+describe('stageBreakdown — happy path', () => {
+  it('puts the stages in pipeline order, whatever order the API sent, with each share of all candidates', () => {
+    // As the API sends them: largest first.
+    const got = stageBreakdown([row('rejected', 10), row('new', 6), row('hired', 2), row('shortlisted', 2)])
+    expect(pick(got)).toEqual([
+      ['New', 6, '30%'],
+      ['Shortlisted', 2, '10%'],
+      ['Scheduled', 0, '0%'],
+      ['In Progress', 0, '0%'],
+      ['Feedback', 0, '0%'],
+      ['Hired', 2, '10%'],
+      ['Rejected', 10, '50%'],
+    ])
+  })
+
+  it('sizes each bar against the largest stage', () => {
+    const got = stageBreakdown([row('new', 5), row('rejected', 20), row('hired', 10)])
+    expect(got.map((r) => [r.status, r.width])).toEqual([
+      ['new', 25], ['shortlisted', 0], ['scheduled', 0], ['inprogress', 0], ['feedback', 0], ['hired', 50], ['rejected', 100],
+    ])
+  })
+})
+
+describe('stageBreakdown — positive variants', () => {
+  it('a single stage holds everyone', () => {
+    const got = stageBreakdown([row('new', 3)])
+    expect(got[0]).toEqual({ status: 'new', label: 'New', count: 3, share: '100%', width: 100 })
+    expect(got).toHaveLength(7)
+  })
+
+  it('keeps a stage this build does not know, after the known ones', () => {
+    const got = stageBreakdown([row('archived', 1), row('new', 3)])
+    expect(pick(got).at(-1)).toEqual(['Archived', 1, '25%'])
+    expect(got).toHaveLength(8)
+  })
+})
+
+describe('stageBreakdown — boundaries', () => {
+  it('a stage with candidates is never shown as 0%', () => {
+    const got = stageBreakdown([row('new', 999), row('hired', 1)])
+    expect(got.find((r) => r.status === 'hired')?.share).toBe('<1%')
+    expect(got.find((r) => r.status === 'new')?.share).toBe('100%')
+  })
+})
+
+describe('stageBreakdown — invalid input', () => {
+  it('counts that are not positive whole numbers count as none', () => {
+    const got = stageBreakdown([row('new', 4), row('hired', NaN), row('rejected', -3), { status: 'feedback', count: '2' as unknown as number }, { status: null as unknown as string, count: 5 }])
+    expect(pick(got).filter(([, n]) => n !== 0)).toEqual([['New', 4, '100%']])
+    expect(got).toHaveLength(7)
+  })
+})
+
+describe('stageBreakdown — empty', () => {
+  it('nothing to show while loading, with no rows, or with no candidates at all', () => {
+    expect(stageBreakdown(undefined)).toEqual([])
+    expect(stageBreakdown(null)).toEqual([])
+    expect(stageBreakdown([])).toEqual([])
+    expect(stageBreakdown([row('new', 0)])).toEqual([])
+  })
+})
+
+/**
+ * SYN-075 — the figure beside the time-to-hire trend was the last point of a
+ * list that came newest first, so it was the oldest month's; it had no label,
+ * and a month averaging 0 days hid it.
+ */
+const p = (month: string, avg_days: number) => ({ month, avg_days, count: 1 })
+
+describe('latestTrendPoint — happy path', () => {
+  it('is the newest month, named', () => {
+    expect(latestTrendPoint([p('2026-09', 21), p('2026-10', 18.5), p('2026-11', 12)])).toEqual({ days: 12, month: 'Nov 2026' })
+  })
+})
+
+describe('latestTrendPoint — positive variants', () => {
+  it('finds the newest month whatever the order of the list', () => {
+    expect(latestTrendPoint([p('2026-11', 12), p('2025-12', 30), p('2026-02', 18)])).toEqual({ days: 12, month: 'Nov 2026' })
+  })
+
+  it('one month of hires is that month', () => {
+    expect(latestTrendPoint([p('2026-01', 7.5)])).toEqual({ days: 7.5, month: 'Jan 2026' })
+  })
+})
+
+describe('latestTrendPoint — boundaries', () => {
+  it('a month that averages 0 days is shown, not hidden', () => {
+    expect(latestTrendPoint([p('2026-10', 9), p('2026-11', 0)])).toEqual({ days: 0, month: 'Nov 2026' })
+  })
+})
+
+describe('latestTrendPoint — invalid input and empty', () => {
+  it('skips a point with no usable month or average', () => {
+    expect(latestTrendPoint([{ month: null as unknown as string, avg_days: 3 }, p('soon', 1), p('2026-10', 9), p('2026-11', NaN)])).toEqual({ days: 9, month: 'Oct 2026' })
+  })
+
+  it('is null while loading and when nobody has been hired', () => {
+    expect(latestTrendPoint(undefined)).toBeNull()
+    expect(latestTrendPoint(null)).toBeNull()
+    expect(latestTrendPoint([])).toBeNull()
+  })
+})
+
+describe('monthLabel', () => {
+  it('names a month of the API (YYYY-MM)', () => {
+    expect(monthLabel('2026-01')).toBe('Jan 2026')
+    expect(monthLabel('2025-12')).toBe('Dec 2025')
+  })
+
+  it('returns anything else as it came, and nothing for nothing', () => {
+    expect(monthLabel('2026-13')).toBe('2026-13')
+    expect(monthLabel('soon')).toBe('soon')
+    expect(monthLabel(null as unknown as string)).toBe('')
+  })
+})
+

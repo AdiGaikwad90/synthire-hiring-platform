@@ -1,3 +1,4 @@
+import { STAGES, stageLabel } from './stages'
 import { candidateDisplay } from './candidate-display'
 
 /** A "strong" score — where the score pill turns green (`components/ui/score.tsx`). */
@@ -71,3 +72,65 @@ export function ratingAveragePercent(ratings: readonly (number | null | undefine
   if (given.length === 0) return null
   return Math.round((given.reduce((sum, r) => sum + r, 0) / given.length) * 20)
 }
+
+/** One row of the "Candidates by stage" chart. */
+export interface StageRow {
+  status: string
+  label: string
+  count: number
+  /** Share of all candidates, ready to show: "30%", "0%", or "<1%" for a few among many. */
+  share: string
+  /** Bar length, 0–100, against the largest stage. */
+  width: number
+}
+
+/**
+ * The stage chart's rows: every stage in pipeline order (an empty one included,
+ * so the picture keeps its shape), then any stage this build does not know.
+ * Empty when there is no candidate at all.
+ *
+ * The API sends one count per stage, largest first — where candidates are now.
+ * Nothing records which stages a candidate went through, so a "conversion"
+ * between rows cannot be worked out and is not shown (SYN-075).
+ */
+export function stageBreakdown(rows: readonly { status: string; count: number }[] | null | undefined): StageRow[] {
+  const counts = new Map<string, number>()
+  for (const r of rows ?? []) {
+    if (typeof r?.status !== 'string' || !r.status || !Number.isInteger(r.count) || r.count < 1) continue
+    counts.set(r.status, (counts.get(r.status) ?? 0) + r.count)
+  }
+  const total = [...counts.values()].reduce((sum, n) => sum + n, 0)
+  if (total === 0) return []
+  const max = Math.max(...counts.values())
+  const known: readonly string[] = STAGES
+  return [...STAGES, ...[...counts.keys()].filter((s) => !known.includes(s))].map((status) => {
+    const count = counts.get(status) ?? 0
+    const percent = Math.round((count / total) * 100)
+    return { status, label: stageLabel(status), count, share: count > 0 && percent === 0 ? '<1%' : `${percent}%`, width: (count / max) * 100 }
+  })
+}
+
+const MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/
+
+/** "2026-11" → "Nov 2026". Anything that is not a YYYY-MM month is returned as it came. */
+export function monthLabel(month: string): string {
+  const m = typeof month === 'string' ? MONTH.exec(month) : null
+  if (!m) return month ?? ''
+  return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, 1)).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })
+}
+
+/**
+ * The newest month of the time-to-hire trend, for the figure beside the chart.
+ * Found by its month, not by its place in the list, and kept when it averages
+ * 0 days — the figure used to be the oldest month's, unlabelled, and hidden at 0
+ * (SYN-075). Null when there is no usable point.
+ */
+export function latestTrendPoint(points: readonly { month: string; avg_days: number }[] | null | undefined): { days: number; month: string } | null {
+  let newest: { month: string; avg_days: number } | null = null
+  for (const point of points ?? []) {
+    if (typeof point?.month !== 'string' || !MONTH.test(point.month) || !Number.isFinite(point.avg_days)) continue
+    if (!newest || point.month > newest.month) newest = point
+  }
+  return newest && { days: newest.avg_days, month: monthLabel(newest.month) }
+}
+

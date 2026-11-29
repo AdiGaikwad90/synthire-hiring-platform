@@ -81,7 +81,7 @@ artifact page, which is no longer updated.
 | SYN-064 | P2 | Done | Auth | A wrong password shows "Session expired" |
 | SYN-067 | P2 | In progress | Email | Email failures are invisible: logs carry no company |
 | SYN-071 | P2 | In progress | Scheduling | Notes for the interviewer are saved but never shown |
-| SYN-075 | P2 | Open | Analytics | The time-to-hire trend runs backwards, and Analytics labels do not match their numbers |
+| SYN-075 | P2 | In progress | Analytics | The time-to-hire trend runs backwards, and Analytics labels do not match their numbers |
 | SYN-076 | P2 | Open | Landing | The landing page promises speeds, customers, plans and integrations that do not exist |
 | SYN-024 | P3 | Open | UX | Buttons that do nothing |
 | SYN-025 | P3 | Open | UX | Raw enum values shown to users |
@@ -529,12 +529,16 @@ artifact page, which is no longer updated.
 - **PR:** [#36](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/36) — open, not merged.
 
 ### SYN-075 · The time-to-hire trend runs backwards, and Analytics labels do not match their numbers
-**P2** · Analytics · Bug · Status: **Open** · Found 2026-11-29
+**P2** · Analytics · Bug · Status: **In progress** · Found 2026-11-29
 
 - **Problem:** `GET /api/analytics/time-to-hire` returns the 12 newest months that have a hire, newest first (`ORDER BY month DESC LIMIT 12`), and the chart draws the points in that order, so the trend on the dashboard and on Analytics reads right to left and the pulsing marker on its last point sits on the oldest month. The unlabeled figure beside the Analytics chart is the last point, which is the oldest month; it is hidden when that month's average is 0 days, and with exactly one month it shows while the chart says "No trend data yet". The KPI "Offers made" shows the number of hired candidates (its own subtitle says "N hired"); the product has no offer record. The funnel card says "Conversion at each stage", but its rows arrive sorted by count, so each percentage compares a stage with the next-largest bucket, and Rejected counts as a stage.
 - **Where:** `backend/src/db/queries/analytics.ts` (`getTimeToHireData`, `getFunnelData`), `frontend/components/(recruiter)/Analytics.tsx` (`latestTrendDays`, "Offers made", the funnel subtitle), `frontend/components/(recruiter)/Dashboard.tsx` (`LineChart`, `FunnelChart`).
 - **Done when:** the trend is drawn oldest to newest on both screens, the figure beside it is the newest month's and is labelled, the KPI is named for what it counts, and the funnel's percentages are between stages in pipeline order (or are not called conversion).
 - **Source:** found while fixing SYN-021. Not seen on screen: the local data has no hired candidate, so the chart was empty; read from the code.
+- **Fix (2026-11-30):** the API returns the 12 newest months with a hire **oldest first**, so both charts read left to right and the marker sits on the newest month. One month of hires is drawn as one point (it used to say "No trend data yet" beside a figure). The figure beside the Analytics chart is the newest month's, found by its month, labelled ("Nov 2026 · newest month") and shown also at 0 days. The KPI is called "Hired". The card that claimed "Conversion at each stage" is now "Candidates by stage": every stage in pipeline order, also the empty ones, each with its count and its share of all candidates; the conversion column is gone, because the counts are where candidates are now and nothing records which stages a candidate went through. The newest month's label on the chart no longer runs off the right edge.
+- **Tested:** 7 integration tests for the endpoint (`analytics-trend.test.ts`; 3 failed before): order, the month is the hire's, SQLite-format dates, more than 12 months keeps the newest 12, one month, a same-day hire is 0 days, nobody hired, another company's hires. 15 unit tests for the screen's figures (`frontend/tests/insights.test.ts`: `stageBreakdown`, `latestTrendPoint`, `monthLabel`). Live, local app in Chrome: with no hire, "No trend data yet" and no figure; after one hire, one point and "0.1 days · Nov 2026 · newest month"; with hires in three months, both charts ran 2026-09 → 2026-10 → 2026-11 with the marker on 2026-11, as the API returned them; the stage chart showed New 31 (79%), Shortlisted 3, Scheduled 1, In Progress 0, Feedback 0, Hired 3, Rejected 1, the same counts as the API.
+- **Limits:** the chart's axis still shows months as `2026-11`, and twelve of them are tight. The all-time KPI rounds to whole days and the newest-month figure has one decimal. Shares are rounded, so they can add up to 99% or 101%. A real conversion rate between stages needs a history of stage changes, which the product does not keep.
+- **PR:** pending.
 
 ### SYN-076 · The landing page promises speeds, customers, plans and integrations that do not exist
 **P2** · Landing · Fake content · Status: **Open** · Found 2026-11-29

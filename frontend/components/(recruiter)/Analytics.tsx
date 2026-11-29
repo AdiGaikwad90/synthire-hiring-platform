@@ -3,8 +3,7 @@ import { Icon } from "@/lib/icons";
 import { Card } from "@/components/ui";
 import { useFunnel, useTimeToHire, useAnalyticsSummary } from "@/hooks/queries/useAnalytics";
 import { FunnelChart, LineChart } from "./Dashboard";
-import { avgDaysToHire } from "@/lib/insights";
-import { stageLabel } from "@/lib/stages";
+import { avgDaysToHire, stageBreakdown, latestTrendPoint } from "@/lib/insights";
 
 function Analytics() {
   const { data: funnelData } = useFunnel();
@@ -30,10 +29,12 @@ function Analytics() {
       sub: totalInterviews > 0 ? `${totalInterviews} total` : "no interviews yet",
     },
     {
-      label: "Offers made",
+      // The count of candidates in the Hired stage. It was called "Offers made";
+      // the product keeps no record of an offer (SYN-075).
+      label: "Hired",
       val: totalHired > 0 ? totalHired : '—',
       icon: <Icon.Award size={15}/>,
-      sub: totalHired > 0 ? `${totalHired} hired` : "no offers yet",
+      sub: totalHired > 0 ? "candidates hired" : "no hires yet",
     },
     {
       label: "Time-to-hire",
@@ -43,11 +44,11 @@ function Analytics() {
     },
   ];
 
-  const funnelStages = (funnelData ?? []).map(f => ({ stage: stageLabel(f.status), count: f.count, color: 'var(--primary)' }));
-  const hasFunnelData = funnelStages.some(f => f.count > 0);
+  const stageRows = stageBreakdown(funnelData);
 
+  // Oldest month first, as the API sends them (SYN-075).
   const trendPoints = (trendData ?? []).map(t => ({ month: t.month, days: t.avg_days }));
-  const latestTrendDays = trendPoints.length > 0 ? trendPoints[trendPoints.length - 1].days : null;
+  const latestMonth = latestTrendPoint(trendData);
 
   return (
     <div className="tsPage">
@@ -82,15 +83,12 @@ function Analytics() {
         <Card padded={false}>
           <div className="tsCardHead">
             <div>
-              <div className="h3">Hiring funnel</div>
-              <div className="small" style={{ color: "var(--muted)" }}>Conversion at each stage</div>
+              <div className="h3">Candidates by stage</div>
+              <div className="small" style={{ color: "var(--muted)" }}>Where each candidate is now · share of all candidates</div>
             </div>
           </div>
           <div style={{ padding: "0 24px 24px" }}>
-            {hasFunnelData
-              ? <FunnelChart data={funnelStages}/>
-              : <div style={{ padding: "32px 0", textAlign: "center", color: "var(--muted)", fontSize: 13 }}>No pipeline data yet.</div>
-            }
+            <FunnelChart data={stageRows}/>
           </div>
         </Card>
 
@@ -100,11 +98,12 @@ function Analytics() {
               <div className="h3">Time-to-hire trend</div>
               <div className="small" style={{ color: "var(--muted)" }}>Monthly average · the 12 most recent months with a hire</div>
             </div>
-            {latestTrendDays && (
-              <div style={{ textAlign: "right" }}>
+            {latestMonth && (
+              <div style={{ textAlign: "right", flexShrink: 0 }}>
                 <div className="mono" style={{ fontSize: 22, fontWeight: 600 }}>
-                  {latestTrendDays}<span style={{ fontSize: 13, color: "var(--muted)" }}>d</span>
+                  {latestMonth.days}<span style={{ fontSize: 13, color: "var(--muted)", marginLeft: 4 }}>{latestMonth.days === 1 ? "day" : "days"}</span>
                 </div>
+                <div className="small" style={{ color: "var(--muted)" }}>{latestMonth.month} · newest month</div>
               </div>
             )}
           </div>

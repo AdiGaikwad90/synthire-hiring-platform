@@ -16,21 +16,29 @@ export async function getFunnelData(
   return result.results
 }
 
-// Average days from candidate created_at to updated_at for hired candidates, grouped by month
+/**
+ * Average days from application to hire, by the month of the hire: the 12
+ * newest months that have one, **oldest first**. The screens draw this as a
+ * line, point after point — newest first made the trend run backwards and put
+ * the "latest" marker on the oldest month (SYN-075). The inner query picks the
+ * newest 12; the outer one puts them in reading order.
+ */
 export async function getTimeToHireData(
   db: D1Database,
   companyId: string
 ): Promise<{ month: string; avg_days: number; count: number }[]> {
   const result = await db
     .prepare(
-      `SELECT strftime('%Y-%m', updated_at) as month,
-              ROUND(AVG(CAST(julianday(updated_at) - julianday(created_at) AS REAL)), 1) as avg_days,
-              COUNT(*) as count
-       FROM candidates
-       WHERE company_id=? AND status='hired'
-       GROUP BY month
-       ORDER BY month DESC
-       LIMIT 12`
+      `SELECT month, avg_days, count FROM (
+         SELECT strftime('%Y-%m', updated_at) as month,
+                ROUND(AVG(CAST(julianday(updated_at) - julianday(created_at) AS REAL)), 1) as avg_days,
+                COUNT(*) as count
+         FROM candidates
+         WHERE company_id=? AND status='hired'
+         GROUP BY month
+         ORDER BY month DESC
+         LIMIT 12
+       ) ORDER BY month ASC`
     )
     .bind(companyId)
     .all<{ month: string; avg_days: number; count: number }>()
