@@ -23,48 +23,17 @@ interface JDUploadModalProps {
   onParsed?: (jd: ParsedJD) => void;
 }
 
-const PARSE_STEPS = [
-  { icon: "FileText", label: "Extracting document text…" },
-  { icon: "Cpu",      label: "Reading job structure…" },
-  { icon: "Target",   label: "Identifying required skills…" },
-  { icon: "Sparkles", label: "Extracting role & compensation…" },
-  { icon: "Check",    label: "Structuring extracted data…" },
-];
-
 export function JDUploadModal({ onClose, onParsed }: JDUploadModalProps) {
   const [stage, setStage] = React.useState<"drop" | "parsing" | "done" | "error">("drop");
   const [file, setFile] = React.useState<File | null>(null);
-  const [progress, setProgress] = React.useState(0);
   const [parsed, setParsed] = React.useState<ParsedJD | null>(null);
   const [error, setError] = React.useState<string | null>(null);
-  const [stepIdx, setStepIdx] = React.useState(0);
   const pollRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
-  const stepRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
-
-  // Advance steps linearly — stop at last step, never loop
-  React.useEffect(() => {
-    if (stage !== "parsing") {
-      if (stepRef.current) { clearInterval(stepRef.current); stepRef.current = null; }
-      return;
-    }
-    setStepIdx(0);
-    stepRef.current = setInterval(() => {
-      setStepIdx((i) => {
-        if (i >= PARSE_STEPS.length - 1) {
-          clearInterval(stepRef.current!);
-          return i;
-        }
-        return i + 1;
-      });
-    }, 2200);
-    return () => { if (stepRef.current) clearInterval(stepRef.current); };
-  }, [stage]);
 
   // Clear polling on unmount
   React.useEffect(() => {
     return () => {
       if (pollRef.current) clearInterval(pollRef.current);
-      if (stepRef.current) clearInterval(stepRef.current);
     };
   }, []);
 
@@ -72,19 +41,13 @@ export function JDUploadModal({ onClose, onParsed }: JDUploadModalProps) {
     const f = files[0];
     setFile(f);
     setStage("parsing");
-    setProgress(15);
 
     try {
       const formData = new FormData();
       formData.append("file", f);
       const { parseId } = await apiUpload<{ parseId: string }>("/api/jobs/parse-jd", formData);
-      setProgress(30);
 
-      let ticks = 0;
       pollRef.current = setInterval(async () => {
-        ticks++;
-        setProgress(Math.min(88, 30 + ticks * 6));
-
         try {
           const state = await apiFetch<{ status: string; result?: ParsedJD; error?: string }>(
             `/api/jobs/parse-jd/${parseId}`
@@ -93,7 +56,6 @@ export function JDUploadModal({ onClose, onParsed }: JDUploadModalProps) {
           if (state.status === "done" && state.result) {
             clearInterval(pollRef.current!);
             pollRef.current = null;
-            setProgress(100);
             setParsed(state.result);
             setStage("done");
           } else if (state.status === "error") {
@@ -112,8 +74,6 @@ export function JDUploadModal({ onClose, onParsed }: JDUploadModalProps) {
     }
   };
 
-  const step = PARSE_STEPS[stepIdx];
-
   return (
     <Modal
       open
@@ -125,7 +85,7 @@ export function JDUploadModal({ onClose, onParsed }: JDUploadModalProps) {
           <AIPill>AI-parsed</AIPill>
         </div>
       }
-      subtitle="Upload a PDF or DOCX and we'll auto-fill the role, requirements, and scoring rubric."
+      subtitle="Upload a PDF or Word (.docx) file and we'll fill in the role and its requirements."
       footer={
         stage === "done" ? (
           <>
@@ -155,7 +115,7 @@ export function JDUploadModal({ onClose, onParsed }: JDUploadModalProps) {
           <div style={{ marginTop: 16, padding: 14, background: "var(--surface-2)", borderRadius: 10, display: "flex", gap: 12, alignItems: "flex-start" }}>
             <Icon.Info size={16} style={{ color: "var(--primary-3)", flexShrink: 0, marginTop: 1 }} />
             <div className="small" style={{ color: "var(--text-2)", lineHeight: 1.5 }}>
-              <b style={{ color: "var(--text)" }}>What we extract:</b> role title, department, location, comp band, required & nice-to-have skills, must-haves, and a starting set of scoring weights. Everything is editable in the next steps.
+              <b style={{ color: "var(--text)" }}>What we extract:</b> role title, department, location, employment type, level, salary range, description, required and nice-to-have skills, minimum years of experience and education. Scoring weights are not set from the file — you set them in a later step. Everything is editable.
             </div>
           </div>
         </div>
@@ -163,52 +123,11 @@ export function JDUploadModal({ onClose, onParsed }: JDUploadModalProps) {
 
       {stage === "parsing" && (
         <div>
-          <FileRow
-            name={file?.name || "job-description.pdf"}
-            size=""
-            status="parsing"
-            sub={`${progress}% · ${step.label}`}
-          />
-          <div className="tsBigProgress" style={{ marginTop: 10 }}>
-            <div
-              className="tsBigProgress-fill"
-              style={{ width: `${progress}%`, transition: "width 0.6s ease" }}
-            />
-          </div>
-
-          {/* Animated step list */}
-          <div style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 8 }}>
-            {PARSE_STEPS.map((s, i) => {
-              const done = i < stepIdx;
-              const active = i === stepIdx;
-              return (
-                <div
-                  key={s.label}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 10,
-                    padding: "8px 12px",
-                    borderRadius: 8,
-                    background: active ? "var(--surface-2)" : "transparent",
-                    opacity: done ? 0.4 : active ? 1 : 0.25,
-                    transition: "all 0.3s ease",
-                  }}
-                >
-                  {done ? (
-                    <Icon.Check size={13} stroke={3} style={{ color: "var(--success)", flexShrink: 0 }} />
-                  ) : active ? (
-                    <span className="tsFileRow-spin" style={{ flexShrink: 0 }} />
-                  ) : (
-                    <span style={{ width: 13, height: 13, flexShrink: 0 }} />
-                  )}
-                  <span className="small" style={{ color: active ? "var(--text)" : "var(--muted)" }}>
-                    {s.label}
-                  </span>
-                  {active && <span style={{ marginLeft: "auto" }}><AIPill>Running</AIPill></span>}
-                </div>
-              );
-            })}
+          {/* One honest state: the API reports only "processing" until it is done.
+              A percentage and a timed list of steps used to be invented here (SYN-020). */}
+          <FileRow name={file?.name || "job-description.pdf"} size="" status="parsing" sub="Reading the job description" />
+          <div className="small" style={{ color: "var(--muted)", marginTop: 10 }}>
+            This usually takes less than a minute.
           </div>
         </div>
       )}

@@ -11,7 +11,16 @@ interface DropzoneProps {
   hint?: string;
 }
 
-export function Dropzone({ onFiles, multiple, accept = ".pdf,.docx,.doc,.txt", hint }: DropzoneProps) {
+/**
+ * What the upload endpoints take (SYN-020): PDF and DOCX, recognised by their
+ * first bytes, up to MAX_UPLOAD_BYTES (10 MB in every environment of
+ * backend/wrangler.toml). Change the server and this text together — the text
+ * once promised plain text, .doc and "up to 200 files".
+ */
+const ACCEPTED = "PDF or Word (.docx)";
+const MAX_SIZE = "10 MB";
+
+export function Dropzone({ onFiles, multiple, accept = ".pdf,.docx", hint }: DropzoneProps) {
   const [over, setOver] = React.useState(false);
   const inputId = React.useId();
 
@@ -49,7 +58,7 @@ export function Dropzone({ onFiles, multiple, accept = ".pdf,.docx,.doc,.txt", h
         {over ? "Drop to upload" : multiple ? "Drag & drop resumes here" : "Drag & drop a JD here"}
       </div>
       <div className="small" style={{ color: "var(--muted)", marginTop: 4 }}>
-        {hint || (multiple ? "PDFs, Word docs, or plain text — up to 200 files" : "PDF, DOCX, or paste text")}
+        {hint || `${ACCEPTED} — up to ${MAX_SIZE}${multiple ? " each" : ""}`}
       </div>
       <label htmlFor={inputId} className="tsBtn tsBtn-secondary tsBtn-sm" style={{ marginTop: 14, cursor: "pointer" }}>
         <Icon.FileText size={12} /> Browse files

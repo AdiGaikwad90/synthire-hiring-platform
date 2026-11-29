@@ -90,9 +90,9 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
       }
       subtitle={
         stage === "drop"
-          ? "Drop a batch of resumes — we'll parse each one and score it against the job."
+          ? "Drop one or more resumes — each one is read and scored against the job."
           : stage === "processing"
-            ? "Parsing & scoring in parallel. Top matches will surface as they complete."
+            ? "Each resume is read, then scored against the job. You can close this dialog — processing continues."
             : `Done — ${highMatches} strong matches (≥80%), ${mediumMatches} medium (60–79%).`
       }
       footer={
@@ -114,7 +114,8 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
             </Button>
           </>
         ) : stage === "processing" ? (
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          // Not "Cancel": closing stops nothing, the files are already accepted.
+          <Button variant="ghost" onClick={onClose}>Close</Button>
         ) : (
           <>
             <Button variant="ghost" onClick={onClose}>Cancel</Button>
@@ -142,9 +143,9 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
           <Dropzone onFiles={handleFiles} multiple />
           <div style={{ marginTop: 14, display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
             {[
-              { icon: <Icon.Cpu size={14} />, t: "Parse 100/min", s: "Concurrent OCR + LLM extraction" },
-              { icon: <Icon.Target size={14} />, t: "Score live", s: "Against your job's scoring weights" },
-              { icon: <Icon.ShieldCheck size={14} />, t: "PII-safe", s: "Resumes encrypted at rest" },
+              { icon: <Icon.FileText size={14} />, t: "Text-based files", s: "Scanned or image-only pages can't be read" },
+              { icon: <Icon.Target size={14} />, t: "Scored against the job", s: "With the job's skills and scoring weights" },
+              { icon: <Icon.Cpu size={14} />, t: "Usually under a minute each", s: "Runs in the background after upload" },
             ].map((it) => (
               <div key={it.t} className="tsCapsule">
                 <div style={{ color: "var(--primary-3)" }}>{it.icon}</div>
@@ -164,10 +165,6 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
                 <AIPill>Live progress</AIPill>
                 <span className="mono small">
                   {rows.filter((f) => f.status === "done").length}/{rows.length} scored
-                </span>
-                <span style={{ flex: 1 }} />
-                <span className="small" style={{ color: "var(--muted)" }}>
-                  ~{Math.max(1, (rows.filter((f) => f.status !== "done").length * 0.4) | 0)}s remaining
                 </span>
               </div>
               <div className="tsBigProgress" style={{ height: 6 }}>

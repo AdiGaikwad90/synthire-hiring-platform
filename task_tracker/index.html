@@ -593,9 +593,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P2",
    "area": "Upload",
    "type": "Fake content",
-   "status": "open",
+   "status": "in_progress",
    "found": "2026-10-24",
-   "updated": "2026-10-24",
+   "updated": "2026-11-29",
    "problem": "The dropzone says \"PDFs, Word docs, or plain text — up to 200 files\" and the modal says \"Parse 100/min · Concurrent OCR + LLM extraction\" and shows a made-up ETA (\"0/1 scored · ~1s remaining\" while a resume takes 50+ s). The backend accepts only PDF and DOCX, and there is no OCR (scanned PDFs fail).",
    "where": "`frontend/components/(recruiter)/Dropzone.tsx:52`, `ResumeBatchModal.tsx:166`.",
    "done_when": "the copy states what the product really does.",
@@ -1372,6 +1372,14 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-29T18:00:00.000Z",
+   "text": "SYN-020 in progress: the upload screens state the real file types, size limit and timing; the invented ETA and the timed JD progress steps are gone; waiting for review. SYN-019: PR #25 opened.",
+   "ids": [
+    "SYN-020",
+    "SYN-019"
+   ]
+  },
   {
    "at": "2026-11-29T17:30:00.000Z",
    "text": "SYN-019 in progress: the notification bell with its permanent red dot and the \"What's new\" button are gone from the top bar; waiting for review. SYN-073: PR #23 opened. SYN-018: PR #24 opened.",
