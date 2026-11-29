@@ -551,7 +551,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "No button deletes a processed candidate, one stuck in processing, or a job, so test data can't be cleaned up. (Failed uploads got a Remove button with SYN-008.) The API has a delete endpoint for each, but the job one only closes the job.",
    "where": "`candidatesApi.delete` / `jobsApi.delete` in `frontend/lib/api.ts:359` and `:369` are unused.",
    "done_when": "recruiters can delete a candidate and a job with a confirmation step.",
-   "pr": "",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/21",
    "source": ""
   },
   {
