@@ -25,7 +25,7 @@ import { findUserById, findUserByEmailInCompany } from '../db/queries/users'
 import { queueEmail } from '../db/queries/email'
 import { processEmailQueue } from '../services/email/queue'
 import { authMiddleware } from '../middleware/auth'
-import { inviteConflict, inviteToTeam } from '../services/team/invite'
+import { ensureInvited, inviteConflict } from '../services/team/invite'
 
 const listInterviewsQuerySchema = z.object({
   status: z.string().optional(),
@@ -105,6 +105,28 @@ router.post('/', recruiterOnly, zv('json', createInterviewSchema), async (c) => 
   }
   requireProcessed(candidate)
 
+  // Not on the team yet: invite them, before anything is written — if that is
+  // refused (25 invitations pending) the recruiter must hear it, not get a 201
+  // for an interview nobody was told about. The invitation carries the
+  // interview's facts; the old email here linked to a page behind a login the
+  // person could not get (SYN-003).
+  if (!interviewerId && resolvedInterviewerEmail) {
+    await ensureInvited(db, {
+      companyId: user.company_id,
+      companyName,
+      email: resolvedInterviewerEmail,
+      invitedBy: { id: user.sub, name: user.name },
+      frontendUrl: c.env.FRONTEND_ORIGIN,
+      interview: {
+        candidateName: candidate.name,
+        jobTitle: job.title,
+        scheduledAt: body.scheduled_at,
+        timeZone: body.timezone ?? null,
+        durationMinutes: body.duration_minutes ?? 60,
+      },
+    })
+  }
+
   const interview = await createInterview(db, {
     candidate_id: body.candidate_id,
     job_id: body.job_id,
@@ -123,7 +145,6 @@ router.post('/', recruiterOnly, zv('json', createInterviewSchema), async (c) => 
   c.executionCtx.waitUntil((async () => {
     try {
       const interviewer = interviewerId ? await findUserById(db, interviewerId) : null
-      const externalInterviewerEmail = !interviewerId ? resolvedInterviewerEmail : undefined
 
       const candidateEmail = body.candidate_email_override || candidate.email
       const candidateName = candidate.name
@@ -133,18 +154,6 @@ router.post('/', recruiterOnly, zv('json', createInterviewSchema), async (c) => 
       const durationMinutes = body.duration_minutes ?? 60
       const videoLink = body.video_link
       const frontendUrl = c.env.FRONTEND_ORIGIN
-
-      // 1a. Not on the team yet: invite them. The old email here linked to the
-      // interview page, which needs a login they could not get (SYN-003).
-      if (!interviewer && externalInterviewerEmail) {
-        await inviteToTeam(db, {
-          companyId: user.company_id,
-          companyName,
-          email: externalInterviewerEmail,
-          invitedBy: { id: user.sub, name: user.name },
-          frontendUrl,
-        }).catch((err) => console.error('[interviews] could not invite the interviewer', { interviewId: interview.id, err: err instanceof Error ? err.message : String(err) }))
-      }
 
       if (interviewer) {
         // 1b. Magic link to registered interviewer

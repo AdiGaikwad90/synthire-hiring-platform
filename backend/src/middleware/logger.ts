@@ -1,6 +1,15 @@
 import { createMiddleware } from 'hono/factory'
 import type { Env } from '../types/bindings'
 
+/**
+ * The path as it may be logged. An invitation token travels in the path of
+ * `GET /api/auth/invitations/:token` and is a credential until it is used
+ * (SYN-003) — it must not land in the request log.
+ */
+export function loggablePath(pathname: string): string {
+  return pathname.replace(/^(\/api\/auth\/invitations\/)[^/]+/, '$1[token]')
+}
+
 export const loggerMiddleware = createMiddleware<{ Bindings: Env }>(async (c, next) => {
   const requestId = crypto.randomUUID()
   c.set('requestId' as never, requestId)
@@ -15,7 +24,7 @@ export const loggerMiddleware = createMiddleware<{ Bindings: Env }>(async (c, ne
     ts: new Date().toISOString(),
     requestId,
     method: c.req.method,
-    path: new URL(c.req.url).pathname,
+    path: loggablePath(new URL(c.req.url).pathname),
     status: c.res.status,
     ms,
     userId: user?.sub ?? null,

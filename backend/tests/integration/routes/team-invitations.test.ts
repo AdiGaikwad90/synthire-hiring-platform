@@ -3,6 +3,7 @@ import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:
 import worker from '../../../src/index'
 import { createJob } from '../../../src/db/queries/jobs'
 import { renderTemplate } from '../../../src/services/email/templates'
+import { processEmailQueue } from '../../../src/services/email/queue'
 import type { Env } from '../../../src/types/bindings'
 import type { EmailType, TemplateData } from '../../../src/types/email'
 import { seedCompanyAndRecruiter, seedUser, makeJobData, insertCandidate, insertInterview, signTestToken, authHeader } from '../../setup/factories'
@@ -32,7 +33,7 @@ beforeEach(async () => {
 afterEach(() => fetchSpy.mockRestore())
 
 type Json = { success: boolean; data: any; error?: string; details?: { fieldErrors: Record<string, string[]> } }
-async function call(method: string, path: string, body?: unknown, t: string | null = token) {
+async function call(method: string, path: string, body?: unknown, t: string | null = token, over: Partial<Env> = {}) {
   const ctx = createExecutionContext()
   const res = await worker.fetch(
     new Request(`https://test.local${path}`, {
@@ -40,7 +41,7 @@ async function call(method: string, path: string, body?: unknown, t: string | nu
       headers: { ...(t ? authHeader(t) : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     }),
-    env as unknown as Env, ctx,
+    { ...env, ...over } as unknown as Env, ctx,
   )
   await waitOnExecutionContext(ctx)
   return { status: res.status, body: (await res.json()) as Json, cookies: res.headers.get('Set-Cookie') ?? '' }
@@ -325,6 +326,145 @@ describe('accepting an invitation (SYN-003)', () => {
   })
 })
 
+/**
+ * The accept request reads the invitation, hashes the password (about 100 ms),
+ * then writes. Anything can happen in between: these run a competing write
+ * just before the request's own batch.
+ */
+describe('accepting an invitation — something else happens first (SYN-003)', () => {
+  /** The database, with `before()` run once just ahead of the first batch. */
+  const racing = (before: () => Promise<unknown>) => {
+    let done = false
+    return {
+      DB: new Proxy(env.DB, {
+        get(target, prop) {
+          if (prop === 'batch') {
+            return async (statements: D1PreparedStatement[]) => {
+              if (!done) { done = true; await before() }
+              return target.batch(statements)
+            }
+          }
+          const value = Reflect.get(target, prop)
+          return typeof value === 'function' ? value.bind(target) : value
+        },
+      }),
+    } as Partial<Env>
+  }
+  const acceptWhile = (inviteToken: string, before: () => Promise<unknown>) =>
+    call('POST', '/api/auth/accept-invite', { token: inviteToken, name: 'Dana Cho', password: 'correct horse battery' }, null, racing(before))
+
+  async function invitedWithInterview() {
+    const email = uniqueEmail('racer')
+    await invite(email)
+    const inviteToken = (await invitesQueuedFor(email)).at(-1)!.token
+    const jobId = (await createJob(env.DB, makeJobData(companyId, recruiterId))).id
+    const candidateId = await insertCandidate(env.DB, companyId, jobId)
+    const interviewId = await insertInterview(env.DB, { companyId, jobId, candidateId, interviewerId: recruiterId })
+    await env.DB.prepare('UPDATE interviews SET interviewer_id = NULL, interviewer_email = ? WHERE id = ?').bind(email, interviewId).run()
+    const interviewer = () => env.DB.prepare('SELECT interviewer_id, interviewer_email FROM interviews WHERE id = ?').bind(interviewId).first()
+    return { email, inviteToken, interviewer }
+  }
+
+  it('withdrawn in between: refused, no account, and the waiting interview keeps its interviewer address', async () => {
+    const { email, inviteToken, interviewer } = await invitedWithInterview()
+    const [{ id }] = await pending()
+    const res = await acceptWhile(inviteToken, () => call('DELETE', `/api/team/invitations/${id}`))
+    expect(res.status).toBe(410)
+    expect(res.body.error).toMatch(/withdrawn/i)
+    expect(await users(email)).toBeNull()
+    expect(await interviewer()).toEqual({ interviewer_id: null, interviewer_email: email })
+  })
+
+  it('sent again in between: the old link is refused, no account, and the new link still works', async () => {
+    const { email, inviteToken } = await invitedWithInterview()
+    const res = await acceptWhile(inviteToken, () => invite(email))
+    expect(res.status).toBe(410)
+    expect(await users(email)).toBeNull()
+
+    const fresh = (await invitesQueuedFor(email)).at(-1)!.token
+    expect(fresh).not.toBe(inviteToken)
+    expect((await accept(fresh)).status).toBe(201)
+  })
+
+  it('expired in between: refused, no account', async () => {
+    const { email, inviteToken } = await invitedWithInterview()
+    const res = await acceptWhile(inviteToken, () =>
+      env.DB.prepare("UPDATE invitations SET expires_at = '2020-01-01T00:00:00.000Z' WHERE company_id = ? AND email = ?").bind(companyId, email).run())
+    expect(res.status).toBe(410)
+    expect(await users(email)).toBeNull()
+  })
+
+  it('accepted by another request in between: one account, and this request is told so', async () => {
+    const { email, inviteToken, interviewer } = await invitedWithInterview()
+    let first: Awaited<ReturnType<typeof accept>> | undefined
+    const second = await acceptWhile(inviteToken, async () => { first = await accept(inviteToken) })
+    expect(first!.status).toBe(201)
+    expect([409, 410]).toContain(second.status)
+    const rows = await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).all()
+    expect(rows.results).toHaveLength(1)
+    expect(await interviewer()).toEqual({ interviewer_id: first!.body.data.user.id, interviewer_email: null })
+  })
+
+  it('a database failure is a server error — not "you already have an account"', async () => {
+    const { email, inviteToken } = await invitedWithInterview()
+    const res = await acceptWhile(inviteToken, async () => { throw new Error('D1_ERROR: Network connection lost') })
+    expect(res.status).toBe(500)
+    expect(res.body.error ?? '').not.toMatch(/already has/i)
+    expect(await users(email)).toBeNull()
+    // Nothing was spent: the invitation still works.
+    expect((await accept(inviteToken)).status).toBe(201)
+  })
+})
+
+describe('the invitation link in the email queue (SYN-003)', () => {
+  const dataOf = async (email: string) =>
+    (await env.DB.prepare("SELECT status, retry_count, template_data FROM email_queue WHERE recipient_email = ? AND email_type = 'team_invite' ORDER BY rowid DESC LIMIT 1").bind(email).first<{ status: string; retry_count: number; template_data: string }>())!
+  /** The queue sends 10 a run and other tests leave rows behind: run it until this address has had its turn. */
+  async function runQueueFor(email: string) {
+    for (let i = 0; i < 40; i++) {
+      const row = await dataOf(email)
+      if (row.status !== 'pending' || row.retry_count > 0) return row
+      await processEmailQueue(env as unknown as Env)
+    }
+    return dataOf(email)
+  }
+
+  it('is removed once the email has been sent — the link is a credential and must not sit in the database', async () => {
+    const email = `sendable.${Math.abs(hash(companyId))}@synthire-mail-test.dev`
+    await invite(email)
+    const before = await dataOf(email)
+    expect(before.template_data).toContain('/invite/')
+    const inviteToken = (await invitesQueuedFor(email)).at(-1)!.token
+
+    const after = await runQueueFor(email)
+    expect(after.status).toBe('sent')
+    expect(after.template_data).not.toContain(inviteToken)
+    expect(after.template_data).not.toContain('/invite/')
+    // The rest stays, as a record of what was sent.
+    expect(JSON.parse(after.template_data)).toMatchObject({ companyName: expect.any(String) })
+    // And the link itself still works for the person who received it.
+    expect((await call('GET', `/api/auth/invitations/${inviteToken}`, undefined, null)).status).toBe(200)
+  })
+
+  it('is removed when the email is closed without a send (a reserved test address)', async () => {
+    const email = uniqueEmail('skipped')
+    await invite(email)
+    const after = await runQueueFor(email)
+    expect(after.status).toBe('skipped')
+    expect(after.template_data).not.toContain('/invite/')
+  })
+
+  it('stays while the email still has to be retried', async () => {
+    const email = `retry.${Math.abs(hash(companyId))}@synthire-mail-test.dev`
+    await invite(email)
+    fetchSpy.mockResolvedValue(new Response('{"message":"upstream down"}', { status: 500 }))
+    const after = await runQueueFor(email)
+    expect(after.retry_count).toBeGreaterThan(0)
+    expect(after.status).toBe('pending')
+    expect(after.template_data).toContain('/invite/')
+  })
+})
+
 describe('POST /api/interviews — an interviewer who is not on the team yet (SYN-003)', () => {
   let jobId: string
   let candidateId: string
@@ -334,22 +474,63 @@ describe('POST /api/interviews — an interviewer who is not on the team yet (SY
   })
   const schedule = (interviewer_email: string) =>
     call('POST', '/api/interviews', { candidate_id: candidateId, job_id: jobId, interviewer_email, scheduled_at: '2030-06-01T10:00:00.000Z', timezone: 'UTC' })
+  /** A real-looking address: scheduling sends at once, and a reserved test address is never sent. */
+  const sendable = (name: string) => `${name}.${Math.abs(hash(companyId))}@synthire-mail-test.dev`
+  /** The invitation emails handed to the provider for an address: the token from the link, and the HTML. */
+  const invitesSentTo = (email: string) =>
+    (fetchSpy.mock.calls as unknown as [unknown, RequestInit | undefined][])
+      .map((call) => String(call[1]?.body ?? ''))
+      .filter((body: string) => body.includes(email) && body.includes('invited you to join'))
+      .map((body: string) => ({ html: body, token: (body.match(/invite&#x2F;([A-Za-z0-9_-]{40,})/) ?? [])[1] }))
   const magicLinksFor = async (email: string) =>
     (await env.DB.prepare("SELECT COUNT(*) AS n FROM email_queue WHERE recipient_email = ? AND email_type = 'magic_link'").bind(email).first<{ n: number }>())!.n
 
   it('happy path: they are invited to join — not sent a link that needs a login they do not have', async () => {
-    const email = uniqueEmail('newcomer')
+    const email = sendable('newcomer')
     const res = await schedule(email)
     expect(res.status).toBe(201)
     expect(await pending()).toMatchObject([{ email }])
-    expect(await invitesQueuedFor(email)).toHaveLength(1)
+    expect(invitesSentTo(email)).toHaveLength(1)
     expect(await magicLinksFor(email)).toBe(0)
 
     // Accepting gives them the interview that was waiting.
-    const [{ token: inviteToken }] = await invitesQueuedFor(email)
+    const [{ token: inviteToken }] = invitesSentTo(email)
     const accepted = await accept(inviteToken)
     const mine = await call('GET', '/api/interviews', undefined, accepted.body.data.token)
     expect(mine.body.data.items.map((i: { id: string }) => i.id)).toEqual([res.body.data.id])
+  })
+
+  it('happy path: the invitation says what they are asked to do — who, for which job, and when', async () => {
+    const email = sendable('briefed')
+    await schedule(email)
+    const [{ html }] = invitesSentTo(email)
+    expect(html).toContain('Dana Cho')
+    expect(html).toContain('Data Engineer')
+    expect(html).toMatch(/June 1, 2030|Jun 1, 2030/)
+  })
+
+  it('positive variants: a second interview for someone still invited leaves their link alone and sends nothing more', async () => {
+    const email = sendable('panel')
+    await schedule(email)
+    const [{ token: firstLink }] = invitesSentTo(email)
+    const again = await schedule(email)
+    expect(again.status).toBe(201)
+
+    expect(invitesSentTo(email)).toHaveLength(1)
+    expect((await call('GET', `/api/auth/invitations/${firstLink}`, undefined, null)).status).toBe(200)
+    // Both interviews are theirs when they accept.
+    const accepted = await accept(firstLink)
+    const mine = await call('GET', '/api/interviews', undefined, accepted.body.data.token)
+    expect(mine.body.data.items).toHaveLength(2)
+  })
+
+  it('boundaries: with 25 invitations already pending, scheduling a newcomer is refused and no interview is created', async () => {
+    for (let i = 0; i < 25; i++) await invite(uniqueEmail(`full${i}`))
+    const res = await schedule(uniqueEmail('one-too-many'))
+    expect(res.status).toBe(409)
+    expect(res.body.error).toMatch(/25 pending invitations/)
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM interviews WHERE company_id = ?').bind(companyId).first<{ n: number }>()
+    expect(n!.n).toBe(0)
   })
 
   it('positive variants: a team member is assigned directly and gets the interview email, with no invitation', async () => {

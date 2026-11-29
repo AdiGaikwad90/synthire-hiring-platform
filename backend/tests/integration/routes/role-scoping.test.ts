@@ -8,7 +8,7 @@ import {
   authHeader,
   makeJobData,
   insertCandidate,
-  testId,
+  insertInvitation,
 } from '../../setup/factories'
 import { createJob, updateJob } from '../../../src/db/queries/jobs'
 import { setCandidateResumeUrl } from '../../../src/db/queries/candidates'
@@ -161,11 +161,7 @@ beforeEach(async () => {
     scheduled_at: '2030-01-01T10:00:00.000Z', duration_minutes: 60,
   })).id
   const roundType = (await createInterviewType(env.DB, co, { name: 'Tech screen', duration_minutes: 45, required: true, position: 0 })).id
-  const invitation = testId('inv')
-  await env.DB.prepare(
-    `INSERT INTO invitations (id, company_id, email, role, token_hash, invited_by, created_at, expires_at)
-     VALUES (?, ?, ?, 'interviewer', ?, ?, '2026-01-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z')`,
-  ).bind(invitation, co, `${invitation}@example.com`, `hash-${invitation}`, recruiter).run()
+  const invitation = await insertInvitation(env.DB, co, recruiter)
 
   const foreign = await seedCompanyAndRecruiter(env.DB)
   const foreignJob = (await createJob(env.DB, makeJobData(foreign.companyId, foreign.recruiterId))).id

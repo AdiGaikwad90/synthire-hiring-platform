@@ -10,6 +10,16 @@ export const INVITE_EXPIRY_DAYS = 7
 /** Pending invitations a company can hold — keeps the invite form from being an email cannon. */
 export const MAX_PENDING_INVITATIONS = 25
 
+export interface InviteOptions {
+  companyId: string
+  companyName: string
+  email: string
+  invitedBy: { id: string; name: string }
+  frontendUrl: string
+  /** The interview this person is being asked to run, when the invitation comes from scheduling one. */
+  interview?: { candidateName: string; jobTitle: string; scheduledAt: string; timeZone?: string | null; durationMinutes: number }
+}
+
 /** Why an address cannot be invited: who already holds it. */
 export type InviteConflict = 'on_team' | 'other_company'
 
@@ -28,7 +38,7 @@ export async function inviteConflict(db: D1Database, companyId: string, email: s
  */
 export async function inviteToTeam(
   db: D1Database,
-  opts: { companyId: string; companyName: string; email: string; invitedBy: { id: string; name: string }; frontendUrl: string },
+  opts: InviteOptions,
 ): Promise<InvitationRow> {
   const email = opts.email.trim().toLowerCase()
 
@@ -64,6 +74,7 @@ export async function inviteToTeam(
       companyName: opts.companyName,
       inviterName: opts.invitedBy.name,
       expiresInDays: INVITE_EXPIRY_DAYS,
+      ...(opts.interview ? { interview: opts.interview } : {}),
     },
   })
 
@@ -83,4 +94,16 @@ export async function dropUnsentInviteEmails(db: D1Database, invitationId: strin
     )
     .bind(invitationId)
     .run()
+}
+
+/**
+ * For scheduling: makes sure the address has a working invitation. Someone
+ * already invited — pending and not expired — is left alone: sending again
+ * would replace the link they may already hold, once per interview of a panel.
+ * Anyone else is invited (throws like inviteToTeam when that is not possible).
+ */
+export async function ensureInvited(db: D1Database, opts: InviteOptions): Promise<void> {
+  const existing = await findInvitation(db, opts.companyId, opts.email.trim().toLowerCase())
+  const stillGood = existing && !existing.accepted_at && !existing.revoked_at && Date.parse(existing.expires_at) > Date.now()
+  if (!stillGood) await inviteToTeam(db, opts)
 }

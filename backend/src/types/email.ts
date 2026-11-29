@@ -92,4 +92,6 @@ export interface TeamInviteTemplateData {
   companyName: string
   inviterName: string
   expiresInDays: number
+  /** Set when the invitation comes from scheduling an interview with this person: what they are asked to do. */
+  interview?: { candidateName: string; jobTitle: string; scheduledAt: string; timeZone?: string | null; durationMinutes: number }
 }

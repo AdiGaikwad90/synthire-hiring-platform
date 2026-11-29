@@ -9,6 +9,15 @@ import { EmailSendError } from './http'
 const LIMIT_WAIT_MS = 60 * 60 * 1000
 const MAX_LIMIT_DEFERRALS = 24
 
+/**
+ * `template_data` once a row needs no more sending. An invitation email's link
+ * carries a one-time token — a credential — and only its hash may stay in the
+ * database, so the link is cut out as soon as the row is closed (SYN-003). A
+ * row still to be retried keeps it: it has to be rendered again.
+ */
+const WITHOUT_CREDENTIAL =
+  "CASE WHEN email_type = 'team_invite' AND json_valid(template_data) THEN json_remove(template_data, '$.inviteUrl') ELSE template_data END"
+
 export async function processEmailQueue(env: Env): Promise<void> {
   // Before claiming anything: a mistyped provider must stop the drain loudly
   // and leave every email pending, not burn each one's retries.
@@ -73,11 +82,11 @@ export async function processEmailQueue(env: Env): Promise<void> {
       })
       if (sentBy === null) {
         // Reserved test address: closed without a send, so it is neither "sent" nor a failure.
-        await env.DB.prepare("UPDATE email_queue SET last_error=?, status='skipped' WHERE id=?")
+        await env.DB.prepare(`UPDATE email_queue SET last_error=?, status='skipped', template_data=${WITHOUT_CREDENTIAL} WHERE id=?`)
           .bind('Reserved test address — not sent', item.id).run()
         continue
       }
-      await env.DB.prepare("UPDATE email_queue SET sent_at=?, last_error=NULL, status='sent' WHERE id=?")
+      await env.DB.prepare(`UPDATE email_queue SET sent_at=?, last_error=NULL, status='sent', template_data=${WITHOUT_CREDENTIAL} WHERE id=?`)
         .bind(now, item.id).run()
     } catch (err) {
       const reason = String(err instanceof Error ? err.message : err)
@@ -90,7 +99,7 @@ export async function processEmailQueue(env: Env): Promise<void> {
           .bind(new Date(Date.now() + LIMIT_WAIT_MS).toISOString(), reason, item.id).run()
       } else if (kind === 'recipient' || retries >= item.max_retries) {
         // A bad address fails the same way every time — retrying it is pointless.
-        await env.DB.prepare("UPDATE email_queue SET failed_at=?, last_error=?, status='failed' WHERE id=?")
+        await env.DB.prepare(`UPDATE email_queue SET failed_at=?, last_error=?, status='failed', template_data=${WITHOUT_CREDENTIAL} WHERE id=?`)
           .bind(now, reason, item.id).run()
       } else {
         const retryAt = new Date(Date.now() + backoffMs).toISOString()

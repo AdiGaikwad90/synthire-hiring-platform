@@ -160,29 +160,53 @@ router.post('/accept-invite', zv('json', acceptInviteSchema), async (c) => {
   const passwordHash = await hash(password, 10)
   const now = new Date().toISOString()
 
-  // All or nothing. The first statement claims the invitation; the user insert
-  // then fails on the unique address if a second request got here first.
-  // Company and role come from the invitation — nothing in the request can change them.
+  // One transaction, and every later statement depends on the first one having
+  // claimed the invitation. Hashing the password above takes long enough for
+  // the invitation to be withdrawn, sent again (new token) or used meanwhile:
+  // the claim re-checks all of it, and when it changes no row, nothing else
+  // changes a row either. Company and role come from the invitation — nothing
+  // in the request can change them.
+  const tokenHash = await hashToken(token)
+  let claimed: D1Result
   try {
-    const [claimed] = await db.batch([
-      db.prepare('UPDATE invitations SET accepted_at = ? WHERE id = ? AND accepted_at IS NULL AND revoked_at IS NULL').bind(now, invitation.id),
-      db.prepare('INSERT INTO users (id, company_id, email, password_hash, name, role) VALUES (?, ?, ?, ?, ?, ?)')
-        .bind(userId, invitation.company_id, invitation.email, passwordHash, name, invitation.role),
-      db.prepare('INSERT INTO email_preferences (user_id, unsubscribe_token) VALUES (?, ?) ON CONFLICT(user_id) DO NOTHING').bind(userId, nanoid(32)),
+    ;[claimed] = await db.batch([
+      db.prepare(
+        `UPDATE invitations SET accepted_at = ?
+          WHERE id = ? AND token_hash = ? AND expires_at > ? AND accepted_at IS NULL AND revoked_at IS NULL`,
+      ).bind(now, invitation.id, tokenHash, now),
+      db.prepare(
+        `INSERT INTO users (id, company_id, email, password_hash, name, role)
+         SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM invitations WHERE id = ? AND token_hash = ? AND accepted_at = ?)`,
+      ).bind(userId, invitation.company_id, invitation.email, passwordHash, name, invitation.role, invitation.id, tokenHash, now),
+      db.prepare(
+        `INSERT INTO email_preferences (user_id, unsubscribe_token)
+         SELECT ?, ? WHERE EXISTS (SELECT 1 FROM users WHERE id = ?) ON CONFLICT(user_id) DO NOTHING`,
+      ).bind(userId, nanoid(32), userId),
       // Interviews scheduled for this address before it had an account become theirs.
       db.prepare(
         `UPDATE interviews SET interviewer_id = ?, interviewer_email = NULL
-          WHERE company_id = ? AND interviewer_id IS NULL AND lower(trim(interviewer_email)) = ?`,
-      ).bind(userId, invitation.company_id, invitation.email),
+          WHERE company_id = ? AND interviewer_id IS NULL AND lower(trim(interviewer_email)) = ?
+            AND EXISTS (SELECT 1 FROM users WHERE id = ?)`,
+      ).bind(userId, invitation.company_id, invitation.email, userId),
     ])
-    if ((claimed.meta?.changes ?? 0) === 0) {
-      // Lost a race with a revoke or another accept: undo this request's account.
-      await db.prepare('DELETE FROM users WHERE id = ?').bind(userId).run()
-      throw new AppError('This invitation has already been used. Sign in instead.', 410)
-    }
   } catch (err) {
-    if (err instanceof AppError) throw err
-    throw new AppError('This email address already has a Synthire account. Sign in instead.', 409)
+    // The address got an account between the check above and the insert.
+    if (/UNIQUE constraint failed/i.test(err instanceof Error ? err.message : String(err))) {
+      throw new AppError('This email address already has a Synthire account. Sign in instead.', 409)
+    }
+    throw err
+  }
+
+  if ((claimed.meta?.changes ?? 0) === 0) {
+    // Nothing was written. Say what happened to the invitation in the meantime.
+    const current = await db
+      .prepare('SELECT token_hash, accepted_at, revoked_at, expires_at FROM invitations WHERE id = ?')
+      .bind(invitation.id)
+      .first<{ token_hash: string; accepted_at: string | null; revoked_at: string | null; expires_at: string }>()
+    const reason = !current || current.token_hash !== tokenHash
+      ? 'This invitation link was replaced by a newer one. Use the latest email.'
+      : invitationProblem(current) ?? 'This invitation can no longer be used. Ask for a new one.'
+    throw new AppError(reason, 410)
   }
 
   const user = { id: userId, company_id: invitation.company_id, email: invitation.email, password_hash: passwordHash, name, role: invitation.role, created_at: now }

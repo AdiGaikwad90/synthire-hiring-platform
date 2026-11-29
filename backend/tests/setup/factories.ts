@@ -190,3 +190,13 @@ export async function insertInterview(
     overrides.scheduled_at ?? '2030-01-01T10:00:00.000Z', overrides.status ?? 'scheduled').run()
   return id
 }
+
+/** A pending team invitation. The hash is a placeholder — no link opens it. */
+export async function insertInvitation(db: D1Database, companyId: string, invitedBy: string, email?: string): Promise<string> {
+  const id = testId('inv')
+  await db.prepare(
+    `INSERT INTO invitations (id, company_id, email, role, token_hash, invited_by, created_at, expires_at)
+     VALUES (?, ?, ?, 'interviewer', ?, ?, '2026-01-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z')`,
+  ).bind(id, companyId, email ?? `${id}@example.com`, `hash-${id}`, invitedBy).run()
+  return id
+}

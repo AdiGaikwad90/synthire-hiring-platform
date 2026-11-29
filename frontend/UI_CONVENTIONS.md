@@ -202,7 +202,10 @@ recruiter edits one thing, the message (`standardInvitationMessage()` and
 the server adds them. The form used to build a whole email locally — with a
 different subject and with the interviewer's notes in it — that was never sent,
 and rebuilt it on every field change, wiping the recruiter's edits (SYN-009).
-Do not re-create server-rendered text in a component; show its inputs.
+Do not re-create server-rendered text in a component; show its inputs. The
+interviewer's preview follows the same rule: for an address that is not on the
+team (`useTeam()`), it says an invitation is sent, because that is the email
+that goes out (SYN-003).
 
 **A list shows all of it, or says it could not.** A screen that lists, counts,
 sorts or searches rows loads the whole list (`fetchAllPages()` in `@/lib/paging`,

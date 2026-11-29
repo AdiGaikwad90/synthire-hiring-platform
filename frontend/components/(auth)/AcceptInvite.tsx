@@ -16,7 +16,7 @@ import { apiErrorMessage } from "@/lib/api";
  */
 export function AcceptInvite() {
   const { token } = useParams() as { token: string };
-  const { acceptInvite } = useAuth();
+  const { acceptInvite, user: signedIn } = useAuth();
   const { data: invitation, isPending, error } = useInvitation(token);
   const [name, setName] = React.useState("");
   const [password, setPassword] = React.useState("");
@@ -62,6 +62,13 @@ export function AcceptInvite() {
       <div className="tsLogin-formSub">
         {invitation.invited_by ? `${invitation.invited_by} invited you` : "You are invited"} to join as an interviewer.
       </div>
+
+      {/* Someone else's session in this browser: say what accepting will do to it. */}
+      {signedIn && signedIn.email !== invitation.email && (
+        <div className="small" role="status" style={{ color: "var(--muted)", marginBottom: 12 }}>
+          You are signed in as <span className="mono">{signedIn.email}</span>. Accepting creates a separate account for the address below and signs this browser in to it.
+        </div>
+      )}
 
       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <Input label="Email" value={invitation.email} icon={<Icon.Mail size={14} />} readOnly disabled />
