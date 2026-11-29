@@ -85,7 +85,7 @@ artifact page, which is no longer updated.
 | SYN-076 | P2 | In progress | Landing | The landing page promises speeds, customers, plans and integrations that do not exist |
 | SYN-024 | P3 | In progress | UX | Buttons that do nothing |
 | SYN-025 | P3 | In progress | UX | Raw enum values shown to users |
-| SYN-026 | P3 | Open | UX | Some dates bypass the shared date formatters |
+| SYN-026 | P3 | In progress | UX | Some dates bypass the shared date formatters |
 | SYN-027 | P3 | Done | Scheduling | Scheduler allows dates in the past |
 | SYN-028 | P3 | Open | Scheduling | Empty "Which round?" gives no hint |
 | SYN-029 | P3 | Open | UX | Dangling separators and singular/plural mistakes |
@@ -582,11 +582,15 @@ artifact page, which is no longer updated.
 - **PR:** pending.
 
 ### SYN-026 · Some dates bypass the shared date formatters
-**P3** · UX · Cosmetic · Status: **Open** · Found 2026-10-24
+**P3** · UX · Cosmetic · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** Interview lists show "10/28/2026, 2:00:00 PM" and the candidate Activity tab "10/24/2026, 11:21:38 PM" via `toLocaleString()`, against the frontend rule to use `formatDateTime`.
 - **Where:** `frontend/components/(interviewer)/InterviewerHome.tsx:91`, `:118`, `:138`, `:158`; `frontend/components/(recruiter)/CandidateDetail.tsx:607-608`.
 - **Done when:** all go through `@/lib/utils` formatters.
+- **Fix (2026-11-30):** the four interview lists (today, upcoming, pending feedback, past) show their time through `formatDateTime()` — "Mon, Nov 30, 02:00 PM", not "11/30/2026, 2:00:00 PM". The scheduling calendar's header takes its month from a new `monthName()` in `@/lib/utils`; it used `toLocaleString('default', …)`, which follows the browser's language. The candidate Activity tab already used the shared formatters. A test now reads every component and fails on a date turned into text in place.
+- **Tested:** 4 new tests in `frontend/tests/utils.test.ts` (3 failed before): `monthName()` for 1–12 and for everything that is not a month number; no component under `components/` or `app/` calls `toLocaleDateString`, `toLocaleTimeString`, `toDateString`, `toUTCString`, or `toLocaleString` on a `new Date(…)`; the pattern catches those shapes and leaves a number's `toLocaleString()` alone. Live, local app in Chrome (browser in India): the Upcoming, Pending feedback and Past lists showed "Wed, Dec 9, 12:21 AM" for an interview stored as `2026-12-08T18:51:57.934Z`, and no date with slashes was left on the page; the calendar header read "November 2026", then "December 2026".
+- **Limits:** `formatDateTime()` shows no year, so an interview from another year reads like one from this year. Which interviews count as "today" still uses the UTC date (SYN-065). The scan matches `toLocaleString` only directly on `new Date(…)`: a date held in a variable and formatted with `toLocaleString()` would pass.
+- **PR:** pending.
 
 ### SYN-027 · Scheduler allows dates in the past
 **P3** · Scheduling · Bug · Status: **Done** · Found 2026-10-24

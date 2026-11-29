@@ -74,6 +74,12 @@ export function formatDateTime(d: Date | string | null | undefined): string {
     : EMPTY;
 }
 
+/** "September" for 9 — a month by its number, 1 to 12, always in English. For a calendar header. */
+export function monthName(month: number): string {
+  if (!Number.isInteger(month) || month < 1 || month > 12) return EMPTY;
+  return new Date(Date.UTC(2000, month - 1, 1)).toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
+}
+
 /**
  * The viewer's current day as two instants: local midnight (inclusive) and the
  * next local midnight (exclusive). For asking the API about "today" — the

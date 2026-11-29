@@ -5,7 +5,7 @@ import { Icon } from "@/lib/icons";
 import { Card, Button, Badge, Avatar } from "@/components/ui";
 import { useAllInterviews } from "@/hooks/queries/useInterviews";
 import { useAuth } from "@/context/AuthContext";
-import { formatDateLong, formatTime } from "@/lib/utils";
+import { formatDateLong, formatDateTime, formatTime } from "@/lib/utils";
 import { interviewStatusLabel } from "@/lib/job-labels";
 import { ListLoadError } from "@/components/shared/ListLoadError";
 
@@ -95,7 +95,7 @@ function Interviewer() {
                   </div>
                   <div className="small" style={{ color: "var(--muted)", marginBottom: 12 }}>{interviewStatusLabel(iv.status)}</div>
                   <div className="tsIvr-meta">
-                    <span><Icon.Calendar size={12}/> {new Date(iv.scheduled_at).toLocaleString()}</span>
+                    <span><Icon.Calendar size={12}/> {formatDateTime(iv.scheduled_at)}</span>
                     <span><Icon.Clock size={12}/> {iv.duration_minutes} min</span>
                   </div>
                 </div>
@@ -122,7 +122,7 @@ function Interviewer() {
                   <div className="small" style={{ color: "var(--muted)" }}>{interviewStatusLabel(iv.status)}</div>
                 </div>
                 <div style={{ textAlign: "right" }}>
-                  <div className="mono" style={{ fontSize: 13 }}>{new Date(iv.scheduled_at).toLocaleString()}</div>
+                  <div className="mono" style={{ fontSize: 13 }}>{formatDateTime(iv.scheduled_at)}</div>
                   <div className="small" style={{ color: "var(--muted)" }}>{iv.duration_minutes} min</div>
                 </div>
                 <Button variant="secondary" icon={<Icon.Eye size={13}/>} onClick={() => router.push(`/interviews/${iv.id}`)}>View</Button>
@@ -142,7 +142,7 @@ function Interviewer() {
                 <Avatar name={iv.candidate_name ?? iv.candidate_id} size={44}/>
                 <div style={{ flex: 1 }}>
                   <div style={{ fontSize: 15, fontWeight: 500, marginBottom: 2 }}>{iv.candidate_name ?? 'Unknown'}</div>
-                  <div className="small" style={{ color: "var(--muted)" }}>{new Date(iv.scheduled_at).toLocaleString()} · awaiting feedback</div>
+                  <div className="small" style={{ color: "var(--muted)" }}>{formatDateTime(iv.scheduled_at)} · awaiting feedback</div>
                 </div>
                 <Badge variant="warning"><Icon.Clock size={11}/> Awaiting feedback</Badge>
                 <Button variant="primary" icon={<Icon.Pencil size={13}/>} onClick={() => router.push(`/interviews/${iv.id}`)}>Complete feedback</Button>
@@ -162,7 +162,7 @@ function Interviewer() {
                 <Avatar name={iv.candidate_name ?? iv.candidate_id} size={44}/>
                 <div style={{ flex: 1 }}>
                   <div style={{ fontSize: 15, fontWeight: 500, marginBottom: 2 }}>{iv.candidate_name ?? 'Unknown'}</div>
-                  <div className="small" style={{ color: "var(--muted)" }}>{new Date(iv.scheduled_at).toLocaleString()}</div>
+                  <div className="small" style={{ color: "var(--muted)" }}>{formatDateTime(iv.scheduled_at)}</div>
                 </div>
                 <Badge variant="success"><Icon.Check size={11} stroke={3}/> Completed</Badge>
                 <Button variant="ghost" onClick={() => router.push(`/interviews/${iv.id}`)}>View feedback</Button>

@@ -7,6 +7,7 @@ import { useScheduleInterview } from "@/hooks/queries/useInterviews";
 import { useTeam } from "@/hooks/queries/useTeam";
 import { useJob } from "@/hooks/queries/useJobs";
 import { apiErrorMessage } from "@/lib/api";
+import { monthName } from "@/lib/utils";
 import { browserTimeZone, formatInZone, preferredZone, sameZone, timeZoneOptions, wallTimeIn, zonedTimeToUtc } from "@/lib/timezones";
 import { candidateDisplay, UNKNOWN_CANDIDATE } from "@/lib/candidate-display";
 import { INVITATION_MESSAGE_MAX, standardInvitationMessage } from "@/lib/invitation";
@@ -193,7 +194,7 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
                 setDate(1);
               }}><Icon.ChevronLeft size={14} /></button>
               <div style={{ fontSize: 13, fontWeight: 500 }}>
-                {new Date(calYear, calMonth - 1, 1).toLocaleString('default', { month: 'long' })} {calYear}
+                {monthName(calMonth)} {calYear}
               </div>
               <button className="tsIconBtn" aria-label="Next month" onClick={() => {
                 if (calMonth === 12) { setCalYear(y => y + 1); setCalMonth(1); } else { setCalMonth(m => m + 1); }

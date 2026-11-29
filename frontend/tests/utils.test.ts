@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest'
-import { cn, initials, formatDate, formatDateLong, formatTime, formatDateTime, formatRelative, localDayRange } from '@/lib/utils'
+import { readFileSync, readdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
+import { cn, initials, formatDate, formatDateLong, formatTime, formatDateTime, formatRelative, localDayRange, monthName } from '@/lib/utils'
 
 /**
  * These formatters are the fix for 11 inline `toLocaleDateString()` calls in 4
@@ -250,3 +253,61 @@ describe('every formatter — a database timestamp without a zone is UTC', () =>
     expect(formatDateTime('2026-11-29T06:30:00+05:30')).toBe(formatDateTime('2026-11-29T01:00:00.000Z'))
   })
 })
+
+/**
+ * SYN-026 — the scheduling calendar named its month with
+ * `toLocaleString('default', …)`, which follows the browser's language: a
+ * French browser showed "novembre" in an English screen.
+ */
+describe('monthName', () => {
+  it('names a month by its number, 1 to 12, in English whatever the browser\'s language', () => {
+    expect(monthName(1)).toBe('January')
+    expect(monthName(9)).toBe('September')
+    expect(monthName(12)).toBe('December')
+  })
+
+  it('boundaries and invalid input: anything that is not a month number is the empty mark', () => {
+    for (const bad of [0, 13, -1, 1.5, NaN, Infinity, null, undefined, '3']) {
+      expect(monthName(bad as number), String(bad)).toBe('—')
+    }
+  })
+})
+
+/**
+ * SYN-026 — interview lists showed "10/28/2026, 2:00:00 PM": `toLocaleString()`
+ * on a date, which follows the viewer's browser language and reads a database
+ * timestamp as local time. The rule is that a component never formats a date
+ * itself; this reads the components and holds them to it.
+ */
+describe('components format dates through @/lib/utils', () => {
+  const ROOT = fileURLToPath(new URL('..', import.meta.url))
+  const files = (dir: string): string[] => readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name)
+    return entry.isDirectory() ? files(path) : entry.name.endsWith('.tsx') ? [path] : []
+  })
+  // A date turned into text in place. `count.toLocaleString()` on a number is not one.
+  const BARE_DATE = /\.toLocale(?:Date|Time)String\(|new Date\([^)]*\)\.toLocaleString\(|\.toDateString\(|\.toUTCString\(/
+
+  it('no component under components/ or app/ turns a date into text itself', () => {
+    const all = [...files('components'), ...files('app')]
+    expect(all.length).toBeGreaterThan(20)
+    const offenders = all.flatMap((file) =>
+      readFileSync(join(ROOT, file), 'utf8').split('\n')
+        .map((line, i) => (BARE_DATE.test(line) ? `${file}:${i + 1}` : null))
+        .filter((hit): hit is string => hit !== null))
+    expect(offenders).toEqual([])
+  })
+
+  it('the pattern catches the shapes it is for, and leaves a number alone', () => {
+    for (const line of [
+      '{new Date(iv.scheduled_at).toLocaleString()}',
+      "{new Date(calYear, calMonth - 1, 1).toLocaleString('default', { month: 'long' })}",
+      'const day = date.toLocaleDateString()',
+      'const at = when.toLocaleTimeString("en-US")',
+      '{d.toDateString()}',
+    ]) expect(BARE_DATE.test(line), line).toBe(true)
+    expect(BARE_DATE.test('{d.count.toLocaleString()}')).toBe(false)
+    expect(BARE_DATE.test('{formatDateTime(iv.scheduled_at)}')).toBe(false)
+  })
+})
+
