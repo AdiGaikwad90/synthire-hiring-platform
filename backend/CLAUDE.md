@@ -98,8 +98,10 @@ Flash need the paid Workers plan.
 
 The fallback is deliberately **stronger** than the primary — the chain fires on
 invalid JSON or schema failure, which a weaker model is less likely to resolve.
-Check `npx wrangler ai models` before changing a name; Workers AI deprecates
-models and a dead name fails with error 5028, not a fallback.
+Check `npx wrangler ai models list` before changing a name. Workers AI removes
+models (`llama-3.1-8b-instruct-awq` on 2026-05-30, `-fp8` on 2026-11-20). A dead
+name fails with error 5028 on every call and the chain quietly runs on the next
+model — nothing breaks, so look for `[llm] model=… error` in the log (SYN-073).
 
 Local dev needs migrations applied to the local D1 or `[quota] flush failed:
 no such table: quota_usage` warnings appear on every request:
@@ -114,10 +116,10 @@ no such table: quota_usage` warnings appear on every request:
   see that error, check the log for `hit the N-token budget and was truncated`
   before blaming the model.
 - **Do not add Workers AI JSON Mode** (`response_format: json_schema`). The docs
-  list "Llama 3.1 8B variants" as supported, but both models here reject it:
-  the 8B (since removed) returned error 5025 "doesn't support JSON Schema", the
-  70B returns an upstream internal error. Valid JSON comes from an adequate budget plus
-  `extractJson()` and Zod validation.
+  list "Llama 3.1 8B variants" as supported, but it failed when tried: the 8B
+  (since removed) returned error 5025 "doesn't support JSON Schema", the 70B
+  returns an upstream internal error; gpt-oss-120b was not tried. Valid JSON
+  comes from an adequate budget plus `extractJson()` and Zod validation.
 - `extractJson()` strips ``` fences and finds the first balanced `{...}`/`[...]` — smaller models routinely wrap JSON in prose.
 - **Neurons budget** (`src/services/budget/neurons.ts`): checked *before* any model runs, deducted only on success. Costs per call — `LLM_PARSE` 100, `LLM_SCORE` 150, `LLM_QUESTIONS` 80, `EMBEDDING` 3. Daily key `neurons:daily:YYYY-MM-DD`, expires at midnight UTC. Over budget throws 503 and does **not** fall through to the next model.
 
