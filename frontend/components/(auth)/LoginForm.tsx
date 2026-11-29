@@ -60,11 +60,11 @@ function Login() {
             <Logo/>
           </div>
           <h1 className="tsLogin-h">Welcome back to <span className="ai-text">Synthire</span></h1>
-          <p className="tsLogin-sub">The applicant tracking system your hiring team has been waiting for. AI-native, calmly designed, ridiculously fast.</p>
+          <p className="tsLogin-sub">AI applicant tracking for hiring teams: resume screening, a pipeline and interviews in one place.</p>
 
           <div className="tsLogin-vps">
             {[
-              { icon: <Icon.Zap size={16}/>, t: "Screen 1,000s of resumes in minutes" },
+              { icon: <Icon.Zap size={16}/>, t: "AI resume screening against your role" },
               { icon: <Icon.Target size={16}/>, t: "AI-powered candidate matching" },
               { icon: <Icon.Kanban size={16}/>, t: "Manage your entire pipeline in one place" },
             ].map(vp => (

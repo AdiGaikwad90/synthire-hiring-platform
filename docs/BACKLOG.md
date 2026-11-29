@@ -548,11 +548,11 @@ artifact page, which is no longer updated.
 - **Where:** `frontend/components/(auth)/Landing.tsx`.
 - **Done when:** every statement on the page is true of the product, or is removed; nothing is attributed to a real person or company without their consent.
 - **Source:** found by the claim check of SYN-020.
-- **Fix (2026-11-30):** the page now says only what the product does. Removed: the "10× faster" headline and every figure (1,000 resumes in 90 seconds, top 5%, 70%, 500+, 2.1M, 4.9/5), the "Trusted by" row of real company names, the quotation and its named author, the trial, the two priced plans with their limits and integrations, the "SOC 2 Type II · GDPR compliant" line, the "New · Resume Breakdown 2.0" banner, the "Watch demo" and "Learn more" buttons (each only showed "coming soon"), the nav and footer links to `#`, the social buttons and the newsletter form. What is left is a headline, three features worded from what is built (resumes as PDF or Word scored on four dimensions with weights the recruiter sets; a verdict per skill and a score breakdown; pipeline, interview rounds, scheduling by time zone, feedback, questions aimed at the gaps), a closing call to sign up, and a footer with two working links. The illustration is marked "Example", its made-up candidates no longer carry real company names, and it is hidden from assistive technology. The CSS of the removed sections is deleted.
+- **Fix (2026-11-30):** the page now says only what the product does. Removed: the "10× faster" headline and every figure (1,000 resumes in 90 seconds, top 5%, 70%, 500+, 2.1M, 4.9/5), the "Trusted by" row of real company names, the quotation and its named author, the trial, the two priced plans with their limits and integrations, the "SOC 2 Type II · GDPR compliant" line, the "New · Resume Breakdown 2.0" banner, the "Watch demo" and "Learn more" buttons (each only showed "coming soon"), the nav and footer links to `#`, the social buttons and the newsletter form. What is left is a headline, three features worded from what is built (resumes as PDF or Word (.docx) scored on four dimensions with weights the recruiter sets; a verdict for up to 25 of the role's skills and a score breakdown; pipeline, interview rounds, scheduling by time zone, feedback, questions aimed at the gaps), a closing call to sign up, and a footer with two working links. The illustration is marked "Example", its made-up candidates no longer carry real company names, and it is hidden from assistive technology. The CSS of the removed sections is deleted. The text beside the sign-in and sign-up forms had the same kind of claim ("Screen 1,000s of resumes in minutes", "ridiculously fast", "start screening candidates in minutes") and is reworded.
 - **Also fixed — nobody signed out could read the page:** the session check that runs on every page failed for a visitor with no account, and its failure sent the browser to `/login`, because `/` was not among the public pages. The landing page flashed and was replaced by the login form. `/` is now public for that check (matched exactly, so protected pages still redirect).
-- **Tested:** 5 tests read the page's source (`frontend/tests/landing.test.ts`; 4 failed before): none of the retired claims, no real company, no dead link, every button has a handler, sign-up and sign-in are still linked. 2 tests for the redirect (`frontend/tests/api.test.ts`; 1 failed before): a failed session check on `/` does not navigate, and on `/jobs` it still does. Live, local app in Chrome, in a signed-out browser window: the page stayed on `/`; each of the five buttons and two footer links went to `/login` or `/signup`; `/dashboard` still redirected to `/login`.
+- **Tested:** 6 tests read the pages' source (`frontend/tests/landing.test.ts`; 5 failed before their change): none of the retired claims, no real company, no dead link, every button has a handler, no measured-sounding figure beside the sign-in and sign-up forms, sign-up and sign-in are still linked. 2 tests for the redirect (`frontend/tests/api.test.ts`; 1 failed before): a failed session check on `/` does not navigate, and on `/jobs` it still does. Live, local app in Chrome, in a signed-out browser window: the page stayed on `/`; each of the five buttons and two footer links went to `/login` or `/signup`; `/dashboard` still redirected to `/login`.
 - **Limits:** the test can keep old claims out, but cannot tell whether a new sentence is true. The page has no Terms or Privacy link because those pages do not exist (SYN-053). The page does not fit a phone screen (SYN-077; it did not before either).
-- **PR:** pending.
+- **PR:** [#38](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/38) — open, not merged.
 
 ## P3
 
@@ -838,8 +838,6 @@ artifact page, which is no longer updated.
 - **Done when:** the move buttons change the order and the order survives a reload (or the buttons are removed), and each message is shown only after the server confirms, with the error shown on failure.
 - **Source:** found while fixing SYN-018.
 
-
----
 ### SYN-077 · The landing page does not fit a phone screen
 **P3** · Landing · Cosmetic · Status: **Open** · Found 2026-11-30
 
@@ -847,6 +845,7 @@ artifact page, which is no longer updated.
 - **Where:** `frontend/app/globals.css` (`.tsLanding-*`, `.tsHeroVis`), `frontend/components/(auth)/Landing.tsx`.
 - **Done when:** at 390 px wide the page reads top to bottom with nothing overlapping: the illustration is below the text or hidden, and the feature cards are one column.
 - **Source:** found during the live check of SYN-076. Not caused by it: the layout rules are unchanged.
+
 ---
 
 ## Imported from production-readiness.md (2026-10-25)

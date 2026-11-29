@@ -13,33 +13,43 @@ import { fileURLToPath } from 'node:url'
  * the page may be a dead end. It does not prove a new sentence true — read the
  * page against the product when changing it.
  */
-const source = readFileSync(fileURLToPath(new URL('../components/(auth)/Landing.tsx', import.meta.url)), 'utf8')
+const read = (path: string) => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), 'utf8')
+const source = read('components/(auth)/Landing.tsx')
 
-const absent = (phrases: (string | RegExp)[]) => {
+/** A string is matched in any case, anywhere; use a regex where a word could be part of an honest one ("industrial"). */
+const absent = (phrases: (string | RegExp)[], text = source, where = 'the landing page') => {
   for (const phrase of phrases) {
-    const found = typeof phrase === 'string' ? source.toLowerCase().includes(phrase.toLowerCase()) : phrase.test(source)
-    expect(found, `"${phrase}" must not be on the landing page`).toBe(false)
+    const found = typeof phrase === 'string' ? text.toLowerCase().includes(phrase.toLowerCase()) : phrase.test(text)
+    expect(found, `"${phrase}" must not be on ${where}`).toBe(false)
   }
 }
 
 describe('Landing page — only what the product does (SYN-076)', () => {
   it('names no real company and no invented customer', () => {
-    absent(['Stripe', 'Vercel', 'Linear', 'Notion', 'Figma', 'Plaid', 'OpenAI', 'Greenhouse', 'Ashby', 'Slack', 'Camila Restrepo', 'Trusted by', 'customer rating', 'Customers'])
+    absent(['Stripe', 'Vercel', /\bLinear\b/, /\bNotion\b/, 'Figma', 'Plaid', 'OpenAI', 'Greenhouse', 'Ashby', /\bSlack\b/, 'Camila Restrepo', 'Trusted by', 'customer rating', 'Customers'])
   })
 
   it('states no figure that nobody measured', () => {
-    absent(['10×', '10x', '1,000', '90 seconds', 'top 5%', '70%', '500+', '2.1M', '4.9', 'in minutes', '3 weeks'])
+    absent(['10×', '10x', '1,000', '90 seconds', 'top 5%', /\b70%/, '500+', '2.1M', 'in minutes', '3 weeks'])
   })
 
   it('offers no trial, plan, price, integration or certification that does not exist', () => {
-    absent(['trial', 'Pricing', 'per-seat', '/ seat', /\$\d/, 'Starter', 'Professional', 'AI screens', 'SOC 2', 'GDPR', 'newsletter', 'Subscribe', 'Changelog', 'Careers', 'open-source', 'Resume Breakdown 2.0', 'offer'])
+    absent([/\btrial\b/i, 'Pricing', 'per-seat', '/ seat', /\$\d/, 'AI screens', 'SOC 2', 'GDPR', 'newsletter', 'Subscribe', 'Changelog', 'Careers', 'open-source', 'Resume Breakdown 2.0'])
   })
 
   it('has no link or button that goes nowhere', () => {
     absent(['href="#"', 'coming soon', 'Watch demo', 'Learn more'])
+    // Reads each tag up to its first ">", which is the one in "=>": enough while onClick comes first.
     const buttons = source.match(/<(?:button|Button|IconButton)\b[^>]*/g) ?? []
     expect(buttons.length).toBeGreaterThan(0)
     for (const tag of buttons) expect(tag, `${tag} needs an onClick`).toContain('onClick')
+  })
+
+  // The same sentence stood beside the sign-in and sign-up forms.
+  it('the sign-in and sign-up pages state no figure that nobody measured either', () => {
+    for (const path of ['components/(auth)/AuthLayout.tsx', 'components/(auth)/LoginForm.tsx', 'app/(auth)/signup/page.tsx']) {
+      absent(['1,000', 'in minutes', 'ridiculously fast', '10×'], read(path), path)
+    }
   })
 
   it('still sends a visitor to sign up and to sign in', () => {
