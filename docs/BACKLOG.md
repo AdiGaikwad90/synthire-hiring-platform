@@ -387,7 +387,7 @@ artifact page, which is no longer updated.
 - **Fix (2026-11-29):** both buttons are removed from the top bar, for recruiters and interviewers: the bell with its permanent red dot, and "What's new". There is no notification record and no release-notes page in the product, so there was nothing for either to open. The divider beside them and the two CSS rules they alone used (`.tsTopBar-dot`, `.tsTopBar-divider`) are removed too. The account menu is unchanged.
 - **Tested:** live, local app in Chrome, signed in as a recruiter, on `/dashboard` and `/interviews` (the interviewer layout renders the same component; it was not opened): the right side of the top bar holds the account menu only; no "Notifications" or "What's new" control; the menu still opens with Settings and Sign out. Frontend lint, typecheck and test:coverage pass (348 tests). No automated test: a `.tsx` component is Tier D, and the change is a deletion.
 - **Limits:** notifications are not built.
-- **PR:** pending.
+- **PR:** [#25](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/25) — open, not merged.
 
 ### SYN-020 · Upload screens promise features that don't exist
 **P2** · Upload · Fake content · Status: **Open** · Found 2026-10-24
