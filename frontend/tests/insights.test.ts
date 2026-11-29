@@ -39,7 +39,7 @@ describe('strongUnreviewedInsight — positive variants', () => {
 })
 
 describe('strongUnreviewedInsight — boundaries', () => {
-  it('rounds a score the way the score pill does', () => {
+  it('prints a score as a whole number', () => {
     expect(strongUnreviewedInsight(1, [c('A', 80.5)])?.detail).toBe('Highest: A (81%).')
   })
 })
@@ -64,14 +64,16 @@ describe('strongUnreviewedInsight — empty', () => {
 })
 
 describe('strongUnreviewedInsight — invalid input', () => {
-  it('never prints a placeholder name or a missing score', () => {
-    // A row with no real name or no score cannot be "highest"; it is left out.
+  it('leaves out a row with no score, and calls a candidate with no name "Unknown candidate"', () => {
+    // An unscored row cannot be "highest". A scored one whose resume gave no
+    // name is real and stays, under the name every other screen uses for it.
     const got = strongUnreviewedInsight(3, [c('Processing...', null, 'pending'), c('Unknown Candidate', 90), c('Dana Cho', 86)])
     expect(got?.detail).toBe('Highest: Unknown candidate (90%) and Dana Cho (86%).')
   })
 
-  it('treats a negative or fractional count as nothing to say', () => {
+  it('treats a count that is negative, fractional or not a number as nothing to say', () => {
     expect(strongUnreviewedInsight(-1, [])).toBeNull()
+    expect(strongUnreviewedInsight(2.5, [])).toBeNull()
     expect(strongUnreviewedInsight(Number.NaN, [])).toBeNull()
   })
 })
