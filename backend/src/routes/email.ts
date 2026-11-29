@@ -12,6 +12,7 @@ import {
   updateUserEmailPreferences,
 } from '../db/queries/email'
 import { escapeHtml } from '../utils/html'
+import { recruiterReason } from '../services/email/reason'
 
 const router = new Hono<{ Bindings: Env }>()
 
@@ -210,8 +211,9 @@ router.get(
     z.object({
       type: z.string().max(50).optional(),
       // What a log row can hold (logEmail), so a typo is refused instead of answered "nothing".
-      status: z.enum(['queued', 'sent', 'delivered', 'bounced', 'failed', 'skipped']).optional(),
-      page: z.coerce.number().int().positive().default(1),
+      status: z.enum(['queued', 'sent', 'delivered', 'bounced', 'complained', 'failed', 'skipped']).optional(),
+      // Bounded: a page far past any list made the offset overflow, and a 500.
+      page: z.coerce.number().int().positive().max(10_000).default(1),
       limit: z.coerce.number().int().positive().max(100).default(20),
     })
   ),
@@ -226,7 +228,19 @@ router.get(
       limit,
     })
 
-    return c.json(paginatedResponse(result.items, result.total, page, limit))
+    // What a recruiter may see of a row. The provider's own error text and its
+    // message id stay in the database, for the operator (recruiterReason()).
+    const items = result.items.map((row) => ({
+      id: row.id,
+      recipient_email: row.recipient_email,
+      email_type: row.email_type,
+      subject: row.subject,
+      status: row.status,
+      reason: recruiterReason(row.error_message),
+      sent_at: row.sent_at,
+      created_at: row.created_at,
+    }))
+    return c.json(paginatedResponse(items, result.total, page, limit))
   }
 )
 

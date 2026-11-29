@@ -138,10 +138,8 @@ export interface EmailStats {
 export interface ApiEmailLog {
   id: string; recipient_email: string; email_type: string; status: string
   subject: string | null; sent_at: string | null; created_at: string
-  /** Why it failed or was not sent; null when it was sent. */
-  error_message: string | null
-  /** Who was asked to send it ('brevo' | 'resend'); null when nobody was. */
-  provider: string | null
+  /** Why it failed or was not sent, in plain words (the API never sends the provider's own text); null when it was sent. */
+  reason: string | null
 }
 
 export interface ApiEmailPreferences {

@@ -759,7 +759,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "Every row the email queue writes to `email_logs` has `company_id = NULL`, because a queued email does not record which company it belongs to. `GET /api/email/logs` and `GET /api/analytics/email-stats` both filter by the caller's company, so they always come back empty, and no screen shows email logs at all. When email stopped in June (SYN-004) nothing told a recruiter or the owner for months.",
    "where": "`backend/src/services/email/queue.ts` (calls `sendEmail()` without `companyId`; `email_queue` has no company column), `backend/src/db/queries/email.ts::listEmailLogs`, `backend/src/db/queries/analytics.ts::getEmailStats`; `useEmailLogs` / `useEmailStats` are used by no component.",
    "done_when": "queued emails carry their company through to `email_logs`, a recruiter can see failed and skipped emails (with the reason) somewhere in the app, and a run of failures is surfaced to the operator (ties in with the error tracker gap).",
-   "pr": "",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/35",
    "source": "split out of SYN-004's original \"done when\"."
   },
   {

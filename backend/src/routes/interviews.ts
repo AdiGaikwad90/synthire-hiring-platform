@@ -264,7 +264,7 @@ router.post('/', recruiterOnly, zv('json', createInterviewSchema), async (c) => 
       }
       // Process the queue immediately so emails send right away
       // (cron runs every minute but this ensures instant delivery)
-      await processEmailQueue(c.env)
+      await processEmailQueue(c.env, c.executionCtx)
     } catch (err) {
       // After the response: the interview exists, its emails may not.
       reportError(c.env, c.executionCtx, err, { where: 'fetch', method: 'POST', path: '/api/interviews', extra: { doing: 'queueing the emails of a new interview' } })

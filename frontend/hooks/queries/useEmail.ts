@@ -1,8 +1,9 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { emailApi } from '@/lib/api'
 
+/** One page of the company's email log. The page on screen stays while the next one loads. */
 export function useEmailLogs(params?: Record<string, string>) {
-  return useQuery({ queryKey: ['email', 'logs', params], queryFn: () => emailApi.logs(params) })
+  return useQuery({ queryKey: ['email', 'logs', params], queryFn: () => emailApi.logs(params), placeholderData: keepPreviousData })
 }
 
 export function useEmailPreferences() {
