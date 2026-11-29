@@ -16,6 +16,11 @@ describe('loggablePath', () => {
     }
   })
 
+  it('hides the token in a path with doubled slashes too — those still reach the log', () => {
+    expect(loggablePath('//api/auth/invitations/SECRET')).not.toContain('SECRET')
+    expect(loggablePath('/api/auth//invitations//SECRET')).not.toContain('SECRET')
+  })
+
   it('hides a token of any shape, and only that segment', () => {
     expect(loggablePath('/api/auth/invitations/a%2Fb.c~d')).toBe('/api/auth/invitations/[token]')
     expect(loggablePath('/api/auth/invitations/tok/extra')).toBe('/api/auth/invitations/[token]/extra')

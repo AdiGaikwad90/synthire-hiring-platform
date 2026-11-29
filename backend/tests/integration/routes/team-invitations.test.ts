@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test'
 import worker from '../../../src/index'
 import { createJob } from '../../../src/db/queries/jobs'
+import { createInterviewType } from '../../../src/db/queries/interviews'
 import { renderTemplate } from '../../../src/services/email/templates'
 import { processEmailQueue } from '../../../src/services/email/queue'
 import type { Env } from '../../../src/types/bindings'
@@ -405,6 +406,22 @@ describe('accepting an invitation — something else happens first (SYN-003)', (
     expect(await interviewer()).toEqual({ interviewer_id: first!.body.data.user.id, interviewer_email: null })
   })
 
+  it('a failure in the middle of the write undoes all of it — the invitation is not used up', async () => {
+    const { email, inviteToken, interviewer } = await invitedWithInterview()
+    // The claim and the user insert succeed; the third statement of the batch fails.
+    await env.DB.prepare("CREATE TRIGGER fail_prefs BEFORE INSERT ON email_preferences BEGIN SELECT RAISE(ABORT, 'simulated failure'); END").run()
+    try {
+      const res = await accept(inviteToken)
+      expect(res.status).toBe(500)
+      expect(JSON.stringify(res.body)).not.toMatch(/simulated failure|SQLITE|D1_/)
+    } finally {
+      await env.DB.prepare('DROP TRIGGER fail_prefs').run()
+    }
+    expect(await users(email)).toBeNull()
+    expect(await interviewer()).toEqual({ interviewer_id: null, interviewer_email: email })
+    expect((await accept(inviteToken)).status).toBe(201)
+  })
+
   it('a database failure is a server error — not "you already have an account"', async () => {
     const { email, inviteToken } = await invitedWithInterview()
     const res = await acceptWhile(inviteToken, async () => { throw new Error('D1_ERROR: Network connection lost') })
@@ -529,6 +546,24 @@ describe('POST /api/interviews — an interviewer who is not on the team yet (SY
     const res = await schedule(uniqueEmail('one-too-many'))
     expect(res.status).toBe(409)
     expect(res.body.error).toMatch(/25 pending invitations/)
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM interviews WHERE company_id = ?').bind(companyId).first<{ n: number }>()
+    expect(n!.n).toBe(0)
+  })
+
+  it('invalid input: a round that is not this company\'s is refused before anyone is invited', async () => {
+    // The invitation is made before the interview is written, so everything that
+    // can refuse the interview has to be checked first — or a newcomer is invited
+    // to an interview that was never created.
+    const other = await seedCompanyAndRecruiter(env.DB)
+    const foreignRound = (await createInterviewType(env.DB, other.companyId, { name: 'Theirs', duration_minutes: 30, required: false, position: 0 })).id
+    for (const interview_type_id of ['no-such-round', foreignRound]) {
+      const email = uniqueEmail(`round-${interview_type_id.slice(0, 4)}`)
+      const res = await call('POST', '/api/interviews', { candidate_id: candidateId, job_id: jobId, interviewer_email: email, interview_type_id, scheduled_at: '2030-06-01T10:00:00.000Z', timezone: 'UTC' })
+      expect(res.status, interview_type_id).toBe(422)
+      expect(res.body.details?.fieldErrors.interview_type_id?.[0], interview_type_id).toBeTruthy()
+      expect(await invitesQueuedFor(email), interview_type_id).toHaveLength(0)
+    }
+    expect(await pending()).toEqual([])
     const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM interviews WHERE company_id = ?').bind(companyId).first<{ n: number }>()
     expect(n!.n).toBe(0)
   })

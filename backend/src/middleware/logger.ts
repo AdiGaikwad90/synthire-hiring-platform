@@ -7,7 +7,8 @@ import type { Env } from '../types/bindings'
  * (SYN-003) — it must not land in the request log.
  */
 export function loggablePath(pathname: string): string {
-  return pathname.replace(/^(\/api\/auth\/invitations\/)[^/]+/, '$1[token]')
+  // Not anchored, and tolerant of doubled slashes: a malformed path is a 404 but is logged all the same.
+  return pathname.replace(/(\/auth\/+invitations\/+)[^/]+/, '$1[token]')
 }
 
 export const loggerMiddleware = createMiddleware<{ Bindings: Env }>(async (c, next) => {

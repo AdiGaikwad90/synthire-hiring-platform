@@ -105,6 +105,18 @@ router.post('/', recruiterOnly, zv('json', createInterviewSchema), async (c) => 
   }
   requireProcessed(candidate)
 
+  // The round must be this company's. Checked here, ahead of the invitation
+  // below: nothing may refuse the interview once someone has been invited to it.
+  if (body.interview_type_id) {
+    const round = await db
+      .prepare('SELECT id FROM interview_types WHERE id = ? AND company_id = ?')
+      .bind(body.interview_type_id, user.company_id)
+      .first()
+    if (!round) {
+      throw new z.ZodError([{ code: 'custom', path: ['interview_type_id'], message: 'This interview round does not exist.' }])
+    }
+  }
+
   // Not on the team yet: invite them, before anything is written — if that is
   // refused (25 invitations pending) the recruiter must hear it, not get a 201
   // for an interview nobody was told about. The invitation carries the
