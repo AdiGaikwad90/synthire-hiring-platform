@@ -169,9 +169,9 @@ export type InterviewWithCandidateName = InterviewRow & { candidate_name: string
 export async function listInterviews(
   db: D1Database,
   companyId: string,
-  opts: { interviewerId?: string; status?: string; page: number; limit: number }
+  opts: { interviewerId?: string; status?: string; from?: string; to?: string; page: number; limit: number }
 ): Promise<{ items: InterviewWithCandidateName[]; total: number }> {
-  const { interviewerId, status, page, limit } = opts
+  const { interviewerId, status, from, to, page, limit } = opts
   const offset = (page - 1) * limit
 
   const conditions: string[] = ['i.company_id = ?']
@@ -185,6 +185,17 @@ export async function listInterviews(
   if (status) {
     conditions.push('i.status = ?')
     params.push(status)
+  }
+
+  // datetime() on both sides: stored times are ISO strings with or without
+  // milliseconds, and comparing those as text orders the same instant two ways.
+  if (from) {
+    conditions.push('datetime(i.scheduled_at) >= datetime(?)')
+    params.push(from)
+  }
+  if (to) {
+    conditions.push('datetime(i.scheduled_at) < datetime(?)')
+    params.push(to)
   }
 
   const where = conditions.join(' AND ')

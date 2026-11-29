@@ -417,9 +417,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P2",
    "area": "Dashboard",
    "type": "Fake content",
-   "status": "open",
+   "status": "in_progress",
    "found": "2026-10-24",
-   "updated": "2026-10-24",
+   "updated": "2026-11-29",
    "problem": "\"Welcome back, Sarah\" for every user; \"You have 5 interviews and 23 new candidates\"; deltas +12% / +8% / 0% / +2%, the sparklines, \"across 3 jobs\" and \"vs last week\" are constants. The numbers that are real use the wrong definitions: \"Interviews Today\" is every interview, \"Pending Review\" is every candidate, \"Offers Out\" is the hired count.",
    "where": "`frontend/components/(recruiter)/Dashboard.tsx:25-37`.",
    "done_when": "every figure comes from the API with the right definition, or is removed.",
@@ -1340,6 +1340,14 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-29T12:40:00.000Z",
+   "text": "SYN-010 in progress: the dashboard header and stat cards now show the account's real numbers; fix tested locally and waiting for review. SYN-072: PR #13 opened.",
+   "ids": [
+    "SYN-010",
+    "SYN-072"
+   ]
+  },
   {
    "at": "2026-11-29T12:10:00.000Z",
    "text": "SYN-072 in progress: the interviews screen now loads every interview; fix tested locally and waiting for review.",

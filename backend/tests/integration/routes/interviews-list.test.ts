@@ -108,3 +108,78 @@ describe('GET /api/interviews — paging through the whole list (SYN-072)', () =
     expect((await list('', otherToken)).body.data.items).toEqual([])
   })
 })
+
+/**
+ * SYN-010. The dashboard's "Interviews today" was the count of every interview
+ * the company ever had, because the list had no way to ask for a time range.
+ * `from` (inclusive) and `to` (exclusive) are instants; the caller turns "today"
+ * in the viewer's zone into two of them.
+ */
+describe('GET /api/interviews?from=&to= — time range (SYN-010)', () => {
+  const at = (scheduled_at: string) => insertInterview(env.DB, ids, { scheduled_at })
+  const idsOf = async (query: string, t = token) => (await list(query, t)).body.data.items.map((i) => i.id)
+
+  it('happy path: returns the interviews inside the range, and the total counts only those', async () => {
+    await at('2030-03-09T23:00:00.000Z')
+    const inside = [await at('2030-03-10T09:00:00.000Z'), await at('2030-03-10T15:30:00.000Z')]
+    await at('2030-03-11T00:30:00.000Z')
+
+    const { status, body } = await list('?from=2030-03-10T00:00:00.000Z&to=2030-03-11T00:00:00.000Z')
+    expect(status).toBe(200)
+    expect(new Set(body.data.items.map((i) => i.id))).toEqual(new Set(inside))
+    expect(body.data.pagination.total).toBe(2)
+  })
+
+  it('positive variants: a range in another zone\'s day, only `from`, only `to`, and every status', async () => {
+    const early = await at('2030-03-09T20:00:00.000Z') // 01:30 on 10 March in Asia/Kolkata
+    const late = await at('2030-03-10T19:00:00.000Z')  // 00:30 on 11 March in Asia/Kolkata
+    await env.DB.prepare("UPDATE interviews SET status = 'completed' WHERE id = ?").bind(early).run()
+
+    // 10 March, midnight to midnight, in Asia/Kolkata (UTC+5:30)
+    expect(await idsOf('?from=2030-03-09T18:30:00.000Z&to=2030-03-10T18:30:00.000Z')).toEqual([early])
+    expect(await idsOf('?from=2030-03-10T00:00:00.000Z')).toEqual([late])
+    expect(await idsOf('?to=2030-03-10T00:00:00.000Z')).toEqual([early])
+  })
+
+  it('boundaries: `from` is inclusive, `to` is exclusive, and the stored time format does not matter', async () => {
+    const atFrom = await at('2030-03-10T00:00:00.000Z')
+    const noMillis = await at('2030-03-10T12:00:00Z') // same instant format the API also accepts
+    const atTo = await at('2030-03-11T00:00:00.000Z')
+
+    const got = await idsOf('?from=2030-03-10T00:00:00Z&to=2030-03-11T00:00:00Z')
+    expect(new Set(got)).toEqual(new Set([atFrom, noMillis]))
+    expect(got).not.toContain(atTo)
+  })
+
+  it('empty: a range with no interviews is an empty list with total 0', async () => {
+    await at('2030-03-10T09:00:00.000Z')
+    const { body } = await list('?from=2031-01-01T00:00:00.000Z&to=2031-01-02T00:00:00.000Z')
+    expect(body.data).toMatchObject({ items: [], pagination: { total: 0 } })
+  })
+
+  it('invalid input: a value that is not an instant, or a range that ends before it starts, is refused', async () => {
+    for (const [bad, field] of [
+      ['from=today', 'from'], ['to=2030-03-10', 'to'], ['from=2030-03-10T00:00:00%2B05:30', 'from'],
+      ["from=2030-03-10T00:00:00Z' OR '1'='1", 'from'],
+      ['from=2030-03-11T00:00:00Z&to=2030-03-10T00:00:00Z', 'to'],
+    ] as const) {
+      const res = await SELF.fetch(`https://test.local/api/interviews?${bad}`, { headers: authHeader(token) })
+      expect(res.status, bad).toBe(422)
+      const body = (await res.json()) as { details: { fieldErrors: Record<string, string[]> } }
+      expect(body.details.fieldErrors[field]?.[0], bad).toBeTruthy()
+    }
+  })
+
+  it('error contract: an interviewer gets only their own interviews in the range; another company gets none', async () => {
+    await at('2030-03-10T09:00:00.000Z')
+    const interviewerId = await seedUser(env.DB, ids.companyId, 'interviewer')
+    const own = await insertInterview(env.DB, { ...ids, interviewerId }, { scheduled_at: '2030-03-10T10:00:00.000Z' })
+    const asInterviewer = await signTestToken(env.JWT_SECRET, { sub: interviewerId, company_id: ids.companyId, role: 'interviewer' })
+    const range = '?from=2030-03-10T00:00:00.000Z&to=2030-03-11T00:00:00.000Z'
+    expect(await idsOf(range, asInterviewer)).toEqual([own])
+
+    const other = await seedCompanyAndRecruiter(env.DB)
+    const otherToken = await signTestToken(env.JWT_SECRET, { sub: other.recruiterId, company_id: other.companyId, role: 'recruiter' })
+    expect(await idsOf(range, otherToken)).toEqual([])
+  })
+})

@@ -28,8 +28,15 @@ import { authMiddleware } from '../middleware/auth'
 
 const listInterviewsQuerySchema = z.object({
   status: z.string().optional(),
+  // A time range, as two instants: `from` inclusive, `to` exclusive. "Today" is
+  // the caller's to define — the server does not know the viewer's zone (SYN-010).
+  from: z.string().datetime().optional(),
+  to: z.string().datetime().optional(),
   page: z.coerce.number().int().positive().default(1),
   limit: z.coerce.number().int().positive().max(100).default(20),
+}).refine((q) => !q.from || !q.to || Date.parse(q.to) > Date.parse(q.from), {
+  message: '`to` must be after `from`',
+  path: ['to'],
 })
 
 const router = new Hono<{ Bindings: Env }>()
@@ -38,7 +45,7 @@ router.use('*', authMiddleware)
 
 // GET /api/interviews — list interviews for the company
 router.get('/', zv('query', listInterviewsQuerySchema), async (c) => {
-  const { status, page, limit } = c.req.valid('query')
+  const { status, from, to, page, limit } = c.req.valid('query')
   const user = c.get('user')
 
   const interviewerId = user.role === 'interviewer' ? user.sub : undefined
@@ -46,6 +53,8 @@ router.get('/', zv('query', listInterviewsQuerySchema), async (c) => {
   const { items, total } = await listInterviews(c.env.DB, user.company_id, {
     interviewerId,
     status,
+    from,
+    to,
     page,
     limit,
   })

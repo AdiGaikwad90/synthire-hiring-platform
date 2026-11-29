@@ -69,3 +69,14 @@ export function formatDateTime(d: Date | string | null | undefined): string {
       })
     : EMPTY;
 }
+
+/**
+ * The viewer's current day as two instants: local midnight (inclusive) and the
+ * next local midnight (exclusive). For asking the API about "today" — the
+ * server does not know the viewer's zone (SYN-010).
+ */
+export function localDayRange(now: Date = new Date()): { from: string; to: string } {
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  return { from: start.toISOString(), to: end.toISOString() };
+}

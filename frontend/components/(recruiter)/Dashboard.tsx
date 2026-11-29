@@ -8,7 +8,8 @@ import { useInterviews } from "@/hooks/queries/useInterviews";
 import { useCandidates } from "@/hooks/queries/useCandidates";
 import { candidateDisplay } from "@/lib/candidate-display";
 import { ResumeBatchModal } from "./ResumeBatchModal";
-import { formatDateLong, formatTime } from "@/lib/utils";
+import { formatDateLong, formatTime, localDayRange } from "@/lib/utils";
+import { useAuth } from "@/context/AuthContext";
 
 // Dashboard screen
 function Dashboard() {
@@ -20,22 +21,37 @@ function Dashboard() {
   const { data: funnelData } = useFunnel();
   const { data: trendData } = useTimeToHire();
   const { data: activityData } = useActivity();
-  const { data: interviewsData } = useInterviews();
+  // "Today" is the viewer's day; the API filters by the two instants (SYN-010).
+  const day = React.useMemo(() => localDayRange(), []);
+  const { data: interviewsData } = useInterviews({ ...day, limit: "100" });
   const { data: candidatesData } = useCandidates();
+  const { user } = useAuth();
+
+  // Every figure is the API's, with the meaning its label states; "—" until it
+  // is in. There is no history to compare with, so no trend and no sparkline.
+  const firstName = user?.name?.trim().split(/\s+/)[0];
+  const interviewsToday = interviewsData?.pagination?.total;
+  const newCandidates = funnelData ? (funnelData.find(f => f.status === "new")?.count ?? 0) : undefined;
+  const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
   const stats = [
-    { label: "Active Jobs", value: summaryData?.active_jobs ?? '—', delta: "+12%", deltaColor: "success", icon: <Icon.Briefcase size={16}/>, sub: "vs last week", spark: [8, 9, 10, 9, 11, 12, 12] },
-    { label: "Pending Review", value: summaryData?.total_candidates ?? '—', delta: "+8%", deltaColor: "success", icon: <Icon.Users size={16}/>, sub: "needs action", spark: [38, 40, 36, 42, 44, 45, 47] },
-    { label: "Interviews Today", value: interviewsData?.pagination?.total ?? '—', delta: "0%", deltaColor: "neutral", icon: <Icon.Calendar size={16}/>, sub: "across 3 jobs", spark: [4, 6, 5, 7, 5, 6, 5] },
-    { label: "Offers Out", value: summaryData?.total_hired ?? '—', delta: "+2%", deltaColor: "success", icon: <Icon.Award size={16}/>, sub: "awaiting response", spark: [1, 2, 2, 1, 3, 3, 3] },
+    { label: "Active jobs", value: summaryData?.active_jobs ?? '—', icon: <Icon.Briefcase size={16}/>, sub: "open now" },
+    { label: "New candidates", value: newCandidates ?? '—', icon: <Icon.Users size={16}/>, sub: "waiting for review" },
+    { label: "Interviews today", value: interviewsToday ?? '—', icon: <Icon.Calendar size={16}/>, sub: "scheduled for today" },
+    { label: "Hired", value: summaryData?.total_hired ?? '—', icon: <Icon.Award size={16}/>, sub: "all time" },
   ];
 
   return (
     <div className="tsPage">
       <div className="tsPage-head">
         <div className="tsPage-headMain">
-          <div className="h1">Welcome back, Sarah</div>
-          <div className="small" style={{ color: "var(--muted)" }}>{today} · You have <b style={{ color: "var(--text)" }}>5 interviews</b> and <b style={{ color: "var(--text)" }}>23 new candidates</b> to review.</div>
+          <div className="h1">{firstName ? `Welcome back, ${firstName}` : "Welcome back"}</div>
+          <div className="small" style={{ color: "var(--muted)" }}>
+            {today}
+            {interviewsToday !== undefined && newCandidates !== undefined && (
+              <> · You have <b style={{ color: "var(--text)" }}>{plural(interviewsToday, "interview")}</b> today and <b style={{ color: "var(--text)" }}>{plural(newCandidates, "new candidate")}</b> to review.</>
+            )}
+          </div>
         </div>
         <div className="tsPage-actions">
           <Button variant="secondary" icon={<Icon.Upload size={15}/>} onClick={() => setShowUpload(true)}>Upload resumes</Button>
@@ -149,45 +165,20 @@ function Dashboard() {
     </div>
   );
 };
-const StatCard = ({ label, value, delta, deltaColor, icon, sub, spark }: any) => {
-  const max = Math.max(...spark);
-  const min = Math.min(...spark);
-  const pts = spark.map((v, i) => {
-    const x = (i / (spark.length - 1)) * 100;
-    const y = 30 - ((v - min) / (max - min || 1)) * 28 - 1;
-    return `${x},${y}`;
-  }).join(" ");
-  const dColor = deltaColor === "success" ? "var(--success)" : deltaColor === "danger" ? "var(--danger)" : "var(--muted)";
-  return (
-    <div className="tsStatCard">
-      <div className="tsStatCard-head">
-        <div className="tsStatCard-icon">{icon}</div>
-        <span className="tsStatCard-delta" style={{ color: dColor }}>
-          {deltaColor === "success" && <Icon.ArrowUp size={11}/>}
-          {deltaColor === "danger" && <Icon.ArrowDown size={11}/>}
-          {delta}
-        </span>
-      </div>
-      <div className="tsStatCard-value">{value}</div>
-      <div className="tsStatCard-foot">
-        <div>
-          <div className="tsStatCard-label">{label}</div>
-          <div className="small" style={{ color: "var(--muted)" }}>{sub}</div>
-        </div>
-        <svg className="tsStatCard-spark" viewBox="0 0 100 30" preserveAspectRatio="none">
-          <defs>
-            <linearGradient id={`sp-${label}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={dColor} stopOpacity="0.3"/>
-              <stop offset="100%" stopColor={dColor} stopOpacity="0"/>
-            </linearGradient>
-          </defs>
-          <polygon points={`0,30 ${pts} 100,30`} fill={`url(#sp-${label})`}/>
-          <polyline points={pts} fill="none" stroke={dColor} strokeWidth="1.5"/>
-        </svg>
+const StatCard = ({ label, value, icon, sub }: { label: string; value: React.ReactNode; icon: React.ReactNode; sub: string }) => (
+  <div className="tsStatCard">
+    <div className="tsStatCard-head">
+      <div className="tsStatCard-icon">{icon}</div>
+    </div>
+    <div className="tsStatCard-value">{value}</div>
+    <div className="tsStatCard-foot">
+      <div>
+        <div className="tsStatCard-label">{label}</div>
+        <div className="small" style={{ color: "var(--muted)" }}>{sub}</div>
       </div>
     </div>
-  );
-};
+  </div>
+);
 
 // ----- AI Insights card -----
 const AIInsightsCard = () => { const router = useRouter(); return (

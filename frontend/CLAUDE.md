@@ -51,6 +51,7 @@ PR** — see "Keeping these docs current" in the root `CLAUDE.md`.
 - Styling: prefer existing `ts*` class names, inline `style={{}}` for one-offs, new classes go in `app/globals.css`.
 - **No thin re-export stubs.** The five that existed are deleted — import components from the file that defines them.
 - **Dates go through `formatDate` / `formatDateLong` / `formatTime` / `formatDateTime`** in `@/lib/utils`. Never call `toLocaleDateString()` in a component — a bare call follows the viewer's browser locale.
+- **A number on a screen is the API's, with the meaning its label states — or it is not shown.** No constant deltas, sparklines or "vs last week" without history behind them; `—` while a value is loading or failed. The dashboard once greeted every user as "Sarah" and labelled the count of all interviews "Interviews Today" (SYN-010). "Today" means the viewer's day: `localDayRange()` (`@/lib/utils`) gives the two instants to send as `from` / `to`.
 - **Candidate stages come from `@/lib/stages`** (`STAGES`, `STAGE_LABELS`, `STAGE_FILTER_OPTIONS`, `stageLabel()`, `stageTone()`). Never hand-write a list of stages or capitalise a raw value: the Candidates filter once offered "Applied" and "Interviewing", which are not stages, and matched nothing (SYN-006). The list mirrors `CANDIDATE_STAGES` in `backend/src/types/api.ts`; the API answers 422 to anything else.
 - **A candidate's name and score come from `candidateDisplay()`** (`@/lib/candidate-display`): `state` (`processing` / `failed` / `ready`), the name to show, and a score that is `null` until there is one. Never print `c.name` or `overall_score ?? 0` — an unprocessed upload is stored under the name "Processing..." with no score, and every list showed it as a 0% candidate (SYN-008). **Failed uploads are not candidates**: `GET /api/candidates` returns them apart as `failed_uploads` (max 50 plus a `total`), and `FailedUploads` shows them with the reason, "View file" and "Remove".
 - **The schedule form's email preview edits the message only** (`@/lib/invitation`), sent as `candidate_message`; the details under it are read-only because the server renders them. A preview must never show text that is not sent (SYN-009).
@@ -105,7 +106,7 @@ Both long-running backend calls return a job id at 202 and are polled from the c
 |---|---|---|
 | `/` | `Landing` | static |
 | `/login` · `/signup` | `LoginForm` · `SignupForm` | `useAuth()` |
-| `/dashboard` | `Dashboard` | `useAnalyticsSummary`, `useFunnel`, `useActivity`, `useInterviews` |
+| `/dashboard` | `Dashboard` | `useAnalyticsSummary`, `useFunnel`, `useActivity`, `useInterviews({ from, to })` (today, from `localDayRange()`), `useCandidates` |
 | `/jobs` | `Jobs` | `useJobs()` |
 | `/jobs/new` | `JobForm` | `useCreateJob()` |
 | `/jobs/[jobId]` | `Candidates` | `useAllCandidates({ job_id })` |

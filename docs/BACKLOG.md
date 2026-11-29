@@ -58,7 +58,7 @@ artifact page, which is no longer updated.
 | SYN-060 | P1 | Done | Security | Production serves no security headers |
 | SYN-070 | P1 | In progress | Candidates | Lists show only the first 20 candidates |
 | SYN-072 | P1 | In progress | Interviews | Interview lists show only 20 interviews |
-| SYN-010 | P2 | Open | Dashboard | Dashboard header and stat cards are hardcoded |
+| SYN-010 | P2 | In progress | Dashboard | Dashboard header and stat cards are hardcoded |
 | SYN-011 | P2 | Open | Dashboard | Dashboard AI Insights card is fake |
 | SYN-012 | P2 | Open | Dashboard | Dashboard funnel, time-to-hire and today's interviews carry fake labels |
 | SYN-013 | P2 | Open | Dashboard | Activity feed shows raw timestamps and the wrong verb |
@@ -257,11 +257,14 @@ artifact page, which is no longer updated.
 ## P2
 
 ### SYN-010 · Dashboard header and stat cards are hardcoded
-**P2** · Dashboard · Fake content · Status: **Open** · Found 2026-10-24
+**P2** · Dashboard · Fake content · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** "Welcome back, Sarah" for every user; "You have 5 interviews and 23 new candidates"; deltas +12% / +8% / 0% / +2%, the sparklines, "across 3 jobs" and "vs last week" are constants. The numbers that are real use the wrong definitions: "Interviews Today" is every interview, "Pending Review" is every candidate, "Offers Out" is the hired count.
 - **Where:** `frontend/components/(recruiter)/Dashboard.tsx:25-37`.
 - **Done when:** every figure comes from the API with the right definition, or is removed.
+- **Fix (2026-11-29):** the header greets the signed-in user by first name and its sentence uses real counts (interviews today, candidates in the New stage); it shows only the date until both are known. The four cards are "Active jobs" (`active_jobs`), "New candidates" (the funnel's `new` count), "Interviews today" and "Hired" (`total_hired`, all time). Deltas, sparklines, "vs last week" and "across 3 jobs" are removed — there is no history to compare with. `GET /api/interviews` takes `from` / `to` (two instants), and the dashboard sends the viewer's local day from `localDayRange()`; the "Today's interviews" list therefore now holds today's interviews (its "5 scheduled" badge is SYN-012). A value that is loading or failed shows "—".
+- **Tested:** 6 new integration tests for the range filter (5 failed before it existed) and 5 unit tests for `localDayRange`. Local Chrome pass on two local accounts: every header and card figure equalled the API (24 / 53 / 2 / 31 and 9 / 12 / 0 / 0); an interview at 05:00 tomorrow local time (still "today" in UTC) was not counted; with the three requests failing the cards showed "—" and the sentence was not shown.
+- **Limits:** "Interviews today" counts every interview scheduled for today, done or not. No trends until there is history to compare with.
 - **Source:** production-readiness B6, B7, C14.
 
 ### SYN-011 · Dashboard AI Insights card is fake

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { cn, initials, formatDate, formatDateLong, formatTime, formatDateTime } from '@/lib/utils'
+import { cn, initials, formatDate, formatDateLong, formatTime, formatDateTime, localDayRange } from '@/lib/utils'
 
 /**
  * These formatters are the fix for 11 inline `toLocaleDateString()` calls in 4
@@ -125,4 +125,41 @@ describe('every formatter, hostile input', () => {
       }
     })
   }
+})
+
+/**
+ * SYN-010 — the dashboard's "Interviews today" counted every interview ever
+ * scheduled. "Today" is the VIEWER's day, so the browser turns it into two
+ * instants and the API filters by them.
+ */
+describe('localDayRange', () => {
+  // TZ is whatever the machine runs in; the assertions hold in any zone.
+  it('happy path: starts at local midnight and ends at the next local midnight', () => {
+    const now = new Date(2026, 10, 29, 15, 45, 12)
+    const { from, to } = localDayRange(now)
+    expect(new Date(from)).toEqual(new Date(2026, 10, 29, 0, 0, 0, 0))
+    expect(new Date(to)).toEqual(new Date(2026, 10, 30, 0, 0, 0, 0))
+  })
+
+  it('returns ISO instants the API accepts', () => {
+    const { from, to } = localDayRange(new Date(2026, 10, 29, 15, 45))
+    for (const v of [from, to]) expect(v).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
+  })
+
+  it('boundaries: the first and last millisecond of a day map to that same day', () => {
+    const first = localDayRange(new Date(2026, 10, 29, 0, 0, 0, 0))
+    const last = localDayRange(new Date(2026, 10, 29, 23, 59, 59, 999))
+    expect(first).toEqual(last)
+  })
+
+  it('boundaries: the last day of a month and of a year roll over', () => {
+    expect(new Date(localDayRange(new Date(2026, 10, 30, 12)).to)).toEqual(new Date(2026, 11, 1))
+    expect(new Date(localDayRange(new Date(2026, 11, 31, 12)).to)).toEqual(new Date(2027, 0, 1))
+  })
+
+  it('defaults to now', () => {
+    const { from, to } = localDayRange()
+    expect(Date.parse(from)).toBeLessThanOrEqual(Date.now())
+    expect(Date.parse(to)).toBeGreaterThan(Date.now())
+  })
 })
