@@ -609,11 +609,11 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P2",
    "area": "Analytics",
    "type": "Fake content",
-   "status": "open",
+   "status": "in_progress",
    "found": "2026-10-24",
-   "updated": "2026-10-24",
+   "updated": "2026-11-29",
    "problem": "7D / 30D / 90D / YTD change a local state value that no query uses. \"Export\" does nothing.",
-   "where": "`frontend/components/(recruiter)/Analytics.tsx:11`, `:65`, `:70`.",
+   "where": "`frontend/components/(recruiter)/Analytics.tsx:11`, `:65`, `:70` (before the fix; removed).",
    "done_when": "the range reaches the analytics queries, or the tabs are removed.",
    "pr": "",
    "source": ""
@@ -779,6 +779,22 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "source": "Found while fixing SYN-009"
   },
   {
+   "id": "SYN-075",
+   "num": 75,
+   "title": "The time-to-hire trend runs backwards, and two Analytics labels do not match their numbers",
+   "priority": "P2",
+   "area": "Analytics",
+   "type": "Bug",
+   "status": "open",
+   "found": "2026-11-29",
+   "updated": "2026-11-29",
+   "problem": "The time-to-hire API returns months newest first and the chart draws them in that order, on the dashboard and on Analytics. Analytics shows the oldest month as the \"latest\" figure. The card says \"6 months average\" for up to 12 months. \"Offers made\" shows the hired count.",
+   "where": "`backend/src/db/queries/analytics.ts` (`getTimeToHireData`), `frontend/components/(recruiter)/Analytics.tsx`, `frontend/components/(recruiter)/Dashboard.tsx`",
+   "done_when": "The trend is drawn oldest to newest on both screens, the figure beside it is the newest month's, the card states the period the API returns, and the KPI is named for what it counts.",
+   "pr": "",
+   "source": "Found while fixing SYN-021; read from the code, the local data has no hire"
+  },
+  {
    "id": "SYN-024",
    "num": 24,
    "title": "Buttons that do nothing",
@@ -788,7 +804,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "status": "open",
    "found": "2026-10-24",
    "updated": "2026-11-29",
-   "problem": "These controls have no handler: Jobs \"Export\" (`Jobs.tsx:111`), Analytics \"Export\" (`Analytics.tsx:70`), \"Summarize\" (`InterviewConduct.tsx:182`), \"Save template\" (`ScheduleModal.tsx:97`), kanban \"Column options\" and \"Add candidate\" (`PipelineKanban.tsx:181`, `:219`), dashboard \"Dismiss\" and \"View all\", \"Help & docs\". Feedback `ai_summary` therefore stays empty.",
+   "problem": "These controls have no handler: Jobs \"Export\" (`Jobs.tsx:111`), \"Summarize\" (`InterviewConduct.tsx:182`), \"Save template\" (`ScheduleModal.tsx:97`), kanban \"Column options\" and \"Add candidate\" (`PipelineKanban.tsx:181`, `:219`), dashboard \"Dismiss\" and \"View all\", \"Help & docs\". Feedback `ai_summary` therefore stays empty.",
    "where": "as listed.",
    "done_when": "each one works or is removed.",
    "pr": "",
@@ -1372,6 +1388,14 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-29T18:30:00.000Z",
+   "text": "SYN-021 in progress: the Analytics period tabs, the Export button and the placeholder insights card are gone; the page says \"All time\"; waiting for review. SYN-075 logged: the time-to-hire trend runs backwards.",
+   "ids": [
+    "SYN-021",
+    "SYN-075"
+   ]
+  },
   {
    "at": "2026-11-29T18:00:00.000Z",
    "text": "SYN-020 in progress: the upload screens state the real file types, size limit and timing; the invented ETA and the timed JD progress steps are gone; waiting for review. SYN-019: PR #25 opened.",

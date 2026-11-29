@@ -70,7 +70,7 @@ artifact page, which is no longer updated.
 | SYN-018 | P2 | In progress | Settings | "Saved templates" in Settings are fake |
 | SYN-019 | P2 | In progress | Navigation | Notification bell has a permanent unread dot and does nothing |
 | SYN-020 | P2 | In progress | Upload | Upload screens promise features that don't exist |
-| SYN-021 | P2 | Open | Analytics | Analytics period tabs don't filter anything |
+| SYN-021 | P2 | In progress | Analytics | Analytics period tabs don't filter anything |
 | SYN-022 | P2 | Open | Search | Search only finds 5 candidates and 3 jobs |
 | SYN-023 | P2 | Open | Interviews | Feedback "avg score" counts unrated categories as zero |
 | SYN-044 | P2 | Open | AI | Resume text can steer parsing and scoring |
@@ -81,6 +81,7 @@ artifact page, which is no longer updated.
 | SYN-064 | P2 | Done | Auth | A wrong password shows "Session expired" |
 | SYN-067 | P2 | Open | Email | Email failures are invisible: logs carry no company |
 | SYN-071 | P2 | Open | Scheduling | Notes for the interviewer are saved but never shown |
+| SYN-075 | P2 | Open | Analytics | The time-to-hire trend runs backwards, and two Analytics labels do not match their numbers |
 | SYN-024 | P3 | Open | UX | Buttons that do nothing |
 | SYN-025 | P3 | Open | UX | Raw enum values shown to users |
 | SYN-026 | P3 | Open | UX | Some dates bypass the shared date formatters |
@@ -401,11 +402,15 @@ artifact page, which is no longer updated.
 - **PR:** pending.
 
 ### SYN-021 · Analytics period tabs don't filter anything
-**P2** · Analytics · Fake content · Status: **Open** · Found 2026-10-24
+**P2** · Analytics · Fake content · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** 7D / 30D / 90D / YTD change a local state value that no query uses. "Export" does nothing.
-- **Where:** `frontend/components/(recruiter)/Analytics.tsx:11`, `:65`, `:70`.
+- **Where:** `frontend/components/(recruiter)/Analytics.tsx:11`, `:65`, `:70` (before the fix; removed).
 - **Done when:** the range reaches the analytics queries, or the tabs are removed.
+- **Fix (2026-11-29):** the 7D / 30D / 90D / YTD tabs and the "Export" button are removed, and the page header says "All time" — which is what every analytics query returns; none takes a date range. The "AI insights · This period" card is removed too: it named a period that does not exist and promised insights that nothing produces. The KPI cards, the funnel and the charts are unchanged.
+- **Tested:** live, local app in Chrome: Analytics shows "Hiring performance across all roles · All time", no tabs, no Export, no insights card; the KPI numbers equal `GET /api/analytics/summary` (19 candidates, 11 interviews, 0 hired). Frontend lint, typecheck and test:coverage pass (348 tests). No automated test: a `.tsx` component is Tier D, and the change is a deletion.
+- **Limits:** there is no date filter and no export. Three more faults on this screen are logged as SYN-075 (the trend runs newest-first, its "latest" figure is the oldest month, and two labels do not match their numbers).
+- **PR:** pending.
 
 ### SYN-022 · Search only finds 5 candidates and 3 jobs
 **P2** · Search · Bug · Status: **Open** · Found 2026-10-24
@@ -485,12 +490,20 @@ artifact page, which is no longer updated.
 - **Done when:** the assigned interviewer sees the notes on the interview page (and in their email, if wanted); the candidate never does.
 - **Source:** found while fixing SYN-009.
 
+### SYN-075 · The time-to-hire trend runs backwards, and two Analytics labels do not match their numbers
+**P2** · Analytics · Bug · Status: **Open** · Found 2026-11-29
+
+- **Problem:** `GET /api/analytics/time-to-hire` returns months newest first (`ORDER BY month DESC LIMIT 12`) and the chart draws the points in that order, so the trend on the dashboard and on Analytics reads right to left. Analytics takes the last point as the "latest" figure beside the chart, which is the oldest month. The card says "6 months average" while the API returns up to 12 months, and only months that have a hire. The KPI "Offers made" shows the number of hired candidates (its own subtitle says "N hired"); the product has no offer record.
+- **Where:** `backend/src/db/queries/analytics.ts` (`getTimeToHireData`), `frontend/components/(recruiter)/Analytics.tsx` (`latestTrendDays`, "6 months average", "Offers made"), `frontend/components/(recruiter)/Dashboard.tsx` (`LineChart` call).
+- **Done when:** the trend is drawn oldest to newest on both screens, the figure beside it is the newest month's, the card states the period the API returns, and the KPI is named for what it counts.
+- **Source:** found while fixing SYN-021. Not seen on screen: the local data has no hired candidate, so the chart was empty; read from the code.
+
 ## P3
 
 ### SYN-024 · Buttons that do nothing
 **P3** · UX · No-op · Status: **Open** · Found 2026-10-24
 
-- **Problem:** These controls have no handler: Jobs "Export" (`Jobs.tsx:111`), Analytics "Export" (`Analytics.tsx:70`), "Summarize" (`InterviewConduct.tsx:182`), "Save template" (`ScheduleModal.tsx:97`), kanban "Column options" and "Add candidate" (`PipelineKanban.tsx:181`, `:219`), dashboard "Dismiss" and "View all", "Help & docs". Feedback `ai_summary` therefore stays empty. ("What's new" was on this list; it was removed with SYN-019.)
+- **Problem:** These controls have no handler: Jobs "Export" (`Jobs.tsx:111`), "Summarize" (`InterviewConduct.tsx:182`), "Save template" (`ScheduleModal.tsx:97`), kanban "Column options" and "Add candidate" (`PipelineKanban.tsx:181`, `:219`), dashboard "Dismiss" and "View all", "Help & docs". Feedback `ai_summary` therefore stays empty. ("What's new" was on this list; it was removed with SYN-019. Analytics "Export" was removed with SYN-021.)
 - **Where:** as listed.
 - **Done when:** each one works or is removed.
 - **Source:** production-readiness B14.

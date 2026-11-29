@@ -1,17 +1,13 @@
 "use client";
 import * as React from "react";
 import { Icon } from "@/lib/icons";
-import { Card, Button, AIPill } from "@/components/ui";
+import { Card } from "@/components/ui";
 import { useFunnel, useTimeToHire, useAnalyticsSummary } from "@/hooks/queries/useAnalytics";
 import { FunnelChart, LineChart } from "./Dashboard";
 import { avgDaysToHire } from "@/lib/insights";
 import { stageLabel } from "@/lib/stages";
 
-const { useState: useS_an } = React;
-
 function Analytics() {
-  const [range, setRange] = useS_an("30d");
-
   const { data: funnelData } = useFunnel();
   const { data: trendData } = useTimeToHire();
   const { data: summary } = useAnalyticsSummary();
@@ -59,17 +55,9 @@ function Analytics() {
       <div className="tsPage-head">
         <div className="tsPage-headMain">
           <div className="h1">Analytics</div>
-          <div className="small" style={{ color: "var(--muted)" }}>Hiring performance across all roles</div>
-        </div>
-        <div className="tsPage-actions">
-          <div className="tsTabs tsTabs-pill">
-            {(["7d","30d","90d","ytd"] as const).map(r => (
-              <button key={r} className={`tsTab ${range === r ? "tsTab-active" : ""}`} onClick={() => setRange(r)}>
-                {r.toUpperCase()}
-              </button>
-            ))}
-          </div>
-          <Button variant="secondary" icon={<Icon.Download size={14}/>}>Export</Button>
+          {/* "All time" is what the API returns: no analytics query takes a date range.
+              The 7D / 30D / 90D / YTD tabs that sat here changed nothing (SYN-021). */}
+          <div className="small" style={{ color: "var(--muted)" }}>Hiring performance across all roles · All time</div>
         </div>
       </div>
 
@@ -160,22 +148,6 @@ function Analytics() {
           </div>
         </Card>
       </div>
-
-      {/* AI insights row — only show when there's real data to draw insights from */}
-      {totalCandidates > 0 && (
-        <div style={{ marginTop: 20 }}>
-          <Card padded={false} className="ai-border">
-            <div style={{ padding: 22 }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
-                <AIPill>AI insights · This period</AIPill>
-              </div>
-              <div style={{ color: "var(--muted)", fontSize: 13 }}>
-                AI-generated insights will appear here once you have enough hiring activity — interviews completed, stages advanced, and offers made.
-              </div>
-            </div>
-          </Card>
-        </div>
-      )}
     </div>
   );
 }
