@@ -222,7 +222,7 @@ function InterviewConduct({ interviewId }: { interviewId?: string }) {
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 2 }}>
                     <span style={{ fontSize: 12.5, fontWeight: 500 }}>{q.label}</span>
                     <span className="mono small" style={{ color: scores[q.id] > 0 ? "var(--primary-3)" : "var(--muted)" }}>
-                      {scores[q.id]}/5
+                      {scores[q.id] || "–"}/5
                     </span>
                   </div>
                   <Stars value={scores[q.id]} onChange={v => setScores(s => ({ ...s, [q.id]: v }))}/>
@@ -739,7 +739,7 @@ function FeedbackForm({ c, interviewId, initialScores, notes: initialNotes, onCl
               <div key={q.id} style={{ padding: 12, background: "var(--surface-2)", borderRadius: 8, border: "1px solid var(--border)" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
                   <span style={{ fontSize: 12.5, fontWeight: 500 }}>{q.label}</span>
-                  <span className="mono small" style={{ color: scores[q.id] > 0 ? "var(--primary-3)" : "var(--muted)" }}>{scores[q.id]}/5</span>
+                  <span className="mono small" style={{ color: scores[q.id] > 0 ? "var(--primary-3)" : "var(--muted)" }}>{scores[q.id] || "–"}/5</span>
                 </div>
                 <Stars value={scores[q.id]} onChange={v => setScores((s: any) => ({ ...s, [q.id]: v }))}/>
               </div>

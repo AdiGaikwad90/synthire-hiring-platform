@@ -156,6 +156,7 @@ describe('aiBudgetMeter', () => {
   })
 })
 
+// Error contract: N/A — a pure function that never throws; bad values are ignored (see "invalid input").
 describe('ratingAveragePercent — the "avg score" of interview feedback (SYN-023)', () => {
   it('happy path: four ratings out of 5 become a percentage', () => {
     expect(ratingAveragePercent([4, 3, 5, 4])).toBe(80)
@@ -171,7 +172,8 @@ describe('ratingAveragePercent — the "avg score" of interview feedback (SYN-02
   it('boundaries: the lowest and the highest rating, and rounding', () => {
     expect(ratingAveragePercent([1, 1, 1, 1])).toBe(20)
     expect(ratingAveragePercent([5, 5, 5, 5])).toBe(100)
-    expect(ratingAveragePercent([3, 4, 4])).toBe(73)
+    expect(ratingAveragePercent([3, 4, 4])).toBe(73) // 73.33 rounds down
+    expect(ratingAveragePercent([3, 3, 4])).toBe(67) // 66.67 rounds up — cutting the decimals would give 66
     expect(ratingAveragePercent([4, 5])).toBe(90)
   })
 
