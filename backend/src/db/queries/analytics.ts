@@ -21,7 +21,8 @@ export async function getFunnelData(
  * newest months that have one, **oldest first**. The screens draw this as a
  * line, point after point — newest first made the trend run backwards and put
  * the "latest" marker on the oldest month (SYN-075). The inner query picks the
- * newest 12; the outer one puts them in reading order.
+ * newest 12; the outer one puts them in reading order. A row whose dates
+ * cannot be read is left out: it would be a point with no month.
  */
 export async function getTimeToHireData(
   db: D1Database,
@@ -35,6 +36,7 @@ export async function getTimeToHireData(
                 COUNT(*) as count
          FROM candidates
          WHERE company_id=? AND status='hired'
+           AND julianday(updated_at) IS NOT NULL AND julianday(created_at) IS NOT NULL
          GROUP BY month
          ORDER BY month DESC
          LIMIT 12

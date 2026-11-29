@@ -11,7 +11,7 @@ import { seedCompanyAndRecruiter, makeJobData, signTestToken, authHeader, insert
  *
  * Contract: the 12 newest months that have a hire, oldest first.
  * 401 and 403 for this route are in auth-matrix.test.ts and role-scoping.test.ts.
- * Invalid input: N/A — the route takes none.
+ * Invalid input: the route takes none; a stored date that cannot be read is covered below.
  */
 
 type Point = { month: string; avg_days: number; count: number }
@@ -85,6 +85,15 @@ describe('GET /api/analytics/time-to-hire — boundaries', () => {
   it('one month of hires is one point; a hire on the day of the application is 0 days, not missing', async () => {
     await candidate('2026-06-02T09:00:00.000Z', '2026-06-02T09:00:00.000Z')
     expect(await trend()).toEqual([{ month: '2026-06', avg_days: 0, count: 1 }])
+  })
+})
+
+describe('GET /api/analytics/time-to-hire — invalid data', () => {
+  // The route takes no input; the one malformed thing it can meet is a stored date.
+  it('leaves out a hire whose date cannot be read — never a point with no month', async () => {
+    await candidate('2026-07-01T00:00:00.000Z', 'not a date')
+    await candidate('2026-07-01T00:00:00.000Z', '2026-07-05T00:00:00.000Z')
+    expect(await trend()).toEqual([{ month: '2026-07', avg_days: 4, count: 1 }])
   })
 })
 

@@ -88,7 +88,7 @@ function Analytics() {
             </div>
           </div>
           <div style={{ padding: "0 24px 24px" }}>
-            <FunnelChart data={stageRows}/>
+            {funnelData && <FunnelChart data={stageRows}/>}
           </div>
         </Card>
 
@@ -108,10 +108,7 @@ function Analytics() {
             )}
           </div>
           <div style={{ padding: "0 24px 24px" }}>
-            {trendPoints.length > 0
-              ? <LineChart data={trendPoints}/>
-              : <div style={{ padding: "32px 0", textAlign: "center", color: "var(--muted)", fontSize: 13 }}>No trend data yet.</div>
-            }
+            {trendData && <LineChart data={trendPoints}/>}
           </div>
         </Card>
 

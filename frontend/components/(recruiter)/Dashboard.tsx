@@ -10,7 +10,7 @@ import { candidateDisplay } from "@/lib/candidate-display";
 import { ResumeBatchModal } from "./ResumeBatchModal";
 import { formatDateLong, formatDateTime, formatRelative, formatTime, localDayRange } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
-import { STRONG_SCORE, strongUnreviewedInsight, avgDaysToHire, stageBreakdown, type StageRow } from "@/lib/insights";
+import { STRONG_SCORE, strongUnreviewedInsight, avgDaysToHire, stageBreakdown, monthLabel, type StageRow } from "@/lib/insights";
 import { stageEvent } from "@/lib/stages";
 
 // Dashboard screen
@@ -85,11 +85,12 @@ function Dashboard() {
             <div className="tsCardHead">
               <div>
                 <div className="h3">Candidates by stage</div>
-                <div className="small">All time{funnelTotal !== undefined && ` · ${plural(funnelTotal, "candidate")}`}</div>
+                <div className="small">Where each candidate is now{funnelTotal !== undefined && ` · share of all ${plural(funnelTotal, "candidate")}`}</div>
               </div>
             </div>
             <div style={{ padding: "0 24px 24px" }}>
-              <FunnelChart data={stageBreakdown(funnelData)}/>
+              {/* Nothing while loading: "No candidates yet" is a statement, and must be true. */}
+              {funnelData && <FunnelChart data={stageBreakdown(funnelData)}/>}
             </div>
           </Card>
 
@@ -126,7 +127,7 @@ function Dashboard() {
               </div>
             </div>
             <div style={{ padding: "0 24px 24px" }}>
-              <LineChart data={(trendData ?? []).map(t => ({ month: t.month, days: t.avg_days }))}/>
+              {trendData && <LineChart data={trendData.map(t => ({ month: t.month, days: t.avg_days }))}/>}
             </div>
           </Card>
 
@@ -241,9 +242,9 @@ const FunnelChart = ({ data }: { data: StageRow[] }) => {
           </div>
           <div className="tsFunnel-bar">
             <div className="tsFunnel-fill" style={{ width: `${d.width}%`, background: "linear-gradient(90deg, color-mix(in srgb, var(--primary) 67%, transparent), var(--primary))" }}/>
-            {/* The figure sits at the right end of the track: on the fill only when the bar reaches it. */}
-            <span className="tsFunnel-pct mono" style={{ color: d.width > 88 ? "white" : "var(--text)" }}>{d.share}</span>
           </div>
+          {/* Beside the bar, not on it: a figure on the track is unreadable where the fill ends under it. */}
+          <span className="tsFunnel-pct mono">{d.share}</span>
         </div>
       ))}
     </div>
@@ -256,14 +257,18 @@ const LineChart = ({ data, color = "#6366F1" }: any) => {
   const w = 480, h = 140;
   // `data` runs oldest to newest; the marker below is on the newest month. One
   // month of hires is one point in the middle, not "no data" (SYN-075).
-  const xs = data.map((_, i) => data.length === 1 ? w / 2 : (i / (data.length - 1)) * (w - 40) + 30);
+  // 30px of room on each side keeps the first and the last label inside the chart.
+  const xs = data.map((_, i) => data.length === 1 ? w / 2 : (i / (data.length - 1)) * (w - 60) + 30);
+  // More than six months: name every second one, counting back from the newest, so labels do not run into each other.
+  const labelled = (i: number) => data.length <= 6 || (data.length - 1 - i) % 2 === 0;
   const max = Math.max(...data.map(d => d.days)) + 4;
   const min = Math.min(...data.map(d => d.days)) - 4;
   const ys = data.map(d => h - 30 - ((d.days - min) / (max - min)) * (h - 50));
   const pts = data.map((d, i) => `${xs[i]},${ys[i]}`).join(" ");
   const area = `${xs[0]},${h - 22} ${pts} ${xs[xs.length-1]},${h - 22}`;
   return (
-    <svg width="100%" height={h} viewBox={`0 0 ${w} ${h}`} className="tsLine" preserveAspectRatio="none">
+    <svg width="100%" height={h} viewBox={`0 0 ${w} ${h}`} className="tsLine" preserveAspectRatio="none" role="img"
+      aria-label={`Average days to hire by month: ${data.map(d => `${monthLabel(d.month)} ${d.days}`).join(", ")}`}>
       <defs>
         <linearGradient id="lineFill" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor={color} stopOpacity="0.28"/>
@@ -279,8 +284,7 @@ const LineChart = ({ data, color = "#6366F1" }: any) => {
       {data.map((d, i) => (
         <g key={i}>
           <circle cx={xs[i]} cy={ys[i]} r="4" fill="var(--bg-2)" stroke={color} strokeWidth="2"/>
-          {/* The newest month's label ends at its point: centred, it ran off the right edge. */}
-          <text x={xs[i]} y={h - 8} textAnchor={data.length > 1 && i === data.length - 1 ? "end" : "middle"} fill="var(--muted)" fontSize="10.5" fontFamily="var(--font-mono)">{d.month}</text>
+          {labelled(i) && <text x={xs[i]} y={h - 8} textAnchor="middle" fill="var(--muted)" fontSize="10.5" fontFamily="var(--font-mono)">{monthLabel(d.month)}</text>}
         </g>
       ))}
       <circle cx={xs[xs.length-1]} cy={ys[ys.length-1]} r="6" fill={color} opacity="0.3">
