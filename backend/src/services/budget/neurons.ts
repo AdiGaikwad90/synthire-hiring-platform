@@ -44,15 +44,16 @@ export interface NeuronBudget {
   config: NeuronLimitConfig
 }
 
-const positive = (raw: string | undefined): number | null => {
-  const n = parseInt(raw ?? '', 10)
-  return Number.isFinite(n) && n > 0 ? n : null
+/** A whole number of Neurons, 0 included — "0" is how an operator stops all AI. Anything else is null. */
+const limit = (raw: string | undefined): number | null => {
+  const text = (raw ?? '').trim()
+  return /^\d+$/.test(text) ? parseInt(text, 10) : null
 }
 
 export function buildNeuronLimitConfig(env: Env): NeuronLimitConfig {
-  const dailyLimit = positive(env.NEURONS_DAILY_LIMIT) ?? 10000
+  const dailyLimit = limit(env.NEURONS_DAILY_LIMIT) ?? 10000
   // Unset: half the service, so no single company can use the whole day's budget.
-  const companyDailyLimit = Math.min(positive(env.NEURONS_COMPANY_DAILY_LIMIT) ?? Math.floor(dailyLimit / 2), dailyLimit)
+  const companyDailyLimit = Math.min(limit(env.NEURONS_COMPANY_DAILY_LIMIT) ?? Math.floor(dailyLimit / 2), dailyLimit)
   return { enabled: isGuardrailEnabled(env.LLM_LIMITS_ENABLED), dailyLimit, companyDailyLimit }
 }
 
@@ -106,16 +107,27 @@ export async function checkNeuronBudget(budget: NeuronBudget, operation: NeuronO
   throw new NeuronBudgetError(
     scope === 'company'
       ? `Your company's daily AI allowance is used (${counts.company}/${config.companyDailyLimit} Neurons). ${when}`
-      : `Daily AI usage limit reached (${counts.total}/${config.dailyLimit} Neurons used). ${when}`,
+      // No figures here: the total is every company's usage together.
+      : `The service's daily AI limit is reached. ${when}`,
     resetIn,
     scope,
   )
 }
 
+/**
+ * Counts a model call that succeeded. Never throws: the call is already paid
+ * for and its answer is good — a count that cannot be written is logged, not
+ * turned into a failure (which made the model chain call, and pay for, the
+ * next model, and then fail anyway).
+ */
 export async function deductNeurons(budget: NeuronBudget, operation: NeuronOperation): Promise<void> {
   const cost = NEURON_COSTS[operation]
-  await budget.ledger.add(utcDay(), budget.companyId, cost)
-  console.info(`[neurons] ${operation} cost=${cost} company=${budget.companyId}`)
+  try {
+    await budget.ledger.add(utcDay(), budget.companyId, cost)
+    console.info(`[neurons] ${operation} cost=${cost} company=${budget.companyId}`)
+  } catch (err) {
+    console.error(`[neurons] could not count ${operation} cost=${cost} company=${budget.companyId}:`, err instanceof Error ? err.message : String(err))
+  }
 }
 
 export interface NeuronUsage {

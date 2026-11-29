@@ -12,3 +12,7 @@ CREATE TABLE IF NOT EXISTS ai_usage (
   updated_at  TEXT    NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (day, company_id)
 );
+
+-- The per-company daily upload limit counts a company's rows of today on every
+-- upload; without this it would read every candidate the company ever had.
+CREATE INDEX IF NOT EXISTS idx_candidates_company_created ON candidates(company_id, created_at);

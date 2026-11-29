@@ -10,7 +10,7 @@ import { seedCompanyAndRecruiter, seedUser, signTestToken, authHeader, setNeuron
  */
 type Usage = { data: { used: number; limit: number; enforced: boolean; exhausted: boolean; limited_by: 'company' | 'service' | null; resets_at: string } }
 
-const COMPANY_LIMIT = Math.floor(Number(env.NEURONS_DAILY_LIMIT) / 2)
+const COMPANY_LIMIT = Number(env.NEURONS_COMPANY_DAILY_LIMIT)
 
 let token: string
 let companyId: string

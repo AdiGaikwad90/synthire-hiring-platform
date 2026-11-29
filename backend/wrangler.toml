@@ -297,7 +297,8 @@ NEURONS_DAILY_LIMIT = "1000"
 # What ONE company may use of that in a UTC day (SYN-046). Until this existed,
 # one company's bulk upload could use up the day for every other company.
 # Unset, it is half of NEURONS_DAILY_LIMIT; it can never be more than it.
-NEURONS_COMPANY_DAILY_LIMIT = "500"
+# Staging has one company rehearsing on a small budget: give it all of it.
+NEURONS_COMPANY_DAILY_LIMIT = "1000"
 LLM_LIMITS_ENABLED = "true"
 
 # ── Quota guardrails ─────────────────────────────────────────────────────────

@@ -51,10 +51,26 @@ describe('buildNeuronLimitConfig', () => {
     expect(buildNeuronLimitConfig({ NEURONS_DAILY_LIMIT: '1000', NEURONS_COMPANY_DAILY_LIMIT: '1000' } as Env).companyDailyLimit).toBe(1000)
   })
 
-  it('invalid input: a company limit that is not a positive number falls back to half the service limit', () => {
-    for (const bad of ['', 'abc', '0', '-5', 'NaN']) {
+  it('invalid input: a company limit that is not a whole number falls back to half the service limit', () => {
+    for (const bad of ['', 'abc', '-5', 'NaN', '12.5', '1e3']) {
       expect(buildNeuronLimitConfig({ NEURONS_DAILY_LIMIT: '3000', NEURONS_COMPANY_DAILY_LIMIT: bad } as Env).companyDailyLimit, `"${bad}"`).toBe(1500)
     }
+  })
+
+  it('invalid input: a service limit that is not a whole number is the default, never "unlimited"', () => {
+    for (const bad of ['abc', '-1', '', '10k']) {
+      expect(buildNeuronLimitConfig({ NEURONS_DAILY_LIMIT: bad } as Env), `"${bad}"`).toMatchObject({ dailyLimit: 10000, companyDailyLimit: 5000 })
+    }
+  })
+
+  // "0" is how an operator stops all AI. It must not quietly become the default.
+  it('boundaries: a limit of 0 is honoured — it stops every call', async () => {
+    const frozen = buildNeuronLimitConfig({ NEURONS_DAILY_LIMIT: '0' } as Env)
+    expect(frozen).toMatchObject({ dailyLimit: 0, companyDailyLimit: 0 })
+    await expect(checkNeuronBudget(budget({}, frozen), 'EMBEDDING')).rejects.toBeInstanceOf(NeuronBudgetError)
+
+    const oneCompanyFrozen = buildNeuronLimitConfig({ NEURONS_DAILY_LIMIT: '10000', NEURONS_COMPANY_DAILY_LIMIT: '0' } as Env)
+    expect(oneCompanyFrozen.companyDailyLimit).toBe(0)
   })
 
   // Fail-CLOSED: only an explicit "false" disables. A typo must never silently
@@ -115,6 +131,8 @@ describe('checkNeuronBudget — the service-wide cap still holds', () => {
     expect(err).toBeInstanceOf(NeuronBudgetError)
     expect(err.scope).toBe('service')
     expect(err.message).not.toMatch(/your company/i)
+    // The total is every company's usage together: a company is not told it.
+    expect(err.message).not.toMatch(/9950|10000/)
   })
 
   it('boundaries: exactly reaching the service limit is allowed, one more is not', async () => {
@@ -155,6 +173,13 @@ describe('deductNeurons', () => {
     const b = budget({ [ME]: 500 }, { enabled: false })
     await deductNeurons(b, 'LLM_SCORE')
     expect(b.rows.get(`${TODAY}|${ME}`)).toBe(500 + NEURON_COSTS.LLM_SCORE)
+  })
+
+  // The call is paid for and its answer is good. A count that cannot be written
+  // used to look like a failed model: the next model was called, and paid for.
+  it('error contract: never throws when the count cannot be written', async () => {
+    const failing: NeuronLedger = { read: async () => ({ company: 0, total: 0 }), add: async () => { throw new Error('D1 is down') } }
+    await expect(deductNeurons({ ledger: failing, companyId: ME, config: CONFIG }, 'LLM_SCORE')).resolves.toBeUndefined()
   })
 })
 

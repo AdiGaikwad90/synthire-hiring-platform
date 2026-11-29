@@ -23,7 +23,6 @@ import {
   updateCandidateStatus,
   deleteCandidate,
   setCandidateResumeUrl,
-  countUploadsToday,
 } from '../db/queries/candidates'
 import { isGuardrailEnabled } from '../utils/env'
 import { listSkillMatches } from '../db/queries/skill-matches'
@@ -94,19 +93,12 @@ router.post('/upload', recruiterOnly, async (c) => {
 
   // A company's own number of uploads a day (SYN-046). The request limit is
   // per IP address and cannot tell companies apart; like it, this is off where
-  // RATE_LIMIT_ENABLED is "false".
-  // ponytail: counted, then inserted — a burst of parallel uploads can pass a
-  // few over the limit. A counter row with a conditional update if that matters.
-  if (isGuardrailEnabled(c.env.RATE_LIMIT_ENABLED)) {
-    const configured = parseInt(c.env.UPLOADS_COMPANY_DAILY_LIMIT ?? '', 10)
-    const limit = Number.isFinite(configured) && configured > 0 ? configured : 200
-    if ((await countUploadsToday(c.env.DB, companyId)) >= limit) {
-      return c.json(
-        { success: false, error: `Your company has uploaded ${limit} resumes today, which is the daily limit. Uploads start again at 00:00 UTC.` },
-        429,
-      )
-    }
-  }
+  // RATE_LIMIT_ENABLED is "false". Counted and inserted in one statement:
+  // files dropped together cannot all slip past the limit.
+  const configured = parseInt(c.env.UPLOADS_COMPANY_DAILY_LIMIT ?? '', 10)
+  const maxToday = isGuardrailEnabled(c.env.RATE_LIMIT_ENABLED)
+    ? (Number.isFinite(configured) && configured > 0 ? configured : 200)
+    : undefined
 
   // Create candidate row with processing_status='queued'
   const candidate = await createCandidate(c.env.DB, {
@@ -114,7 +106,13 @@ router.post('/upload', recruiterOnly, async (c) => {
     company_id: companyId,
     name: 'Processing...',
     processing_status: 'queued',
-  })
+  }, { maxToday })
+  if (!candidate) {
+    return c.json(
+      { success: false, error: `Your company has uploaded ${maxToday} resumes today, which is the daily limit. Uploads start again at 00:00 UTC.` },
+      429,
+    )
+  }
 
   const env = c.env
   const candidateId = candidate.id

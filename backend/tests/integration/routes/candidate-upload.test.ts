@@ -159,6 +159,18 @@ describe("POST /api/candidates/upload — a company's daily upload limit (SYN-04
     expect(files.objects).toHaveLength(2)
   })
 
+  // The upload dialog sends a dropped batch all at once. A count that is read
+  // and then written lets every file of the batch through.
+  it('concurrency: ten uploads at the same moment — exactly the limit get in', async () => {
+    const spy = queueSpy()
+    const results = await Promise.all(Array.from({ length: 10 }, () => upload(spy.queue, LIMITED)))
+    const statuses = results.map((r) => r.status).sort()
+    expect(statuses.filter((s) => s === 202)).toHaveLength(2)
+    expect(statuses.filter((s) => s === 429)).toHaveLength(8)
+    expect(await rows()).toBe(2)
+    expect(spy.sent).toHaveLength(2)
+  })
+
   it('happy path: one company at its limit does not stop another company', async () => {
     const spy = queueSpy()
     await upload(spy.queue, LIMITED)

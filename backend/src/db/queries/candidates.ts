@@ -42,6 +42,14 @@ export function toCandidate(row: CandidateRow) {
 
 // ── Create candidate ──────────────────────────────────────────────────────────
 
+/**
+ * How many rows a company (bound `?`) created on the current UTC day.
+ * `created_at >= date('now')`, not `date(created_at) = …`: it holds for both
+ * stored formats (`2026-11-29T10:00:00.000Z` and `2026-11-29 10:00:00` are
+ * both text after `2026-11-29`) and it can use the (company_id, created_at) index.
+ */
+const UPLOADS_TODAY = "SELECT COUNT(*) AS n FROM candidates WHERE company_id = ? AND created_at >= date('now')"
+
 export async function createCandidate(
   db: D1Database,
   data: {
@@ -53,12 +61,21 @@ export async function createCandidate(
     location?: string
     resume_url?: string
     processing_status: string
-  }
-): Promise<ReturnType<typeof toCandidate>> {
+  },
+  /**
+   * With `maxToday`: create the row only while the company has fewer uploads
+   * than that on the current UTC day, else return null. The count and the
+   * insert are one statement, so files dropped together — the upload dialog
+   * sends a whole batch at once — cannot all pass a check that each read
+   * before any of them wrote (SYN-046).
+   */
+  opts: { maxToday?: number } = {},
+): Promise<ReturnType<typeof toCandidate> | null> {
   const id = nanoid()
   const now = new Date().toISOString()
+  const limited = opts.maxToday !== undefined
 
-  await db
+  const inserted = await db
     .prepare(
       `INSERT INTO candidates (
         id, job_id, company_id, name, email, phone, location, resume_url,
@@ -67,14 +84,14 @@ export async function createCandidate(
         experience_score, education_score, achievements_score, ai_analysis,
         status, parsing_quality, model_used, processing_status, processing_error,
         created_at, updated_at
-      ) VALUES (
+      ) SELECT
         ?, ?, ?, ?, ?, ?, ?, ?,
         NULL, '[]', '[]', '[]',
         '[]', '[]', NULL, NULL, NULL,
         NULL, NULL, NULL, NULL,
         'new', NULL, NULL, ?, NULL,
         ?, ?
-      )`
+      ${limited ? `WHERE (${UPLOADS_TODAY}) < ?` : ''}`
     )
     .bind(
       id,
@@ -87,9 +104,12 @@ export async function createCandidate(
       data.resume_url ?? null,
       data.processing_status,
       now,
-      now
+      now,
+      ...(limited ? [data.company_id, opts.maxToday] : []),
     )
     .run()
+
+  if (limited && (inserted.meta?.changes ?? 0) === 0) return null
 
   const row = await db
     .prepare('SELECT * FROM candidates WHERE id = ? LIMIT 1')
@@ -339,19 +359,6 @@ const LIST_COLUMNS = [
 
 export type CandidateSummary = Omit<Pick<CandidateRow, (typeof LIST_COLUMNS)[number]>, 'technical_skills'> & {
   technical_skills: string[]
-}
-
-/**
- * Resumes a company has uploaded on the current UTC day, whatever became of
- * them (a failed upload counts; a deleted one does not). For the company's
- * daily upload limit (SYN-046).
- */
-export async function countUploadsToday(db: D1Database, companyId: string): Promise<number> {
-  const row = await db
-    .prepare("SELECT COUNT(*) AS n FROM candidates WHERE company_id = ? AND date(created_at) = date('now')")
-    .bind(companyId)
-    .first<{ n: number }>()
-  return row?.n ?? 0
 }
 
 /**
