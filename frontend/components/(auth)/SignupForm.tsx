@@ -46,7 +46,7 @@ export function SignupForm() {
   return (
     <form className="tsLogin-form" onSubmit={submit}>
       <div className="tsLogin-formH">Create your workspace</div>
-      <div className="tsLogin-formSub">Start your 14-day trial — no credit card required.</div>
+      <div className="tsLogin-formSub">Signing up is free. You can invite your team once you are in.</div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <Input

@@ -1,10 +1,10 @@
 "use client";
 import * as React from "react";
 import { Icon } from "@/lib/icons";
-import { Button, Input, Checkbox, Avatar, useToast } from "@/components/ui";
+import { Button, Input, Avatar, useToast } from "@/components/ui";
 import { Logo } from "@/components/shared/Logo";
 import { useAuth, useForwardSignedIn } from "@/context/AuthContext";
-import { postLoginPath } from "@/lib/auth";
+import { postLoginPath, SESSION_NOTE } from "@/lib/auth";
 import { ApiError } from "@/lib/api";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -20,7 +20,6 @@ function Login() {
   const toast = useToast();
   const [email, setEmail] = useS_lg("");
   const [password, setPassword] = useS_lg("");
-  const [remember, setRemember] = useS_lg(true);
   const [showPw, setShowPw] = useS_lg(false);
   const [loading, setLoading] = useS_lg(false);
   const [errors, setErrors] = useS_lg<Record<string, string | null>>({});
@@ -147,7 +146,7 @@ function Login() {
                 }/>
             </div>
 
-            <Checkbox checked={remember} onChange={setRemember} label="Remember me for 30 days"/>
+            <div className="small" style={{ color: "var(--muted)" }}>{SESSION_NOTE}</div>
 
             {apiError && (
               <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 8, padding: '10px 14px', color: '#f87171', fontSize: 13, display: 'flex', alignItems: 'center', gap: 8 }}>

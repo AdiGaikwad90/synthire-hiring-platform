@@ -52,6 +52,19 @@ describe('Landing page — only what the product does (SYN-076)', () => {
     }
   })
 
+  // SYN-083: the sign-up form still promised a trial after the landing page stopped,
+  // and the sign-in form had a "Remember me for 30 days" box that nothing read.
+  it('the sign-up form promises no trial and no terms of payment', () => {
+    absent([/\btrial\b/i, 'credit card', /\bfree for\b/i], read('components/(auth)/SignupForm.tsx'), 'the sign-up form')
+  })
+
+  it('the sign-in form has no "Remember me" choice that changes nothing', () => {
+    const form = read('components/(auth)/LoginForm.tsx')
+    absent(['Remember me'], form, 'the sign-in form')
+    // What it says instead is how long a session really lasts.
+    expect(form).toContain('SESSION_NOTE')
+  })
+
   it('still sends a visitor to sign up and to sign in', () => {
     expect(source).toContain('"/signup"')
     expect(source).toContain('"/login"')

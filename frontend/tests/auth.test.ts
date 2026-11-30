@@ -13,6 +13,7 @@ import {
   setStoredUser,
 } from '@/lib/auth'
 import type { StoredUser } from '@/lib/auth'
+import { SESSION_NOTE } from '@/lib/auth'
 
 /**
  * Two stores that must move together: localStorage holds the access token
@@ -176,3 +177,15 @@ describe('postLoginPath', () => {
     }
   })
 })
+
+/**
+ * SYN-083 — the sign-in form had a "Remember me for 30 days" box whose value
+ * nothing read: a session lasts the same either way. The form now says how
+ * long a session lasts, from the same number the session cookie uses.
+ */
+describe('SESSION_NOTE', () => {
+  it('says how long a session lasts and how to end it', () => {
+    expect(SESSION_NOTE).toBe('You stay signed in on this browser for 30 days after your last visit, or until you sign out.')
+  })
+})
+

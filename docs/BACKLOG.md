@@ -86,7 +86,7 @@ artifact page, which is no longer updated.
 | SYN-078 | P2 | In progress | Pipeline | Kanban cards show a made-up interview time and a made-up interviewer |
 | SYN-080 | P2 | In progress | Interviews | Interview notes say "Auto-saved" but nothing is saved |
 | SYN-082 | P2 | In progress | Interviews | The interview page names whoever is looking as the interviewer |
-| SYN-083 | P2 | Open | Auth | The sign-up page promises a 14-day trial, and "Remember me for 30 days" does nothing |
+| SYN-083 | P2 | In progress | Auth | The sign-up page promises a 14-day trial, and "Remember me for 30 days" does nothing |
 | SYN-085 | P2 | Open | UX | Four labels say more than the data behind them |
 | SYN-024 | P3 | In progress | UX | Buttons that do nothing |
 | SYN-025 | P3 | In progress | UX | Raw enum values shown to users |
@@ -599,12 +599,16 @@ artifact page, which is no longer updated.
 - **PR:** pending.
 
 ### SYN-083 · The sign-up page promises a 14-day trial, and "Remember me for 30 days" does nothing
-**P2** · Auth · Fake content · Status: **Open** · Found 2026-11-30
+**P2** · Auth · Fake content · Status: **In progress** · Found 2026-11-30
 
 - **Problem:** The sign-up form says "Start your 14-day trial — no credit card required." The product has no trial and no billing (the landing page's same claim went with SYN-076). The sign-in form has a "Remember me for 30 days" checkbox whose value is never read: a session lasts the same either way.
 - **Where:** `frontend/components/(auth)/SignupForm.tsx` (`tsLogin-formSub`), `frontend/components/(auth)/LoginForm.tsx` (`remember`).
 - **Done when:** the sign-up line says only what is true, and the checkbox works or is gone.
 - **Source:** found by the claim check of SYN-078.
+- **Fix (2026-11-30):** the sign-up form says "Signing up is free. You can invite your team once you are in." — both true: there is no billing, and team members are invited from Settings. The "Remember me for 30 days" box is gone; in its place the sign-in form says what is true for everyone: "You stay signed in on this browser for 30 days after your last visit, or until you sign out." The 30 comes from the same number the session cookie uses.
+- **Tested:** 2 new tests read the two forms' source (`frontend/tests/landing.test.ts`, both failed before): the sign-up form promises no trial and names no credit card; the sign-in form has no "Remember me" and shows the session note. 1 test for the note's text (`frontend/tests/auth.test.ts`). Live, local app in Chrome, in a signed-out window: the sign-up form showed the new line and no "trial"; the sign-in form had no checkbox and showed the session note.
+- **Limits:** a session's length cannot be chosen: there is no way to sign in for this visit only. On a shared computer the user has to sign out. The note says "30 days after your last visit"; the session is renewed when the app is used, so the real end is 30 days after the last renewal, at most 15 minutes off.
+- **PR:** pending.
 
 ### SYN-085 · Four labels say more than the data behind them
 **P2** · UX · Misleading · Status: **Open** · Found 2026-11-30
