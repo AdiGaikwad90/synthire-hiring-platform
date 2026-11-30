@@ -177,7 +177,8 @@ export type InterviewWithCandidateName = InterviewRow & {
  * the same company only: the interview page used to show the viewer's own name
  * as the interviewer because the row carried just an id (SYN-082), and an old
  * row can hold the id of another company's user (not checked before SYN-071).
- * The job's title is joined the same way — from a job of the same company only.
+ * The job's title is joined like the interviewer's name: from a job of the same
+ * company only.
  */
 const INTERVIEW_WITH_NAMES = `SELECT i.*, c.name AS candidate_name, u.name AS interviewer_name, j.title AS job_title
        FROM interviews i

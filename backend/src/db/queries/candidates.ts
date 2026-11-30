@@ -359,7 +359,16 @@ const LIST_COLUMNS = [
 
 export type CandidateSummary = Omit<Pick<CandidateRow, (typeof LIST_COLUMNS)[number]>, 'technical_skills'> & {
   technical_skills: string[]
+  /** The title of the row's job: the same person can be a candidate for two (SYN-035). */
+  job_title: string | null
 }
+
+/**
+ * The title of a list row's job, from a job of the same company only. A
+ * subquery in the select list, not a join: the list's filters name their
+ * columns bare (`status`, `job_id`, `created_at`), and `jobs` has the same ones.
+ */
+const JOB_TITLE = '(SELECT j.title FROM jobs j WHERE j.id = candidates.job_id AND j.company_id = candidates.company_id) AS job_title'
 
 /**
  * SQL for "this column contains the bound text", ignoring ASCII case.
@@ -425,11 +434,11 @@ export async function listCandidates(
     .prepare(
       // `id` last: rows that tie on score and time must keep one order, or two
       // pages of the same list could repeat a row or skip one (SYN-070).
-      `SELECT ${LIST_COLUMNS.join(', ')} FROM candidates WHERE ${where}
+      `SELECT ${LIST_COLUMNS.join(', ')}, ${JOB_TITLE} FROM candidates WHERE ${where}
         ORDER BY overall_score DESC, created_at DESC, id LIMIT ? OFFSET ?`
     )
     .bind(...params, limit, offset)
-    .all<Pick<CandidateRow, (typeof LIST_COLUMNS)[number]>>()
+    .all<Pick<CandidateRow, (typeof LIST_COLUMNS)[number]> & { job_title: string | null }>()
 
   const items = (rows.results ?? []).map((row) => {
     let technical_skills: string[] = []

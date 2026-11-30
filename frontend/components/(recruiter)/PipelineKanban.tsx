@@ -34,9 +34,10 @@ function Pipeline() {
   const { data: candidateData, isError, refetch } = useAllCandidates(selectedJob ? { job_id: selectedJob } : undefined);
   const { mutate: updateStage } = useUpdateCandidateStage();
 
-  // The same person can be on two jobs: a card says which one (SYN-035).
-  const jobTitles = React.useMemo(() => new Map((jobsData?.items ?? []).map(j => [j.id, j.title])), [jobsData]);
-  const selectedJobTitle = selectedJob ? jobTitles.get(selectedJob) ?? null : null;
+  const selectedJobTitle = React.useMemo(() => {
+    if (!selectedJob) return null;
+    return jobsData?.items?.find(j => j.id === selectedJob)?.title ?? null;
+  }, [selectedJob, jobsData]);
 
   const board = React.useMemo(() => {
     const map: Record<string, any[]> = {};
@@ -191,6 +192,9 @@ function Pipeline() {
               {(board[col.id] ?? []).map(c => {
                 // A resume still being processed cannot change stage — the API refuses it.
                 const shown = candidateDisplay(c);
+                // Which job: the same person can be on two, and the cards read the same without it (SYN-035).
+                // From the row itself — a card must not wait for the job list, or lose its job when that fails.
+                const jobTitle = c.job_title?.trim();
                 return (
                 <div key={c.id}
                   className={`tsKanban-card ${dragId === c.id ? "dragging" : ""}`}
@@ -206,12 +210,11 @@ function Pipeline() {
                     </div>
                     <ScorePill score={shown.score}/>
                   </div>
-                  {/* Which job: the same person can be on two, and the cards read the same without it (SYN-035).
-                      On a line of its own, the card's full width; the whole title is in the tooltip. */}
-                  {jobTitles.get(c.job_id) && (
-                    <div className="small" title={jobTitles.get(c.job_id)} style={{ display: "flex", alignItems: "center", gap: 5, color: "var(--text-2)", fontSize: 11, marginBottom: 8 }}>
+                  {/* On a line of its own, the card's full width; the whole title is in the tooltip. */}
+                  {jobTitle && (
+                    <div className="small" title={jobTitle} style={{ display: "flex", alignItems: "center", gap: 5, color: "var(--text-2)", fontSize: 11, marginBottom: 8 }}>
                       <Icon.Briefcase size={11} style={{ flexShrink: 0 }}/>
-                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{jobTitles.get(c.job_id)}</span>
+                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{jobTitle}</span>
                     </div>
                   )}
                   <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>

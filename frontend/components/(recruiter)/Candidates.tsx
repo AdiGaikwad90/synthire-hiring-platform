@@ -569,7 +569,7 @@ function CandidateCard({ c, idx, onView, onProfile, onShortlist, onReject }: any
               </Badge>
             )}
           </div>
-          {/* The list API carries no job title or years of experience; the location is what it has. */}
+          {/* A list row carries no years of experience, and the job is this page's own heading; the location is what is left to show. */}
           {c.location && <div className="small" style={{ color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.location}</div>}
         </div>
         {scored ? (

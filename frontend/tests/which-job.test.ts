@@ -8,30 +8,39 @@ import { ROOT } from './source-files'
  * interview rows named the person and not the job, so two cards read
  * "Marcus Lee" and nothing told them apart.
  *
- * The screens are components (Tier D), so this reads their source: every place
- * that names the candidate of a card or of an interview row names the job too.
- * It cannot tell whether the title on the screen is the right one — the API
- * test (`interview-job-title.test.ts`) and the live check do that.
+ * The screens are components (Tier D), so this reads their source for the
+ * expression each card and row renders. It is a tripwire, not a proof: it
+ * knows these rows only, and it cannot tell whether the title on the screen is
+ * the right one — the API test (`job-title.test.ts`) and the live check do that.
  */
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8')
 const count = (source: string, needle: string) => source.split(needle).length - 1
 
 describe('which job — interview rows', () => {
-  it('every kind of interview row on the interviews page names the job', () => {
+  it('every kind of interview row on the interviews page renders the job', () => {
     const source = read('components/(interviewer)/InterviewerHome.tsx')
-    // One name per row kind: today, upcoming, awaiting feedback, completed.
+    // One name per row kind: today, upcoming, awaiting feedback, past.
     const rows = count(source, "{iv.candidate_name ?? 'Unknown'}")
     expect(rows).toBe(4)
-    expect(count(source, 'iv.job_title')).toBe(rows)
+    // The rendered expression, not a mention: each row's second line starts with the job.
+    expect(count(source, '{joinPresent([iv.job_title,')).toBe(rows)
   })
 
-  it("the dashboard's interviews of today name the job", () => {
-    expect(read('components/(recruiter)/Dashboard.tsx')).toContain('iv.job_title')
+  it("the dashboard's interviews of today render the job", () => {
+    expect(read('components/(recruiter)/Dashboard.tsx')).toContain('{joinPresent([iv.job_title,')
   })
 })
 
-describe('which job — kanban cards', () => {
-  it('a card names the job of its candidate', () => {
-    expect(read('components/(recruiter)/PipelineKanban.tsx')).toContain('jobTitles.get(c.job_id)')
+describe('which job — candidate cards and rows', () => {
+  it('a kanban card renders the job of its candidate, from the row itself', () => {
+    const source = read('components/(recruiter)/PipelineKanban.tsx')
+    expect(source).toContain('const jobTitle = c.job_title?.trim()')
+    expect(source).toContain('>{jobTitle}</span>')
+    // Not looked up in the job list: a card must not wait for a second request, or lose its job when that fails.
+    expect(source).not.toContain('jobTitles')
+  })
+
+  it("the dashboard's top candidates render the job", () => {
+    expect(read('components/(recruiter)/Dashboard.tsx')).toContain('{joinPresent([c.job_title,')
   })
 })

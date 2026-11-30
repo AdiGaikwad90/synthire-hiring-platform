@@ -173,7 +173,7 @@ function Dashboard() {
                   <Avatar name={c.shown.name} size={28}/>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 500, fontSize: 13.5 }}>{c.shown.name}</div>
-                    <div className="small" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{stageLabel(c.status)}</div>
+                    <div className="small" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{joinPresent([c.job_title, stageLabel(c.status)])}</div>
                   </div>
                   <ScorePill score={c.shown.score}/>
                 </div>
