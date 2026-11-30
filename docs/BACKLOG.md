@@ -97,7 +97,7 @@ artifact page, which is no longer updated.
 | SYN-030 | P3 | In progress | Interviews | "Open Zoom" label for every meeting link |
 | SYN-031 | P3 | In progress | UX | Console errors on several pages |
 | SYN-032 | P3 | In progress | Upload | "Add N to pipeline" only shows a toast |
-| SYN-033 | P3 | Open | Jobs | The attached JD can't be opened from the job page |
+| SYN-033 | P3 | In progress | Jobs | The attached JD can't be opened from the job page |
 | SYN-034 | P3 | Open | Pipeline | Scheduling or completing an interview doesn't move the candidate's stage |
 | SYN-035 | P3 | Open | Pipeline | Kanban cards and interview rows don't say which job |
 | SYN-036 | P3 | Open | Candidates | Education field of study is hidden on two candidate views |
@@ -728,11 +728,15 @@ artifact page, which is no longer updated.
 - **PR:** pending.
 
 ### SYN-033 · The attached JD can't be opened from the job page
-**P3** · Jobs · Gap · Status: **Open** · Found 2026-10-24
+**P3** · Jobs · Gap · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** The uploaded JD is stored against the job but only the interview room shows it; the job Overview has no link.
 - **Where:** `GET /api/jobs/:id/jd` (`backend/src/routes/jobs.ts:244`) is used only by `InterviewConduct.tsx:370`.
 - **Done when:** the job Overview shows the JD with view/download.
+- **Fix (2026-11-30):** the job's Overview tab has a "Job description file" card when the job has one: "View" shows a PDF on the page (and "Hide" takes it away), "Download" saves it as "<job title> - job description.pdf" or ".docx". A Word file is download-only, and the card says so. The file is fetched on the first click, not with the page; a failure is shown in the card ("This file is no longer in storage." for a file the job still names but storage has lost).
+- **Tested:** 9 unit tests (`frontend/tests/jd-file.test.ts`): PDF and Word, the ending in any case, no file, no title, a very long title, and a title with path parts or characters a file name cannot hold. Live, local app in Chrome: a job with a PDF showed the card; "View" fetched `GET /api/jobs/:id/jd` (200, `application/pdf`) and showed it in the page, "Hide" removed it, "Download" saved "Senior Data Engineer (E2E 10-24) - job description.pdf"; a job without a file showed no card.
+- **Limits:** a Word file was not seen live (no local job has one). The interview room still saves its copy as "JobDescription.pdf" whatever the type, and tries to show a Word file in a frame. The file cannot be replaced or removed from the job page.
+- **PR:** pending.
 
 ### SYN-034 · Scheduling or completing an interview doesn't move the candidate's stage
 **P3** · Pipeline · Gap · Status: **Open** · Found 2026-10-24

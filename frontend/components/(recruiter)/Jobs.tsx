@@ -6,7 +6,8 @@ import { Badge, Button, Card, IconButton, SearchInput, useToast } from "@/compon
 import { useJobs, useJob, useUpdateJob, useDeleteJob } from "@/hooks/queries/useJobs";
 import { ResumeBatchModal } from "./ResumeBatchModal";
 import { Candidates } from "./Candidates";
-import { apiErrorMessage, type ApiJob } from "@/lib/api";
+import { apiErrorMessage, apiFetchBlob, ApiError, type ApiJob } from "@/lib/api";
+import { jdFile } from "@/lib/jd-file";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { formatDate, joinPresent, plural, uniqueTexts } from "@/lib/utils";
 import { JOB_STATUSES, JOB_TABS, jobTab, type JobTab, employmentTypeLabel, experienceLevelLabel, educationLabel, jobStatusLabel } from "@/lib/job-labels";
@@ -294,6 +295,72 @@ function JobDetail({ jobId }: { jobId: string }) {
 
 // ── Overview tab ──────────────────────────────────────────────────────────────
 
+/**
+ * The job description file that was uploaded with the job: view it here (a PDF)
+ * or download it. It was kept, but only the interview room could show it
+ * (SYN-033). The file is fetched on the first click, not with the page.
+ */
+function JobDescriptionFile({ job }: { job: ApiJob }) {
+  const file = jdFile(job);
+  const [url, setUrl] = React.useState<string | null>(null);
+  const [open, setOpen] = React.useState(false);
+  const [busy, setBusy] = React.useState<"view" | "download" | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+
+  // The file belongs to the job on screen: another job starts with nothing loaded.
+  React.useEffect(() => { setUrl(null); setOpen(false); setError(null); }, [job.id]);
+  React.useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+
+  if (!file) return null;
+
+  const run = async (what: "view" | "download") => {
+    setBusy(what);
+    setError(null);
+    try {
+      let fileUrl = url;
+      if (!fileUrl) {
+        fileUrl = URL.createObjectURL(await apiFetchBlob(`/api/jobs/${job.id}/jd`));
+        setUrl(fileUrl);
+      }
+      if (what === "view") { setOpen(true); return; }
+      const link = document.createElement("a");
+      link.href = fileUrl;
+      link.download = file.filename;
+      link.click();
+    } catch (e) {
+      // 404: the job has a file on record, but storage no longer holds it.
+      setError(e instanceof ApiError && e.status === 404
+        ? "This file is no longer in storage."
+        : "The file could not be loaded. Check your connection, then try again.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <Card padded>
+      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        <Icon.FileText size={18} style={{ color: "var(--text-2)", flexShrink: 0 }}/>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="h4">Job description file</div>
+          <div className="small" style={{ color: "var(--muted)" }}>
+            {file.kind}{file.viewable ? "" : " · a Word file cannot be shown here; download it to read it"}
+          </div>
+        </div>
+        {file.viewable && (open
+          ? <Button variant="secondary" size="sm" onClick={() => setOpen(false)}>Hide</Button>
+          : <Button variant="secondary" size="sm" icon={<Icon.Eye size={12}/>} loading={busy === "view"} disabled={busy !== null} onClick={() => run("view")}>View</Button>)}
+        <Button variant="secondary" size="sm" icon={<Icon.Download size={12}/>} loading={busy === "download"} disabled={busy !== null} onClick={() => run("download")}>Download</Button>
+      </div>
+      {error && <div className="small" role="alert" style={{ color: "var(--danger)", marginTop: 10 }}>{error}</div>}
+      {open && url && (
+        <iframe src={url} title={`Job description of ${job.title}`}
+          style={{ width: "100%", height: 560, marginTop: 14, border: "1px solid var(--border)", borderRadius: 8, background: "#fff" }}/>
+      )}
+    </Card>
+  );
+}
+
 function JobOverviewTab({ job }: { job: ApiJob }) {
   const details = [
     { label: "Department", value: job.department },
@@ -318,6 +385,8 @@ function JobOverviewTab({ job }: { job: ApiJob }) {
             </div>
           ))}
         </Card>
+
+        <JobDescriptionFile job={job}/>
 
         {job.description && (
           <Card padded>

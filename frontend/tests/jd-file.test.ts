@@ -1,0 +1,79 @@
+import { describe, it, expect } from 'vitest'
+import { jdFile } from '@/lib/jd-file'
+
+/**
+ * SYN-033 — a job description uploaded with a job was kept, but the job page
+ * had no way to open it: only the interview room showed it. The job page now
+ * offers the file to view (a PDF) and to download, under a name that says
+ * which job it is — and with the right ending: the interview room saves a Word
+ * file as "JobDescription.pdf".
+ */
+const job = (jd_url: string | null, title: string | null = 'Senior Data Engineer') => ({ title, jd_url })
+
+describe('jdFile — happy path', () => {
+  it('a PDF can be viewed, and is saved under the job\'s name', () => {
+    expect(jdFile(job('jd/c1/j1.pdf'))).toEqual({
+      ext: 'pdf', kind: 'PDF', viewable: true, filename: 'Senior Data Engineer - job description.pdf',
+    })
+  })
+})
+
+describe('jdFile — positive variants', () => {
+  it('a Word file is offered for download only — a browser cannot show it', () => {
+    expect(jdFile(job('jd/c1/j1.docx'))).toEqual({
+      ext: 'docx', kind: 'Word (.docx)', viewable: false, filename: 'Senior Data Engineer - job description.docx',
+    })
+  })
+
+  it('the ending is read whatever its case', () => {
+    expect(jdFile(job('jd/c1/j1.DOCX'))?.ext).toBe('docx')
+    expect(jdFile(job('jd/c1/j1.PDF'))?.ext).toBe('pdf')
+  })
+})
+
+describe('jdFile — empty', () => {
+  it('a job with no file has nothing to offer', () => {
+    expect(jdFile(job(null))).toBeNull()
+    expect(jdFile(job(''))).toBeNull()
+    expect(jdFile(job('   '))).toBeNull()
+    expect(jdFile(null)).toBeNull()
+    expect(jdFile(undefined)).toBeNull()
+  })
+
+  it('a job with no title still gets a file name', () => {
+    expect(jdFile(job('jd/c1/j1.pdf', null))?.filename).toBe('Job description.pdf')
+    expect(jdFile(job('jd/c1/j1.pdf', '   '))?.filename).toBe('Job description.pdf')
+  })
+})
+
+describe('jdFile — boundaries', () => {
+  it('a very long title is cut, not the ending', () => {
+    const name = jdFile(job('jd/c1/j1.pdf', 'x'.repeat(300)))!.filename
+    expect(name.endsWith(' - job description.pdf')).toBe(true)
+    expect(name.length).toBeLessThanOrEqual(80 + ' - job description.pdf'.length)
+  })
+
+  // The API serves every stored file that is not .docx as a PDF; the page says the same.
+  it('any other ending is treated as the API treats it: a PDF', () => {
+    expect(jdFile(job('jd/c1/j1'))?.ext).toBe('pdf')
+    expect(jdFile(job('jd/c1/j1.doc'))?.ext).toBe('pdf')
+  })
+})
+
+describe('jdFile — invalid and hostile input', () => {
+  // The title is typed by a recruiter and becomes a file name on someone's disk.
+  it('characters a file name cannot hold, and path parts, are taken out of the title', () => {
+    expect(jdFile(job('jd/c1/j1.pdf', '../../etc/passwd'))?.filename).toBe('etc passwd - job description.pdf')
+    expect(jdFile(job('jd/c1/j1.pdf', 'C:\\\\Windows\\\\cmd.exe'))?.filename).toBe('C Windows cmd.exe - job description.pdf')
+    expect(jdFile(job('jd/c1/j1.pdf', 'Lead <Engineer> "Platform" | A/B?*'))?.filename).toBe('Lead Engineer Platform A B - job description.pdf')
+    expect(jdFile(job('jd/c1/j1.pdf', 'Data\nEngineer\t(Remote)'))?.filename).toBe('Data Engineer (Remote) - job description.pdf')
+    expect(jdFile(job('jd/c1/j1.pdf', '...'))?.filename).toBe('Job description.pdf')
+  })
+
+  it('values that are not text are ignored', () => {
+    expect(jdFile({ title: 42 as unknown as string, jd_url: 'jd/c1/j1.pdf' })?.filename).toBe('Job description.pdf')
+    expect(jdFile({ title: 'Job', jd_url: 42 as unknown as string })).toBeNull()
+  })
+})
+
+// Error contract: N/A — it never throws.
