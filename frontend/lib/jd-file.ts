@@ -29,7 +29,8 @@ function fileNamePart(title: unknown): string {
 export function jdFile(job: { title?: string | null; jd_url?: string | null } | null | undefined): JdFile | null {
   const stored = typeof job?.jd_url === 'string' ? job.jd_url.trim() : ''
   if (!stored) return null
-  const ext = /\.docx$/i.test(stored) ? 'docx' : 'pdf'
+  // The same test as the API's, to the letter: the page must not call a file Word that the API serves as a PDF.
+  const ext = stored.endsWith('.docx') ? 'docx' : 'pdf'
   const title = fileNamePart(job?.title)
   return {
     ext,

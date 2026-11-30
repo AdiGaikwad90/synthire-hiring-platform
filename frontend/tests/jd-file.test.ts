@@ -25,8 +25,10 @@ describe('jdFile — positive variants', () => {
     })
   })
 
-  it('the ending is read whatever its case', () => {
-    expect(jdFile(job('jd/c1/j1.DOCX'))?.ext).toBe('docx')
+  // The API tests for a lower-case ".docx" and serves everything else as a PDF.
+  // Stored names are made by the API, in lower case; the page reads them the same way.
+  it('the ending is read as the API reads it: only a lower-case .docx is a Word file', () => {
+    expect(jdFile(job('jd/c1/j1.DOCX'))?.ext).toBe('pdf')
     expect(jdFile(job('jd/c1/j1.PDF'))?.ext).toBe('pdf')
   })
 })
