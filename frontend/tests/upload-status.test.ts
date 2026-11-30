@@ -153,11 +153,16 @@ describe('batchOutcome — positive variants', () => {
   it('a resume still being processed after the dialog stopped waiting is not "complete", and it is a candidate to view', () => {
     expect(batchOutcome(rowsOf(['done', 85], ['background']))).toEqual({
       finished: false,
-      summary: '1 resume is still being processed — it will appear among the job\'s candidates when it is done.',
+      summary: '1 resume is still being processed. It is among the job\'s candidates and updates when it is done.',
       canViewCandidates: true,
     })
     expect(batchOutcome(rowsOf(['background'], ['background'])).summary)
-      .toBe('2 resumes are still being processed — they will appear among the job\'s candidates when they are done.')
+      .toBe('2 resumes are still being processed. They are among the job\'s candidates and update when they are done.')
+  })
+
+  it('a file that failed is still named when another is being processed', () => {
+    expect(batchOutcome(rowsOf(['background'], ['error'])).summary)
+      .toBe('1 resume is still being processed. It is among the job\'s candidates and updates when it is done. 1 could not be processed.')
   })
 })
 

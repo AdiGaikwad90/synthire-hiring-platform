@@ -85,11 +85,13 @@ export function batchOutcome(rows: readonly Pick<UploadRow, 'status' | 'score'>[
   const running = rows.length - processed.length - failed
   if (rows.length === 0) return { finished: true, summary: '', canViewCandidates: false }
 
+  const failedNote = failed > 0 ? ` ${failed} could not be processed.` : ''
   if (running > 0) {
+    // Already a candidate, shown as "Processing" in the job's list, which keeps itself up to date.
     const summary = running === 1
-      ? "1 resume is still being processed — it will appear among the job's candidates when it is done."
-      : `${running} resumes are still being processed — they will appear among the job's candidates when they are done.`
-    return { finished: false, summary, canViewCandidates: true }
+      ? "1 resume is still being processed. It is among the job's candidates and updates when it is done."
+      : `${running} resumes are still being processed. They are among the job's candidates and update when they are done.`
+    return { finished: false, summary: summary + failedNote, canViewCandidates: true }
   }
   if (processed.length === 0) {
     const summary = failed === 1
@@ -100,7 +102,7 @@ export function batchOutcome(rows: readonly Pick<UploadRow, 'status' | 'score'>[
   const scores = processed.map((r) => r.score ?? 0)
   const strong = scores.filter((s) => s >= 80).length
   const medium = scores.filter((s) => s >= 60 && s < 80).length
-  const summary = `Done — ${plural(strong, 'strong match', 'strong matches')} (≥80%), ${medium} medium (60–79%).${failed > 0 ? ` ${failed} could not be processed.` : ''}`
+  const summary = `Done — ${plural(strong, 'strong match', 'strong matches')} (≥80%), ${medium} medium (60–79%).${failedNote}`
   return { finished: true, summary, canViewCandidates: true }
 }
 

@@ -109,7 +109,7 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
             <Button variant="secondary" onClick={() => setFiles([])}>Upload more</Button>
             {/* The candidates exist from the moment a file is accepted: this button only goes to them.
                 It used to read as if this click added them, and closed with a message saying so (SYN-032). */}
-            {outcome.canViewCandidates && job && (
+            {outcome.canViewCandidates && (
               <Button
                 variant="primary"
                 icon={<Icon.ArrowRight size={13} />}
