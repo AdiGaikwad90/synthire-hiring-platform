@@ -797,7 +797,7 @@ artifact page, which is no longer updated.
 - **Fix (2026-11-30):** the year is taken out, not computed: all six footers (five templates; the reminder has two bodies) read "© Synthire", as the two newer templates (team invitation, password reset) already did. A line with no year cannot go out of date, and the templates keep no dependence on the clock. The landing page's "© 2026 Synthire" — the same mistake one year behind — reads "© Synthire" too. **This is not the "Done when" as written** (a computed year); if a year is wanted in the line, it is one small function and six call sites.
 - **Tested:** 9 unit tests (`backend/tests/unit/services/email/templates-footer.test.ts`): each of the eight email bodies (seven types; the reminder for the interviewer and for the candidate) ends "© Synthire" with no digit after the sign, and the list covers every email type. 1 source test (`frontend/tests/landing.test.ts`): no screen has a copyright sign followed by a year. Live, local app in Chrome, signed out: the landing page's footer read "© Synthire · AI applicant tracking for hiring teams".
 - **Limits:** no email was sent to look at one — the unit tests render every body. Emails already queued are rendered when they are sent, so they get the new footer.
-- **PR:** pending.
+- **PR:** [#57](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/57) — open, not merged.
 
 ### SYN-039 · Remove 11 stale agent worktrees
 **P3** · Chore · Chore · Status: **Open** · Found 2026-10-24
