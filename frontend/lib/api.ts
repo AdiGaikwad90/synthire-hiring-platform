@@ -471,7 +471,8 @@ export const authApi = {
    */
   sessionPossible: async (): Promise<boolean> => {
     try {
-      const res = await fetch('/api/auth/session', { credentials: 'include' })
+      // A time limit: a check that hangs must not hold the page; the abort is caught below as "possible".
+      const res = await fetch('/api/auth/session', { credentials: 'include', signal: AbortSignal.timeout(5000) })
       if (!res.ok) return true
       const body = (await res.json()) as { session?: unknown }
       return body.session !== false

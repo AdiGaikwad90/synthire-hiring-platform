@@ -578,6 +578,13 @@ describe('authApi.sessionPossible', () => {
     expect(init.credentials).toBe('include')
   })
 
+  it('gives up after a few seconds rather than hold the page: the request carries a time limit', async () => {
+    fetchMock.mockResolvedValueOnce(answer({ session: true }))
+    await authApi.sessionPossible()
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(init.signal).toBeInstanceOf(AbortSignal)
+  })
+
   it('no refresh cookie: no session is possible', async () => {
     fetchMock.mockResolvedValueOnce(answer({ session: false }))
     expect(await authApi.sessionPossible()).toBe(false)
