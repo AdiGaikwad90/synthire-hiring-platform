@@ -365,8 +365,9 @@ export type CandidateSummary = Omit<Pick<CandidateRow, (typeof LIST_COLUMNS)[num
 
 /**
  * The title of a list row's job, from a job of the same company only. A
- * subquery in the select list, not a join: the list's filters name their
- * columns bare (`status`, `job_id`, `created_at`), and `jobs` has the same ones.
+ * subquery in the select list, not a join: the list's select, filters and
+ * order name their columns bare, and `jobs` has columns of the same names
+ * (`id`, `company_id`, `status`, `location`, `created_at`, `updated_at`).
  */
 const JOB_TITLE = '(SELECT j.title FROM jobs j WHERE j.id = candidates.job_id AND j.company_id = candidates.company_id) AS job_title'
 

@@ -36,8 +36,14 @@ describe('which job — candidate cards and rows', () => {
     const source = read('components/(recruiter)/PipelineKanban.tsx')
     expect(source).toContain('const jobTitle = c.job_title?.trim()')
     expect(source).toContain('>{jobTitle}</span>')
-    // Not looked up in the job list: a card must not wait for a second request, or lose its job when that fails.
-    expect(source).not.toContain('jobTitles')
+    // Not looked up in the job list by the row's job id: a card must not wait for a second request, or lose its job when that fails.
+    expect(source).not.toMatch(/\.get\(c\.job_id\)/)
+  })
+
+  it('a candidate in the search palette shows the job from its own row', () => {
+    const source = read('components/shared/CommandPalette.tsx')
+    expect(source).toContain('subtitle: joinPresent([c.job_title,')
+    expect(source).not.toMatch(/\.get\(c\.job_id\)/)
   })
 
   it("the dashboard's top candidates render the job", () => {
