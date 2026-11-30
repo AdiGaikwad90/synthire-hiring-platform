@@ -129,6 +129,7 @@ artifact page, which is no longer updated.
 | SYN-079 | P3 | Open | Jobs | A job's education requirement cannot be cleared once it is set |
 | SYN-081 | P3 | Open | Settings | Settings shows a failed load of the interview rounds as "no rounds" |
 | SYN-084 | P3 | Open | Settings | A round's "Interviewer role" is never saved, and "Required" is not enforced |
+| SYN-086 | P3 | Open | Auth | Sign-up starts a session, then tells the user to sign in |
 
 ---
 
@@ -606,9 +607,9 @@ artifact page, which is no longer updated.
 - **Done when:** the sign-up line says only what is true, and the checkbox works or is gone.
 - **Source:** found by the claim check of SYN-078.
 - **Fix (2026-11-30):** the sign-up form says "Signing up is free. You can invite your team once you are in." — both true: there is no billing, and team members are invited from Settings. The "Remember me for 30 days" box is gone; in its place the sign-in form says what is true for everyone: "You stay signed in on this browser for 30 days after your last visit, or until you sign out." The 30 comes from the same number the session cookie uses.
-- **Tested:** 2 new tests read the two forms' source (`frontend/tests/landing.test.ts`, both failed before): the sign-up form promises no trial and names no credit card; the sign-in form has no "Remember me" and shows the session note. 1 test for the note's text (`frontend/tests/auth.test.ts`). Live, local app in Chrome, in a signed-out window: the sign-up form showed the new line and no "trial"; the sign-in form had no checkbox and showed the session note.
-- **Limits:** a session's length cannot be chosen: there is no way to sign in for this visit only. On a shared computer the user has to sign out. The note says "30 days after your last visit"; the session is renewed when the app is used, so the real end is 30 days after the last renewal, at most 15 minutes off.
-- **PR:** pending.
+- **Tested:** 2 new tests read the two forms' source (`frontend/tests/landing.test.ts`, both failed before): the sign-up form promises no trial and names no credit card; the sign-in form has no "Remember me" and shows the session note. 2 tests in `frontend/tests/auth.test.ts`: the note's text, and that its 30 days equal `REFRESH_TOKEN_EXPIRY_SECONDS` in every environment of `backend/wrangler.toml`. Live, local app in Chrome, in a signed-out window: the sign-up form showed the new line and no "trial"; the sign-in form had no checkbox and showed the session note.
+- **Limits:** a session's length cannot be chosen: there is no way to sign in for this visit only. On a shared computer the user has to sign out. The note says "30 days after your last visit"; the session is renewed on the first request after the access token expires, so the real end is 30 days after the last renewal — earlier than the note by at most one access-token lifetime (15 minutes in production, 24 hours on staging). A password reset also ends every session; the note does not say so. Invitations create interviewers only. After sign-up the form says "Please sign in" although a session was started (SYN-086).
+- **PR:** [#46](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/46) — open, not merged.
 
 ### SYN-085 · Four labels say more than the data behind them
 **P2** · UX · Misleading · Status: **In progress** · Found 2026-11-30
@@ -952,6 +953,14 @@ artifact page, which is no longer updated.
 - **Where:** `frontend/components/(recruiter)/Settings.tsx` (`draft.interviewer`, the "Required round" text). The API has no field for the role.
 - **Done when:** the dropdown is saved and shown, or is gone; and the "Required" text says what the setting does.
 - **Source:** found by the claim check of SYN-078.
+
+### SYN-086 · Sign-up starts a session, then tells the user to sign in
+**P3** · Auth · Bug · Status: **Open** · Found 2026-11-30
+
+- **Problem:** After a successful sign-up the form removes the access token, says "Account created successfully! Please sign in." and goes to the sign-in page. The API had already started a session: the refresh cookie it set stays valid for 30 days, so reloading the sign-in page signs the user in without a password. The message is half true, the user types the password a second time for nothing, and a refresh token is left behind when they do not.
+- **Where:** `frontend/components/(auth)/SignupForm.tsx` (`removeToken()` after `signup()`).
+- **Done when:** sign-up either keeps the session and goes to the dashboard, or really ends it (signs out) before asking the user to sign in.
+- **Source:** found by the claim check of SYN-083.
 ---
 
 ## Imported from production-readiness.md (2026-10-25)

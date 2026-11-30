@@ -1511,7 +1511,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "The sign-up form says \"Start your 14-day trial — no credit card required.\"; there is no trial. The sign-in form's \"Remember me for 30 days\" checkbox is never read.",
    "where": "`frontend/components/(auth)/SignupForm.tsx`, `frontend/components/(auth)/LoginForm.tsx`",
    "done_when": "The sign-up line says only what is true, and the checkbox works or is gone.",
-   "pr": "",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/46",
    "source": "Found by the claim check of SYN-078"
   },
   {
@@ -1545,9 +1545,33 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "done_when": "Each label says what the data is, or the data is made to match the label.",
    "pr": "",
    "source": "Found by the claim check of SYN-078"
+  },
+  {
+   "id": "SYN-086",
+   "num": 86,
+   "title": "Sign-up starts a session, then tells the user to sign in",
+   "priority": "P3",
+   "area": "Auth",
+   "type": "Bug",
+   "status": "open",
+   "found": "2026-11-30",
+   "updated": "2026-11-30",
+   "problem": "After sign-up the form removes the access token and says \"Please sign in\", but the refresh cookie the API set stays valid for 30 days: reloading the sign-in page signs the user in.",
+   "where": "`frontend/components/(auth)/SignupForm.tsx`",
+   "done_when": "Sign-up keeps the session and goes to the dashboard, or really ends it before asking the user to sign in.",
+   "pr": "",
+   "source": "Found by the claim check of SYN-083"
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-30T06:00:00.000Z",
+   "text": "SYN-083 after review: a test ties the 30 days on the sign-in form to the API's session length. New: SYN-086, sign-up starts a session and then tells the user to sign in.",
+   "ids": [
+    "SYN-083",
+    "SYN-086"
+   ]
+  },
   {
    "at": "2026-11-30T05:58:00.000Z",
    "text": "SYN-085 in progress: eight labels now say what their data is (\"Top candidates\", \"Start timer\", \"was added as a candidate\", \"Submitted feedback\" and others), and the job card's meaningless bar is gone; waiting for review.",
