@@ -132,7 +132,8 @@ function CandidateDetail({ candidateId }: { candidateId?: string }) {
             )}
             {appliedJob && (
               <div className="small" style={{ color: "var(--muted)", marginTop: 2 }}>
-                Applied for: <span style={{ color: "var(--text-2)", fontWeight: 500 }}>{appliedJob.title}</span>
+                {/* The job a recruiter uploaded this resume to. The candidate applied for nothing here (SYN-085). */}
+                Job: <span style={{ color: "var(--text-2)", fontWeight: 500 }}>{appliedJob.title}</span>
               </div>
             )}
           </div>
@@ -670,7 +671,10 @@ const ActivityTab = ({ c }: any) => (
         c.overall_score != null && { who: "AI", action: `scored candidate at ${c.overall_score}%`, // updated_at is the scoring time only until the first stage change; after that it is unknown.
           time: c.status === "new" ? c.updated_at : null, type: "ai" },
         // When the row was created: a recruiter uploaded the resume — the candidate submitted nothing (SYN-085).
-        c.created_at && { who: c.name, action: "was added as a candidate", time: c.created_at, type: "neutral" },
+        // A row whose resume is still being read, or failed, has a placeholder for a name: say what happened to the file.
+        c.created_at && (candidateDisplay(c).state === "ready"
+          ? { who: c.name, action: "was added as a candidate", time: c.created_at, type: "neutral" }
+          : { who: "A resume", action: "was uploaded", time: c.created_at, type: "neutral" }),
       ].filter(Boolean).map((a, i) => <ActivityRow key={i} a={a}/>)}
     </div>
   </Card>

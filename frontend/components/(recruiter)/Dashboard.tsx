@@ -58,7 +58,7 @@ function Dashboard() {
           <div className="small" style={{ color: "var(--muted)" }}>
             {today}
             {interviewsToday !== undefined && newCandidates !== undefined && (
-              // The company's interviews today, not the viewer's: no "You have" (SYN-085).
+              // The company's interviews today, not the viewer's own — so the sentence does not address the viewer (SYN-085).
               <> · <b style={{ color: "var(--text)" }}>{plural(interviewsToday, "interview")}</b> today and <b style={{ color: "var(--text)" }}>{plural(newCandidates, "new candidate")}</b> to review.</>
             )}
           </div>
