@@ -7,6 +7,7 @@ import { useAllInterviews } from "@/hooks/queries/useInterviews";
 import { useAuth } from "@/context/AuthContext";
 import { formatDate, formatDateLong, formatDateTime, formatTime, plural } from "@/lib/utils";
 import { interviewStatusLabel } from "@/lib/job-labels";
+import { meetingLink, openMeeting, MEETING_LINK_LABEL } from "@/lib/meeting-link";
 import { ListLoadError } from "@/components/shared/ListLoadError";
 
 // Interviewer Portal (minimalist)
@@ -101,7 +102,7 @@ function Interviewer() {
                   </div>
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 160 }}>
-                  {iv.video_link && <Button variant="primary" icon={<Icon.Video size={14}/>} onClick={() => window.open(iv.video_link!, '_blank')}>Join interview</Button>}
+                  {meetingLink(iv.video_link) && <Button variant="primary" icon={<Icon.Video size={14}/>} onClick={() => openMeeting(iv.video_link)}>{MEETING_LINK_LABEL}</Button>}
                   <Button variant="secondary" icon={<Icon.FileText size={14}/>} onClick={() => router.push(`/interviews/${iv.id}`)}>Prep & conduct</Button>
                 </div>
               </div>

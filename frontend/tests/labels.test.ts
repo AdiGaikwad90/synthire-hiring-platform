@@ -34,6 +34,8 @@ const RETIRED: [file: string, phrase: string | RegExp, why: string][] = [
   ['components/(interviewer)/InterviewConduct.tsx', 'Previous feedback', 'it is this interview\'s feedback'],
   ['components/(interviewer)/InterviewConduct.tsx', 'helps with calibration', 'nothing uses the notes for calibration'],
   ['components/(interviewer)/InterviewConduct.tsx', 'Start interview', 'it starts a stopwatch only'],
+  // SYN-030
+  ['components/(interviewer)/InterviewConduct.tsx', 'Open Zoom', 'the link can be for any provider, or missing'],
 ]
 
 describe('labels say what the data is (SYN-085)', () => {

@@ -13,6 +13,7 @@ import { formatDate, formatDateTime } from "@/lib/utils";
 import { employmentTypeLabel, interviewStatusLabel } from "@/lib/job-labels";
 import { notesAreUnsent, notesHint } from "@/lib/interview-notes";
 import { interviewerLabel } from "@/lib/interviewer";
+import { meetingLink, openMeeting, MEETING_LINK_LABEL, NO_MEETING_LINK_LABEL } from "@/lib/meeting-link";
 import { questionFocusLabel } from "@/lib/scoring";
 import { ratingAveragePercent } from "@/lib/insights";
 import { apiFetchBlob, aiFailure } from "@/lib/api";
@@ -116,17 +117,14 @@ function InterviewConduct({ interviewId }: { interviewId?: string }) {
           )}
         </div>
 
-        {interview.video_link ? (
-          <Button
-            variant="secondary"
-            icon={<Icon.Video size={14}/>}
-            onClick={() => window.open(interview.video_link!, '_blank')}
-          >
-            Open Zoom
+        {/* Named for what it does: the link can be for any provider (SYN-030). */}
+        {meetingLink(interview.video_link) ? (
+          <Button variant="secondary" icon={<Icon.Video size={14}/>} onClick={() => openMeeting(interview.video_link)}>
+            {MEETING_LINK_LABEL}
           </Button>
         ) : (
-          <Button variant="secondary" icon={<Icon.Video size={14}/>} disabled title="No meeting link provided">
-            Open Zoom
+          <Button variant="secondary" icon={<Icon.Video size={14}/>} disabled title="No meeting link was added when this interview was scheduled">
+            {NO_MEETING_LINK_LABEL}
           </Button>
         )}
 

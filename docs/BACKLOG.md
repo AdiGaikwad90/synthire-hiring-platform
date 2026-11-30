@@ -94,7 +94,7 @@ artifact page, which is no longer updated.
 | SYN-027 | P3 | Done | Scheduling | Scheduler allows dates in the past |
 | SYN-028 | P3 | In progress | Scheduling | Empty "Which round?" gives no hint |
 | SYN-029 | P3 | In progress | UX | Dangling separators and singular/plural mistakes |
-| SYN-030 | P3 | Open | Interviews | "Open Zoom" label for every meeting link |
+| SYN-030 | P3 | In progress | Interviews | "Open Zoom" label for every meeting link |
 | SYN-031 | P3 | Open | UX | Console errors on several pages |
 | SYN-032 | P3 | Open | Upload | "Add N to pipeline" only shows a toast |
 | SYN-033 | P3 | Open | Jobs | The attached JD can't be opened from the job page |
@@ -694,11 +694,15 @@ artifact page, which is no longer updated.
 - **PR:** pending.
 
 ### SYN-030 · "Open Zoom" label for every meeting link
-**P3** · Interviews · Cosmetic · Status: **Open** · Found 2026-10-24
+**P3** · Interviews · Cosmetic · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** The button says "Open Zoom" for a Google Meet link.
 - **Where:** `frontend/components/(interviewer)/InterviewConduct.tsx:108-120`.
 - **Done when:** it says "Join meeting" (or names the provider from the URL).
+- **Fix (2026-11-30):** the button says "Join meeting" whatever the provider, and "No meeting link" (disabled) when the interview has none — it said "Open Zoom" in both cases. The interview list's button says the same ("Join interview" before). Both open the link through one function that opens only an http(s) address, in a new tab that cannot reach back into the app.
+- **Tested:** 9 unit tests (`frontend/tests/meeting-link.test.ts`): a stored link of any provider is opened as it is; no link, or something that is not a web address, is not; a `javascript:` or `data:` address is never opened; the opener passes `noopener,noreferrer`; the labels name no provider. 1 more in `tests/labels.test.ts`: "Open Zoom" is gone from the interview page. Live, local app in Chrome: an interview with a link showed "Join meeting", and a click asked the browser to open that address with `noopener,noreferrer`; an interview without one showed "No meeting link", disabled.
+- **Limits:** the provider is not named ("Join Google Meet"). The interview list's button was not seen live: no local interview is today. Emails call it "Video Link" and "Join via".
+- **PR:** pending.
 
 ### SYN-031 · Console errors on several pages
 **P3** · UX · Cosmetic · Status: **Open** · Found 2026-10-24
