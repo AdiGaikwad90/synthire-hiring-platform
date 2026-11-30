@@ -1111,7 +1111,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "The workflow deploys on every push to `main` with no path filter, so a change to `docs/BACKLOG.md` or any other doc triggers a full production backend and frontend deploy. Backlog status updates therefore wait for the next code PR instead of merging on their own.",
    "where": "`.github/workflows/ci.yml:3-7` (triggers) and the deploy jobs.",
    "done_when": "a push that only touches `*.md` / `docs/**` still runs the checks but skips the deploy jobs.",
-   "pr": "",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/59",
    "source": ""
   },
   {
