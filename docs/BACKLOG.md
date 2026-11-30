@@ -817,7 +817,7 @@ artifact page, which is no longer updated.
 - **Fix (2026-11-30):** the three floating cards are gone from the sign-in page and from the layout of the other account pages (sign-up, forgot password, reset password, invitation): "Priya Sharma · Senior Engineer · 92", "3 high-potential matches found" and "Interview scheduled · Tomorrow at 2:30 PM". The left panel keeps its heading and its three lines about the product. The cards' styles and the imports only they used went with them. The landing page keeps its hero illustration: it is marked "Example" and hidden from assistive technology (SYN-076).
 - **Tested:** 3 new source tests (`frontend/tests/no-invented-data.test.ts`): neither file has the made-up candidate, count, interview or the cards' class, and the stylesheet has no rule for them. The same file's list of allowed illustrations is now empty, so its older test for a name on an avatar or a clock time reads these two files too (the other older test, which checks the list, has nothing left to check). Live, local app in Chrome, signed out, 1440 px wide: the sign-in, sign-up and forgot-password pages showed the heading and the three product lines, with no card and none of the made-up text.
 - **Limits:** the left panel has empty space where the cards were. The landing page still shows made-up names in its marked illustration. At phone width the account pages do not fit — the form's right edge is cut off. That was so before this change (the pages have no phone layout); it is SYN-093.
-- **PR:** pending.
+- **PR:** [#58](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/58) — open, not merged.
 
 ### SYN-041 · Analytics Sources and Round performance are not wired
 **P3** · Analytics · Gap · Status: **Open** · Found 2026-10-24
