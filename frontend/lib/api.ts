@@ -243,6 +243,46 @@ async function attemptRefresh(): Promise<void> {
   }
 }
 
+/** What a request fails with when the session could not be renewed for a reason other than a refusal (SYN-048). */
+export const REFRESH_UNAVAILABLE = 'Could not reach the server to keep you signed in. Check your connection, then try again.'
+
+/** True when a failure means "signed out": the API refused. A 5xx, a limit or a dropped connection is not that. */
+export function sessionEnded(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 401 || error.status === 403)
+}
+
+/**
+ * The session is over: forget the token and go to the sign-in page.
+ *
+ * It does not navigate from an account page (see isLoginPage): assigning
+ * location.href to the current path is a full reload, and AuthContext probes
+ * /api/auth/me on mount — so going to /login from /login was an endless reload
+ * that looked like the app hanging, and burned through the rate limiter.
+ */
+function expireSession(removeToken: () => void): never {
+  removeToken()
+  if (typeof window !== 'undefined' && !isLoginPage()) window.location.href = '/login'
+  throw new ApiError('Session expired', 401)
+}
+
+/**
+ * Renews the session after a 401, for every kind of request.
+ *
+ * Only the API refusing the refresh (401, 403) ends the session. A dropped
+ * connection or a 5xx from /api/auth/refresh used to end it too: the token
+ * was removed and the user sent to sign in, in the middle of their work, for
+ * a fault that had nothing to do with them (SYN-048). Now the token stays,
+ * nothing navigates, and the request fails with an error that can be retried.
+ */
+async function renewSession(removeToken: () => void): Promise<void> {
+  try {
+    await doRefreshOnce()
+  } catch (error) {
+    if (sessionEnded(error)) expireSession(removeToken)
+    throw new ApiError(REFRESH_UNAVAILABLE, error instanceof ApiError ? error.status : 0)
+  }
+}
+
 /**
  * The ONE place that attaches auth and recovers from a 401.
  *
@@ -263,23 +303,13 @@ export async function authedFetch(path: string, init: RequestInit = {}): Promise
     return { ...init, headers, credentials: 'include' }
   }
 
-  const expire = (): never => {
-    removeToken()
-    if (typeof window !== 'undefined' && !isLoginPage()) window.location.href = '/login'
-    throw new ApiError('Session expired', 401)
-  }
-
   const first = await fetch(urlFor(path), build())
   if (first.status !== 401) return first
 
-  try {
-    await doRefreshOnce()
-  } catch {
-    return expire()
-  }
+  await renewSession(removeToken)
 
   const retry = await fetch(urlFor(path), build())
-  if (retry.status === 401) return expire()
+  if (retry.status === 401) return expireSession(removeToken)
   return retry
 }
 
@@ -360,25 +390,9 @@ export async function apiFetch<T>(
     // dead — the HTTP status alone does not, and inferring it from the status
     // produced two opposite bugs: a 403/422/500 on the replay logged the user
     // out, while a failed refresh left a dead session in place.
-    const sessionExpired = (): never => {
-      removeToken()
-      // Only navigate if we are not already on /login. Assigning
-      // location.href to the current path is a full page reload, and
-      // AuthContext probes /api/auth/me on mount — so redirecting to /login
-      // from /login produced an infinite reload loop that looked like the app
-      // hanging on a loading state, and burned through the rate limiter.
-      if (typeof window !== 'undefined' && !isLoginPage()) {
-        window.location.href = '/login'
-      }
-      throw new ApiError('Session expired', 401)
-    }
 
-    // Stage 1 — refresh. Any failure here means the session really is over.
-    try {
-      await doRefreshOnce()
-    } catch {
-      return sessionExpired()
-    }
+    // Stage 1 — refresh. A refusal ends the session; any other failure is retryable.
+    await renewSession(removeToken)
 
     // Stage 2 — replay. The session is valid now, so anything other than
     // another 401 is an ordinary API error and must NOT clear the session.
@@ -387,7 +401,7 @@ export async function apiFetch<T>(
       headers: buildHeaders(),
       credentials: 'include',
     })
-    if (retryRes.status === 401) return sessionExpired()
+    if (retryRes.status === 401) return expireSession(removeToken)
 
     const retryJson = await retryRes
       .json()
@@ -427,28 +441,21 @@ export async function apiUpload<T>(path: string, formData: FormData): Promise<T>
   })
 
   if (res.status === 401) {
-    try {
-      await doRefreshOnce()
-      const retryRes = await fetch(urlFor(path), {
-        method: 'POST',
-        body: formData,
-        headers: uploadHeaders(),
-        credentials: 'include',
-      })
-      if (retryRes.status === 401) {
-        removeToken()
-        if (typeof window !== 'undefined') window.location.href = '/login'
-        throw new ApiError('Unauthorized', 401)
-      }
-      const retryJson = await retryRes.json() as { success: boolean; data: T; error: string | null }
-      if (!retryRes.ok || !retryJson.success) throw new ApiError(retryJson.error ?? `HTTP ${retryRes.status}`, retryRes.status)
-      return retryJson.data
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) throw e
-      removeToken()
-      if (typeof window !== 'undefined') window.location.href = '/login'
-      throw new ApiError('Unauthorized', 401)
-    }
+    // The same two stages as apiFetch. This used to be one try/catch around both:
+    // a 422 for the file on the replay, or a dropped connection, signed the user out.
+    await renewSession(removeToken)
+
+    const retryRes = await fetch(urlFor(path), {
+      method: 'POST',
+      body: formData,
+      headers: uploadHeaders(),
+      credentials: 'include',
+    })
+    if (retryRes.status === 401) return expireSession(removeToken)
+
+    const retryJson = await retryRes.json().catch(() => null) as { success: boolean; data: T; error: string | null } | null
+    if (!retryRes.ok || !retryJson?.success) throw new ApiError(retryJson?.error ?? `HTTP ${retryRes.status}`, retryRes.status)
+    return retryJson.data
   }
 
   const json = await res.json() as { success: boolean; data: T; error: string | null }

@@ -7,7 +7,7 @@
  * still logic testing, not component rendering (TESTING.md tier D).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { apiFetch, apiFetchBlob, apiUpload, authApi, ApiError, apiErrorMessage, aiFailure } from '@/lib/api'
+import { apiFetch, apiFetchBlob, apiUpload, authApi, ApiError, apiErrorMessage, aiFailure, sessionEnded, REFRESH_UNAVAILABLE } from '@/lib/api'
 import { setToken, getToken } from '@/lib/auth'
 
 const ok = (data: unknown, status = 200) =>
@@ -604,3 +604,157 @@ describe('authApi.sessionPossible', () => {
   })
 })
 
+
+/**
+ * SYN-048 — any failure of the refresh was read as "the session is over": a
+ * dropped connection or a 5xx from /api/auth/refresh removed the token and sent
+ * the user to the sign-in page, in the middle of their work. Only the API
+ * refusing the refresh (401, 403) ends a session. Anything else keeps the token,
+ * goes nowhere, and gives the caller an error it can retry.
+ */
+describe('a refresh that fails without a refusal keeps the session (SYN-048)', () => {
+  const CALLS: [name: string, call: () => Promise<unknown>][] = [
+    ['apiFetch', () => apiFetch('/api/jobs')],
+    ['apiFetchBlob', () => apiFetchBlob('/api/candidates/c1/resume')],
+    ['apiUpload', () => apiUpload('/api/candidates/upload', new FormData())],
+  ]
+
+  for (const [name, call] of CALLS) {
+    for (const status of [500, 502, 503, 429]) {
+      it(`${name}: a ${status} from the refresh keeps the token and does not navigate`, async () => {
+        setToken('stale')
+        fetchMock
+          .mockResolvedValueOnce(fail(401))
+          .mockResolvedValueOnce(fail(status)) // the refresh could not be done
+
+        await expect(call()).rejects.toMatchObject({ status, message: REFRESH_UNAVAILABLE })
+        expect(getToken(), 'the session must survive').toBe('stale')
+        expect(redirectedTo).toBeNull()
+      })
+    }
+
+    it(`${name}: no connection during the refresh keeps the token and does not navigate`, async () => {
+      setToken('stale')
+      fetchMock
+        .mockResolvedValueOnce(fail(401))
+        .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+
+      const error = await call().then(() => null, (e: unknown) => e)
+      expect(error).toBeInstanceOf(ApiError)
+      expect(error).toMatchObject({ status: 0, message: REFRESH_UNAVAILABLE })
+      expect(getToken()).toBe('stale')
+      expect(redirectedTo).toBeNull()
+    })
+
+    for (const status of [401, 403]) {
+      it(`${name}: a ${status} from the refresh is a refusal — the session ends`, async () => {
+        setToken('stale')
+        fetchMock
+          .mockResolvedValueOnce(fail(401))
+          .mockResolvedValueOnce(fail(status))
+
+        await expect(call()).rejects.toMatchObject({ status: 401, message: 'Session expired' })
+        expect(getToken()).toBeNull()
+        expect(redirectedTo).toBe('/login')
+      })
+    }
+  }
+
+  it('callers that share one failed refresh all get the retryable error, and none signs out', async () => {
+    setToken('stale')
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(String(url).includes('/api/auth/refresh') ? fail(503) : fail(401)))
+
+    const results = await Promise.allSettled([apiFetch('/api/jobs'), apiFetch('/api/candidates'), apiFetch('/api/interviews')])
+
+    expect(results.map((r) => (r.status === 'rejected' ? (r.reason as ApiError).message : 'resolved'))).toEqual(Array(3).fill(REFRESH_UNAVAILABLE))
+    expect(refreshCalls()).toBe(1)
+    expect(getToken()).toBe('stale')
+    expect(redirectedTo).toBeNull()
+  })
+
+  it('the next request can renew the session once the server answers again', async () => {
+    setToken('stale')
+    fetchMock
+      .mockResolvedValueOnce(fail(401))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch')) // refresh: no connection
+      .mockResolvedValueOnce(fail(401))
+      .mockResolvedValueOnce(ok({ token: 'fresh' }))            // refresh: works now
+      .mockResolvedValueOnce(ok([{ id: 'job1' }]))
+
+    await expect(apiFetch('/api/jobs')).rejects.toMatchObject({ message: REFRESH_UNAVAILABLE })
+    await expect(apiFetch('/api/jobs')).resolves.toEqual([{ id: 'job1' }])
+    expect(getToken()).toBe('fresh')
+    expect(redirectedTo).toBeNull()
+  })
+
+  it('the message says what to do, and is what a screen shows', () => {
+    expect(apiErrorMessage(new ApiError(REFRESH_UNAVAILABLE, 0), 'fallback')).toBe(REFRESH_UNAVAILABLE)
+    expect(REFRESH_UNAVAILABLE).toMatch(/try again/i)
+  })
+})
+
+describe('apiUpload — after a refresh, an ordinary failure is not a sign-out (SYN-048)', () => {
+  // The upload wrapped its whole replay in one catch: a 422 for the file, or a
+  // dropped connection on the second try, removed the token and went to /login.
+  for (const status of [403, 413, 422, 500]) {
+    it(`a ${status} on the replayed upload surfaces as ApiError(${status}) and keeps the session`, async () => {
+      setToken('stale')
+      fetchMock
+        .mockResolvedValueOnce(fail(401))
+        .mockResolvedValueOnce(ok({ token: 'fresh' }))
+        .mockResolvedValueOnce(fail(status, 'Only PDF and DOCX files are supported'))
+
+      await expect(apiUpload('/api/candidates/upload', new FormData())).rejects.toMatchObject({ status, message: 'Only PDF and DOCX files are supported' })
+      expect(getToken()).toBe('fresh')
+      expect(redirectedTo).toBeNull()
+    })
+  }
+
+  it('no connection on the replayed upload is not a sign-out', async () => {
+    setToken('stale')
+    fetchMock
+      .mockResolvedValueOnce(fail(401))
+      .mockResolvedValueOnce(ok({ token: 'fresh' }))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+
+    await expect(apiUpload('/api/candidates/upload', new FormData())).rejects.toBeInstanceOf(TypeError)
+    expect(getToken()).toBe('fresh')
+    expect(redirectedTo).toBeNull()
+  })
+
+  it('a replay that is still 401 ends the session', async () => {
+    setToken('stale')
+    fetchMock
+      .mockResolvedValueOnce(fail(401))
+      .mockResolvedValueOnce(ok({ token: 'fresh' }))
+      .mockResolvedValueOnce(fail(401))
+
+    await expect(apiUpload('/api/candidates/upload', new FormData())).rejects.toMatchObject({ status: 401 })
+    expect(getToken()).toBeNull()
+    expect(redirectedTo).toBe('/login')
+  })
+
+  it('does not navigate when it ends a session on a sign-in page', async () => {
+    setPathname('/login')
+    setToken('stale')
+    fetchMock.mockResolvedValueOnce(fail(401)).mockResolvedValueOnce(fail(401))
+
+    await expect(apiUpload('/api/candidates/upload', new FormData())).rejects.toMatchObject({ status: 401 })
+    expect(redirectedTo).toBeNull()
+  })
+})
+
+describe('sessionEnded — which failure means "signed out" (SYN-048)', () => {
+  it('a refusal from the API does', () => {
+    expect(sessionEnded(new ApiError('Session expired', 401))).toBe(true)
+    expect(sessionEnded(new ApiError('Forbidden', 403))).toBe(true)
+  })
+
+  it('a server error, a limit, no connection, or anything else does not', () => {
+    for (const e of [new ApiError('x', 500), new ApiError('x', 503), new ApiError('x', 429), new ApiError(REFRESH_UNAVAILABLE, 0),
+      new TypeError('Failed to fetch'), new Error('boom'), null, undefined, 'Session expired', { status: 401 }]) {
+      expect(sessionEnded(e), String(e)).toBe(false)
+    }
+  })
+})

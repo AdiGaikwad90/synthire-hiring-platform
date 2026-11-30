@@ -1,6 +1,6 @@
 "use client"
 import * as React from "react"
-import { authApi } from "@/lib/api"
+import { authApi, sessionEnded } from "@/lib/api"
 import { getToken, setToken, removeToken, getStoredUser, setStoredUser, markSession, hasSession, postLoginPath } from "@/lib/auth"
 import type { StoredUser } from "@/lib/auth"
 
@@ -34,8 +34,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // The session is confirmed: (re)write the route gate from the real role, so
       // it is right even if the cookie expired or was edited (SYN-007).
       .then(u => { setUser(u); setStoredUser(u); markSession(u.role) })
-      .catch(() => {
-        // /me failed — session is gone; clear cached user
+      .catch((error: unknown) => {
+        // Signed out only when there is no session to resume, or the API refused it.
+        // When the question could not be asked — no connection, a server error — the
+        // cached user and the token stay: a bad moment on the network used to sign
+        // the user out on the next page load (SYN-048).
+        const noSession = error instanceof Error && error.message === 'No session'
+        if (!noSession && !sessionEnded(error)) return
         removeToken()
         setUser(null)
       })

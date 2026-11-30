@@ -107,7 +107,7 @@ artifact page, which is no longer updated.
 | SYN-040 | P3 | In progress | Auth | Login page illustration uses a made-up candidate |
 | SYN-041 | P3 | Open | Analytics | Analytics Sources and Round performance are not wired |
 | SYN-042 | P3 | In progress | CI | Docs-only pushes to main redeploy production |
-| SYN-048 | P3 | Open | Auth | A network error during token refresh logs the user out |
+| SYN-048 | P3 | In progress | Auth | A network error during token refresh logs the user out |
 | SYN-049 | P3 | Open | Security | Reusing an old refresh token isn't treated as theft |
 | SYN-050 | P3 | Open | Security | Signup has no rate limit |
 | SYN-051 | P3 | Open | Security | Resend webhook has no timestamp or replay check |
@@ -839,12 +839,16 @@ artifact page, which is no longer updated.
 - **PR:** pending.
 
 ### SYN-048 · A network error during token refresh logs the user out
-**P3** · Auth · Bug · Status: **Open** · Found 2026-10-25
+**P3** · Auth · Bug · Status: **In progress** · Found 2026-10-25
 
 - **Problem:** `authedFetch` treats any refresh failure as an expired session: a dropped connection or a 5xx from `/api/auth/refresh` clears the token and redirects to `/login`.
 - **Where:** `frontend/lib/api.ts:159-176` (`expire()` and the refresh `catch`).
 - **Done when:** only a 401/403 from the refresh ends the session; network errors and 5xx keep the user signed in and show a retryable error.
 - **Source:** production-readiness C10.
+- **Fix (2026-11-30):** one rule, `renewSession()` in `frontend/lib/api.ts`, for all three kinds of request (`apiFetch`, `authedFetch`/`apiFetchBlob`, `apiUpload`): the session ends only when the refresh is refused (401 or 403) or the replayed request is still 401. A dropped connection, a 5xx or a 429 from the refresh keeps the token, goes nowhere, and fails the request with "Could not reach the server to keep you signed in. Check your connection, then try again." The upload had two more faults of the same kind — any failure of the replayed upload (a 422 for the file, a dropped connection) signed the user out, and it went to `/login` even from an account page; both are gone with its own copy of the logic. On page load, a failed session check signs the user out only when there is no session or the API refused it.
+- **Tested:** 33 new unit tests (`frontend/tests/api.test.ts`): for each of the three kinds of request — a 500, 502, 503 and 429 from the refresh, and no connection, keep the token and do not navigate; a 401 and a 403 end the session. Callers that share one failed refresh all get the retryable error and none signs out; the next request renews the session once the server answers. Upload: a 403, 413, 422 and 500 on the replay, and no connection, are ordinary errors; a replay that is still 401 ends the session; no navigation from the sign-in page. `sessionEnded()` for each kind of failure. Live, local app in Chrome, with a token the API refuses: with the refresh request cut off, and then answering 503, the page stayed where it was, the user stayed in the top bar, the token was kept and the lists showed their "could not load" state; with the server back, the next load renewed the token and showed the data; with the refresh answering 401, the app went to the sign-in page and removed the token.
+- **Limits:** while the refresh keeps failing, every retry of a failed request asks for a refresh again (7 in six seconds in the live check). The message is shown where a screen prints the error's own text; lists show their own "Could not load…" line. The change to the session check on page load (`AuthContext`) has no automated test — it is a component; the rule it uses, `sessionEnded()`, has.
+- **PR:** pending.
 
 ### SYN-049 · Reusing an old refresh token isn't treated as theft
 **P3** · Security · Hardening · Status: **Open** · Found 2026-10-25
