@@ -101,6 +101,8 @@ export interface ApiInterview {
   /** IANA zone it was scheduled in; null for interviews created before it was stored. */
   timezone: string | null
   status: string; created_at: string; candidate_name?: string | null
+  /** The title of the job the interview is for, from the API (SYN-035). */
+  job_title?: string | null
 }
 
 export interface ApiInterviewFeedback {

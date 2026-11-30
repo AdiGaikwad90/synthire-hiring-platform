@@ -34,10 +34,9 @@ function Pipeline() {
   const { data: candidateData, isError, refetch } = useAllCandidates(selectedJob ? { job_id: selectedJob } : undefined);
   const { mutate: updateStage } = useUpdateCandidateStage();
 
-  const selectedJobTitle = React.useMemo(() => {
-    if (!selectedJob) return null;
-    return jobsData?.items?.find(j => j.id === selectedJob)?.title ?? null;
-  }, [selectedJob, jobsData]);
+  // The same person can be on two jobs: a card says which one (SYN-035).
+  const jobTitles = React.useMemo(() => new Map((jobsData?.items ?? []).map(j => [j.id, j.title])), [jobsData]);
+  const selectedJobTitle = selectedJob ? jobTitles.get(selectedJob) ?? null : null;
 
   const board = React.useMemo(() => {
     const map: Record<string, any[]> = {};
@@ -207,6 +206,14 @@ function Pipeline() {
                     </div>
                     <ScorePill score={shown.score}/>
                   </div>
+                  {/* Which job: the same person can be on two, and the cards read the same without it (SYN-035).
+                      On a line of its own, the card's full width; the whole title is in the tooltip. */}
+                  {jobTitles.get(c.job_id) && (
+                    <div className="small" title={jobTitles.get(c.job_id)} style={{ display: "flex", alignItems: "center", gap: 5, color: "var(--text-2)", fontSize: 11, marginBottom: 8 }}>
+                      <Icon.Briefcase size={11} style={{ flexShrink: 0 }}/>
+                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{jobTitles.get(c.job_id)}</span>
+                    </div>
+                  )}
                   <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
                     {uniqueTexts(c.technical_skills).slice(0, 3).map((s: string) => <span key={s} className="tsChip" style={{ fontSize: 10, padding: "1px 6px" }}>{s}</span>)}
                   </div>

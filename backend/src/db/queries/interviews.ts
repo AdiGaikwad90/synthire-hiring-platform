@@ -168,6 +168,8 @@ export type InterviewWithCandidateName = InterviewRow & {
   candidate_name: string | null
   /** The team member the interview is assigned to. Null for someone only invited (see `interviewer_email`) and for nobody. */
   interviewer_name: string | null
+  /** The title of the job the interview is for — rows of the same person on two jobs read the same without it (SYN-035). */
+  job_title: string | null
 }
 
 /**
@@ -175,11 +177,13 @@ export type InterviewWithCandidateName = InterviewRow & {
  * the same company only: the interview page used to show the viewer's own name
  * as the interviewer because the row carried just an id (SYN-082), and an old
  * row can hold the id of another company's user (not checked before SYN-071).
+ * The job's title is joined the same way — from a job of the same company only.
  */
-const INTERVIEW_WITH_NAMES = `SELECT i.*, c.name AS candidate_name, u.name AS interviewer_name
+const INTERVIEW_WITH_NAMES = `SELECT i.*, c.name AS candidate_name, u.name AS interviewer_name, j.title AS job_title
        FROM interviews i
        LEFT JOIN candidates c ON c.id = i.candidate_id
-       LEFT JOIN users u ON u.id = i.interviewer_id AND u.company_id = i.company_id`
+       LEFT JOIN users u ON u.id = i.interviewer_id AND u.company_id = i.company_id
+       LEFT JOIN jobs j ON j.id = i.job_id AND j.company_id = i.company_id`
 
 export async function listInterviews(
   db: D1Database,

@@ -8,7 +8,7 @@ import { useInterviews } from "@/hooks/queries/useInterviews";
 import { useCandidates } from "@/hooks/queries/useCandidates";
 import { candidateDisplay } from "@/lib/candidate-display";
 import { ResumeBatchModal } from "./ResumeBatchModal";
-import { formatDateLong, formatDateTime, formatRelative, formatTime, localDayRange, plural } from "@/lib/utils";
+import { formatDateLong, formatDateTime, formatRelative, formatTime, joinPresent, localDayRange, plural } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { STRONG_SCORE, strongUnreviewedInsight, avgDaysToHire, stageBreakdown, monthLabel, type StageRow } from "@/lib/insights";
 import { stageEvent, stageLabel } from "@/lib/stages";
@@ -146,7 +146,7 @@ function Dashboard() {
                 <div key={iv.id} className="tsCandRow" style={{ padding: "8px 0", borderBottom: "1px solid var(--border)" }} onClick={() => router.push(`/interviews/${iv.id}`)}>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 500 }}>{formatTime(iv.scheduled_at)} · {candidateDisplay({ name: iv.candidate_name }).name}</div>
-                    <div style={{ fontSize: 12, color: "var(--muted)" }}>{interviewStatusLabel(iv.status)}</div>
+                    <div style={{ fontSize: 12, color: "var(--muted)" }}>{joinPresent([iv.job_title, interviewStatusLabel(iv.status)])}</div>
                   </div>
                 </div>
               ))}

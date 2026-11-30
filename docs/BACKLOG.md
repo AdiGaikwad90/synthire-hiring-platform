@@ -99,7 +99,7 @@ artifact page, which is no longer updated.
 | SYN-032 | P3 | In progress | Upload | "Add N to pipeline" only shows a toast |
 | SYN-033 | P3 | In progress | Jobs | The attached JD can't be opened from the job page |
 | SYN-034 | P3 | In progress | Pipeline | Scheduling or completing an interview doesn't move the candidate's stage |
-| SYN-035 | P3 | Open | Pipeline | Kanban cards and interview rows don't say which job |
+| SYN-035 | P3 | In progress | Pipeline | Kanban cards and interview rows don't say which job |
 | SYN-036 | P3 | Open | Candidates | Education field of study is hidden on two candidate views |
 | SYN-037 | P3 | Open | Settings | Four of six Settings tabs are "coming soon" |
 | SYN-038 | P3 | Open | Email | Email footers say "© 2025" |
@@ -753,11 +753,15 @@ artifact page, which is no longer updated.
 - **PR:** [#53](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/53) — open, not merged.
 
 ### SYN-035 · Kanban cards and interview rows don't say which job
-**P3** · Pipeline · UX · Status: **Open** · Found 2026-10-24
+**P3** · Pipeline · UX · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** The same person appears once per application with no job title on kanban cards or interview list rows, so they can't be told apart.
 - **Where:** `frontend/components/(recruiter)/PipelineKanban.tsx`, `frontend/components/(interviewer)/InterviewerHome.tsx`.
 - **Done when:** each card and row shows the job.
+- **Fix (2026-11-30):** every kanban card has a line with the job's title (its own line, the card's full width, the whole title in the tooltip). Every interview row — today, upcoming, pending feedback and past on the interviews page, and the dashboard's interviews of today — starts its second line with the job's title. For interviews the API now gives `job_title` (an interviewer cannot list jobs to look it up); it is joined from a job of the same company only.
+- **Tested:** 8 integration tests (`backend/tests/integration/routes/interview-job-title.test.ts`): the list and the single interview carry the title; the same person on two jobs gets each job's own title; an interviewer gets it for an interview that is theirs; a title is returned as typed; an interview that points at another company's job gets no title; another company cannot read the interview or the title; an empty list. 3 source tests (`frontend/tests/which-job.test.ts`): all four kinds of interview row, the dashboard row and the kanban card name the job. Live, local app in Chrome: all 40 kanban cards showed a job and none was cut; two "JANE ANDERSON" cards read "Backend Engineer" and "Senior Backend Engineer"; the rows of all four interview tabs and of the dashboard named the job, and the API gave a title for all 14 interviews.
+- **Limits:** the kanban shows the job also when the board is filtered to one job (every card then reads the same). A very long title is cut on a card, with the whole title in the tooltip. Not seen live as an interviewer (the API test covers their answer; the page is the same component). The interview room's own header is unchanged — it already named the job.
+- **PR:** pending.
 
 ### SYN-036 · Education field of study is hidden on two candidate views
 **P3** · Candidates · Bug · Status: **Open** · Found 2026-10-24
