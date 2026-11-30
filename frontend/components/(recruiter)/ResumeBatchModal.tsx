@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { plural } from "@/lib/utils";
 import { Icon } from "@/lib/icons";
 import { Modal, Button, Badge, AIPill, Select, useToast } from "@/components/ui";
 import { Dropzone, FileRow } from "./Dropzone";
@@ -93,7 +94,7 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
           ? "Drop one or more resumes — each one is read and scored against the job."
           : stage === "processing"
             ? "Each resume is read, then scored against the job. You can close this dialog — processing continues."
-            : `Done — ${highMatches} strong matches (≥80%), ${mediumMatches} medium (60–79%).`
+            : `Done — ${plural(highMatches, "strong match", "strong matches")} (≥80%), ${mediumMatches} medium (60–79%).`
       }
       footer={
         stage === "done" ? (

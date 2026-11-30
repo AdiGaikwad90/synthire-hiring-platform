@@ -92,7 +92,7 @@ export function plural(count: number, one: string, many: string = `${one}s`): st
  */
 export function joinPresent(parts: readonly (string | number | null | undefined)[], separator = " · "): string {
   return parts
-    .map((part) => (typeof part === "number" ? String(part) : typeof part === "string" ? part.trim() : ""))
+    .map((part) => (typeof part === "number" ? (Number.isFinite(part) ? String(part) : "") : typeof part === "string" ? part.trim() : ""))
     .filter((part) => part !== "")
     .join(separator);
 }

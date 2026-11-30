@@ -379,10 +379,10 @@ function CandidatesScoped({ jobId, hideUpload }: { jobId: string; hideUpload?: b
             <div className="tsCands-toolbar">
               <div>
                 <div style={{ fontSize: 13.5, fontWeight: 500 }}>
-                  {candidateData ? `${totalCands} candidates` : candidatesError ? "Not loaded" : "…"}
+                  {candidateData ? plural(totalCands, "candidate") : candidatesError ? "Not loaded" : "…"}
                 </div>
                 <div className="small" style={{ color: "var(--muted)" }}>
-                  {sortBy === "overall" ? "Sorted by overall score" : sortBy === "skills" ? "Sorted by skills match" : sortBy === "experience" ? "Sorted by experience" : sortBy === "education" ? "Sorted by education" : sortBy === "achievements" ? "Sorted by achievements" : sortBy === "recent" ? "Most recently applied" : "Sorted by overall score"}
+                  {sortBy === "overall" ? "Sorted by overall score" : sortBy === "skills" ? "Sorted by skills match" : sortBy === "experience" ? "Sorted by experience" : sortBy === "education" ? "Sorted by education" : sortBy === "achievements" ? "Sorted by achievements" : sortBy === "recent" ? "Most recently added" : "Sorted by overall score"}
                 </div>
               </div>
               <div style={{ flex: 1 }}/>
@@ -400,7 +400,7 @@ function CandidatesScoped({ jobId, hideUpload }: { jobId: string; hideUpload?: b
                   { value: "experience", label: "Sort: Experience" },
                   { value: "education", label: "Sort: Education" },
                   { value: "achievements", label: "Sort: Achievements" },
-                  { value: "recent", label: "Sort: Recently applied" },
+                  { value: "recent", label: "Sort: Recently added" },
                 ]}
               />
               <div className="tsViewToggle">

@@ -190,6 +190,11 @@ browser locale, so the same screen shows `9/6/2026` for one user and `06/09/2026
 for another. Any new format goes into `lib/utils.ts` as a named export
 (`formatDateTime`, `formatRelative`), not inline.
 
+**A count is `plural(n, "candidate")`; a row of values is `joinPresent([a, b])`**
+(`@/lib/utils`). A fixed plural gives "1 candidates"; a separator written
+between two values is left hanging when one of them is missing ("30 min ·").
+A date range is `joinPresent([from, to], " – ")`.
+
 **"Today" is the viewer's day.** To ask the API about today, send
 `localDayRange()` (`@/lib/utils`) as `from` / `to` — the two local midnights as
 instants. Never compare against `new Date().toISOString().split('T')[0]`: that

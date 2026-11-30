@@ -111,8 +111,8 @@ function Jobs() {
       <div className="tsPage-head">
         <div className="tsPage-headMain">
           <div className="h1">Jobs</div>
-          {/* "Open" is the active jobs only — paused and closed ones were counted too — and nothing until the list is in (SYN-029). */}
-          <div className="small" style={{ color: "var(--muted)" }}>{data ? plural(data.items.filter(j => j.status === "active").length, "open position") : "…"}</div>
+          {/* "Open" is the active jobs only — paused and closed ones were counted too (SYN-029). */}
+          <div className="small" style={{ color: "var(--muted)" }}>{plural((data?.items ?? []).filter(j => j.status === "active").length, "open position")}</div>
         </div>
         <div className="tsPage-actions">
           <Button variant="primary" icon={<Icon.Plus size={14}/>} onClick={() => router.push("/jobs/new")}>New job</Button>
@@ -298,7 +298,7 @@ function JobOverviewTab({ job }: { job: ApiJob }) {
     { label: "Type", value: employmentTypeLabel(job.employment_type) },
     { label: "Level", value: experienceLevelLabel(job.experience_level) },
     { label: "Salary", value: job.salary_range },
-    { label: "Min. experience", value: job.min_years_experience ? `${job.min_years_experience} yrs` : null },
+    { label: "Min. experience", value: job.min_years_experience ? plural(job.min_years_experience, "yr") : null },
     { label: "Education", value: educationLabel(job.education_requirement) },
     { label: "Posted", value: formatDate(job.created_at) },
   ].filter(r => r.value);
