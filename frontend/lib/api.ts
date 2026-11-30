@@ -201,6 +201,8 @@ export function aiFailure(err: unknown): { message: string; retry: boolean } {
   if (!(err instanceof ApiError)) {
     return { message: 'Could not reach the server. Check your connection, then try again.', retry: true }
   }
+  // The session could not be renewed just now (SYN-048): nothing was asked of the AI, and trying again can work.
+  if (err.message === REFRESH_UNAVAILABLE) return { message: REFRESH_UNAVAILABLE, retry: true }
   const said = err.message?.trim()
   if (err.status === 503) {
     // A daily AI limit: the server's sentence says which one and when it resets.
@@ -246,6 +248,10 @@ async function attemptRefresh(): Promise<void> {
 /** What a request fails with when the session could not be renewed for a reason other than a refusal (SYN-048). */
 export const REFRESH_UNAVAILABLE = 'Could not reach the server to keep you signed in. Check your connection, then try again.'
 
+const REFRESH_RETRY_AFTER_MS = 10_000
+/** The last refresh that failed without a refusal: when, and with which status (0 = no answer). */
+let _refreshFailed: { at: number; status: number } | null = null
+
 /** True when a failure means "signed out": the API refused. A 5xx, a limit or a dropped connection is not that. */
 export function sessionEnded(error: unknown): boolean {
   return error instanceof ApiError && (error.status === 401 || error.status === 403)
@@ -273,13 +279,24 @@ function expireSession(removeToken: () => void): never {
  * was removed and the user sent to sign in, in the middle of their work, for
  * a fault that had nothing to do with them (SYN-048). Now the token stays,
  * nothing navigates, and the request fails with an error that can be retried.
+ *
+ * A kept session must not hammer the refresh while it is down: every 401 from
+ * a poller or a retry would ask again, and all clients share one rate-limit
+ * bucket for it. After such a failure, requests fail at once for
+ * REFRESH_RETRY_AFTER_MS before the refresh is tried again.
  */
 async function renewSession(removeToken: () => void): Promise<void> {
+  if (_refreshFailed && Date.now() - _refreshFailed.at < REFRESH_RETRY_AFTER_MS) {
+    throw new ApiError(REFRESH_UNAVAILABLE, _refreshFailed.status)
+  }
   try {
     await doRefreshOnce()
+    _refreshFailed = null
   } catch (error) {
+    _refreshFailed = null
     if (sessionEnded(error)) expireSession(removeToken)
-    throw new ApiError(REFRESH_UNAVAILABLE, error instanceof ApiError ? error.status : 0)
+    _refreshFailed = { at: Date.now(), status: error instanceof ApiError ? error.status : 0 }
+    throw new ApiError(REFRESH_UNAVAILABLE, _refreshFailed.status)
   }
 }
 

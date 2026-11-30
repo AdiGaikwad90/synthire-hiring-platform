@@ -1,6 +1,6 @@
 "use client"
 import * as React from "react"
-import { authApi, sessionEnded } from "@/lib/api"
+import { authApi, ApiError, sessionEnded } from "@/lib/api"
 import { getToken, setToken, removeToken, getStoredUser, setStoredUser, markSession, hasSession, postLoginPath } from "@/lib/auth"
 import type { StoredUser } from "@/lib/auth"
 
@@ -29,20 +29,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // resumed at all. A visitor with none is not sent to the API, whose 401s
     // were errors in the console of every public page (SYN-031).
     const possible = getToken() ? Promise.resolve(true) : authApi.sessionPossible()
+    const signedOut = () => { removeToken(); setUser(null) }
     possible
-      .then(yes => yes ? authApi.me() : Promise.reject(new Error('No session')))
-      // The session is confirmed: (re)write the route gate from the real role, so
-      // it is right even if the cookie expired or was edited (SYN-007).
-      .then(u => { setUser(u); setStoredUser(u); markSession(u.role) })
+      .then(yes => yes ? authApi.me() : null)
+      .then(u => {
+        // No session to resume.
+        if (!u) return signedOut()
+        // The session is confirmed: (re)write the route gate from the real role, so
+        // it is right even if the cookie expired or was edited (SYN-007).
+        setUser(u); setStoredUser(u); markSession(u.role)
+      })
       .catch((error: unknown) => {
-        // Signed out only when there is no session to resume, or the API refused it.
-        // When the question could not be asked — no connection, a server error — the
-        // cached user and the token stay: a bad moment on the network used to sign
-        // the user out on the next page load (SYN-048).
-        const noSession = error instanceof Error && error.message === 'No session'
-        if (!noSession && !sessionEnded(error)) return
-        removeToken()
-        setUser(null)
+        // Signed out only when the API refused the session, or the account is gone
+        // (404). When the question could not be asked — no connection, a server
+        // error — the cached user and the token stay: a bad moment on the network
+        // used to sign the user out on the next page load (SYN-048).
+        if (sessionEnded(error) || (error instanceof ApiError && error.status === 404)) signedOut()
       })
       .finally(() => setIsLoading(false))
   }, [])
@@ -97,8 +99,10 @@ export function useAuth(): AuthContextValue {
 /**
  * On /login and /signup: someone who already has a valid session is sent on to
  * where they were going instead of being shown the form (SYN-007). Waits for
- * /api/auth/me to confirm the session, and only forwards when the route gate
- * will let them in — otherwise the two would bounce off each other.
+ * the session check, and only forwards when the route gate will let them in —
+ * otherwise the two would bounce off each other. When the check could not be
+ * made (no connection, a server error) the stored user counts as signed in
+ * (SYN-048): they are forwarded, and the page they reach says it could not load.
  */
 export function useForwardSignedIn(from: string | null): void {
   const { user, isLoading } = useAuth()

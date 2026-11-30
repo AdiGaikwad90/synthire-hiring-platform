@@ -35,7 +35,14 @@ function setPathname(pathname: string) {
   })
 }
 
+// Each test starts a minute after the one before it: lib/api.ts remembers a
+// refresh that just failed for a few seconds (SYN-048), and a test must not
+// inherit that from its neighbour. Only the clock is faked — timers stay real.
+let minute = 0
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(Date.UTC(2030, 0, 1) + ++minute * 60_000))
   localStorage.clear()
   redirectedTo = null
 
@@ -47,6 +54,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -683,9 +691,61 @@ describe('a refresh that fails without a refusal keeps the session (SYN-048)', (
       .mockResolvedValueOnce(ok([{ id: 'job1' }]))
 
     await expect(apiFetch('/api/jobs')).rejects.toMatchObject({ message: REFRESH_UNAVAILABLE })
+    vi.setSystemTime(Date.now() + 10_001)
     await expect(apiFetch('/api/jobs')).resolves.toEqual([{ id: 'job1' }])
     expect(getToken()).toBe('fresh')
     expect(redirectedTo).toBeNull()
+  })
+
+  // A kept session must not hammer the refresh while it is down: pollers and retries
+  // would each ask again, and every client shares one rate-limit bucket for it.
+  it('for 10 seconds after a failed refresh, further requests fail at once without asking again', async () => {
+    setToken('stale')
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(String(url).includes('/api/auth/refresh') ? fail(503) : fail(401)))
+
+    await expect(apiFetch('/api/jobs')).rejects.toMatchObject({ status: 503, message: REFRESH_UNAVAILABLE })
+    vi.setSystemTime(Date.now() + 9_000)
+    await expect(apiFetch('/api/candidates')).rejects.toMatchObject({ status: 503, message: REFRESH_UNAVAILABLE })
+    await expect(apiFetchBlob('/api/candidates/c1/resume')).rejects.toMatchObject({ status: 503, message: REFRESH_UNAVAILABLE })
+    await expect(apiUpload('/api/candidates/upload', new FormData())).rejects.toMatchObject({ status: 503, message: REFRESH_UNAVAILABLE })
+
+    expect(refreshCalls(), 'only the first request may ask for a refresh').toBe(1)
+    expect(getToken()).toBe('stale')
+    expect(redirectedTo).toBeNull()
+  })
+
+  it('after those 10 seconds the next request asks again', async () => {
+    setToken('stale')
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(String(url).includes('/api/auth/refresh') ? fail(503) : fail(401)))
+
+    await expect(apiFetch('/api/jobs')).rejects.toMatchObject({ message: REFRESH_UNAVAILABLE })
+    vi.setSystemTime(Date.now() + 10_001)
+    await expect(apiFetch('/api/jobs')).rejects.toMatchObject({ message: REFRESH_UNAVAILABLE })
+
+    expect(refreshCalls()).toBe(2)
+  })
+
+  it('a refusal during the wait is not possible to miss: once the wait is over, a refused refresh still ends the session', async () => {
+    setToken('stale')
+    fetchMock
+      .mockResolvedValueOnce(fail(401))
+      .mockResolvedValueOnce(fail(503)) // refresh: down
+      .mockResolvedValueOnce(fail(401))
+      .mockResolvedValueOnce(fail(401)) // refresh: refused
+
+    await expect(apiFetch('/api/jobs')).rejects.toMatchObject({ message: REFRESH_UNAVAILABLE })
+    vi.setSystemTime(Date.now() + 10_001)
+    await expect(apiFetch('/api/jobs')).rejects.toMatchObject({ status: 401, message: 'Session expired' })
+    expect(getToken()).toBeNull()
+    expect(redirectedTo).toBe('/login')
+  })
+
+  it('an AI panel offers "try again" for it, with its own sentence', () => {
+    expect(aiFailure(new ApiError(REFRESH_UNAVAILABLE, 0))).toEqual({ message: REFRESH_UNAVAILABLE, retry: true })
+    expect(aiFailure(new ApiError(REFRESH_UNAVAILABLE, 503))).toEqual({ message: REFRESH_UNAVAILABLE, retry: true })
+    expect(aiFailure(new ApiError(REFRESH_UNAVAILABLE, 404))).toEqual({ message: REFRESH_UNAVAILABLE, retry: true })
   })
 
   it('the message says what to do, and is what a screen shows', () => {
@@ -735,12 +795,17 @@ describe('apiUpload — after a refresh, an ordinary failure is not a sign-out (
     expect(redirectedTo).toBe('/login')
   })
 
-  it('does not navigate when it ends a session on a sign-in page', async () => {
+  // The old upload went to /login from /login when its second try was still 401.
+  it('does not navigate when the replay is still 401 on a sign-in page', async () => {
     setPathname('/login')
     setToken('stale')
-    fetchMock.mockResolvedValueOnce(fail(401)).mockResolvedValueOnce(fail(401))
+    fetchMock
+      .mockResolvedValueOnce(fail(401))
+      .mockResolvedValueOnce(ok({ token: 'fresh' }))
+      .mockResolvedValueOnce(fail(401))
 
     await expect(apiUpload('/api/candidates/upload', new FormData())).rejects.toMatchObject({ status: 401 })
+    expect(getToken()).toBeNull()
     expect(redirectedTo).toBeNull()
   })
 })
