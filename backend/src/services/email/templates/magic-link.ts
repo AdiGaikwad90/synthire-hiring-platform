@@ -53,7 +53,7 @@ export function renderMagicLink(data: MagicLinkTemplateData): { subject: string;
   </div>
   <div style="padding: 16px 32px; background: #F9FAFB; border-radius: 0 0 8px 8px; text-align: center;">
     <p style="color: #6B7280; font-size: 12px; margin: 0;">
-      &copy; 2025 Synthire &middot; <a href="${unsubscribeUrl}" style="color: #6B7280;">Unsubscribe</a>
+      &copy; Synthire &middot; <a href="${unsubscribeUrl}" style="color: #6B7280;">Unsubscribe</a>
     </p>
   </div>
 </div>`.trim()

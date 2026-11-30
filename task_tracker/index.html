@@ -1041,9 +1041,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Email",
    "type": "Cosmetic",
-   "status": "open",
+   "status": "in_progress",
    "found": "2026-10-24",
-   "updated": "2026-10-24",
+   "updated": "2026-11-30",
    "problem": "All five email templates hardcode the year.",
    "where": "`backend/src/services/email/templates/{interview-scheduled,interview-reminder,magic-link,resume-uploaded,feedback-reminder}.ts`.",
    "done_when": "the year is computed at render time.",
@@ -1660,6 +1660,13 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-30T07:36:00.000Z",
+   "text": "SYN-038 in progress: email footers and the landing page say \"© Synthire\", with no year to go out of date.",
+   "ids": [
+    "SYN-038"
+   ]
+  },
   {
    "at": "2026-11-30T07:33:00.000Z",
    "text": "SYN-037 after review: the top bar offers Settings only to a role that can open it, and the tab test reads every menu entry.",

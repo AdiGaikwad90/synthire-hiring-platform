@@ -217,7 +217,9 @@ Known edge: a provider that times out *after* accepting an email is followed by 
 
 **The candidate's invitation wording is the recruiter's (SYN-009).** `POST /api/interviews` takes an optional `candidate_message` — plain text, at most `CANDIDATE_MESSAGE_MAX` (2000) characters, blank counts as absent; longer is a 422 and nothing is written. It travels in the queued `interview_scheduled` email's template data as `candidateMessage`, so a retry sends the same text, and `renderInterviewScheduled()` prints it escaped with line breaks kept. Without one the template uses `standardInvitationMessage()` (first name, or "Hi there" when the resume gave no name). The facts — company, role, time, duration, video link — are always rendered by the server below the message and are not editable; `meeting_notes` are for the interviewer and never go into a candidate email. The subject is `Interview Confirmed — <job title>`. The 24-hour reminder keeps its standard wording.
 
-Types: `magic_link`, `interview_scheduled`, `interview_reminder`, `resume_uploaded`, `feedback_reminder`, `team_invite`. `renderTemplate()` uses an exhaustive switch with a `never` default — adding a type means updating `EmailType` in `src/types/email.ts` too.
+Types: `magic_link`, `interview_scheduled`, `interview_reminder`, `resume_uploaded`, `feedback_reminder`, `team_invite`, `password_reset`. `renderTemplate()` uses an exhaustive switch with a `never` default — adding a type means updating `EmailType` in `src/types/email.ts` too.
+
+**An email footer has no year (SYN-038).** Every template ends "© Synthire": five of them said "© 2025" long after 2025. A year that someone types goes out of date, and one read from the clock would make a template depend on the time. `tests/unit/services/email/templates-footer.test.ts` renders every email type and refuses a digit after the copyright sign; a new email type must be added to its list (the test fails until it is).
 
 `POST /api/email/resend-callback` verifies the HMAC-SHA256 `Resend-Signature` **before** any DB write; 401 on mismatch.
 

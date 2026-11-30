@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { sourceFiles } from './source-files'
 
 /**
  * SYN-076 — the public landing page stated as fact things the product does not
@@ -63,6 +64,15 @@ describe('Landing page — only what the product does (SYN-076)', () => {
     absent(['Remember me'], form, 'the sign-in form')
     // What it says instead is how long a session really lasts.
     expect(form).toContain('{SESSION_NOTE}')
+  })
+
+  // SYN-038: "© 2025" stood in five emails long after 2025, and "© 2026" here was on the same road.
+  // A copyright line with no year cannot go out of date.
+  it('no screen prints a copyright year that someone typed', () => {
+    for (const file of [...sourceFiles('components'), ...sourceFiles('app')]) {
+      expect(readFileSync(file, 'utf8'), file).not.toMatch(/(©|&copy;)\s*\d{4}/)
+    }
+    expect(source).toContain('© Synthire')
   })
 
   it('still sends a visitor to sign up and to sign in', () => {

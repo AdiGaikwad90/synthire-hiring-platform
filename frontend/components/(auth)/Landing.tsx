@@ -101,7 +101,7 @@ function Landing() {
         <div className="tsLanding-footBottom">
           <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
             <Logo/>
-            <span className="small" style={{ color: "var(--muted)" }}>© 2026 Synthire · AI applicant tracking for hiring teams</span>
+            <span className="small" style={{ color: "var(--muted)" }}>© Synthire · AI applicant tracking for hiring teams</span>
           </div>
           <div style={{ display: "flex", gap: 18 }}>
             <Link href="/login" className="small" style={{ color: "var(--muted)" }}>Sign in</Link>
