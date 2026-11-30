@@ -21,11 +21,11 @@ const CLOCK = /\b\d{1,2}:\d{2}\s?[AaPp]\.?[Mm]\b/
 // A time inside an example for a text box is a hint, not data.
 const isHintOrComment = (line: string) => /^\s*(\/\/|\*|\/\*|\{\/\*)/.test(line) || /\b(placeholder|hint)=/.test(line)
 
-/** Illustrations that are allowed to show made-up people, by file: how many lines, and why. */
-const ILLUSTRATIONS: Record<string, { lines: number; why: string }> = {
-  'components/(auth)/AuthLayout.tsx': { lines: 2, why: 'the sample card beside the sign-up form — SYN-040' },
-  'components/(auth)/LoginForm.tsx': { lines: 2, why: 'the sample card beside the sign-in form — SYN-040' },
-}
+/**
+ * Illustrations that are allowed to show made-up people, by file: how many lines, and why.
+ * None now: the sample cards beside the sign-in and sign-up forms were the only two (SYN-040).
+ */
+const ILLUSTRATIONS: Record<string, { lines: number; why: string }> = {}
 
 const hits = [...sourceFiles('components'), ...sourceFiles('app')].flatMap((file) =>
   readFileSync(join(ROOT, file), 'utf8').split('\n')
@@ -48,6 +48,24 @@ describe('no screen says something was auto-saved (SYN-080)', () => {
     expect(AUTO_SAVED.test('Auto-saved {minutes} min ago')).toBe(true)
     expect(AUTO_SAVED.test('<span>Autosaved</span>')).toBe(true)
     expect(AUTO_SAVED.test('{notesHint(feedbackSubmitted)}')).toBe(false)
+  })
+})
+
+// SYN-040: the sign-in and sign-up pages showed three floating cards — "Priya Sharma · Senior
+// Engineer · 92", "3 high-potential matches found", "Interview scheduled · Tomorrow at 2:30 PM" —
+// a person, a count and a time that exist nowhere.
+describe('the sign-in and sign-up pages show no sample card (SYN-040)', () => {
+  for (const file of ['components/(auth)/LoginForm.tsx', 'components/(auth)/AuthLayout.tsx']) {
+    it(`${file.split('/').pop()} has no made-up candidate, count or interview`, () => {
+      const source = readFileSync(join(ROOT, file), 'utf8')
+      for (const gone of ['Priya Sharma', 'high-potential', 'Interview scheduled', 'Tomorrow', 'tsLogin-illu']) {
+        expect(source, `"${gone}" must not be in ${file}`).not.toContain(gone)
+      }
+    })
+  }
+
+  it('the styles of the sample cards went with them', () => {
+    expect(readFileSync(join(ROOT, 'app/globals.css'), 'utf8')).not.toContain('tsLogin-illu')
   })
 })
 

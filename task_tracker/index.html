@@ -1073,9 +1073,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Auth",
    "type": "Fake content",
-   "status": "open",
+   "status": "in_progress",
    "found": "2026-10-24",
-   "updated": "2026-10-24",
+   "updated": "2026-11-30",
    "problem": "The login screen shows a sample card (\"Priya Sharma · Senior Engineer · 92\", \"3 high-potential matches found\", \"Interview scheduled · Tomorrow at 2:30 PM\"). `TESTING_RULES.md` treats hardcoded names as bugs.",
    "where": "`frontend/components/(auth)/LoginForm.tsx:75-100`, `AuthLayout.tsx:55-90`.",
    "done_when": "decided: keep it clearly marked as an illustration, or remove it.",
@@ -1657,9 +1657,39 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "done_when": "A signed-in user can change their name; a change of address is confirmed through the new address before it takes effect.",
    "pr": "",
    "source": "Production-readiness B8; split out of SYN-037"
+  },
+  {
+   "id": "SYN-093",
+   "num": 93,
+   "title": "The sign-in and sign-up pages do not fit a phone screen",
+   "priority": "P3",
+   "area": "Auth",
+   "type": "Bug",
+   "status": "open",
+   "found": "2026-11-30",
+   "updated": "2026-11-30",
+   "problem": "At 390 px wide the sign-in page keeps its two columns, and the form's right edge is outside the screen and cannot be scrolled to. The other account pages use the same layout.",
+   "where": "`frontend/app/globals.css` (`.tsLogin`), `frontend/components/(auth)/LoginForm.tsx`, `AuthLayout.tsx`",
+   "done_when": "On a phone the form is whole and usable on every account page.",
+   "pr": "",
+   "source": "Found in the live check of SYN-040"
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-30T07:42:00.000Z",
+   "text": "New: SYN-093, the sign-in and sign-up pages do not fit a phone screen (found while checking SYN-040).",
+   "ids": [
+    "SYN-093"
+   ]
+  },
+  {
+   "at": "2026-11-30T07:41:00.000Z",
+   "text": "SYN-040 in progress: the made-up candidate, match count and interview are removed from the sign-in and sign-up pages.",
+   "ids": [
+    "SYN-040"
+   ]
+  },
   {
    "at": "2026-11-30T07:36:00.000Z",
    "text": "SYN-038 in progress: email footers and the landing page say \"© Synthire\", with no year to go out of date.",

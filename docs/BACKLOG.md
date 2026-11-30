@@ -104,7 +104,7 @@ artifact page, which is no longer updated.
 | SYN-037 | P3 | In progress | Settings | Four Settings tabs are "coming soon" |
 | SYN-038 | P3 | In progress | Email | Email footers say "© 2025" |
 | SYN-039 | P3 | Open | Chore | Remove 11 stale agent worktrees |
-| SYN-040 | P3 | Open | Auth | Login page illustration uses a made-up candidate |
+| SYN-040 | P3 | In progress | Auth | Login page illustration uses a made-up candidate |
 | SYN-041 | P3 | Open | Analytics | Analytics Sources and Round performance are not wired |
 | SYN-042 | P3 | Open | CI | Docs-only pushes to main redeploy production |
 | SYN-048 | P3 | Open | Auth | A network error during token refresh logs the user out |
@@ -136,6 +136,7 @@ artifact page, which is no longer updated.
 | SYN-090 | P3 | Open | Interviews | Sending feedback a second time for the same interview answers 500 |
 | SYN-091 | P3 | Open | Settings | A user cannot change their own name or email address |
 | SYN-092 | P3 | Open | API | Two joins take a name from another table without checking the company |
+| SYN-093 | P3 | Open | Auth | The sign-in and sign-up pages do not fit a phone screen |
 
 ---
 
@@ -807,11 +808,16 @@ artifact page, which is no longer updated.
 - **Done when:** `git worktree list` shows only the main checkout and the branches are deleted.
 
 ### SYN-040 · Login page illustration uses a made-up candidate
-**P3** · Auth · Fake content · Status: **Open** · Found 2026-10-24
+**P3** · Auth · Fake content · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** The login screen shows a sample card ("Priya Sharma · Senior Engineer · 92", "3 high-potential matches found", "Interview scheduled · Tomorrow at 2:30 PM"). `TESTING_RULES.md` treats hardcoded names as bugs.
 - **Where:** `frontend/components/(auth)/LoginForm.tsx:75-100`, `AuthLayout.tsx:55-90`.
 - **Done when:** decided: keep it clearly marked as an illustration, or remove it.
+- **Decision (2026-11-30, made in the fix, for the reviewer to confirm):** remove it.
+- **Fix (2026-11-30):** the three floating cards are gone from the sign-in page and from the layout of the other account pages (sign-up, forgot password, reset password, invitation): "Priya Sharma · Senior Engineer · 92", "3 high-potential matches found" and "Interview scheduled · Tomorrow at 2:30 PM". The left panel keeps its heading and its three lines about the product. The cards' styles and the imports only they used went with them. The landing page keeps its hero illustration: it is marked "Example" and hidden from assistive technology (SYN-076).
+- **Tested:** 3 new source tests (`frontend/tests/no-invented-data.test.ts`): neither file has the made-up candidate, count, interview or the cards' class, and the stylesheet has no rule for them. The same file's list of allowed illustrations is now empty, so its two older tests cover these files too. Live, local app in Chrome, signed out, 1440 px wide: the sign-in, sign-up and forgot-password pages showed the heading and the three product lines, with no card and none of the made-up text.
+- **Limits:** the left panel has empty space where the cards were. The landing page still shows made-up names in its marked illustration. At phone width the account pages do not fit — the form's right edge is cut off. That was so before this change (the pages have no phone layout); it is SYN-093.
+- **PR:** pending.
 
 ### SYN-041 · Analytics Sources and Round performance are not wired
 **P3** · Analytics · Gap · Status: **Open** · Found 2026-10-24
@@ -1056,6 +1062,14 @@ artifact page, which is no longer updated.
 - **Where:** `backend/src/db/queries/analytics.ts` (activity), `INTERVIEW_WITH_NAMES` in `backend/src/db/queries/interviews.ts`.
 - **Done when:** both joins also match `company_id`, with a test that a row pointing at another company gets no name.
 - **Source:** found in the review of SYN-035.
+
+### SYN-093 · The sign-in and sign-up pages do not fit a phone screen
+**P3** · Auth · Bug · Status: **Open** · Found 2026-11-30
+
+- **Problem:** At 390 px wide the sign-in page keeps its two columns: the left panel takes 120 px and the form starts at 160 px with a width of 252 px, so its right edge (412 px) is outside the screen and cannot be scrolled to. The fields and the "Sign in" button are cut on the right. The other account pages use the same layout. `.tsLogin` has no rule for a narrow screen.
+- **Where:** `frontend/app/globals.css` (`.tsLogin`, `.tsLogin-left`, `.tsLogin-right`); `frontend/components/(auth)/LoginForm.tsx`, `AuthLayout.tsx`.
+- **Done when:** on a phone the form is whole and usable on every account page (sign-in, sign-up, forgot password, reset password, invitation).
+- **Source:** found in the live check of SYN-040. See also SYN-077 (the landing page on a phone).
 ---
 
 ## Imported from production-readiness.md (2026-10-25)
