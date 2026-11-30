@@ -1,14 +1,13 @@
 "use client";
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { plural } from "@/lib/utils";
 import { Icon } from "@/lib/icons";
 import { Modal, Button, Badge, AIPill, Select } from "@/components/ui";
 import { Dropzone, FileRow } from "./Dropzone";
 import { useJobs } from "@/hooks/queries/useJobs";
 import { useUploadResume, useUploadProgress } from "@/hooks/queries/useCandidates";
 import { ApiError } from "@/lib/api";
-import { uploadRow, isSettledUploadStatus } from "@/lib/upload-status";
+import { uploadRow, isSettledUploadStatus, batchOutcome } from "@/lib/upload-status";
 import { ListLoadError } from "@/components/shared/ListLoadError";
 
 /** What the dialog itself knows about a file; everything shown is derived from this plus the candidate record. */
@@ -75,7 +74,8 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
   const sortedFiles = [...rows].sort((a, b) => (b.score || 0) - (a.score || 0));
   const highMatches = sortedFiles.filter((f) => (f.score || 0) >= 80).length;
   const mediumMatches = sortedFiles.filter((f) => (f.score || 0) >= 60 && (f.score || 0) < 80).length;
-  const doneCount = sortedFiles.filter((f) => f.status === "done").length;
+  // What the finished dialog says, and whether there are candidates to view (SYN-032).
+  const outcome = batchOutcome(rows);
   // Only files that were actually scored — a failed upload is not a low score.
   const belowThreshold = sortedFiles.filter((f) => f.score != null && f.score < 60).length;
 
@@ -88,7 +88,11 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <span>Upload resumes</span>
           {stage === "processing" && <Badge variant="warning" dot>Processing</Badge>}
-          {stage === "done" && <Badge variant="success" dot>Complete</Badge>}
+          {stage === "done" && (!outcome.finished
+            ? <Badge variant="warning" dot>Still processing</Badge>
+            : outcome.canViewCandidates
+              ? <Badge variant="success" dot>Complete</Badge>
+              : <Badge variant="danger" dot>Not processed</Badge>)}
         </div>
       }
       subtitle={
@@ -96,7 +100,7 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
           ? "Drop one or more resumes — each one is read and scored against the job."
           : stage === "processing"
             ? "Each resume is read, then scored against the job. You can close this dialog — processing continues."
-            : `Done — ${plural(highMatches, "strong match", "strong matches")} (≥80%), ${mediumMatches} medium (60–79%).`
+            : outcome.summary
       }
       footer={
         stage === "done" ? (
@@ -105,7 +109,7 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
             <Button variant="secondary" onClick={() => setFiles([])}>Upload more</Button>
             {/* The candidates exist from the moment a file is accepted: this button only goes to them.
                 It used to read as if this click added them, and closed with a message saying so (SYN-032). */}
-            {doneCount > 0 && job && (
+            {outcome.canViewCandidates && job && (
               <Button
                 variant="primary"
                 icon={<Icon.ArrowRight size={13} />}

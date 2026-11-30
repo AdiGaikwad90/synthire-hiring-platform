@@ -949,7 +949,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "found": "2026-10-24",
    "updated": "2026-11-30",
    "problem": "Candidates are already added when uploaded; the final button just shows \"2 candidates added to …\" and closes, which suggests the upload wasn't saved until then.",
-   "where": "`frontend/components/(recruiter)/ResumeBatchModal.tsx:124-136`.",
+   "where": "`frontend/components/(recruiter)/ResumeBatchModal.tsx` (the footer of the dialog); `batchOutcome()` in `frontend/lib/upload-status.ts`.",
    "done_when": "the button becomes \"View candidates\" (or \"Done\") and the copy matches.",
    "pr": "",
    "source": ""
@@ -1593,9 +1593,33 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "done_when": "The API refuses or upgrades an http:// meeting link, and the app and the emails agree.",
    "pr": "",
    "source": "Found by the claim check of SYN-030"
+  },
+  {
+   "id": "SYN-089",
+   "num": 89,
+   "title": "The job page forgets its tab on reload, and an unknown tab shows nothing",
+   "priority": "P3",
+   "area": "Jobs",
+   "type": "Bug",
+   "status": "open",
+   "found": "2026-11-30",
+   "updated": "2026-11-30",
+   "problem": "The job page reads ?tab= once and a tab click does not change the address: a reload loses the tab, a link to a tab of the job on screen does nothing, and an unknown tab name shows no content.",
+   "where": "`frontend/components/(recruiter)/Jobs.tsx` (`JobDetail`)",
+   "done_when": "The tab comes from the address, a tab click writes it, and an unknown name shows the overview.",
+   "pr": "",
+   "source": "Found while fixing SYN-032"
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-30T06:38:00.000Z",
+   "text": "SYN-032 after review: the finished upload dialog says what happened (complete, still processing, or not processed), and the job-page tab change is taken out of it. New: SYN-089, the job page forgets its tab on reload.",
+   "ids": [
+    "SYN-032",
+    "SYN-089"
+   ]
+  },
   {
    "at": "2026-11-30T06:32:00.000Z",
    "text": "SYN-031 after review: the resume breakdown's skills and certifications are also shown once each, the \"+N\" counts match, and the session question has a time limit.",

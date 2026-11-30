@@ -132,6 +132,7 @@ artifact page, which is no longer updated.
 | SYN-086 | P3 | Open | Auth | Sign-up starts a session, then tells the user to sign in |
 | SYN-087 | P3 | Open | UX | Job and dashboard wording describes applications and publishing the product does not have |
 | SYN-088 | P3 | Open | Email | A meeting link that starts with http:// is a dead link in emails |
+| SYN-089 | P3 | Open | Jobs | The job page forgets its tab on reload, and an unknown tab shows nothing |
 
 ---
 
@@ -720,11 +721,11 @@ artifact page, which is no longer updated.
 **P3** · Upload · UX · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** Candidates are already added when uploaded; the final button just shows "2 candidates added to …" and closes, which suggests the upload wasn't saved until then.
-- **Where:** `frontend/components/(recruiter)/ResumeBatchModal.tsx:124-136`.
+- **Where:** `frontend/components/(recruiter)/ResumeBatchModal.tsx` (the footer of the dialog); `batchOutcome()` in `frontend/lib/upload-status.ts`.
 - **Done when:** the button becomes "View candidates" (or "Done") and the copy matches.
-- **Fix (2026-11-30):** the button is "View candidates": it closes the dialog and opens the job's candidates tab. No message says anything was added — the candidates were added when the files were uploaded. It shows only when at least one resume was scored. For it to work from the job page itself, the job page's tab now comes from the address (`?tab=`): before, the page read it once, so a link to the candidates tab of the job already on screen changed the address and nothing else. A tab click writes the address, a reload keeps the tab, and an unknown tab name is the overview (it was a page with no tab shown).
-- **Tested:** 2 more retired wordings in `frontend/tests/labels.test.ts` ("to pipeline" and the closing "added to" message; the test of the replacements also looks for "View candidates"), 3 unit tests for `jobTab()` (`frontend/tests/job-labels.test.ts`). Live, local app in Chrome with a real upload (parsed and scored by the model, 26%): the dialog ended with "Close", "Upload more", "View candidates"; the click closed it, opened `?tab=candidates`, showed no message, and the list had 9 candidates where it had 8. On the job page: a tab click changed the address; a link to `?tab=candidates` from the Overview tab opened the candidates; a reload kept it; `?tab=bogus` showed the overview.
-- **Limits:** the dialog opened from the dashboard or the candidates page goes to the job that was picked in it. "View candidates" opens the whole list of the job, not only the resumes just uploaded.
+- **Fix (2026-11-30):** the button is "View candidates": it closes the dialog and opens the job's candidates tab. No message says anything was added — the candidates were added when the files were uploaded. It shows when the upload left candidates to look at: a resume that was processed, or one still being processed when the dialog stopped waiting. The finished dialog also says what happened: "Complete" with the counts of strong and medium matches; "Still processing" when a resume outlasted the dialog's two minutes; "Not processed" with "The resume could not be processed. The reason is beside the file." when every file failed — it used to say "Complete" and "Done — 0 strong matches" for all three.
+- **Tested:** 7 unit tests for `batchOutcome()` (`frontend/tests/upload-status.test.ts`): everything scored, some failed, still being processed, the 60 and 80 boundaries, a processed resume with no score, every file failed, no files. 2 more retired wordings in `frontend/tests/labels.test.ts` ("to pipeline" and the closing "added to" message; the test of the replacements also looks for "View candidates"). Live, local app in Chrome: with a real upload (parsed and scored by the model, 26%) the dialog ended with "Close", "Upload more", "View candidates"; the click closed it, opened the job's candidates tab, showed no message, and the list had 9 candidates where it had 8. With a file the API refuses (not a PDF): "Not processed", "The resume could not be processed. The reason is beside the file.", only "Close" and "Upload more", and the list stayed at 9.
+- **Limits:** the dialog opened from the dashboard or the candidates page goes to the job that was picked in it. "View candidates" opens the whole list of the job, not only the resumes just uploaded. "Still processing" was not seen live (it needs a resume that takes more than two minutes). The job page reads `?tab=` only when it first renders, and an unknown tab name shows no content (SYN-089) — the button does not depend on it: the upload button on the job page is on the candidates tab.
 - **PR:** pending.
 
 ### SYN-033 · The attached JD can't be opened from the job page
@@ -995,6 +996,14 @@ artifact page, which is no longer updated.
 - **Where:** `backend/src/types/api.ts` (`createInterviewSchema.video_link`), `backend/src/utils/html.ts` (`safeHref`), the three templates that print `videoLink`.
 - **Done when:** one rule holds where the link is written — the API refuses an `http://` meeting link (422) or upgrades it — and the app and the emails agree.
 - **Source:** found by the claim check of SYN-030.
+
+### SYN-089 · The job page forgets its tab on reload, and an unknown tab shows nothing
+**P3** · Jobs · Bug · Status: **Open** · Found 2026-11-30
+
+- **Problem:** The job page reads `?tab=` once, when it first renders, and a click on a tab does not change the address. A reload goes back to the tab the address names (or to Overview); a link to `?tab=candidates` for the job already on screen changes the address and nothing else; and `?tab=anything-else` shows the tab bar with no content under it.
+- **Where:** `frontend/components/(recruiter)/Jobs.tsx` (`JobDetail`: `initialTab`, `useState`).
+- **Done when:** the tab comes from the address, a tab click writes it, and an unknown name shows the overview.
+- **Source:** found while fixing SYN-032 (a fix was written and taken out of that change: nothing there needs it).
 ---
 
 ## Imported from production-readiness.md (2026-10-25)

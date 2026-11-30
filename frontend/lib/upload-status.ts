@@ -1,3 +1,5 @@
+import { plural } from './utils'
+
 /**
  * Upload-row state for ResumeBatchModal, derived rather than stored: given
  * whether the upload was accepted, what the candidate record says and how many
@@ -68,3 +70,37 @@ export function uploadPollInterval(processingStatus: string | null | undefined, 
 export function isSettledUploadStatus(s: UploadRowStatus): boolean {
   return s === 'done' || s === 'error' || s === 'background'
 }
+
+/**
+ * What the upload dialog says once no file is waiting on it any more: whether
+ * the batch is finished, one sentence about it, and whether there are
+ * candidates to go and look at. It used to say "Complete" and "Done — 0 strong
+ * matches" also when every file had failed or was still being processed
+ * (SYN-032). A resume is a candidate from the moment its upload is accepted —
+ * one still being processed too; a failed one is not.
+ */
+export function batchOutcome(rows: readonly Pick<UploadRow, 'status' | 'score'>[]): { finished: boolean; summary: string; canViewCandidates: boolean } {
+  const processed = rows.filter((r) => r.status === 'done')
+  const failed = rows.filter((r) => r.status === 'error').length
+  const running = rows.length - processed.length - failed
+  if (rows.length === 0) return { finished: true, summary: '', canViewCandidates: false }
+
+  if (running > 0) {
+    const summary = running === 1
+      ? "1 resume is still being processed — it will appear among the job's candidates when it is done."
+      : `${running} resumes are still being processed — they will appear among the job's candidates when they are done.`
+    return { finished: false, summary, canViewCandidates: true }
+  }
+  if (processed.length === 0) {
+    const summary = failed === 1
+      ? 'The resume could not be processed. The reason is beside the file.'
+      : `None of the ${failed} resumes could be processed. The reason is beside each file.`
+    return { finished: true, summary, canViewCandidates: false }
+  }
+  const scores = processed.map((r) => r.score ?? 0)
+  const strong = scores.filter((s) => s >= 80).length
+  const medium = scores.filter((s) => s >= 60 && s < 80).length
+  const summary = `Done — ${plural(strong, 'strong match', 'strong matches')} (≥80%), ${medium} medium (60–79%).${failed > 0 ? ` ${failed} could not be processed.` : ''}`
+  return { finished: true, summary, canViewCandidates: true }
+}
+

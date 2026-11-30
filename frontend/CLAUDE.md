@@ -116,8 +116,7 @@ React Query v5. Cache keys, stale times, and invalidation live inside the hooks 
 
 Both long-running backend calls return a job id at 202 and are polled from the client — neither uses SSE:
 
-- **A resume is a candidate as soon as its upload is accepted.** The upload dialog's last button is "View candidates" — it opens the job's candidates tab and adds nothing; it used to read "Add N to pipeline" and close with "N candidates added" (SYN-032). The job page's tab comes from the address (`jobTab(searchParams.get('tab'))`, `@/lib/job-labels`): a link to `?tab=candidates` works on the job already on screen, and a tab click writes the address with `history.replaceState`.
-- **Resume upload** — `ResumeBatchModal` uploads through `useUploadResume()` (`POST /api/candidates/upload` → `{ candidateId }`) and follows each file with `useUploadProgress()`, which polls every 2 s for up to 2 min. The dialog owns no timers and no row state: each row is derived by `uploadRow()` in `lib/upload-status.ts` — `uploading` → `queued` → `parsing` → `scoring` → `done` / `error` (with the reason); after the window a still-running file shows "Still processing" (`background`) — processing runs on a queue and can take longer. Lists, job counts and dashboard numbers are refreshed when a file is accepted and again each time one settles (SYN-005).
+- **Resume upload** — `ResumeBatchModal` uploads through `useUploadResume()` (`POST /api/candidates/upload` → `{ candidateId }`) and follows each file with `useUploadProgress()`, which polls every 2 s for up to 2 min. The dialog owns no timers and no row state: each row is derived by `uploadRow()` in `lib/upload-status.ts` — `uploading` → `queued` → `parsing` → `scoring` → `done` / `error` (with the reason); after the window a still-running file shows "Still processing" (`background`) — processing runs on a queue and can take longer. Lists, job counts and dashboard numbers are refreshed when a file is accepted and again each time one settles (SYN-005). A resume is a candidate as soon as its upload is accepted: when no file is waiting any more, `batchOutcome()` (same module) gives the dialog its badge and sentence, and the last button is "View candidates" — it opens the job's candidates and adds nothing. It used to read "Add N to pipeline", close with "N candidates added", and say "Complete · 0 strong matches" when every file had failed (SYN-032).
 - **JD parsing** — `JDUploadModal` posts to `POST /api/jobs/parse-jd`, gets `{ parseId }`, then polls `GET /api/jobs/parse-jd/:parseId` until it stops returning `{ status: 'processing' }`.
 
 ---
@@ -131,7 +130,7 @@ Both long-running backend calls return a job id at 202 and are polled from the c
 | `/dashboard` | `Dashboard` | `useAnalyticsSummary`, `useFunnel`, `useTimeToHire`, `useActivity`, `useInterviews({ from, to })` (today, from `localDayRange()`), `useCandidates` |
 | `/jobs` | `Jobs` | `useJobs()` |
 | `/jobs/new` | `JobForm` | `useCreateJob()` |
-| `/jobs/[jobId]` | `Candidates` | `useAllCandidates({ job_id })` |
+| `/jobs/[jobId]` | `JobDetail` (tabs: Overview / Candidates / Settings; the Candidates tab renders `Candidates`) | `useJob()`; `useAllCandidates({ job_id })` on the Candidates tab |
 | `/jobs/[jobId]/edit` | `JobEditForm` | `useJob()` + `useUpdateJob()` |
 | `/candidates` | `Candidates` | `useJobs()` + `useAllCandidates({ job_id })` per job |
 | `/candidates/[candidateId]` | `CandidateDetail` | `useCandidate(id)` (incl. `skill_matches`, `score_attribution`), `useJob(job_id)` |
