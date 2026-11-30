@@ -669,7 +669,8 @@ const ActivityTab = ({ c }: any) => (
       {[
         c.overall_score != null && { who: "AI", action: `scored candidate at ${c.overall_score}%`, // updated_at is the scoring time only until the first stage change; after that it is unknown.
           time: c.status === "new" ? c.updated_at : null, type: "ai" },
-        c.created_at && { who: c.name, action: "submitted application", time: c.created_at, type: "neutral" },
+        // When the row was created: a recruiter uploaded the resume — the candidate submitted nothing (SYN-085).
+        c.created_at && { who: c.name, action: "was added as a candidate", time: c.created_at, type: "neutral" },
       ].filter(Boolean).map((a, i) => <ActivityRow key={i} a={a}/>)}
     </div>
   </Card>

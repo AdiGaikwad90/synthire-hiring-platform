@@ -59,7 +59,8 @@ function Dashboard() {
           <div className="small" style={{ color: "var(--muted)" }}>
             {today}
             {interviewsToday !== undefined && newCandidates !== undefined && (
-              <> · You have <b style={{ color: "var(--text)" }}>{plural(interviewsToday, "interview")}</b> today and <b style={{ color: "var(--text)" }}>{plural(newCandidates, "new candidate")}</b> to review.</>
+              // The company's interviews today, not the viewer's: no "You have" (SYN-085).
+              <> · <b style={{ color: "var(--text)" }}>{plural(interviewsToday, "interview")}</b> today and <b style={{ color: "var(--text)" }}>{plural(newCandidates, "new candidate")}</b> to review.</>
             )}
           </div>
         </div>
@@ -159,7 +160,11 @@ function Dashboard() {
           {/* Top candidates */}
           <Card padded={false}>
             <div className="tsCardHead">
-              <div className="h3">Top candidates this week</div>
+              {/* The highest scores of every candidate, whenever they were added: the list has no "this week" (SYN-085). */}
+              <div>
+                <div className="h3">Top candidates</div>
+                <div className="small">Highest scores, all time</div>
+              </div>
               <button className="tsBtn tsBtn-ghost tsBtn-sm" onClick={() => router.push("/candidates")}>See all <Icon.ArrowRight size={13}/></button>
             </div>
             <div style={{ padding: "0 24px 20px", display: "flex", flexDirection: "column", gap: 4 }}>

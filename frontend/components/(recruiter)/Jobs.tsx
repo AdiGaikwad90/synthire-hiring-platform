@@ -421,9 +421,6 @@ const JobCard = ({ job, onClick, onEdit, onStatusChange }: { job: ApiJob; onClic
         <div className="tiny">Applicants</div>
       </div>
     </div>
-    <div style={{ height: 6, background: "var(--surface-3)", borderRadius: 999, overflow: "hidden" }}>
-      <div style={{ height: "100%", borderRadius: 999, background: "var(--primary)", width: `${Math.min(100, (job.candidate_count ?? 0) * 10)}%`, transition: "width 0.4s ease" }}/>
-    </div>
     <div className="small" style={{ marginTop: 12, color: "var(--muted)" }}>
       Posted {formatDate(job.created_at)}
     </div>

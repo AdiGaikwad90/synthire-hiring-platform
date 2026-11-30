@@ -87,7 +87,7 @@ artifact page, which is no longer updated.
 | SYN-080 | P2 | In progress | Interviews | Interview notes say "Auto-saved" but nothing is saved |
 | SYN-082 | P2 | In progress | Interviews | The interview page names whoever is looking as the interviewer |
 | SYN-083 | P2 | In progress | Auth | The sign-up page promises a 14-day trial, and "Remember me for 30 days" does nothing |
-| SYN-085 | P2 | Open | UX | Four labels say more than the data behind them |
+| SYN-085 | P2 | In progress | UX | Four labels say more than the data behind them |
 | SYN-024 | P3 | In progress | UX | Buttons that do nothing |
 | SYN-025 | P3 | In progress | UX | Raw enum values shown to users |
 | SYN-026 | P3 | In progress | UX | Some dates bypass the shared date formatters |
@@ -611,13 +611,17 @@ artifact page, which is no longer updated.
 - **PR:** pending.
 
 ### SYN-085 · Four labels say more than the data behind them
-**P2** · UX · Misleading · Status: **Open** · Found 2026-11-30
+**P2** · UX · Misleading · Status: **In progress** · Found 2026-11-30
 
 - **Problem:** (1) The dashboard card "Top candidates this week" lists the highest-scored candidates of all time; nothing filters by week. (2) The bar on a job card is the candidate count × 10%, so it is full at ten candidates — a scale that means nothing. (3) A candidate's Activity tab says "<name> submitted application" at the time the row was created; a recruiter uploaded the resume, the candidate submitted nothing. (4) The interview page calls its ratings "Round-specific" and "Round-specific scoring" when a round is set, but the four categories are the same for every round.
 - **Where:** `frontend/components/(recruiter)/Dashboard.tsx`, `frontend/components/(recruiter)/Jobs.tsx` (job card), `frontend/components/(recruiter)/CandidateDetail.tsx` (Activity), `frontend/components/(interviewer)/InterviewConduct.tsx`.
 - **Done when:** each label says what the data is, or the data is made to match the label.
 - **Also (found by the claim check of SYN-080):** the interview page's "Previous feedback" tab shows this interview's feedback only, not earlier rounds'; the feedback form's notes hint says the notes help "with calibration", but nothing reads them; "Start interview" starts a stopwatch on the page only.
 - **Source:** found by the claim check of SYN-078.
+- **Fix (2026-11-30):** each label now says what its data is. Dashboard: "Top candidates · Highest scores, all time"; the greeting says "3 interviews today and 31 new candidates to review" without "You have" (they are the company's). Job card: the bar is gone. Candidate Activity: "<name> was added as a candidate". Interview page: "Start timer"; the tab is "Submitted feedback"; the "Round-specific / General" tag is gone and the feedback form's heading is "Ratings"; the notes hint no longer says it "helps with calibration".
+- **Tested:** `frontend/tests/labels.test.ts`, 9 tests (all failed before): each of the eight retired wordings is gone from its component, and the replacements are there. Live, local app in Chrome: the dashboard greeting and the "Top candidates" card; a job card in the grid view with no bar; the Activity tab ("Tomas Varga was added as a candidate"); the interview page ("Start timer" started the stopwatch, the tabs, "Quick scoring" with no tag) and the feedback form ("Ratings", the shorter hint).
+- **Limits:** the test reads source and keeps old wording out; it cannot tell whether a new label is true. "Top candidates" is taken from the first page of the candidate list (the 20 highest scores) and shows five. The job list's "Pipeline" bar (table view) is each job's candidate count against the largest in the list — kept. The Activity tab still shows only two built-up events (SYN-056).
+- **PR:** pending.
 
 ## P3
 

@@ -111,7 +111,7 @@ function InterviewConduct({ interviewId }: { interviewId?: string }) {
             </>
           ) : (
             <Button variant="secondary" size="sm" icon={<Icon.Play size={12}/>} onClick={() => setTimerStarted(true)}>
-              Start interview
+              Start timer
             </Button>
           )}
         </div>
@@ -166,7 +166,7 @@ function InterviewConduct({ interviewId }: { interviewId?: string }) {
               <Icon.Sparkles size={13}/> AI questions
             </button>
             <button className={`tsTab ${tab === "prev" ? "tsTab-active" : ""}`} onClick={() => setTab("prev")}>
-              Previous feedback
+              Submitted feedback
             </button>
           </div>
           <div className="tsConduct-tabBody">
@@ -215,9 +215,6 @@ function InterviewConduct({ interviewId }: { interviewId?: string }) {
           <div className="tsScoring">
             <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 12 }}>
               <span className="h3" style={{ fontWeight: 500, fontSize: 15 }}>Quick scoring</span>
-              <span className="small" style={{ color: "var(--muted)" }}>
-                {interview.interview_type_id ? 'Round-specific' : 'General'}
-              </span>
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
               {[
@@ -756,7 +753,7 @@ function FeedbackForm({ c, interviewId, initialScores, notes: initialNotes, onCl
 
         {/* Star ratings */}
         <div>
-          <div className="h4" style={{ marginBottom: 12, fontWeight: 500, fontSize: 13 }}>Round-specific scoring</div>
+          <div className="h4" style={{ marginBottom: 12, fontWeight: 500, fontSize: 13 }}>Ratings</div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
             {categories.map(q => (
               <div key={q.id} style={{ padding: 12, background: "var(--surface-2)", borderRadius: 8, border: "1px solid var(--border)" }}>
@@ -777,7 +774,7 @@ function FeedbackForm({ c, interviewId, initialScores, notes: initialNotes, onCl
           placeholder="Be specific about gaps surfaced during the round."/>
 
         <Textarea label="Notes / quantified impact" value={impact} onChange={e => setImpact(e.target.value)} maxLength={500} rows={2}
-          hint="E.g. 'Led team of 5', 'Scaled system 10×' — helps with calibration."/>
+          hint="E.g. 'Led team of 5', 'Scaled system 10×'."/>
 
         {/* Recommendation */}
         <div>

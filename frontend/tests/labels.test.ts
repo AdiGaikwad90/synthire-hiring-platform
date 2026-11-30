@@ -1,0 +1,51 @@
+import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { ROOT } from './source-files'
+
+/**
+ * SYN-085 — labels that said more than the data behind them. Each was true of
+ * nothing the code does:
+ *
+ *   "Top candidates this week"   the highest scores of all time; no week filter
+ *   the bar on a job card        candidate count × 10% — full at ten candidates
+ *   "<name> submitted application"  a recruiter uploaded the resume
+ *   "Round-specific scoring"     the same four ratings for every round
+ *   "Previous feedback"          this interview's feedback, not earlier rounds'
+ *   "— helps with calibration"   nothing reads the notes
+ *   "Start interview"            starts a stopwatch on the page, nothing else
+ *   "You have 3 interviews today"  the company's interviews, said to a recruiter
+ *
+ * The screens are components (Tier D), so this reads their source: the retired
+ * wording must not come back. It cannot tell whether a new label is true.
+ */
+const read = (path: string) => readFileSync(join(ROOT, path), 'utf8')
+
+const RETIRED: [file: string, phrase: string | RegExp, why: string][] = [
+  ['components/(recruiter)/Dashboard.tsx', /Top candidates this week/, 'the list is all time'],
+  ['components/(recruiter)/Dashboard.tsx', /You have </, 'the interviews are the company\'s, not the viewer\'s'],
+  ['components/(recruiter)/Jobs.tsx', /candidate_count \?\? 0\) \* 10/, 'a bar scaled to "ten candidates is full"'],
+  ['components/(recruiter)/CandidateDetail.tsx', 'submitted application', 'the candidate submitted nothing'],
+  ['components/(interviewer)/InterviewConduct.tsx', /Round-specific/, 'the ratings are the same for every round'],
+  ['components/(interviewer)/InterviewConduct.tsx', 'Previous feedback', 'it is this interview\'s feedback'],
+  ['components/(interviewer)/InterviewConduct.tsx', 'helps with calibration', 'nothing reads the notes'],
+  ['components/(interviewer)/InterviewConduct.tsx', 'Start interview', 'it starts a stopwatch only'],
+]
+
+describe('labels say what the data is (SYN-085)', () => {
+  for (const [file, phrase, why] of RETIRED) {
+    it(`${file.split('/').pop()} no longer says ${phrase} — ${why}`, () => {
+      const source = read(file)
+      const found = typeof phrase === 'string' ? source.includes(phrase) : phrase.test(source)
+      expect(found).toBe(false)
+    })
+  }
+
+  it('the labels that replaced them are on the screens', () => {
+    expect(read('components/(recruiter)/Dashboard.tsx')).toContain('Top candidates')
+    expect(read('components/(recruiter)/CandidateDetail.tsx')).toContain('was added as a candidate')
+    const interview = read('components/(interviewer)/InterviewConduct.tsx')
+    expect(interview).toContain('Start timer')
+    expect(interview).toContain('Submitted feedback')
+  })
+})
