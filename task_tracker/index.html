@@ -1625,9 +1625,33 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "done_when": "A second feedback is refused with a clear 409 (or updates the first), with a test.",
    "pr": "",
    "source": "Found in the review of SYN-034"
+  },
+  {
+   "id": "SYN-092",
+   "num": 92,
+   "title": "Two joins take a name from another table without checking the company",
+   "priority": "P3",
+   "area": "API",
+   "type": "Hardening",
+   "status": "open",
+   "found": "2026-11-30",
+   "updated": "2026-11-30",
+   "problem": "The activity feed joins jobs by id only for the job's title, and the interviews query joins candidates by id only for the candidate's name. Nothing leaks today (the API never creates a row that points into another company), but a hand-made or legacy row would show another company's title or name.",
+   "where": "`backend/src/db/queries/analytics.ts` (activity), `INTERVIEW_WITH_NAMES` in `backend/src/db/queries/interviews.ts`",
+   "done_when": "Both joins also match company_id, with a test that a row pointing at another company gets no name.",
+   "pr": "",
+   "source": "Found in the review of SYN-035"
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-30T07:26:00.000Z",
+   "text": "SYN-035 after a second review: the search palette also reads the job from the candidate row. New: SYN-092, two older joins do not check the company.",
+   "ids": [
+    "SYN-035",
+    "SYN-092"
+   ]
+  },
   {
    "at": "2026-11-30T07:18:00.000Z",
    "text": "SYN-035 after review: candidate list rows carry their job's title from the API too, so kanban cards no longer depend on the job list, and the dashboard's top candidates name the job.",
