@@ -98,7 +98,7 @@ artifact page, which is no longer updated.
 | SYN-031 | P3 | In progress | UX | Console errors on several pages |
 | SYN-032 | P3 | In progress | Upload | "Add N to pipeline" only shows a toast |
 | SYN-033 | P3 | In progress | Jobs | The attached JD can't be opened from the job page |
-| SYN-034 | P3 | Open | Pipeline | Scheduling or completing an interview doesn't move the candidate's stage |
+| SYN-034 | P3 | In progress | Pipeline | Scheduling or completing an interview doesn't move the candidate's stage |
 | SYN-035 | P3 | Open | Pipeline | Kanban cards and interview rows don't say which job |
 | SYN-036 | P3 | Open | Candidates | Education field of study is hidden on two candidate views |
 | SYN-037 | P3 | Open | Settings | Four of six Settings tabs are "coming soon" |
@@ -740,11 +740,16 @@ artifact page, which is no longer updated.
 - **PR:** [#52](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/52) — open, not merged.
 
 ### SYN-034 · Scheduling or completing an interview doesn't move the candidate's stage
-**P3** · Pipeline · Gap · Status: **Open** · Found 2026-10-24
+**P3** · Pipeline · Gap · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** Marcus Lee stayed "Shortlisted" after an interview was scheduled and completed; the pipeline had to be updated by hand.
 - **Where:** `backend/src/routes/interviews.ts` (schedule and feedback paths).
 - **Done when:** a product decision is made; if yes, scheduling moves to `scheduled` and feedback to `feedback`.
+- **Decision (2026-11-30, made in the fix, for the reviewer to confirm):** yes — the pipeline follows the interview, forward only.
+- **Fix (2026-11-30):** scheduling an interview moves the candidate to "Scheduled"; sending its feedback moves them to "Feedback". Only forward: a candidate already at or past that stage, and one who is hired or rejected, stays exactly where they are (and keeps their date). One `UPDATE` does it (`advanceCandidateStage()`), so a recruiter who moves the card at the same moment is not overwritten. If the move fails, the interview or feedback is still saved and answered with 201; the failure is reported. The screens read candidates and the dashboard again after scheduling and after feedback, so the new stage shows at once.
+- **Tested:** 16 integration tests (`backend/tests/integration/routes/interview-stage.test.ts`): new and shortlisted move to scheduled; every stage before feedback moves to feedback; the assigned interviewer's feedback moves the candidate; stages at or past the target, hired and rejected are not moved and not re-dated; a second interview changes nothing; a refused interview or feedback (422), another interviewer (403), no token (401) and another company (404) move nobody; only the interview's candidate moves; a failed move still answers 201 with the interview or feedback saved. Live, local app in Chrome, addresses that cannot receive mail: a candidate in "New" read "Scheduled" on their page right after the interview was scheduled, with no reload; after feedback was sent from the interview room the page read "Feedback", the pipeline counted them under Feedback, and the dashboard's activity read "moved to Feedback". The four emails of the interview were not sent (reserved test addresses).
+- **Limits:** forward only — scheduling a second round after feedback leaves "Feedback", and a cancelled interview does not move the candidate back. "In Progress" is still set only by hand. Candidates who already had interviews are not moved by this change. An interviewer cannot move a stage by hand, but their feedback now does (to "Feedback" only).
+- **PR:** pending.
 
 ### SYN-035 · Kanban cards and interview rows don't say which job
 **P3** · Pipeline · UX · Status: **Open** · Found 2026-10-24

@@ -1,7 +1,7 @@
 import type { D1Database } from '@cloudflare/workers-types'
 import { nanoid } from 'nanoid'
 import type { CandidateRow } from '../../types/db'
-import { AppError } from '../../types/api'
+import { AppError, CANDIDATE_STAGES } from '../../types/api'
 import type { ParsedResume } from '../../services/ai/prompts/parse-resume'
 import type { ScoringResult } from '../../services/scoring/pipeline'
 import type { ScoreAttribution } from '../../services/scoring/attribution'
@@ -485,6 +485,31 @@ export async function updateCandidateStatus(
     .run()
 
   return getCandidate(db, id, companyId)
+}
+
+/**
+ * An interview moves its candidate forward (SYN-034): to `scheduled` when one
+ * is scheduled, to `feedback` when its feedback is sent. Forward only — a
+ * candidate already at or past that stage, and one who is hired or rejected,
+ * is left exactly as they are, `updated_at` included (it is read as "when the
+ * candidate last moved", SYN-013). One UPDATE, so a recruiter moving the card
+ * at the same moment cannot be overwritten by a stage read a moment earlier.
+ */
+export async function advanceCandidateStage(
+  db: D1Database,
+  id: string,
+  companyId: string,
+  to: 'scheduled' | 'feedback'
+): Promise<void> {
+  // CANDIDATE_STAGES is in pipeline order: everything before `to` is behind it.
+  const behind = CANDIDATE_STAGES.slice(0, CANDIDATE_STAGES.indexOf(to))
+  await db
+    .prepare(
+      `UPDATE candidates SET status = ?, updated_at = ?
+        WHERE id = ? AND company_id = ? AND status IN (${behind.map(() => '?').join(', ')})`
+    )
+    .bind(to, new Date().toISOString(), id, companyId, ...behind)
+    .run()
 }
 
 // ── Delete candidate ──────────────────────────────────────────────────────────

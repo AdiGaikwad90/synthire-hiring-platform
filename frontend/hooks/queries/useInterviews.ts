@@ -1,6 +1,7 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { interviewsApi, ApiInterviewFeedback } from '@/lib/api'
 import { fetchAllPages } from '@/lib/paging'
+import { candidateKeys } from './useCandidates'
 
 export const interviewKeys = {
   all: ['interviews'] as const,
@@ -28,11 +29,24 @@ export function useInterview(id: string) {
   return useQuery({ queryKey: interviewKeys.detail(id), queryFn: () => interviewsApi.get(id), enabled: !!id })
 }
 
+/**
+ * Scheduling an interview and sending its feedback move the candidate's stage
+ * on the server (SYN-034), so the pipeline, the candidate lists and pages, and
+ * the dashboard's stage counts are read again too.
+ */
+function invalidateCandidateStage(qc: QueryClient) {
+  qc.invalidateQueries({ queryKey: candidateKeys.all })
+  qc.invalidateQueries({ queryKey: ['analytics'] })
+}
+
 export function useScheduleInterview() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (data: unknown) => interviewsApi.create(data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: interviewKeys.all }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: interviewKeys.all })
+      invalidateCandidateStage(qc)
+    },
   })
 }
 
@@ -52,6 +66,7 @@ export function useSubmitFeedback(interviewId: string) {
       qc.invalidateQueries({ queryKey: interviewKeys.all })
       qc.invalidateQueries({ queryKey: interviewKeys.detail(interviewId) })
       qc.invalidateQueries({ queryKey: ['interviews', interviewId, 'feedback'] })
+      invalidateCandidateStage(qc)
     },
   })
 }

@@ -289,7 +289,9 @@ Paginated responses nest `{ items, pagination: { total, page, limit, pages, has_
 
 **`candidates.updated_at` means "when it last moved" once a candidate is processed (SYN-013).** The activity feed and time-to-hire read it that way, so nothing may bump it without a real change: `PATCH /api/candidates/:id` with the stage the candidate is already in answers 200 and writes nothing. Keep that property in any new write to a processed candidate.
 
-**Candidate stages** are `CANDIDATE_STAGES` in `src/types/api.ts` (`new`, `shortlisted`, `scheduled`, `inprogress`, `feedback`, `hired`, `rejected`) — the one list for setting a stage (`PATCH /api/candidates/:id`) and filtering by one (`GET /api/candidates?status=`). An unknown stage is a 422, never an empty list; keep `frontend/lib/stages.ts` in step.
+**Candidate stages** are `CANDIDATE_STAGES` in `src/types/api.ts` (`new`, `shortlisted`, `scheduled`, `inprogress`, `feedback`, `hired`, `rejected`) — the one list for setting a stage (`PATCH /api/candidates/:id`) and filtering by one (`GET /api/candidates?status=`). An unknown stage is a 422, never an empty list; keep `frontend/lib/stages.ts` in step. The list is in pipeline order, and code relies on that.
+
+**An interview moves its candidate forward (SYN-034).** `POST /api/interviews` moves the candidate to `scheduled`, `POST /api/interviews/:id/feedback` to `feedback` — through `advanceCandidateStage()` (`db/queries/candidates.ts`), one `UPDATE` that only matches a stage *before* the target. A candidate at or past it, or `hired` / `rejected`, is left untouched, `updated_at` included. Nothing moves a candidate back (a cancelled interview does not), and nothing sets `inprogress`. If the move itself fails, the request still answers 201 and the failure is reported (`followInPipeline()` in `routes/interviews.ts`): the interview or feedback is already saved.
 
 `apiResponse(data)` takes one argument — set the HTTP status on `c.json(apiResponse(x), 202)`, not on `apiResponse`.
 

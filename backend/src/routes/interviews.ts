@@ -1,4 +1,4 @@
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { zv } from '../types/api'
 import { z } from 'zod'
 import type { Env } from '../types/bindings'
@@ -19,7 +19,7 @@ import {
   createFeedback,
   getFeedback,
 } from '../db/queries/interviews'
-import { getCandidate, requireProcessed } from '../db/queries/candidates'
+import { advanceCandidateStage, getCandidate, requireProcessed } from '../db/queries/candidates'
 import { getJob } from '../db/queries/jobs'
 import { findUserById, findUserByEmailInCompany } from '../db/queries/users'
 import { queueEmail } from '../db/queries/email'
@@ -42,6 +42,25 @@ const listInterviewsQuerySchema = z.object({
 })
 
 const router = new Hono<{ Bindings: Env }>()
+
+/**
+ * The pipeline follows the interview (SYN-034): forward only, never back. The
+ * interview or the feedback is already saved when this runs, so a failure here
+ * is reported, not returned — a 500 would invite a second interview with its
+ * emails, or a second feedback, for something that was in fact saved.
+ */
+async function followInPipeline(
+  c: Context<{ Bindings: Env }>,
+  candidateId: string,
+  companyId: string,
+  to: 'scheduled' | 'feedback',
+): Promise<void> {
+  try {
+    await advanceCandidateStage(c.env.DB, candidateId, companyId, to)
+  } catch (err) {
+    reportError(c.env, c.executionCtx, err, { where: 'fetch', method: 'POST', path: c.req.path, extra: { doing: `moving the candidate to "${to}"` } })
+  }
+}
 
 router.use('*', authMiddleware)
 
@@ -177,6 +196,8 @@ router.post('/', recruiterOnly, zv('json', createInterviewSchema), async (c) => 
     timezone: body.timezone,
     company_id: user.company_id,
   })
+
+  await followInPipeline(c, body.candidate_id, user.company_id, 'scheduled')
 
   // Fire-and-forget email queuing — wrapped in waitUntil so the Worker isn't killed after response
   c.executionCtx.waitUntil((async () => {
@@ -354,6 +375,8 @@ router.post('/:id/feedback', zv('json', submitFeedbackSchema), async (c) => {
     interviewer_id: user.sub,
     ...body,
   })
+
+  await followInPipeline(c, interview.candidate_id, user.company_id, 'feedback')
 
   return c.json(apiResponse(feedback), 201)
 })

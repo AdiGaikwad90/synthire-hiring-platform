@@ -100,7 +100,7 @@ React Query v5. Cache keys, stale times, and invalidation live inside the hooks 
 |---|---|
 | `useJobs.ts` | `useJobs` (every job, all pages), `useJob`, `useCreateJob`, `useUpdateJob`, `useDeleteJob` |
 | `useCandidates.ts` | `useCandidates` (one page), `useAllCandidates` (every page), `useCandidateSearch` (the command palette: name or email, searched by the API), `useCandidate`, `useUploadResume`, `useUploadProgress`, `useUpdateCandidateStage`, `useDeleteCandidate`, `useGenerateQuestions`, `useInterviewQuestions` |
-| `useInterviews.ts` | `useInterviews` (one page), `useAllInterviews` (every page), `useInterview`, `useScheduleInterview`, `useSubmitFeedback`, `useInterviewFeedback` |
+| `useInterviews.ts` | `useInterviews` (one page), `useAllInterviews` (every page), `useInterview`, `useScheduleInterview`, `useSubmitFeedback`, `useInterviewFeedback`. The two mutations also re-read candidates and analytics: the API moves the candidate's stage when an interview is scheduled or its feedback is sent (SYN-034) |
 | `useAnalytics.ts` | `useFunnel`, `useTimeToHire`, `useAnalyticsSummary`, `useActivity`, `useEmailStats`, `useAiUsage` (sidebar AI budget meter — the company's own allowance for the day, and which limit is reached, SYN-046; every 5 min, on window focus, and when a resume finishes in the upload dialog) |
 | `useSettings.ts` | `useInterviewTypes` + create/update/delete |
 | `useEmail.ts` | `useEmailLogs` (Settings → Email activity: every send attempt for the company, newest first, with the API's plain-words `reason` when it failed or was not sent), `useEmailPreferences`, `useUpdateEmailPreferences` |
