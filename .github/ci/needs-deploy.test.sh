@@ -50,10 +50,16 @@ got=$(printf '\n\n' | sh "$here/needs-deploy.sh")
 if [ "$got" = "true" ]; then echo "ok   only empty lines -> true"; else echo "FAIL only empty lines: wanted true, got $got"; fail=1; fi
 
 # ── The git side: what changed since production was last deployed ────────────
-# .github/ci/paths-since-deploy.sh compares the commit with the tag that the
-# production deploy moves when it finishes — not with the push before this one.
-# A run that was superseded in the queue, or that failed, deployed nothing; the
-# next push must still carry its code, even when that push only touches docs.
+# .github/ci/paths-since-deploy.sh compares the commit with the ref that the
+# workflow moves when a production deploy has finished — not with the push
+# before this one. A run that was superseded in the queue, or that failed, did
+# not finish a deploy; the next push must still carry its code, even when that
+# push only touches docs.
+#
+# Nothing of the caller's git setup may reach the temporary repository: not a
+# GIT_DIR (this can run from a hook), not signing, hooks or diff settings.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 tools=$(cd "$here" && pwd)
 repo=$(mktemp -d)
 trap 'rm -rf "$repo"' EXIT
@@ -61,7 +67,7 @@ git -C "$repo" init -q
 git -C "$repo" config user.email ci@example.com
 git -C "$repo" config user.name ci
 commit() { git -C "$repo" add -A && git -C "$repo" commit -q -m "$1"; }
-deployed() { git -C "$repo" tag -f deployed-production >/dev/null; }
+deployed() { git -C "$repo" update-ref refs/deploy/production HEAD; }
 
 # since_deploy <true|false> <what>
 since_deploy() {
@@ -103,7 +109,7 @@ git -C "$repo" reset -q --hard HEAD~1
 echo five > "$repo/docs/BACKLOG.md"; commit "docs after the reset"
 since_deploy true  "production runs code that main no longer has"
 
-git -C "$repo" tag -d deployed-production >/dev/null
+git -C "$repo" update-ref -d refs/deploy/production
 since_deploy true  "the record of the deploy is gone"
 
 exit $fail
