@@ -1577,9 +1577,33 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "done_when": "Each line says what the product does, or the product does it.",
    "pr": "",
    "source": "Found by the claim check of SYN-085"
+  },
+  {
+   "id": "SYN-088",
+   "num": 88,
+   "title": "A meeting link that starts with http:// is a dead link in emails",
+   "priority": "P3",
+   "area": "Email",
+   "type": "Bug",
+   "status": "open",
+   "found": "2026-11-30",
+   "updated": "2026-11-30",
+   "problem": "The API stores an http:// meeting link, but the emails print links through a function that allows https only, so the link becomes \"#\" in every email while the app opens it.",
+   "where": "`backend/src/types/api.ts` (`createInterviewSchema.video_link`), `backend/src/utils/html.ts` (`safeHref`)",
+   "done_when": "The API refuses or upgrades an http:// meeting link, and the app and the emails agree.",
+   "pr": "",
+   "source": "Found by the claim check of SYN-030"
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-30T06:17:00.000Z",
+   "text": "SYN-030 after review: a link the API accepted with a space in it is no longer shown as \"No meeting link\". New: SYN-088, an http:// meeting link is a dead link in emails.",
+   "ids": [
+    "SYN-030",
+    "SYN-088"
+   ]
+  },
   {
    "at": "2026-11-30T06:14:00.000Z",
    "text": "SYN-029 after review: more counts and date ranges fixed (the job's candidates tab, the interview tiles, the upload dialog, the question panel).",

@@ -39,6 +39,7 @@ const RETIRED: [file: string, phrase: string | RegExp, why: string][] = [
   ['components/(interviewer)/InterviewerHome.tsx', 'feedbacks', '"feedback" has no plural'],
   // SYN-030
   ['components/(interviewer)/InterviewConduct.tsx', 'Open Zoom', 'the link can be for any provider, or missing'],
+  ['components/(interviewer)/InterviewerHome.tsx', 'Join interview', 'both meeting buttons say "Join meeting"'],
 ]
 
 describe('labels say what the data is (SYN-085)', () => {

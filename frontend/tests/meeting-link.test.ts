@@ -25,6 +25,28 @@ describe('meetingLink — positive variants', () => {
   })
 })
 
+/**
+ * The API accepts a link with the browser's own URL parser, which takes a space
+ * or a line break inside the path. A stricter check here said "No meeting link"
+ * for an interview that had one — while the candidate's email linked to it.
+ */
+describe('meetingLink — boundaries', () => {
+  it('a link the API stored with a space or a line break in it is still a link', () => {
+    expect(meetingLink('https://zoom.us/j/123 456 789')).toBe('https://zoom.us/j/123%20456%20789')
+    expect(meetingLink('https://meet.example/a\tb')).toBe('https://meet.example/ab')
+  })
+
+  it('an upper-case scheme and host are the same address', () => {
+    expect(meetingLink('HTTPS://ZOOM.US/j/1')).toBe('https://zoom.us/j/1')
+  })
+
+  it('a scheme with nothing after it, or no scheme at all, is not an address', () => {
+    for (const bad of ['https://', 'https://?', 'https://#', '//evil.example', 'zoom.us/j/1']) {
+      expect(meetingLink(bad), bad).toBeNull()
+    }
+  })
+})
+
 describe('meetingLink — empty', () => {
   it('no link is no address', () => {
     for (const none of [null, undefined, '', '   ']) expect(meetingLink(none), JSON.stringify(none)).toBeNull()
@@ -74,4 +96,4 @@ describe('openMeeting', () => {
   })
 })
 
-// Boundaries and an error contract: N/A — a link is a web address or it is not, and the function never throws.
+// Error contract: N/A — the functions never throw.

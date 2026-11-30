@@ -7,11 +7,20 @@
 export const MEETING_LINK_LABEL = 'Join meeting'
 export const NO_MEETING_LINK_LABEL = 'No meeting link'
 
-/** The address to open, or null when there is none or it is not a web address. */
+/**
+ * The address to open, or null when there is none or it is not a web address.
+ * Read with the browser's own URL parser, as the API does when it stores the
+ * link: a stricter check here once said "No meeting link" for a link the API
+ * had accepted with a space in it.
+ */
 export function meetingLink(stored: string | null | undefined): string | null {
   if (typeof stored !== 'string') return null
-  const link = stored.trim()
-  return /^https?:\/\/\S+$/i.test(link) ? link : null
+  try {
+    const url = new URL(stored.trim())
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : null
+  } catch {
+    return null
+  }
 }
 
 /** Opens the meeting in a new tab that cannot reach back into this page. */

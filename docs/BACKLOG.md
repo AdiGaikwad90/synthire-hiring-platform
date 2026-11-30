@@ -131,6 +131,7 @@ artifact page, which is no longer updated.
 | SYN-084 | P3 | Open | Settings | A round's "Interviewer role" is never saved, and "Required" is not enforced |
 | SYN-086 | P3 | Open | Auth | Sign-up starts a session, then tells the user to sign in |
 | SYN-087 | P3 | Open | UX | Job and dashboard wording describes applications and publishing the product does not have |
+| SYN-088 | P3 | Open | Email | A meeting link that starts with http:// is a dead link in emails |
 
 ---
 
@@ -697,11 +698,11 @@ artifact page, which is no longer updated.
 **P3** · Interviews · Cosmetic · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** The button says "Open Zoom" for a Google Meet link.
-- **Where:** `frontend/components/(interviewer)/InterviewConduct.tsx:108-120`.
+- **Where:** `frontend/components/(interviewer)/InterviewConduct.tsx` (the meeting button in the header).
 - **Done when:** it says "Join meeting" (or names the provider from the URL).
-- **Fix (2026-11-30):** the button says "Join meeting" whatever the provider, and "No meeting link" (disabled) when the interview has none — it said "Open Zoom" in both cases. The interview list's button says the same ("Join interview" before). Both open the link through one function that opens only an http(s) address, in a new tab that cannot reach back into the app.
-- **Tested:** 9 unit tests (`frontend/tests/meeting-link.test.ts`): a stored link of any provider is opened as it is; no link, or something that is not a web address, is not; a `javascript:` or `data:` address is never opened; the opener passes `noopener,noreferrer`; the labels name no provider. 1 more in `tests/labels.test.ts`: "Open Zoom" is gone from the interview page. Live, local app in Chrome: an interview with a link showed "Join meeting", and a click asked the browser to open that address with `noopener,noreferrer`; an interview without one showed "No meeting link", disabled.
-- **Limits:** the provider is not named ("Join Google Meet"). The interview list's button was not seen live: no local interview is today. Emails call it "Video Link" and "Join via".
+- **Fix (2026-11-30):** the button says "Join meeting" whatever the provider, and "No meeting link" (disabled) when the interview has none — it said "Open Zoom" in both cases. The interview list's button says the same ("Join interview" before). Both open the link through one function that opens only an http(s) address, in a new tab that cannot reach back into the app. The link is read with the URL parser, as the API reads it when it stores it, so every link the API accepted is a link here (one with a space in it too). A `javascript:` address — which the API accepted for a few days in May — is never opened.
+- **Tested:** 12 unit tests (`frontend/tests/meeting-link.test.ts`): a stored link of any provider is opened as it is; no link, or something that is not a web address, is not; a `javascript:` or `data:` address is never opened; the opener passes `noopener,noreferrer`; a link with a space or a line break in it, and one in capitals, are still links; a scheme with nothing after it is not; the labels name no provider. 2 more in `tests/labels.test.ts`: "Open Zoom" is gone from the interview page, and "Join interview" from the list. Live, local app in Chrome: an interview with a link showed "Join meeting", and a click asked the browser to open that address with `noopener,noreferrer`; an interview without one showed "No meeting link", disabled.
+- **Limits:** the provider is not named ("Join Google Meet"). The interview list shows no button for an interview without a link, where the interview page shows a disabled one. The list's button was not seen live: no local interview is today. Emails call it "Video Link" and "Join via", and turn an `http://` link into a dead one while the app opens it (SYN-088).
 - **PR:** pending.
 
 ### SYN-031 · Console errors on several pages
@@ -978,6 +979,14 @@ artifact page, which is no longer updated.
 - **Where:** `frontend/components/(recruiter)/Jobs.tsx` (job settings tab, "Posted", scoring weights), `frontend/components/(recruiter)/Dashboard.tsx` (time-to-hire subtitle).
 - **Done when:** each line says what the product does, or the product does it (for example a paused or closed job refuses uploads).
 - **Source:** found by the claim check of SYN-085.
+
+### SYN-088 · A meeting link that starts with http:// is a dead link in emails
+**P3** · Email · Bug · Status: **Open** · Found 2026-11-30
+
+- **Problem:** `POST /api/interviews` stores a meeting link that starts with `http://` or `https://`. The emails print every link through `safeHref()`, which allows `https` only, so an `http://` link becomes `#` in the candidate's invitation, the reminders and the interviewer's email — a link that goes nowhere — while the app opens the same link.
+- **Where:** `backend/src/types/api.ts` (`createInterviewSchema.video_link`), `backend/src/utils/html.ts` (`safeHref`), the three templates that print `videoLink`.
+- **Done when:** one rule holds where the link is written — the API refuses an `http://` meeting link (422) or upgrades it — and the app and the emails agree.
+- **Source:** found by the claim check of SYN-030.
 ---
 
 ## Imported from production-readiness.md (2026-10-25)
