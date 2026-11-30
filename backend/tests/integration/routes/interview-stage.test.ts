@@ -16,6 +16,10 @@ import { seedCompanyAndRecruiter, makeJobData, signTestToken, authHeader, insert
  * `feedback` — forward only. A candidate already at or past that stage, and
  * one who is hired or rejected, is left exactly as they are: the stage a
  * recruiter set by hand is never undone by an interview.
+ *
+ * Case matrix: happy, variants, boundaries (the stage at the target and each
+ * one past it), invalid input (422), auth and tenant (401, 403, 404, 409) are
+ * below, for both routes. Empty: N/A — a move always has one candidate.
  */
 
 // Old enough that any write to the candidate shows.
@@ -97,14 +101,17 @@ describe('POST /api/interviews — moves the candidate to "scheduled"', () => {
     }
   })
 
-  it('a second interview leaves the stage where the first one put it', async () => {
+  it('a second interview does not re-date the candidate the first one moved', async () => {
     await setStage('new')
     await schedule()
     const first = await candidate()
+    expect(first.status).toBe('scheduled')
+    // Put the date of the move back, so that a second write would show.
+    await env.DB.prepare('UPDATE candidates SET updated_at = ? WHERE id = ?').bind(BEFORE, candidateId).run()
 
     expect((await schedule({ scheduled_at: '2030-06-13T21:00:00.000Z' })).status).toBe(201)
 
-    expect(await candidate()).toEqual(first)
+    expect(await candidate()).toEqual({ status: 'scheduled', updated_at: BEFORE })
   })
 
   it('an interview that is refused moves nobody', async () => {
@@ -135,7 +142,37 @@ describe('POST /api/interviews — moves the candidate to "scheduled"', () => {
 
     await schedule()
 
+    expect((await candidate()).status).toBe('scheduled')
     expect(await candidate(bystander)).toEqual({ status: 'new', updated_at: BEFORE })
+  })
+
+  // The stage belongs to one job's pipeline. The API used to accept any job of the
+  // company here; with the stage following the interview, that would move the
+  // candidate in a pipeline the interview is not for.
+  it('an interview for a job the candidate is not on is refused, and moves nobody', async () => {
+    await setStage('new')
+    const otherJob = (await createJob(env.DB, makeJobData(companyId, recruiterId, { title: 'Another job' }))).id
+
+    const res = await call('POST', '/api/interviews',
+      { candidate_id: candidateId, job_id: otherJob, interviewer_id: recruiterId, scheduled_at: FUTURE })
+
+    expect(res.status).toBe(422)
+    const body = (await res.json()) as { details: { fieldErrors: Record<string, string[] | undefined> } }
+    expect(body.details.fieldErrors.job_id).toEqual(['This candidate is not a candidate for this job.'])
+    const saved = await env.DB.prepare('SELECT COUNT(*) AS n FROM interviews WHERE candidate_id = ?').bind(candidateId).first<{ n: number }>()
+    expect(saved!.n).toBe(0)
+    expect(await candidate()).toEqual({ status: 'new', updated_at: BEFORE })
+  })
+
+  it('no token, or a resume that is still being processed, moves nobody', async () => {
+    await setStage('new')
+    expect((await call('POST', '/api/interviews',
+      { candidate_id: candidateId, job_id: jobId, interviewer_id: recruiterId, scheduled_at: FUTURE }, null)).status).toBe(401)
+
+    await env.DB.prepare("UPDATE candidates SET processing_status = 'scoring' WHERE id = ?").bind(candidateId).run()
+    expect((await schedule()).status).toBe(409)
+
+    expect(await candidate()).toEqual({ status: 'new', updated_at: BEFORE })
   })
 })
 
@@ -234,12 +271,17 @@ describe('the stage move fails — the interview and the feedback are still save
 
   it('scheduling still answers 201, with the interview saved and the candidate where they were', async () => {
     await setStage('new')
-    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     const res = await call('POST', '/api/interviews',
       { candidate_id: candidateId, job_id: jobId, interviewer_id: recruiterId, scheduled_at: FUTURE }, token, stageMoveFails())
 
     expect(res.status).toBe(201)
+    // Reported, with the candidate that was left behind — someone has to be able to find it.
+    const report = logged.mock.calls.map((c) => String(c[0])).find((line) => line.includes('moving the candidate'))
+    expect(report, 'the failed move must be reported').toBeDefined()
+    expect(report).toContain(candidateId)
+    expect(report).toContain('D1 is unavailable')
     const saved = await env.DB.prepare('SELECT COUNT(*) AS n FROM interviews WHERE candidate_id = ?').bind(candidateId).first<{ n: number }>()
     expect(saved!.n).toBe(1)
     expect(await candidate()).toEqual({ status: 'new', updated_at: BEFORE })
@@ -248,11 +290,12 @@ describe('the stage move fails — the interview and the feedback are still save
   it('feedback still answers 201, with the feedback saved', async () => {
     const interviewId = await anInterview()
     await setStage('scheduled')
-    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     const res = await call('POST', `/api/interviews/${interviewId}/feedback`, GOOD_FEEDBACK, token, stageMoveFails())
 
     expect(res.status).toBe(201)
+    expect(logged.mock.calls.some((c) => String(c[0]).includes('moving the candidate') && String(c[0]).includes(candidateId))).toBe(true)
     const saved = await env.DB.prepare('SELECT COUNT(*) AS n FROM interview_feedback WHERE interview_id = ?').bind(interviewId).first<{ n: number }>()
     expect(saved!.n).toBe(1)
     expect(await candidate()).toEqual({ status: 'scheduled', updated_at: BEFORE })

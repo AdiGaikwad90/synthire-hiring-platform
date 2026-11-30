@@ -1609,9 +1609,33 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "done_when": "The tab comes from the address, a tab click writes it, and an unknown name shows the overview.",
    "pr": "",
    "source": "Found while fixing SYN-032"
+  },
+  {
+   "id": "SYN-090",
+   "num": 90,
+   "title": "Sending feedback a second time for the same interview answers 500",
+   "priority": "P3",
+   "area": "Interviews",
+   "type": "Bug",
+   "status": "open",
+   "found": "2026-11-30",
+   "updated": "2026-11-30",
+   "problem": "A second feedback from the same person for the same interview answers 500 \"Internal server error\": the table allows one, and the failed insert is not caught.",
+   "where": "`backend/src/routes/interviews.ts` (feedback route), `createFeedback()`",
+   "done_when": "A second feedback is refused with a clear 409 (or updates the first), with a test.",
+   "pr": "",
+   "source": "Found in the review of SYN-034"
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-30T07:08:00.000Z",
+   "text": "SYN-034 after review: an interview for a job the candidate is not on is refused, and a failed stage move is reported with the candidate's id. New: SYN-090, a second feedback answers 500.",
+   "ids": [
+    "SYN-034",
+    "SYN-090"
+   ]
+  },
   {
    "at": "2026-11-30T07:00:00.000Z",
    "text": "SYN-034 in progress: scheduling an interview moves the candidate to Scheduled and its feedback to Feedback, forward only.",

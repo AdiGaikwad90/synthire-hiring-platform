@@ -133,6 +133,7 @@ artifact page, which is no longer updated.
 | SYN-087 | P3 | Open | UX | Job and dashboard wording describes applications and publishing the product does not have |
 | SYN-088 | P3 | Open | Email | A meeting link that starts with http:// is a dead link in emails |
 | SYN-089 | P3 | Open | Jobs | The job page forgets its tab on reload, and an unknown tab shows nothing |
+| SYN-090 | P3 | Open | Interviews | Sending feedback a second time for the same interview answers 500 |
 
 ---
 
@@ -746,9 +747,9 @@ artifact page, which is no longer updated.
 - **Where:** `backend/src/routes/interviews.ts` (schedule and feedback paths).
 - **Done when:** a product decision is made; if yes, scheduling moves to `scheduled` and feedback to `feedback`.
 - **Decision (2026-11-30, made in the fix, for the reviewer to confirm):** yes — the pipeline follows the interview, forward only.
-- **Fix (2026-11-30):** scheduling an interview moves the candidate to "Scheduled"; sending its feedback moves them to "Feedback". Only forward: a candidate already at or past that stage, and one who is hired or rejected, stays exactly where they are (and keeps their date). One `UPDATE` does it (`advanceCandidateStage()`), so a recruiter who moves the card at the same moment is not overwritten. If the move fails, the interview or feedback is still saved and answered with 201; the failure is reported. The screens read candidates and the dashboard again after scheduling and after feedback, so the new stage shows at once.
-- **Tested:** 16 integration tests (`backend/tests/integration/routes/interview-stage.test.ts`): new and shortlisted move to scheduled; every stage before feedback moves to feedback; the assigned interviewer's feedback moves the candidate; stages at or past the target, hired and rejected are not moved and not re-dated; a second interview changes nothing; a refused interview or feedback (422), another interviewer (403), no token (401) and another company (404) move nobody; only the interview's candidate moves; a failed move still answers 201 with the interview or feedback saved. Live, local app in Chrome, addresses that cannot receive mail: a candidate in "New" read "Scheduled" on their page right after the interview was scheduled, with no reload; after feedback was sent from the interview room the page read "Feedback", the pipeline counted them under Feedback, and the dashboard's activity read "moved to Feedback". The four emails of the interview were not sent (reserved test addresses).
-- **Limits:** forward only — scheduling a second round after feedback leaves "Feedback", and a cancelled interview does not move the candidate back. "In Progress" is still set only by hand. Candidates who already had interviews are not moved by this change. An interviewer cannot move a stage by hand, but their feedback now does (to "Feedback" only).
+- **Fix (2026-11-30):** scheduling an interview moves the candidate to "Scheduled"; sending its feedback moves them to "Feedback". Only forward: a candidate already at or past that stage, and one who is hired or rejected, stays exactly where they are (and keeps their date). One `UPDATE` does it (`advanceCandidateStage()`), so a recruiter who moves the card at the same moment is not overwritten. If the move fails, the interview or feedback is still saved and answered with 201; the failure is reported with the candidate's id. An interview for a job the candidate is not a candidate for is now refused (422): the stage belongs to one job's pipeline. The screens read candidates and the dashboard again after scheduling and after feedback, so the new stage shows at once.
+- **Tested:** 18 integration tests (`backend/tests/integration/routes/interview-stage.test.ts`): new and shortlisted move to scheduled; every stage before feedback moves to feedback; the assigned interviewer's feedback moves the candidate; stages at or past the target, hired and rejected are not moved and not re-dated; a second interview changes nothing; a refused interview or feedback (422), an interview for a job the candidate is not on (422, nothing saved), another interviewer (403), no token (401), a resume still being processed (409) and another company (404) move nobody; only the interview's candidate moves; a failed move still answers 201 with the interview or feedback saved, and is reported with the candidate's id. Live, local app in Chrome, addresses that cannot receive mail: a candidate in "New" read "Scheduled" on their page right after the interview was scheduled, with no reload; after feedback was sent from the interview room the page read "Feedback", the pipeline counted them under Feedback, and the dashboard's activity read "moved to Feedback". The four emails of the interview were not sent (reserved test addresses).
+- **Limits:** forward only — scheduling a second round after feedback leaves "Feedback", and nothing moves a candidate back (the app has no way to cancel an interview). "In Progress" is still set only by hand. Candidates who already had interviews are not moved by this change. An interviewer cannot move a stage by hand, but their feedback now does (to "Feedback" only).
 - **PR:** pending.
 
 ### SYN-035 · Kanban cards and interview rows don't say which job
@@ -1013,6 +1014,14 @@ artifact page, which is no longer updated.
 - **Where:** `frontend/components/(recruiter)/Jobs.tsx` (`JobDetail`: `initialTab`, `useState`).
 - **Done when:** the tab comes from the address, a tab click writes it, and an unknown name shows the overview.
 - **Source:** found while fixing SYN-032 (a fix was written and taken out of that change: nothing there needs it).
+
+### SYN-090 · Sending feedback a second time for the same interview answers 500
+**P3** · Interviews · Bug · Status: **Open** · Found 2026-11-30
+
+- **Problem:** `POST /api/interviews/:id/feedback` from someone who already sent feedback for that interview answers 500 "Internal server error". The table allows one feedback per interview and person, and the failed insert is not caught. Nothing is written twice, but the caller is told the server broke.
+- **Where:** `backend/src/routes/interviews.ts` (feedback route), `createFeedback()` in `backend/src/db/queries/interviews.ts`.
+- **Done when:** a second feedback is refused with a clear 409 (or updates the first, if that is wanted), with a test.
+- **Source:** found in the review of SYN-034; seen on the local API.
 ---
 
 ## Imported from production-readiness.md (2026-10-25)

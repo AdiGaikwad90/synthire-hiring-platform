@@ -47,7 +47,8 @@ const router = new Hono<{ Bindings: Env }>()
  * The pipeline follows the interview (SYN-034): forward only, never back. The
  * interview or the feedback is already saved when this runs, so a failure here
  * is reported, not returned — a 500 would invite a second interview with its
- * emails, or a second feedback, for something that was in fact saved.
+ * emails, or a second try at feedback that is already saved. The report names
+ * the candidate, so the stage that was left behind can be found and set.
  */
 async function followInPipeline(
   c: Context<{ Bindings: Env }>,
@@ -58,7 +59,7 @@ async function followInPipeline(
   try {
     await advanceCandidateStage(c.env.DB, candidateId, companyId, to)
   } catch (err) {
-    reportError(c.env, c.executionCtx, err, { where: 'fetch', method: 'POST', path: c.req.path, extra: { doing: `moving the candidate to "${to}"` } })
+    reportError(c.env, c.executionCtx, err, { where: 'fetch', method: 'POST', path: c.req.path, companyId, extra: { doing: `moving the candidate to "${to}"`, candidateId } })
   }
 }
 
@@ -132,6 +133,12 @@ router.post('/', recruiterOnly, zv('json', createInterviewSchema), async (c) => 
     throw new AppError('Candidate not found', 404)
   }
   requireProcessed(candidate)
+
+  // A candidate is a candidate for one job, and the interview moves their stage
+  // in that job's pipeline (SYN-034): an interview for another job is refused.
+  if (candidate.job_id !== body.job_id) {
+    throw new z.ZodError([{ code: 'custom', path: ['job_id'], message: 'This candidate is not a candidate for this job.' }])
+  }
 
   // The interviewer gets the recruiter's notes, which the candidate must never
   // see (SYN-071) — so the interviewer cannot be the candidate. The candidate's
