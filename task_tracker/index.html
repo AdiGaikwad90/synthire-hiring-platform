@@ -1105,7 +1105,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "CI",
    "type": "Chore",
-   "status": "done",
+   "status": "in_progress",
    "found": "2026-10-25",
    "updated": "2026-11-30",
    "problem": "The workflow deploys on every push to `main` with no path filter, so a change to `docs/BACKLOG.md` or any other doc triggers a full production backend and frontend deploy. Backlog status updates therefore wait for the next code PR instead of merging on their own.",
@@ -1694,7 +1694,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
  "changes": [
   {
    "at": "2026-11-30T10:50:00.000Z",
-   "text": "PRs #12 to #60 are merged, in order, and deployed with the icon fix of PR #61: production runs 6713024. Their 49 issues are Done. Read-only check on production (WebKit, recruiter): dashboard, job page with the job description file, pipeline, candidate page, Settings, Analytics, the public pages and the list APIs show the new behaviour. Nothing that writes data, sends email or calls the AI was run on production.",
+   "text": "PRs #12 to #60 are merged, in order, and deployed with the icon fix of PR #61: production runs 6713024. 48 of their 49 issues are Done. SYN-042 stays in progress until a documentation-only push is seen to skip the deploy. Read-only check on production (WebKit, recruiter): dashboard, job page with the job description file, pipeline, candidate page, Settings, Analytics, the public pages and the list APIs show the new behaviour. Nothing that writes data, sends email or calls the AI was run on production.",
    "ids": [
     "SYN-003",
     "SYN-010",
@@ -1726,7 +1726,6 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
     "SYN-037",
     "SYN-038",
     "SYN-040",
-    "SYN-042",
     "SYN-044",
     "SYN-045",
     "SYN-046",
