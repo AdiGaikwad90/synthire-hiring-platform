@@ -1009,9 +1009,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Candidates",
    "type": "Bug",
-   "status": "open",
+   "status": "in_progress",
    "found": "2026-10-24",
-   "updated": "2026-10-24",
+   "updated": "2026-11-30",
    "problem": "Marcus Lee's education shows as \"B.S.\" on the Overview and Resume breakdown tabs. The parsed data has the field (\"Computer Engineering\"); only the right-hand panel renders it.",
    "where": "`frontend/components/(recruiter)/CandidateDetail.tsx:243` and `:403` (degree and school only) vs `:532` (shows `field`).",
    "done_when": "every education entry shows degree, field, school and year where present.",
@@ -1628,6 +1628,13 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-30T07:21:00.000Z",
+   "text": "SYN-036 in progress: every education entry shows the degree with its field of study, the school and the dates, through one function.",
+   "ids": [
+    "SYN-036"
+   ]
+  },
   {
    "at": "2026-11-30T07:18:00.000Z",
    "text": "SYN-035 after review: candidate list rows carry their job's title from the API too, so kanban cards no longer depend on the job list, and the dashboard's top candidates name the job.",

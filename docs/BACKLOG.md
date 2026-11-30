@@ -100,7 +100,7 @@ artifact page, which is no longer updated.
 | SYN-033 | P3 | In progress | Jobs | The attached JD can't be opened from the job page |
 | SYN-034 | P3 | In progress | Pipeline | Scheduling or completing an interview doesn't move the candidate's stage |
 | SYN-035 | P3 | In progress | Pipeline | Kanban cards and interview rows don't say which job |
-| SYN-036 | P3 | Open | Candidates | Education field of study is hidden on two candidate views |
+| SYN-036 | P3 | In progress | Candidates | Education field of study is hidden on two candidate views |
 | SYN-037 | P3 | Open | Settings | Four of six Settings tabs are "coming soon" |
 | SYN-038 | P3 | Open | Email | Email footers say "© 2025" |
 | SYN-039 | P3 | Open | Chore | Remove 11 stale agent worktrees |
@@ -764,11 +764,15 @@ artifact page, which is no longer updated.
 - **PR:** [#54](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/54) — open, not merged.
 
 ### SYN-036 · Education field of study is hidden on two candidate views
-**P3** · Candidates · Bug · Status: **Open** · Found 2026-10-24
+**P3** · Candidates · Bug · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** Marcus Lee's education shows as "B.S." on the Overview and Resume breakdown tabs. The parsed data has the field ("Computer Engineering"); only the right-hand panel renders it.
 - **Where:** `frontend/components/(recruiter)/CandidateDetail.tsx:243` and `:403` (degree and school only) vs `:532` (shows `field`).
 - **Done when:** every education entry shows degree, field, school and year where present.
+- **Fix (2026-11-30):** one function, `educationDisplay()` (`frontend/lib/education.ts`), gives every screen the same three texts for an entry: the degree with its field ("B.S. · Computer Engineering"), the school, the dates. The four places that drew an entry by hand use it: the candidate page's education card, its resume-style preview and its resume breakdown panel, and the interview room's parsed resume. The field is not repeated when the degree already names it — the one place that did show the field printed "M.S. Computer Science · Computer Science".
+- **Tested:** 13 unit tests (`frontend/tests/education.test.ts`): degree with field; a field the degree already names; the older keys (institution, from, to); a year as a number; a field or a degree alone; an end year alone; spaces; an empty entry; an entry or a value that is not what it should be; and two source tests — no component reads `.degree` itself, and the two screens use the function (three places and one). Live, local app in Chrome: a candidate stored as "B.S." + "Computer Engineering" read "B.S. · Computer Engineering", "University of Washington · 2017" on the Overview card and in the resume breakdown panel, and "University of Washington" / "B.S. · Computer Engineering · 2017" in the interview room; a candidate stored as "M.S. Computer Science" + "Computer Science" read "M.S. Computer Science" once; the preview of a Word resume read "B.S. Computer Science, University of Colorado" with "2018".
+- **Limits:** "already names it" is a plain text test (the field's words inside the degree, any case): "BSc CS" with the field "Computer Science" shows both. The interview room shows the parsed resume only for a Word resume or when the PDF cannot be loaded — seen there by making the PDF request fail. Stored data is not changed.
+- **PR:** pending.
 
 ### SYN-037 · Four of six Settings tabs are "coming soon"
 **P3** · Settings · Gap · Status: **Open** · Found 2026-10-24

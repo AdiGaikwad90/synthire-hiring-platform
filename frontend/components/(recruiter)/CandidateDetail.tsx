@@ -14,6 +14,7 @@ import { formatDate, joinPresent, plural, uniqueTexts } from "@/lib/utils";
 import { apiErrorMessage, apiFetchBlob, aiFailure } from "@/lib/api";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { candidateDisplay } from "@/lib/candidate-display";
+import { educationDisplay } from "@/lib/education";
 import type { ApiJob } from "@/lib/api";
 import { VERDICT_META, VERDICT_ORDER, attributionRows, evaluationCoverage, parseAiAnalysis, parseAttribution, questionFocusLabel, skillsUnavailableReason, sortSkillMatches, verdictCounts } from "@/lib/scoring";
 
@@ -281,12 +282,15 @@ const ResumePreview = ({ c }: any) => (
     {c.education.length > 0 && (
       <div className="tsResume-section">
         <div className="tsResume-h">Education</div>
-        {c.education.map((e: any, i: number) => (
-          <div key={i} className="tsResume-edu">
-            <span><b>{e.degree}</b>{(e.institution ?? e.school) ? `, ${e.institution ?? e.school}` : ''}</span>
-            <span className="tsResume-dates">{e.from ? `${e.from}${e.to ? ` – ${e.to}` : ''}` : (e.year ?? '')}</span>
-          </div>
-        ))}
+        {c.education.map((entry: unknown, i: number) => {
+          const ed = educationDisplay(entry);
+          return (
+            <div key={i} className="tsResume-edu">
+              <span><b>{ed.qualification}</b>{ed.qualification && ed.school ? ", " : ""}{ed.school}</span>
+              <span className="tsResume-dates">{ed.dates}</span>
+            </div>
+          );
+        })}
       </div>
     )}
     {c.skills.length > 0 && (
@@ -440,15 +444,18 @@ function OverviewTab({ c, job }: { c: any; job?: ApiJob }) {
       <Card padded={false}>
         <div className="tsCardHead"><div className="h3">Education</div></div>
         <div style={{ padding: "0 24px 20px", display: "grid", gridTemplateColumns: c.education.length > 1 ? "1fr 1fr" : "1fr", gap: 10 }}>
-          {c.education.map((e, i) => (
-            <div key={i} className="tsEduCard">
-              <Icon.Book size={20} style={{ color: "var(--primary-3)" }}/>
-              <div>
-                <div style={{ fontWeight: 500, fontSize: 13.5 }}>{e.degree}</div>
-                <div className="small" style={{ color: "var(--muted)" }}>{joinPresent([e.institution ?? e.school, e.from ? `${e.from}${e.to ? ' – ' + e.to : ''}` : e.year])}</div>
+          {c.education.map((entry, i) => {
+            const ed = educationDisplay(entry);
+            return (
+              <div key={i} className="tsEduCard">
+                <Icon.Book size={20} style={{ color: "var(--primary-3)" }}/>
+                <div>
+                  <div style={{ fontWeight: 500, fontSize: 13.5 }}>{ed.qualification}</div>
+                  <div className="small" style={{ color: "var(--muted)" }}>{joinPresent([ed.school, ed.dates])}</div>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </Card>
 
@@ -570,15 +577,18 @@ function BreakdownSection({ s }: any) {
           )}
           {s.education && Array.isArray(s.education) && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {s.education.map((e: any, i: number) => (
-                <div key={i} style={{ display: 'flex', gap: 12, padding: '10px 14px', background: 'var(--surface-2)', borderRadius: 8 }}>
-                  <Icon.Book size={18} style={{ color: 'var(--primary-3)', flexShrink: 0, marginTop: 2 }}/>
-                  <div>
-                    <div style={{ fontWeight: 500, fontSize: 13 }}>{joinPresent([e.degree, e.field])}</div>
-                    <div className="small" style={{ color: 'var(--muted)' }}>{joinPresent([e.institution ?? e.school, joinPresent([e.from || e.year, e.to], " – ")])}</div>
+              {s.education.map((entry: unknown, i: number) => {
+                const ed = educationDisplay(entry);
+                return (
+                  <div key={i} style={{ display: 'flex', gap: 12, padding: '10px 14px', background: 'var(--surface-2)', borderRadius: 8 }}>
+                    <Icon.Book size={18} style={{ color: 'var(--primary-3)', flexShrink: 0, marginTop: 2 }}/>
+                    <div>
+                      <div style={{ fontWeight: 500, fontSize: 13 }}>{ed.qualification}</div>
+                      <div className="small" style={{ color: 'var(--muted)' }}>{joinPresent([ed.school, ed.dates])}</div>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

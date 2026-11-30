@@ -10,6 +10,7 @@ import { useJob } from "@/hooks/queries/useJobs";
 import { useParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { formatDate, formatDateTime, joinPresent, plural, uniqueTexts } from "@/lib/utils";
+import { educationDisplay } from "@/lib/education";
 import { employmentTypeLabel, interviewStatusLabel } from "@/lib/job-labels";
 import { notesAreUnsent, notesHint } from "@/lib/interview-notes";
 import { interviewerLabel } from "@/lib/interviewer";
@@ -339,14 +340,15 @@ function ResumeTab({ candidate, score }: { candidate: any; score: number }) {
         {(candidate.education_details as any[])?.length > 0 && (
           <div style={{ marginBottom: 16 }}>
             <div className="tiny" style={{ marginBottom: 8 }}>Education</div>
-            {(candidate.education_details as any[]).map((e: any, i: number) => (
-              <div key={i} style={{ marginBottom: 10 }}>
-                <div style={{ fontWeight: 600, fontSize: 13 }}>{e.institution ?? e.school}</div>
-                <div className="small" style={{ color: "var(--muted)" }}>
-                  {joinPresent([e.degree, (e.from || e.to) ? joinPresent([e.from, e.to], " – ") : e.year])}
+            {(candidate.education_details as unknown[]).map((entry, i) => {
+              const ed = educationDisplay(entry);
+              return (
+                <div key={i} style={{ marginBottom: 10 }}>
+                  <div style={{ fontWeight: 600, fontSize: 13 }}>{ed.school}</div>
+                  <div className="small" style={{ color: "var(--muted)" }}>{joinPresent([ed.qualification, ed.dates])}</div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
         {candidate.achievements?.length > 0 && (

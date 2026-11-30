@@ -43,6 +43,7 @@ export default defineConfig({
         'lib/interviewer.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
         'lib/meeting-link.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
         'lib/jd-file.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
+        'lib/education.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
       },
     },
   },
