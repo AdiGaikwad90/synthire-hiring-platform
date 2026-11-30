@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import {
   EMPLOYMENT_TYPES, EXPERIENCE_LEVELS, EDUCATION_REQUIREMENTS, JOB_STATUSES, INTERVIEW_STATUSES,
   employmentTypeLabel, experienceLevelLabel, educationLabel, jobStatusLabel, interviewStatusLabel,
-  normalizeEmploymentType, normalizeExperienceLevel, normalizeEducation,
+  normalizeEmploymentType, normalizeExperienceLevel, normalizeEducation, JOB_TABS, jobTab,
 } from '@/lib/job-labels'
 
 /**
@@ -151,3 +151,30 @@ describe('normalize — what a parsed JD becomes', () => {
     expect(normalizeEducation('Relevant background')).toBe('bachelors')
   })
 })
+
+/**
+ * SYN-032 — the upload dialog's last button opens the job's candidates. The job
+ * page read `?tab=` once, when it first rendered: a link to the candidates tab
+ * of the job already on screen changed the address and nothing else.
+ */
+describe('jobTab — which tab of the job page an address means', () => {
+  it('happy path: each tab by its name', () => {
+    expect(JOB_TABS).toEqual(['overview', 'candidates', 'settings'])
+    for (const tab of JOB_TABS) expect(jobTab(tab)).toBe(tab)
+  })
+
+  it('empty: no tab in the address is the overview', () => {
+    expect(jobTab(null)).toBe('overview')
+    expect(jobTab(undefined)).toBe('overview')
+    expect(jobTab('')).toBe('overview')
+  })
+
+  it('invalid input: a tab that does not exist is the overview, not a blank page', () => {
+    for (const bad of ['bogus', 'Candidates', ' candidates', 'candidates/', '__proto__', 'constructor']) {
+      expect(jobTab(bad), bad).toBe('overview')
+    }
+  })
+
+  // Boundaries and an error contract: N/A — three names, and it never throws.
+})
+

@@ -37,6 +37,9 @@ const RETIRED: [file: string, phrase: string | RegExp, why: string][] = [
   // SYN-029: a recruiter adds candidates; nobody applies.
   ['components/(recruiter)/Candidates.tsx', /[Rr]ecently applied/, 'the list is ordered by when a candidate was added'],
   ['components/(interviewer)/InterviewerHome.tsx', 'feedbacks', '"feedback" has no plural'],
+  // SYN-032: a resume is a candidate as soon as it is uploaded; the last button added nothing.
+  ['components/(recruiter)/ResumeBatchModal.tsx', /to pipeline/, 'the candidates were added when the files were uploaded'],
+  ['components/(recruiter)/ResumeBatchModal.tsx', /added to \$\{/, 'a closing message that said the candidates were added only now'],
   // SYN-030
   ['components/(interviewer)/InterviewConduct.tsx', 'Open Zoom', 'the link can be for any provider, or missing'],
   ['components/(interviewer)/InterviewerHome.tsx', 'Join interview', 'both meeting buttons say "Join meeting"'],
@@ -59,5 +62,6 @@ describe('labels say what the data is (SYN-085)', () => {
     const interview = read('components/(interviewer)/InterviewConduct.tsx')
     expect(interview).toContain('Start timer')
     expect(interview).toContain('Submitted feedback')
+    expect(read('components/(recruiter)/ResumeBatchModal.tsx')).toContain('View candidates')
   })
 })

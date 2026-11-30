@@ -96,7 +96,7 @@ artifact page, which is no longer updated.
 | SYN-029 | P3 | In progress | UX | Dangling separators and singular/plural mistakes |
 | SYN-030 | P3 | In progress | Interviews | "Open Zoom" label for every meeting link |
 | SYN-031 | P3 | In progress | UX | Console errors on several pages |
-| SYN-032 | P3 | Open | Upload | "Add N to pipeline" only shows a toast |
+| SYN-032 | P3 | In progress | Upload | "Add N to pipeline" only shows a toast |
 | SYN-033 | P3 | Open | Jobs | The attached JD can't be opened from the job page |
 | SYN-034 | P3 | Open | Pipeline | Scheduling or completing an interview doesn't move the candidate's stage |
 | SYN-035 | P3 | Open | Pipeline | Kanban cards and interview rows don't say which job |
@@ -717,11 +717,15 @@ artifact page, which is no longer updated.
 - **PR:** pending.
 
 ### SYN-032 · "Add N to pipeline" only shows a toast
-**P3** · Upload · UX · Status: **Open** · Found 2026-10-24
+**P3** · Upload · UX · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** Candidates are already added when uploaded; the final button just shows "2 candidates added to …" and closes, which suggests the upload wasn't saved until then.
 - **Where:** `frontend/components/(recruiter)/ResumeBatchModal.tsx:124-136`.
 - **Done when:** the button becomes "View candidates" (or "Done") and the copy matches.
+- **Fix (2026-11-30):** the button is "View candidates": it closes the dialog and opens the job's candidates tab. No message says anything was added — the candidates were added when the files were uploaded. It shows only when at least one resume was scored. For it to work from the job page itself, the job page's tab now comes from the address (`?tab=`): before, the page read it once, so a link to the candidates tab of the job already on screen changed the address and nothing else. A tab click writes the address, a reload keeps the tab, and an unknown tab name is the overview (it was a page with no tab shown).
+- **Tested:** 2 more retired wordings in `frontend/tests/labels.test.ts` ("to pipeline" and the closing "added to" message; the test of the replacements also looks for "View candidates"), 3 unit tests for `jobTab()` (`frontend/tests/job-labels.test.ts`). Live, local app in Chrome with a real upload (parsed and scored by the model, 26%): the dialog ended with "Close", "Upload more", "View candidates"; the click closed it, opened `?tab=candidates`, showed no message, and the list had 9 candidates where it had 8. On the job page: a tab click changed the address; a link to `?tab=candidates` from the Overview tab opened the candidates; a reload kept it; `?tab=bogus` showed the overview.
+- **Limits:** the dialog opened from the dashboard or the candidates page goes to the job that was picked in it. "View candidates" opens the whole list of the job, not only the resumes just uploaded.
+- **PR:** pending.
 
 ### SYN-033 · The attached JD can't be opened from the job page
 **P3** · Jobs · Gap · Status: **Open** · Found 2026-10-24

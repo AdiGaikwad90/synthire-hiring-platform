@@ -1,8 +1,9 @@
 "use client";
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { plural } from "@/lib/utils";
 import { Icon } from "@/lib/icons";
-import { Modal, Button, Badge, AIPill, Select, useToast } from "@/components/ui";
+import { Modal, Button, Badge, AIPill, Select } from "@/components/ui";
 import { Dropzone, FileRow } from "./Dropzone";
 import { useJobs } from "@/hooks/queries/useJobs";
 import { useUploadResume, useUploadProgress } from "@/hooks/queries/useCandidates";
@@ -27,7 +28,7 @@ interface ResumeBatchModalProps {
 export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
   const [files, setFiles] = React.useState<BatchFile[]>([]);
   const [job, setJob] = React.useState(jobId ?? "");
-  const toast = useToast();
+  const router = useRouter();
   const { data: jobsData, isError: jobsError, refetch: reloadJobs } = useJobs();
   const upload = useUploadResume();
   // Progress checks and the list/count refreshes live in the hook; nothing here
@@ -74,6 +75,7 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
   const sortedFiles = [...rows].sort((a, b) => (b.score || 0) - (a.score || 0));
   const highMatches = sortedFiles.filter((f) => (f.score || 0) >= 80).length;
   const mediumMatches = sortedFiles.filter((f) => (f.score || 0) >= 60 && (f.score || 0) < 80).length;
+  const doneCount = sortedFiles.filter((f) => f.status === "done").length;
   // Only files that were actually scored — a failed upload is not a low score.
   const belowThreshold = sortedFiles.filter((f) => f.score != null && f.score < 60).length;
 
@@ -101,18 +103,17 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
           <>
             <Button variant="ghost" onClick={onClose}>Close</Button>
             <Button variant="secondary" onClick={() => setFiles([])}>Upload more</Button>
-            <Button
-              variant="primary"
-              icon={<Icon.ArrowRight size={13} />}
-              onClick={() => {
-                const jobTitle = jobsData?.items.find((j) => j.id === job)?.title ?? "pipeline";
-                const addedCount = sortedFiles.filter(f => f.status === 'done').length;
-                toast({ message: `${addedCount} candidate${addedCount !== 1 ? 's' : ''} added to ${jobTitle}` });
-                onClose();
-              }}
-            >
-              Add {sortedFiles.filter(f => f.status === 'done').length} to pipeline
-            </Button>
+            {/* The candidates exist from the moment a file is accepted: this button only goes to them.
+                It used to read as if this click added them, and closed with a message saying so (SYN-032). */}
+            {doneCount > 0 && job && (
+              <Button
+                variant="primary"
+                icon={<Icon.ArrowRight size={13} />}
+                onClick={() => { onClose(); router.push(`/jobs/${job}?tab=candidates`); }}
+              >
+                View candidates
+              </Button>
+            )}
           </>
         ) : stage === "processing" ? (
           // Not "Cancel": closing stops nothing — uploads in flight finish, and
