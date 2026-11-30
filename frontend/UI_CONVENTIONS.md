@@ -96,7 +96,7 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
     ├── interviewer.ts        # interviewerLabel(): who an interview is assigned to (pure, tested)
     ├── meeting-link.ts       # meetingLink(), openMeeting() and the button's labels (pure, tested)
     ├── jd-file.ts            # jdFile(): a job's attached JD file — type, viewable or not, file name (pure, tested)
-    ├── education.ts          # educationDisplay(): one education entry — degree with its field, school, dates (pure, tested)
+    ├── education.ts          # educationDisplay(): one education entry — degree with its field, school, year (pure, tested)
     ├── insights.ts           # figures built from API data: the insight sentence (null = no card), avgDaysToHire(), aiBudgetMeter(), ratingAveragePercent(), stageBreakdown() (the stage chart's rows), latestTrendPoint() + monthLabel() (pure, tested)
     ├── email.ts              # emailTypeLabel(), emailStatus(), EMAIL_LOG_FILTERS: words for the email log (pure, tested)
     ├── paging.ts             # fetchAllPages(): loads a whole list from a paged endpoint — complete or an error (pure, tested)

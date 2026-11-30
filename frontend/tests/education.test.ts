@@ -11,8 +11,7 @@ import { ROOT, sourceFiles } from './source-files'
  * only one showed the field — and that one printed it twice when the degree
  * already named it ("M.S. Computer Science · Computer Science").
  *
- * The values below are the shapes the parser really stores (school, degree,
- * field, year), plus the older keys some rows still carry (institution, from, to).
+ * The values below are the shape the parser stores: school, degree, field, year.
  */
 describe('educationDisplay — happy path', () => {
   it('gives the degree with its field, the school, and the year', () => {
@@ -27,20 +26,14 @@ describe('educationDisplay — positive variants', () => {
     expect(educationDisplay({ degree: 'b.tech computer engineering', field: 'Computer Engineering' }).qualification).toBe('b.tech computer engineering')
   })
 
-  it('reads the older keys: institution, from and to', () => {
-    expect(educationDisplay({ institution: 'MIT', degree: 'PhD', field: 'Physics', from: '2010', to: '2015' }))
-      .toEqual({ qualification: 'PhD · Physics', school: 'MIT', dates: '2010 – 2015' })
-  })
-
-  it('prefers institution over school, and a range over a single year', () => {
-    const shown = educationDisplay({ institution: 'MIT', school: 'Other', degree: 'BA', from: '2010', year: '2014' })
-    expect(shown.school).toBe('MIT')
-    expect(shown.dates).toBe('2010')
+  it('a degree that names the field in other letters, or with punctuation around it, still names it', () => {
+    expect(educationDisplay({ degree: 'MASTER OF ARTS', field: 'Arts' }).qualification).toBe('MASTER OF ARTS')
+    expect(educationDisplay({ degree: 'B.Tech (Computer Science)', field: 'Computer Science' }).qualification).toBe('B.Tech (Computer Science)')
+    expect(educationDisplay({ degree: 'BSc, Physics', field: 'physics' }).qualification).toBe('BSc, Physics')
   })
 
   it('takes a year given as a number', () => {
     expect(educationDisplay({ degree: 'BA', year: 2023 }).dates).toBe('2023')
-    expect(educationDisplay({ degree: 'BA', from: 2019, to: 2023 }).dates).toBe('2019 – 2023')
   })
 })
 
@@ -50,8 +43,19 @@ describe('educationDisplay — boundaries', () => {
     expect(educationDisplay({ degree: 'BA' }).qualification).toBe('BA')
   })
 
-  it('an end year alone is still a date', () => {
-    expect(educationDisplay({ degree: 'BA', to: '2023' }).dates).toBe('2023')
+  // The field is "already named" only as whole words. As letters inside another
+  // word it is a different thing, and hiding it would lose the field of study.
+  it('a field that is only letters inside a word of the degree is shown', () => {
+    expect(educationDisplay({ degree: 'Bachelor of Fine Arts', field: 'Art' }).qualification).toBe('Bachelor of Fine Arts · Art')
+    expect(educationDisplay({ degree: 'Bachelor of Engineering', field: 'EE' }).qualification).toBe('Bachelor of Engineering · EE')
+    expect(educationDisplay({ degree: 'B.Sc. Physics', field: 'CS' }).qualification).toBe('B.Sc. Physics · CS')
+    expect(educationDisplay({ degree: 'MBA', field: 'BA' }).qualification).toBe('MBA · BA')
+  })
+
+  it('a field with characters that mean something in a pattern is read as text', () => {
+    expect(educationDisplay({ degree: 'B.S.', field: 'C++ (Systems)' }).qualification).toBe('B.S. · C++ (Systems)')
+    expect(educationDisplay({ degree: 'Diploma in C++ (Systems)', field: 'C++ (Systems)' }).qualification).toBe('Diploma in C++ (Systems)')
+    expect(educationDisplay({ degree: 'BA', field: '.*' }).qualification).toBe('BA · .*')
   })
 
   it('spaces around a value are dropped, and a value of spaces is nothing', () => {
@@ -75,7 +79,7 @@ describe('educationDisplay — invalid input', () => {
   })
 
   it('values that are not text or a number are ignored', () => {
-    expect(educationDisplay({ school: { name: 'MIT' }, degree: ['BA'], field: null, year: NaN, from: {}, to: false }))
+    expect(educationDisplay({ school: { name: 'MIT' }, degree: ['BA'], field: null, year: NaN }))
       .toEqual({ qualification: '', school: '', dates: '' })
   })
 })
@@ -85,9 +89,9 @@ describe('educationDisplay — invalid input', () => {
 describe('education on the screens', () => {
   // The screens are components (Tier D), so this reads their source. Each place that
   // drew an entry by hand read `.degree` itself; they all go through the helper now.
-  it('no component reads the degree of an entry itself', () => {
+  it('no component reads `.degree` itself, under any name', () => {
     for (const file of sourceFiles('components')) {
-      expect(readFileSync(file, 'utf8'), `${file} must use educationDisplay()`).not.toMatch(/\be\.degree\b/)
+      expect(readFileSync(file, 'utf8'), `${file} must use educationDisplay()`).not.toMatch(/\.degree\b/)
     }
   })
 
