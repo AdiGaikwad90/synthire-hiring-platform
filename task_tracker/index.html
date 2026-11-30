@@ -1677,6 +1677,13 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
  ],
  "changes": [
   {
+   "at": "2026-11-30T07:55:00.000Z",
+   "text": "SYN-042 after review: the deploy decision compares with what production runs (a tag the deploy moves), not with the previous push, so code from a superseded or failed run is never left undeployed.",
+   "ids": [
+    "SYN-042"
+   ]
+  },
+  {
    "at": "2026-11-30T07:45:00.000Z",
    "text": "SYN-042 in progress: a push to main that changes only documentation is checked but not deployed.",
    "ids": [

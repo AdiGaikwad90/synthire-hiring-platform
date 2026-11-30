@@ -26,11 +26,18 @@ env:
 
 jobs:
   # ── What changed ────────────────────────────────────────────────────────────
-  # A push that only changes documentation (any *.md, docs/**, task_tracker/**)
-  # is still checked by the jobs below, but it is not deployed: a backlog update
-  # used to redeploy production (SYN-042). The rule is .github/ci/needs-deploy.sh.
-  # Anything that cannot be compared — a first push, a rewritten history —
-  # deploys. If this job fails, nothing deploys and the run is red.
+  # When nothing but documentation (any *.md, docs/**, task_tracker/**) differs
+  # from what production runs, the push is still checked by the jobs below but
+  # is not deployed: a backlog update used to redeploy production (SYN-042).
+  #
+  # "What production runs" is the tag `deployed-production`, which the last
+  # production job moves when it has finished. The comparison is with that tag,
+  # NOT with the push before this one: a run that was superseded in the queue,
+  # or whose tests or deploy failed, deployed nothing, and the next push must
+  # still carry its code — even a push that only touches the backlog.
+  #
+  # No tag, or anything that cannot be compared, deploys. If this job fails,
+  # nothing deploys and the run is red. The scripts are in .github/ci/.
   changes:
     name: What changed
     runs-on: ubuntu-latest
@@ -39,18 +46,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # Every commit of the push must be here to be compared.
+          # The tag and the commit it names must be here to be compared.
           fetch-depth: 0
+          fetch-tags: true
       - name: Check the rule itself
         run: sh .github/ci/needs-deploy.test.sh
       - name: Does this push need a deploy?
         id: decide
-        env:
-          BEFORE: ${{ github.event.before }}
-          AFTER: ${{ github.sha }}
         run: |
-          paths=$(git diff --name-only "$BEFORE" "$AFTER" 2>/dev/null || true)
-          printf 'changed paths:\n%s\n' "$paths"
+          echo "production runs: $(git rev-parse -q --verify 'refs/tags/deployed-production^{commit}' || echo 'unknown — no deployed-production tag')"
+          paths=$(sh .github/ci/paths-since-deploy.sh "$GITHUB_SHA")
+          printf 'changed since then:\n%s\n' "$paths"
           deploy=$(printf '%s\n' "$paths" | sh .github/ci/needs-deploy.sh)
           echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
           echo "deploy: $deploy"
@@ -247,6 +253,10 @@ jobs:
       && needs['deploy-backend-production'].result == 'success'
     runs-on: ubuntu-latest
     environment: production
+    # Only to move the `deployed-production` tag in the last step. The deploy
+    # itself uses the Cloudflare token, not this one.
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: frontend
@@ -269,3 +279,13 @@ jobs:
 
       - name: Deploy to Pages production
         run: npx wrangler pages deploy --branch main
+
+      # Last, and only when everything above worked: this tag is what "production
+      # runs now" means to the `changes` job (SYN-042). If it cannot be moved the
+      # deploy still stands — the next push then compares with an older tag and
+      # deploys again, which is the safe direction.
+      - name: Record what production runs
+        continue-on-error: true
+        run: |
+          git tag -f deployed-production "$GITHUB_SHA"
+          git push -f origin refs/tags/deployed-production
