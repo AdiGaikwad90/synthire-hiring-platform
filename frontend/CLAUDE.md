@@ -45,6 +45,7 @@ PR** — see "Keeping these docs current" in the root `CLAUDE.md`.
   if (isPending) return <Skeleton />
   if (isError)   return <ErrorState />
   ```
+- **A list of chips is `uniqueTexts(list).map(...)`** (`@/lib/utils`) when its React key is the text: a resume that lists "SQL" twice gave two chips with one key — a console warning — and the same skill twice on screen (SYN-031). The app's icon is `app/icon.svg`.
 - Imports use the `@/` alias; UI primitives come from the `@/components/ui` barrel.
 - Every file in `components/` is `'use client'`; pages under `app/` are server components and export `runtime = "edge"` (19 pages — required by next-on-pages). The one route handler, `app/api/auth/[...path]/route.ts`, is edge too.
 - `strict: false` — don't fight `any` in existing components, but type new code properly.
@@ -86,7 +87,7 @@ PR** — see "Keeping these docs current" in the root `CLAUDE.md`.
 - **The sign-in form says how long a session lasts** (`SESSION_NOTE` in `lib/auth.ts`, built from the same number as the session cookie): 30 days after the last visit, or until sign-out. It once offered "Remember me for 30 days", a box nothing read; the sign-up form once promised a 14-day trial (SYN-083). There is no choice of session length to offer.
 - `/login` and `/signup` forward an already signed-in visitor (`useForwardSignedIn()` in `context/AuthContext.tsx`) to `postLoginPath(from)` — a path on this site, else `/dashboard`; `//host` style values are refused.
 - `middleware.ts` redirects to `/login?from=<path>` when the gate cookie is absent; matcher excludes `_next/*`, `favicon.ico`, and `api`. It also sets the security headers (CSP, framing, HSTS, nosniff) from `lib/security-headers.ts` on every page response, redirects included — `next.config.mjs` `headers()` is ignored by the Cloudflare Pages build, so headers must not live there (`UI_CONVENTIONS.md` §4b).
-- `AuthContext` verifies the session on mount via `GET /api/auth/me`.
+- `AuthContext` verifies the session on mount via `GET /api/auth/me` — but with no access token on hand it first asks the app's own origin `GET /api/auth/session` ("could a session be resumed?"). That handler (in the forwarder's file) answers `{ session: boolean }` from whether the HttpOnly refresh cookie came with the request, without calling the API. A visitor with no session is then not sent to the API at all: the 401s of `/me` and `/refresh` used to be two errors in the console of every public page (SYN-031). A "yes", or a check that fails, goes on to `/me` as before, so a browser that lost its token but kept the refresh cookie (Safari, after 7 days) is still signed back in.
 
 ---
 

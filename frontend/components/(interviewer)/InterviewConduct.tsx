@@ -9,7 +9,7 @@ import { useCandidate, useGenerateQuestions, useInterviewQuestions } from "@/hoo
 import { useJob } from "@/hooks/queries/useJobs";
 import { useParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
-import { formatDate, formatDateTime, joinPresent, plural } from "@/lib/utils";
+import { formatDate, formatDateTime, joinPresent, plural, uniqueTexts } from "@/lib/utils";
 import { employmentTypeLabel, interviewStatusLabel } from "@/lib/job-labels";
 import { notesAreUnsent, notesHint } from "@/lib/interview-notes";
 import { interviewerLabel } from "@/lib/interviewer";
@@ -318,7 +318,7 @@ function ResumeTab({ candidate, score }: { candidate: any; score: number }) {
           <div style={{ marginBottom: 16 }}>
             <div className="tiny" style={{ marginBottom: 8 }}>Skills</div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-              {candidate.technical_skills.map((s: string) => (
+              {uniqueTexts(candidate.technical_skills).map((s: string) => (
                 <span key={s} className="tsBadge tsBadge-default" style={{ fontSize: 11 }}>{s}</span>
               ))}
             </div>
@@ -429,7 +429,7 @@ function JobDescTab({ job }: { job: any }) {
           <div style={{ marginBottom: 16 }}>
             <div className="tiny" style={{ marginBottom: 8 }}>Required skills</div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-              {job.required_skills.map((s: string) => (
+              {uniqueTexts(job.required_skills).map((s: string) => (
                 <span key={s} className="tsBadge tsBadge-primary" style={{ fontSize: 11 }}>{s}</span>
               ))}
             </div>
@@ -439,7 +439,7 @@ function JobDescTab({ job }: { job: any }) {
           <div style={{ marginBottom: 16 }}>
             <div className="tiny" style={{ marginBottom: 8 }}>Nice to have</div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-              {job.nice_to_have_skills.map((s: string) => (
+              {uniqueTexts(job.nice_to_have_skills).map((s: string) => (
                 <span key={s} className="tsBadge tsBadge-default" style={{ fontSize: 11 }}>{s}</span>
               ))}
             </div>

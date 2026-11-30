@@ -929,9 +929,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "UX",
    "type": "Cosmetic",
-   "status": "open",
+   "status": "in_progress",
    "found": "2026-10-24",
-   "updated": "2026-10-24",
+   "updated": "2026-11-30",
    "problem": "A React duplicate-key warning under `InterviewerLayout` on `/interviews/:id` (source not traced yet), `/favicon.ico` 404 on every page, and the expected `/api/auth/me` 401 logged as an error on `/login`.",
    "where": "`frontend/app/(interviewer)/layout.tsx` subtree, `frontend/app/` (no favicon), `AuthContext`.",
    "done_when": "these pages load with a clean console.",
@@ -1596,6 +1596,13 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-30T06:23:00.000Z",
+   "text": "SYN-031 in progress: the app has an icon, a visitor with no session no longer gets two 401s in the console of public pages, and chips are shown once each; waiting for review.",
+   "ids": [
+    "SYN-031"
+   ]
+  },
   {
    "at": "2026-11-30T06:17:00.000Z",
    "text": "SYN-030 after review: a link the API accepted with a space in it is no longer shown as \"No meeting link\". New: SYN-088, an http:// meeting link is a dead link in emails.",

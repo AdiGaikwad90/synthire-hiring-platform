@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { POST } from '@/app/api/auth/[...path]/route'
+import { POST, GET } from '@/app/api/auth/[...path]/route'
 
 /**
  * SYN-007. The frontend (pages.dev) and the API (workers.dev) are different
@@ -153,3 +153,57 @@ describe('auth proxy — anything else is refused without calling the API', () =
     expect([...h.keys()].sort()).toEqual([])
   })
 })
+
+/**
+ * SYN-031. Every public page asked the API "who am I?" on load, and for a
+ * visitor with no session the answer — 401, then the refresh's 401 — was two
+ * errors in the console of the sign-in page. Only this handler can see the
+ * HttpOnly refresh cookie, so it answers one question without calling the API:
+ * is there a session that could be resumed at all?
+ */
+describe('auth proxy — GET /api/auth/session', () => {
+  const ask = (segments: string[], cookie?: string) =>
+    GET(new Request(`https://app.test/api/auth/${segments.join('/')}`, { headers: cookie ? { cookie } : {} }), {
+      params: Promise.resolve({ path: segments }),
+    })
+
+  it('happy path: says yes when the browser holds a refresh cookie', async () => {
+    const res = await ask(['session'], 'synthire_refresh=abc123')
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ session: true })
+  })
+
+  it('positive variant: finds the cookie among others', async () => {
+    const res = await ask(['session'], 'theme=dark; synthire_refresh=abc123; synthire_session=recruiter')
+    expect(await res.json()).toEqual({ session: true })
+  })
+
+  it('empty: says no — with 200, not 401 — when there is none', async () => {
+    const res = await ask(['session'])
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ session: false })
+  })
+
+  it('boundaries: an empty cookie value, or a cookie that only looks like it, is no session', async () => {
+    for (const cookie of ['synthire_refresh=', 'xsynthire_refresh=abc', 'synthire_refresh_old=abc', 'synthire_session=recruiter']) {
+      expect(await (await ask(['session'], cookie)).json(), cookie).toEqual({ session: false })
+    }
+  })
+
+  it('never calls the API, never echoes the cookie, and is never cached', async () => {
+    const res = await ask(['session'], 'synthire_refresh=secret-value')
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(JSON.stringify(await res.json())).not.toContain('secret-value')
+    expect(res.headers.get('Cache-Control')).toBe('no-store')
+    expect(res.headers.get('Set-Cookie')).toBeNull()
+  })
+
+  // Hostile: GET must not become a way to read anything else.
+  it.each([[['me']], [['login']], [['refresh']], [[]], [['session', 'extra']], [['SESSION']], [['..', 'session']]] as [string[]][])(
+    'error contract: %j → 404, without calling the API', async (segments) => {
+      const res = await ask(segments, 'synthire_refresh=abc')
+      expect(res.status).toBe(404)
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+})
+

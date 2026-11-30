@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { uniqueTexts } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/lib/icons";
 import { Card, Button, Badge, Slider, Input, Select, Textarea, AIPill, useToast } from "@/components/ui";
@@ -245,8 +246,8 @@ function JobForm() {
       employment_type: parsed.employment_type ? normalizeEmploymentType(parsed.employment_type) : s.employment_type,
       experience_level: parsed.experience_level ? normalizeExperienceLevel(parsed.experience_level) : s.experience_level,
       salary_range: String(parsed.salary_range ?? s.salary_range),
-      required_skills: Array.isArray(parsed.required_skills) ? (parsed.required_skills as string[]) : s.required_skills,
-      nice_to_have_skills: Array.isArray(parsed.nice_to_have_skills) ? (parsed.nice_to_have_skills as string[]) : s.nice_to_have_skills,
+      required_skills: Array.isArray(parsed.required_skills) ? uniqueTexts(parsed.required_skills) : s.required_skills,
+      nice_to_have_skills: Array.isArray(parsed.nice_to_have_skills) ? uniqueTexts(parsed.nice_to_have_skills) : s.nice_to_have_skills,
       min_years_experience: (() => {
         // null/undefined/'' means "JD didn't state a number" — keep the
         // recruiter's current value rather than coercing to 0.

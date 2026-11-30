@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT, sourceFiles } from './source-files'
-import { cn, initials, formatDate, formatDateLong, formatTime, formatDateTime, formatRelative, localDayRange, monthName, humanize, plural, joinPresent } from '@/lib/utils'
+import { cn, initials, formatDate, formatDateLong, formatTime, formatDateTime, formatRelative, localDayRange, monthName, humanize, plural, joinPresent, uniqueTexts } from '@/lib/utils'
 
 /**
  * These formatters are the fix for 11 inline `toLocaleDateString()` calls in 4
@@ -413,6 +413,37 @@ describe('joinPresent', () => {
     expect(joinPresent(['2019', '2021'], ' – ')).toBe('2019 – 2021')
     expect(joinPresent(['2019', ''], ' – ')).toBe('2019')
     expect(joinPresent([null, '2021'], ' – ')).toBe('2021')
+  })
+
+  // Error contract: N/A — it never throws.
+})
+
+/**
+ * SYN-031 — a resume that lists "SQL" twice gave two chips with the same React
+ * key (a console warning on the interview page), and the same skill twice on
+ * screen.
+ */
+describe('uniqueTexts', () => {
+  it('happy path: keeps the first of each value, in order', () => {
+    expect(uniqueTexts(['SQL', 'Python', 'SQL', 'Go'])).toEqual(['SQL', 'Python', 'Go'])
+  })
+
+  it('positive variants: the same word in another case or with spaces is the same value', () => {
+    expect(uniqueTexts(['SQL', 'sql', ' Sql '])).toEqual(['SQL'])
+    expect(uniqueTexts(['  Go ', 'Rust'])).toEqual(['Go', 'Rust'])
+  })
+
+  it('boundaries: one value, and a list with nothing repeated, come back as they are', () => {
+    expect(uniqueTexts(['Go'])).toEqual(['Go'])
+    expect(uniqueTexts(['a', 'b', 'c'])).toEqual(['a', 'b', 'c'])
+  })
+
+  it('empty and invalid input: nothing, blanks, and values that are not text are left out', () => {
+    expect(uniqueTexts([])).toEqual([])
+    expect(uniqueTexts(null)).toEqual([])
+    expect(uniqueTexts(undefined)).toEqual([])
+    expect(uniqueTexts(['', '  ', null, 42, 'Go'] as unknown as string[])).toEqual(['Go'])
+    expect(uniqueTexts('SQL' as unknown as string[])).toEqual([])
   })
 
   // Error contract: N/A — it never throws.

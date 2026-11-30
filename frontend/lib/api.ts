@@ -463,6 +463,22 @@ export const authApi = {
       method: 'POST', body: JSON.stringify({ email, password, name, company_name })
     }),
   me: () => apiFetch<StoredUser>('/api/auth/me'),
+  /**
+   * Could a session be resumed? Asked of the app's own origin, which alone can
+   * see the refresh cookie — so a visitor with no session is not sent to the
+   * API for a 401 (SYN-031). Anything but a clear "no" counts as possible: a
+   * check that fails must never sign a user out.
+   */
+  sessionPossible: async (): Promise<boolean> => {
+    try {
+      const res = await fetch('/api/auth/session', { credentials: 'include' })
+      if (!res.ok) return true
+      const body = (await res.json()) as { session?: unknown }
+      return body.session !== false
+    } catch {
+      return true
+    }
+  },
   logout: () => apiFetch<{ message: string }>('/api/auth/logout', { method: 'POST' }),
   /** What an invitation link is for. Public: the token in the link is the credential. */
   invitation: (token: string) => apiFetch<InvitationInfo>(`/api/auth/invitations/${encodeURIComponent(token)}`),

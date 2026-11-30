@@ -64,3 +64,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ pat
   }
   return new Response(upstream.body, { status: upstream.status, headers: out })
 }
+
+/**
+ * GET /api/auth/session — "could a session be resumed?" Answered here, without
+ * calling the API: only this origin can see the HttpOnly refresh cookie. A
+ * visitor with none is not asked "who are you?" at all, so a public page no
+ * longer loads with two 401s in its console (SYN-031). It says only yes or no:
+ * the cookie's value never leaves, and a "yes" proves nothing — the API still
+ * decides when the session is used.
+ */
+export async function GET(request: Request, { params }: { params: Promise<{ path: string[] }> }) {
+  const { path } = await params
+  if (path.length !== 1 || path[0] !== 'session') return refusal('Not found', 404)
+  const session = /(?:^|;\s*)synthire_refresh=[^;\s]/.test(request.headers.get('cookie') ?? '')
+  return Response.json({ session }, { headers: { 'Cache-Control': 'no-store' } })
+}

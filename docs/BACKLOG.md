@@ -95,7 +95,7 @@ artifact page, which is no longer updated.
 | SYN-028 | P3 | In progress | Scheduling | Empty "Which round?" gives no hint |
 | SYN-029 | P3 | In progress | UX | Dangling separators and singular/plural mistakes |
 | SYN-030 | P3 | In progress | Interviews | "Open Zoom" label for every meeting link |
-| SYN-031 | P3 | Open | UX | Console errors on several pages |
+| SYN-031 | P3 | In progress | UX | Console errors on several pages |
 | SYN-032 | P3 | Open | Upload | "Add N to pipeline" only shows a toast |
 | SYN-033 | P3 | Open | Jobs | The attached JD can't be opened from the job page |
 | SYN-034 | P3 | Open | Pipeline | Scheduling or completing an interview doesn't move the candidate's stage |
@@ -706,11 +706,15 @@ artifact page, which is no longer updated.
 - **PR:** [#49](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/49) — open, not merged.
 
 ### SYN-031 · Console errors on several pages
-**P3** · UX · Cosmetic · Status: **Open** · Found 2026-10-24
+**P3** · UX · Cosmetic · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** A React duplicate-key warning under `InterviewerLayout` on `/interviews/:id` (source not traced yet), `/favicon.ico` 404 on every page, and the expected `/api/auth/me` 401 logged as an error on `/login`.
 - **Where:** `frontend/app/(interviewer)/layout.tsx` subtree, `frontend/app/` (no favicon), `AuthContext`.
 - **Done when:** these pages load with a clean console.
+- **Fix (2026-11-30):** three causes, three fixes. (1) The app has an icon, `app/icon.svg` (the logo's mark), linked from every page, so nothing asks for `/favicon.ico`. (2) A visitor with no session is no longer asked "who are you?": with no access token on hand the app first asks its own origin `GET /api/auth/session`, which answers from whether the refresh cookie is there, without calling the API; only a "yes" goes on to `/api/auth/me`. The two 401s (from `/me` and from `/refresh`) are gone from the sign-in, sign-up, password and landing pages. A browser that lost its token but kept the refresh cookie is still signed back in. (3) Chips are shown once each: lists keyed by their text (a candidate's and a job's skills, a work entry's stack) could hold the same text twice — two React children with one key — and now go through `uniqueTexts()`. A parsed JD's skills are de-duplicated into the job form the same way.
+- **Tested:** 12 new tests for the session question in `frontend/tests/auth-proxy.test.ts` (yes with the cookie, no without, 200 either way, never calls the API, never echoes the cookie, never cached, every other GET path is 404); 3 in `tests/api.test.ts` (a failed check counts as "possible"); 4 for `uniqueTexts()` in `tests/utils.test.ts`; 1 that the icon exists (`tests/app-shell.test.ts`). Live, local app in Chrome: a window with no session loaded `/`, `/login`, `/signup` and `/forgot-password` with no console error, no warning and no failed request — one `GET /api/auth/session` each; `/dashboard` still went to `/login`; in the signed-in window, with the token and the gate cookie removed, `/dashboard` came back signed in (session → `/me` 401 → refresh 200 → `/me` 200); eleven signed-in pages and the interview page's tabs gave no console error or warning.
+- **Limits:** the duplicate-key warning was not reproduced — no local resume lists a skill twice; the lists that could cause it are fixed, but the report's warning was "not traced" and may have had another source. A visitor who has a stale access token and no refresh cookie still gets the two 401s once. The edit forms' own skill chips are not changed. `/favicon.ico` itself still answers 404 if asked for directly; pages no longer ask.
+- **PR:** pending.
 
 ### SYN-032 · "Add N to pipeline" only shows a toast
 **P3** · Upload · UX · Status: **Open** · Found 2026-10-24

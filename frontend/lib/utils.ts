@@ -97,6 +97,26 @@ export function joinPresent(parts: readonly (string | number | null | undefined)
     .join(separator);
 }
 
+/**
+ * The texts of a list, each once, in their first order — the same word in
+ * another case or with spaces around it counts once. For chips: a resume that
+ * lists "SQL" twice gave two chips with one React key (SYN-031). Blanks and
+ * values that are not text are left out.
+ */
+export function uniqueTexts(list: readonly unknown[] | null | undefined): string[] {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of list) {
+    const text = typeof item === "string" ? item.trim() : "";
+    const key = text.toLowerCase();
+    if (!text || seen.has(key)) continue;
+    seen.add(key);
+    out.push(text);
+  }
+  return out;
+}
+
 /** "no_show" → "No show": a stored code made readable, for a value no label map knows yet. Nothing, or not text, is "". */
 export function humanize(code: string): string {
   if (typeof code !== "string") return "";

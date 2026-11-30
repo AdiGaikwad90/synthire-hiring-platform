@@ -8,7 +8,7 @@ import { ResumeBatchModal } from "./ResumeBatchModal";
 import { Candidates } from "./Candidates";
 import { apiErrorMessage, type ApiJob } from "@/lib/api";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
-import { formatDate, joinPresent, plural } from "@/lib/utils";
+import { formatDate, joinPresent, plural, uniqueTexts } from "@/lib/utils";
 import { JOB_STATUSES, employmentTypeLabel, experienceLevelLabel, educationLabel, jobStatusLabel } from "@/lib/job-labels";
 import { ListLoadError } from "@/components/shared/ListLoadError";
 
@@ -329,7 +329,7 @@ function JobOverviewTab({ job }: { job: ApiJob }) {
           <Card padded>
             <div className="h4" style={{ marginBottom: 10 }}>Required skills</div>
             <div className="tsChips">
-              {job.required_skills.map(s => (
+              {uniqueTexts(job.required_skills).map(s => (
                 <span key={s} className="tsChip tsChip-required" style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
                   <Icon.Check size={10} stroke={3}/>{s}
                 </span>
@@ -341,7 +341,7 @@ function JobOverviewTab({ job }: { job: ApiJob }) {
           <Card padded>
             <div className="h4" style={{ marginBottom: 10 }}>Nice-to-have skills</div>
             <div className="tsChips">
-              {job.nice_to_have_skills.map(s => <span key={s} className="tsChip">{s}</span>)}
+              {uniqueTexts(job.nice_to_have_skills).map(s => <span key={s} className="tsChip">{s}</span>)}
             </div>
           </Card>
         )}

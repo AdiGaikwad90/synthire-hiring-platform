@@ -561,3 +561,39 @@ describe('apiFetch — an error answer that is not JSON (SYN-059)', () => {
     await expect(apiFetch('/api/jobs')).rejects.toBeInstanceOf(ApiError)
   })
 })
+
+/**
+ * SYN-031. A visitor with no session got two 401s in the console of every
+ * public page. Before asking the API who the visitor is, the app now asks its
+ * own origin whether a session could exist at all.
+ */
+describe('authApi.sessionPossible', () => {
+  const answer = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+  it('asks the app\'s own origin, with the cookie, and reads the answer', async () => {
+    fetchMock.mockResolvedValueOnce(answer({ session: true }))
+    expect(await authApi.sessionPossible()).toBe(true)
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(url).toBe('/api/auth/session')
+    expect(init.credentials).toBe('include')
+  })
+
+  it('no refresh cookie: no session is possible', async () => {
+    fetchMock.mockResolvedValueOnce(answer({ session: false }))
+    expect(await authApi.sessionPossible()).toBe(false)
+  })
+
+  // When the question itself fails, the app must fall back to asking the API:
+  // a broken check must never sign a user out.
+  it('error contract: a failed check counts as "possible"', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    expect(await authApi.sessionPossible()).toBe(true)
+    fetchMock.mockResolvedValueOnce(answer({ error: 'boom' }, 500))
+    expect(await authApi.sessionPossible()).toBe(true)
+    fetchMock.mockResolvedValueOnce(new Response('<html>', { status: 200 }))
+    expect(await authApi.sessionPossible()).toBe(true)
+    fetchMock.mockResolvedValueOnce(answer({ session: 'no' }))
+    expect(await authApi.sessionPossible()).toBe(true)
+  })
+})
+

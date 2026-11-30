@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { uniqueTexts } from "@/lib/utils";
 import { Icon } from "@/lib/icons";
 import { Modal, Button, AIPill } from "@/components/ui";
 import { Dropzone, FileRow } from "./Dropzone";
@@ -205,7 +206,7 @@ export function JDUploadModal({ onClose, onParsed }: JDUploadModalProps) {
                 Required skills <span style={{ color: "var(--success)" }}>· {parsed.required_skills.length} extracted</span>
               </div>
               <div className="tsChips">
-                {parsed.required_skills.map((s) => (
+                {uniqueTexts(parsed.required_skills).map((s) => (
                   <span key={s} className="tsChip tsChip-required">
                     <Icon.Check size={10} stroke={3} />
                     {s}
@@ -219,7 +220,7 @@ export function JDUploadModal({ onClose, onParsed }: JDUploadModalProps) {
             <div style={{ marginTop: 14 }}>
               <div className="tiny" style={{ marginBottom: 8 }}>Nice-to-have</div>
               <div className="tsChips">
-                {parsed.nice_to_have_skills.map((s) => (
+                {uniqueTexts(parsed.nice_to_have_skills).map((s) => (
                   <span key={s} className="tsChip">{s}</span>
                 ))}
               </div>

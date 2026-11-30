@@ -10,7 +10,7 @@ import { ScheduleModal } from "./ScheduleModal";
 import { ActivityRow } from "./Dashboard";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/components/ui";
-import { formatDate, joinPresent, plural } from "@/lib/utils";
+import { formatDate, joinPresent, plural, uniqueTexts } from "@/lib/utils";
 import { apiErrorMessage, apiFetchBlob, aiFailure } from "@/lib/api";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { candidateDisplay } from "@/lib/candidate-display";
@@ -428,7 +428,7 @@ function OverviewTab({ c, job }: { c: any; job?: ApiJob }) {
                 </div>
                 <div className="small" style={{ color: "var(--text-2)", margin: "4px 0 8px", lineHeight: 1.5 }}>{e.description}</div>
                 <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-                  {(e.stack ?? e.technologies ?? []).map((s: string) => <span key={s} className="tsChip" style={{ fontSize: 10.5 }}>{s}</span>)}
+                  {uniqueTexts(e.stack ?? e.technologies).map((s: string) => <span key={s} className="tsChip" style={{ fontSize: 10.5 }}>{s}</span>)}
                 </div>
               </div>
             </div>
@@ -561,7 +561,7 @@ function BreakdownSection({ s }: any) {
                   <div className="small mono" style={{ color: 'var(--muted)', marginBottom: 4 }}>{e.from ?? ''}{e.to ? ' – ' + e.to : ''}</div>
                   {e.description && <div className="small" style={{ color: 'var(--text-2)', lineHeight: 1.5, marginBottom: 6 }}>{e.description}</div>}
                   <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                    {(e.stack ?? e.technologies ?? []).map((t: string) => <span key={t} className="tsChip" style={{ fontSize: 10.5 }}>{t}</span>)}
+                    {uniqueTexts(e.stack ?? e.technologies).map((t: string) => <span key={t} className="tsChip" style={{ fontSize: 10.5 }}>{t}</span>)}
                   </div>
                 </div>
               ))}

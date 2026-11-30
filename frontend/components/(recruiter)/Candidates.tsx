@@ -11,7 +11,7 @@ import type { ApiJob, ApiCandidateSummary } from "@/lib/api";
 import { candidateDisplay } from "@/lib/candidate-display";
 import { FailedUploads } from "./FailedUploads";
 import { ListLoadError } from "@/components/shared/ListLoadError";
-import { formatDate, plural } from "@/lib/utils";
+import { formatDate, plural, uniqueTexts } from "@/lib/utils";
 import { STAGE_FILTER_OPTIONS, stageLabel, stageTone } from "@/lib/stages";
 import { parseAiAnalysis } from "@/lib/scoring";
 import { employmentTypeLabel, experienceLevelLabel, jobStatusLabel } from "@/lib/job-labels";
@@ -355,7 +355,7 @@ function CandidatesScoped({ jobId, hideUpload }: { jobId: string; hideUpload?: b
                   <div>
                     <div className="tiny" style={{ marginBottom: 8 }}>Required skills</div>
                     <div className="tsChips" style={{ gap: 4 }}>
-                      {job.required_skills.slice(0, 6).map(s => (
+                      {uniqueTexts(job.required_skills).slice(0, 6).map(s => (
                         <span key={s} className="tsChip" style={{ fontSize: 11 }}>{s}</span>
                       ))}
                       {job.required_skills.length > 6 && (
@@ -601,7 +601,7 @@ function CandidateCard({ c, idx, onView, onProfile, onShortlist, onReject }: any
       {c.skills.length > 0 && (
         <div className="tsCandCard-chips">
           {/* The resume's skills, as listed. Which ones the job asks for is on the candidate page (SYN-015). */}
-          {c.skills.slice(0, 4).map((s: string) => (
+          {uniqueTexts(c.skills).slice(0, 4).map((s: string) => (
             <span key={s} className="tsChip" style={{ fontSize: 10.5 }}>{s}</span>
           ))}
           {c.skills.length > 4 && <span className="tsChip" style={{ fontSize: 10.5, color: "var(--muted)" }}>+{c.skills.length - 4}</span>}
@@ -633,7 +633,7 @@ function CandidateListRow({ c, onClick }: any) {
         {c.location && <div className="small" style={{ color: "var(--muted)" }}>{c.location}</div>}
       </div>
       <div style={{ display: "flex", gap: 4 }}>
-        {c.skills.slice(0, 3).map((s: string) => <span key={s} className="tsChip" style={{ fontSize: 10 }}>{s}</span>)}
+        {uniqueTexts(c.skills).slice(0, 3).map((s: string) => <span key={s} className="tsChip" style={{ fontSize: 10 }}>{s}</span>)}
       </div>
       <div style={{ width: 140 }}>
         {c.score != null && <ScoreBar label="" value={c.score}/>}

@@ -1,7 +1,7 @@
 "use client"
 import * as React from "react"
 import { authApi } from "@/lib/api"
-import { setToken, removeToken, getStoredUser, setStoredUser, markSession, hasSession, postLoginPath } from "@/lib/auth"
+import { getToken, setToken, removeToken, getStoredUser, setStoredUser, markSession, hasSession, postLoginPath } from "@/lib/auth"
 import type { StoredUser } from "@/lib/auth"
 
 interface AuthContextValue {
@@ -25,7 +25,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const cached = getStoredUser()
     if (cached) setUser(cached)
 
-    authApi.me()
+    // With no token on hand, first ask this origin whether a session could be
+    // resumed at all. A visitor with none is not sent to the API, whose 401s
+    // were errors in the console of every public page (SYN-031).
+    const possible = getToken() ? Promise.resolve(true) : authApi.sessionPossible()
+    possible
+      .then(yes => yes ? authApi.me() : Promise.reject(new Error('No session')))
       // The session is confirmed: (re)write the route gate from the real role, so
       // it is right even if the cookie expired or was edited (SYN-007).
       .then(u => { setUser(u); setStoredUser(u); markSession(u.role) })
