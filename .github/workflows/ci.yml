@@ -26,11 +26,23 @@ env:
 
 jobs:
   # ── What changed ────────────────────────────────────────────────────────────
-  # A push that only changes documentation (any *.md, docs/**, task_tracker/**)
-  # is still checked by the jobs below, but it is not deployed: a backlog update
-  # used to redeploy production (SYN-042). The rule is .github/ci/needs-deploy.sh.
-  # Anything that cannot be compared — a first push, a rewritten history —
-  # deploys. If this job fails, nothing deploys and the run is red.
+  # When nothing but documentation (any *.md, docs/**, task_tracker/**) differs
+  # from what production runs, the push is still checked by the jobs below but
+  # is not deployed: a backlog update used to redeploy production (SYN-042).
+  #
+  # "What production runs" is the ref `refs/deploy/production`, which the last
+  # job of this workflow moves when a production deploy has finished. The
+  # comparison is with that ref, NOT with the push before this one: a run that
+  # was superseded in the queue, or whose tests or deploy failed, did not finish
+  # a deploy, and the next push must still carry its code — even a push that
+  # only touches the backlog.
+  #
+  # No such ref, or anything that cannot be compared, deploys. If this job
+  # fails, nothing deploys and the run is red. The scripts are in .github/ci/.
+  #
+  # After a deploy made by hand (`npm run deploy`, the dashboard, a rollback)
+  # the ref no longer says what production runs: delete it, and the next push
+  # deploys — `git push origin :refs/deploy/production`.
   changes:
     name: What changed
     runs-on: ubuntu-latest
@@ -39,18 +51,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # Every commit of the push must be here to be compared.
+          # The commit that production runs must be here to be compared.
           fetch-depth: 0
       - name: Check the rule itself
         run: sh .github/ci/needs-deploy.test.sh
       - name: Does this push need a deploy?
         id: decide
-        env:
-          BEFORE: ${{ github.event.before }}
-          AFTER: ${{ github.sha }}
         run: |
-          paths=$(git diff --name-only "$BEFORE" "$AFTER" 2>/dev/null || true)
-          printf 'changed paths:\n%s\n' "$paths"
+          # A ref of its own is not fetched with the branches; absent before the first deploy.
+          git fetch -q origin '+refs/deploy/production:refs/deploy/production' || true
+          echo "production runs: $(git rev-parse -q --verify 'refs/deploy/production^{commit}' || echo 'unknown — no refs/deploy/production')"
+          paths=$(sh .github/ci/paths-since-deploy.sh "$GITHUB_SHA")
+          printf 'changed since then:\n%s\n' "$paths"
           deploy=$(printf '%s\n' "$paths" | sh .github/ci/needs-deploy.sh)
           echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
           echo "deploy: $deploy"
@@ -269,3 +281,32 @@ jobs:
 
       - name: Deploy to Pages production
         run: npx wrangler pages deploy --branch main
+
+  # ── Record what production runs ─────────────────────────────────────────────
+  # Last, and only when the whole production deploy worked: this ref is what
+  # "production runs now" means to the `changes` job (SYN-042).
+  #
+  # A job of its own, with nothing in it but a checkout and a push: it is the
+  # only job whose token can write to the repository, and no dependency's code
+  # runs beside that token.
+  #
+  # If the ref cannot be moved the deploy still stands and the run stays green
+  # (continue-on-error) — the next push then compares with an older ref and
+  # deploys again, which is the safe direction.
+  record-production-deploy:
+    name: Record what production runs
+    needs: [deploy-frontend-production]
+    # always(): the skipped staging jobs are ancestors here too (see above).
+    if: >-
+      always()
+      && github.ref == 'refs/heads/main'
+      && github.event_name == 'push'
+      && needs['deploy-frontend-production'].result == 'success'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Move refs/deploy/production to this commit
+        run: git push -f origin "${GITHUB_SHA}:refs/deploy/production"
