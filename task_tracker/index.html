@@ -1673,9 +1673,33 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "done_when": "On a phone the form is whole and usable on every account page.",
    "pr": "",
    "source": "Found in the live check of SYN-040"
+  },
+  {
+   "id": "SYN-094",
+   "num": 94,
+   "title": "Pull request checks never run the Cloudflare Pages build",
+   "priority": "P2",
+   "area": "Deploy",
+   "type": "Gap",
+   "status": "open",
+   "found": "2026-11-30",
+   "updated": "2026-11-30",
+   "problem": "The build that production uses (`npm run build:cf`) runs only in the deploy job, after the merge. A change that it refuses passes every pull request check, then stops the production frontend deploy and leaves production with the new API and an older frontend.",
+   "where": "`.github/workflows/ci.yml` (job `frontend` has no build step)",
+   "done_when": "A pull request whose frontend does not build for Cloudflare Pages fails its checks before it can be merged.",
+   "pr": "",
+   "source": "Found when the production deploy of PRs #12 to #60 failed"
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-30T10:39:00.000Z",
+   "text": "PRs #12 to #60 are merged. The last production deploy stopped at the frontend build: the Pages build refuses the route Next makes of app/icon.svg (SYN-031). The icon is now public/icon.svg. New: SYN-094, pull request checks never run that build.",
+   "ids": [
+    "SYN-031",
+    "SYN-094"
+   ]
+  },
   {
    "at": "2026-11-30T08:09:00.000Z",
    "text": "SYN-042 after a second review: the record of what production runs is a ref of its own (not a tag), moved by a job that runs nothing else with its write token.",

@@ -45,7 +45,7 @@ PR** — see "Keeping these docs current" in the root `CLAUDE.md`.
   if (isPending) return <Skeleton />
   if (isError)   return <ErrorState />
   ```
-- **A list of chips is `uniqueTexts(list).map(...)`** (`@/lib/utils`) when its React key is the text: a resume that lists "SQL" twice gave two chips with one key — a console warning — and the same skill twice on screen (SYN-031). The app's icon is `app/icon.svg`.
+- **A list of chips is `uniqueTexts(list).map(...)`** (`@/lib/utils`) when its React key is the text: a resume that lists "SQL" twice gave two chips with one key — a console warning — and the same skill twice on screen (SYN-031). The app's icon is `public/icon.svg`, linked by the root layout's `metadata.icons` — never `app/icon.*`, which Next turns into a route that the Cloudflare Pages build refuses (it stopped a production deploy).
 - Imports use the `@/` alias; UI primitives come from the `@/components/ui` barrel.
 - Every file in `components/` is `'use client'`; pages under `app/` are server components and export `runtime = "edge"` (19 pages — required by next-on-pages). The one route handler, `app/api/auth/[...path]/route.ts`, is edge too.
 - `strict: false` — don't fight `any` in existing components, but type new code properly.

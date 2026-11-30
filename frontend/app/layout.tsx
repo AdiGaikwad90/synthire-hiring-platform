@@ -7,6 +7,8 @@ import { TweaksPanel } from "@/components/shared/TweaksPanel";
 export const metadata: Metadata = {
   title: "Synthire — Applicant Tracking",
   description: "AI-powered ATS for high-volume hiring",
+  // A file in public/, not app/icon.svg: the Pages build refuses the route Next makes of that (SYN-031).
+  icons: { icon: "/icon.svg" },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
