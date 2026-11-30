@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { joinPresent } from "@/lib/utils";
 import { Icon } from "@/lib/icons";
 import { Badge, Button, Input, Modal, Select, Textarea, Toggle, useToast } from "@/components/ui";
 import { useInterviewTypes, useCreateInterviewType, useUpdateInterviewType, useDeleteInterviewType } from "@/hooks/queries/useSettings";
@@ -87,7 +88,7 @@ function Settings() {
                         <span style={{ fontWeight: 500, fontSize: 14.5 }}>{r.name}</span>
                         {r.required ? <Badge variant="success">Required</Badge> : <Badge variant="neutral">Optional</Badge>}
                       </div>
-                      <div className="small" style={{ color: "var(--muted)" }}>{r.duration_minutes} min · {r.description ?? ''}</div>
+                      <div className="small" style={{ color: "var(--muted)" }}>{joinPresent([`${r.duration_minutes} min`, r.description])}</div>
                     </div>
                     <div className="tsRound-actions">
                       <button className="tsIconBtn" onClick={() => move(r.id, -1)} disabled={i === 0} title="Move up"><Icon.ArrowUp size={13}/></button>

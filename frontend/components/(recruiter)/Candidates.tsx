@@ -11,7 +11,7 @@ import type { ApiJob, ApiCandidateSummary } from "@/lib/api";
 import { candidateDisplay } from "@/lib/candidate-display";
 import { FailedUploads } from "./FailedUploads";
 import { ListLoadError } from "@/components/shared/ListLoadError";
-import { formatDate } from "@/lib/utils";
+import { formatDate, plural } from "@/lib/utils";
 import { STAGE_FILTER_OPTIONS, stageLabel, stageTone } from "@/lib/stages";
 import { parseAiAnalysis } from "@/lib/scoring";
 import { employmentTypeLabel, experienceLevelLabel, jobStatusLabel } from "@/lib/job-labels";
@@ -70,7 +70,7 @@ function CandidatesGlobal() {
         <div className="tsPage-headMain">
           <div className="h1">Candidates</div>
           <div className="small" style={{ color: "var(--muted)" }}>
-            {jobs.reduce((sum, j) => sum + (j.candidate_count ?? 0), 0)} candidates across {jobs.length} jobs
+            {plural(jobs.reduce((sum, j) => sum + (j.candidate_count ?? 0), 0), "candidate")} across {plural(jobs.length, "job")}
           </div>
         </div>
         <div className="tsPage-actions">
@@ -163,7 +163,7 @@ function JobCandidateSection({ job, search, stageFilter, onUpload, onViewJob }: 
         {job.department && <span className="small" style={{ color: "var(--muted)" }}>{job.department}</span>}
         <span className="small" style={{ color: "var(--muted)" }}>·</span>
         {/* No count until the list is in: "0 candidates" beside a list that failed to load would be false. */}
-        <span className="small" style={{ color: "var(--muted)" }}>{data ? `${candidates.length} candidate${candidates.length !== 1 ? "s" : ""}` : isError ? "Not loaded" : "…"}</span>
+        <span className="small" style={{ color: "var(--muted)" }}>{data ? plural(candidates.length, "candidate") : isError ? "Not loaded" : "…"}</span>
         <div style={{ flex: 1 }}/>
         <button className="tsLink small" onClick={onViewJob}>View all →</button>
         <Button variant="secondary" icon={<Icon.Upload size={13}/>} size="sm" onClick={onUpload}>

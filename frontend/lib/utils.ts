@@ -74,6 +74,29 @@ export function formatDateTime(d: Date | string | null | undefined): string {
     : EMPTY;
 }
 
+/**
+ * "1 candidate", "3 candidates", "0 candidates" — a count with its noun. Give
+ * the plural when it is not the noun plus "s". A count that is not a number is 0.
+ * Counts used to be printed with a fixed plural: "1 applicants" (SYN-029).
+ */
+export function plural(count: number, one: string, many: string = `${one}s`): string {
+  const n = typeof count === "number" && Number.isFinite(count) ? count : 0;
+  return `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+}
+
+/**
+ * The values that are there, joined by " · " — none before the first, none
+ * after the last, none for a value that is missing or blank. A separator used
+ * to be printed regardless: "30 min ·", "· Seattle, WA" (SYN-029). Empty when
+ * nothing is there, so the caller can leave the line out.
+ */
+export function joinPresent(parts: readonly (string | number | null | undefined)[], separator = " · "): string {
+  return parts
+    .map((part) => (typeof part === "number" ? String(part) : typeof part === "string" ? part.trim() : ""))
+    .filter((part) => part !== "")
+    .join(separator);
+}
+
 /** "no_show" → "No show": a stored code made readable, for a value no label map knows yet. Nothing, or not text, is "". */
 export function humanize(code: string): string {
   if (typeof code !== "string") return "";

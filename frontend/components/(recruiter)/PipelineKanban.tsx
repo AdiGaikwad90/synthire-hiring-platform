@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { plural } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/lib/icons";
 import { Avatar, Button, ScorePill, SearchInput, Select } from "@/components/ui";
@@ -97,7 +98,7 @@ function Pipeline() {
             {selectedJobTitle ? `${selectedJobTitle} · Pipeline` : "Pipeline"}
           </div>
           <div className="small" style={{ color: "var(--muted)" }}>
-            {candidateData ? `${totalVisible} candidate${totalVisible !== 1 ? "s" : ""}` : isError ? "Not loaded" : "…"} · drag cards between stages
+            {candidateData ? plural(totalVisible, "candidate") : isError ? "Not loaded" : "…"} · drag cards between stages
           </div>
         </div>
         <div style={{ flex: 1 }}/>

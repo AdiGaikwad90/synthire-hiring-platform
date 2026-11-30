@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT, sourceFiles } from './source-files'
-import { cn, initials, formatDate, formatDateLong, formatTime, formatDateTime, formatRelative, localDayRange, monthName, humanize } from '@/lib/utils'
+import { cn, initials, formatDate, formatDateLong, formatTime, formatDateTime, formatRelative, localDayRange, monthName, humanize, plural, joinPresent } from '@/lib/utils'
 
 /**
  * These formatters are the fix for 11 inline `toLocaleDateString()` calls in 4
@@ -346,6 +346,61 @@ describe('components format dates through @/lib/utils', () => {
       '// never write d.toLocaleDateString() in a component',
       '{/* d.toLocaleDateString() follows the browser */}',
     ]) expect(BARE_DATE.test(line) && !isComment(line), line).toBe(false)
+  })
+})
+
+/**
+ * SYN-029 — "1 applicants", "1 ITEMS", "1 candidates across 1 jobs": counts
+ * with a fixed plural; and "30 min ·", "· Seattle, WA": a separator printed
+ * whether or not there was something on each side of it.
+ */
+describe('plural', () => {
+  it('happy path: a count with its noun', () => {
+    expect(plural(3, 'candidate')).toBe('3 candidates')
+  })
+
+  it('boundaries: exactly one is singular; none is plural', () => {
+    expect(plural(1, 'candidate')).toBe('1 candidate')
+    expect(plural(0, 'candidate')).toBe('0 candidates')
+    expect(plural(2, 'candidate')).toBe('2 candidates')
+  })
+
+  it('positive variants: a plural that is not "+s", and a large count', () => {
+    expect(plural(2, 'match', 'matches')).toBe('2 matches')
+    expect(plural(1, 'match', 'matches')).toBe('1 match')
+    expect(plural(1200, 'resume')).toBe('1,200 resumes')
+  })
+
+  it('invalid input: a count that is not a number is none', () => {
+    for (const bad of [NaN, null, undefined, 'x']) expect(plural(bad as number, 'job'), String(bad)).toBe('0 jobs')
+  })
+})
+
+describe('joinPresent', () => {
+  it('happy path: the values that are there, with the separator between them only', () => {
+    expect(joinPresent(['Data Platform', 'Remote', 'Full-time'])).toBe('Data Platform · Remote · Full-time')
+  })
+
+  it('a missing value leaves no separator behind, at either end or in the middle', () => {
+    expect(joinPresent([null, 'Seattle, WA'])).toBe('Seattle, WA')
+    expect(joinPresent(['30 min', ''])).toBe('30 min')
+    expect(joinPresent(['Data Platform', undefined, '  ', 'Remote'])).toBe('Data Platform · Remote')
+  })
+
+  it('positive variants: one value, numbers, another separator, values tidied', () => {
+    expect(joinPresent(['Remote'])).toBe('Remote')
+    expect(joinPresent([2019, 'MIT'])).toBe('2019 · MIT')
+    expect(joinPresent(['a', 'b'], ', ')).toBe('a, b')
+    expect(joinPresent(['  Remote  ', 'Full-time'])).toBe('Remote · Full-time')
+  })
+
+  it('empty: nothing present is an empty string — the caller leaves the line out', () => {
+    expect(joinPresent([])).toBe('')
+    expect(joinPresent([null, undefined, '', false as unknown as string])).toBe('')
+  })
+
+  it('a zero is a value', () => {
+    expect(joinPresent([0, 'years'])).toBe('0 · years')
   })
 })
 

@@ -8,7 +8,7 @@ import { useInterviews } from "@/hooks/queries/useInterviews";
 import { useCandidates } from "@/hooks/queries/useCandidates";
 import { candidateDisplay } from "@/lib/candidate-display";
 import { ResumeBatchModal } from "./ResumeBatchModal";
-import { formatDateLong, formatDateTime, formatRelative, formatTime, localDayRange } from "@/lib/utils";
+import { formatDateLong, formatDateTime, formatRelative, formatTime, localDayRange, plural } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { STRONG_SCORE, strongUnreviewedInsight, avgDaysToHire, stageBreakdown, monthLabel, type StageRow } from "@/lib/insights";
 import { stageEvent, stageLabel } from "@/lib/stages";
@@ -37,7 +37,6 @@ function Dashboard() {
   const firstName = user?.name?.trim().split(/\s+/)[0];
   const interviewsToday = interviewsData?.pagination?.total;
   const newCandidates = funnelData ? (funnelData.find(f => f.status === "new")?.count ?? 0) : undefined;
-  const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
   // The funnel and time-to-hire are all-time figures; nothing here is per period (SYN-012).
   const funnelTotal = funnelData?.reduce((sum, f) => sum + f.count, 0);

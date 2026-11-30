@@ -10,7 +10,7 @@ import { ScheduleModal } from "./ScheduleModal";
 import { ActivityRow } from "./Dashboard";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/components/ui";
-import { formatDate } from "@/lib/utils";
+import { formatDate, joinPresent, plural } from "@/lib/utils";
 import { apiErrorMessage, apiFetchBlob, aiFailure } from "@/lib/api";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { candidateDisplay } from "@/lib/candidate-display";
@@ -127,7 +127,7 @@ function CandidateDetail({ candidateId }: { candidateId?: string }) {
               </div>
             ) : (
               <div className="small" style={{ color: "var(--muted)" }}>
-                {[c.title, c.location].filter(Boolean).join(" · ")}{c.email && <> · <span className="mono">{c.email}</span></>}
+                {joinPresent([c.title, c.location])}{c.email && <>{joinPresent([c.title, c.location]) && " · "}<span className="mono">{c.email}</span></>}
               </div>
             )}
             {appliedJob && (
@@ -254,7 +254,7 @@ const ResumePreview = ({ c }: any) => (
   <div className="tsResume-doc">
     <div className="tsResume-name">{c.name}</div>
     <div className="tsResume-contact">
-      <span>{c.email}</span>{c.location && <span>· {c.location}</span>}
+      <span>{joinPresent([c.email, c.location])}</span>
     </div>
     {c.ai_analysis && (
       <div className="tsResume-section">
@@ -422,7 +422,7 @@ function OverviewTab({ c, job }: { c: any; job?: ApiJob }) {
               <div className="tsXp-dot"/>
               <div style={{ flex: 1 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-                  <div style={{ fontWeight: 500 }}>{e.role} <span style={{ color: "var(--muted)", fontWeight: 400 }}>· {e.company}</span></div>
+                  <div style={{ fontWeight: 500 }}>{e.role}{e.company && <span style={{ color: "var(--muted)", fontWeight: 400 }}>{e.role ? " · " : ""}{e.company}</span>}</div>
                   <div className="mono small" style={{ color: "var(--muted)" }}>{e.from} – {e.to}</div>
                 </div>
                 <div className="small" style={{ color: "var(--text-2)", margin: "4px 0 8px", lineHeight: 1.5 }}>{e.description}</div>
@@ -444,7 +444,7 @@ function OverviewTab({ c, job }: { c: any; job?: ApiJob }) {
               <Icon.Book size={20} style={{ color: "var(--primary-3)" }}/>
               <div>
                 <div style={{ fontWeight: 500, fontSize: 13.5 }}>{e.degree}</div>
-                <div className="small" style={{ color: "var(--muted)" }}>{e.institution ?? e.school ?? ''} · <span className="mono">{e.from ? `${e.from}${e.to ? ' – ' + e.to : ''}` : (e.year ?? '')}</span></div>
+                <div className="small" style={{ color: "var(--muted)" }}>{joinPresent([e.institution ?? e.school, e.from ? `${e.from}${e.to ? ' – ' + e.to : ''}` : e.year])}</div>
               </div>
             </div>
           ))}
@@ -506,7 +506,7 @@ function BreakdownSection({ s }: any) {
         <Icon.ChevronDown size={14} style={{ transform: open ? "" : "rotate(-90deg)", transition: "transform 0.18s" }}/>
         <div className="tsBreakdown-icon">{s.icon}</div>
         <span style={{ flex: 1, fontWeight: 500 }}>{s.title}</span>
-        <span className="tiny mono" style={{ color: "var(--muted)" }}>{s.count} items</span>
+        <span className="tiny mono" style={{ color: "var(--muted)" }}>{plural(s.count, "item")}</span>
       </button>
       {open && (
         <div className="tsBreakdown-body">
@@ -556,7 +556,7 @@ function BreakdownSection({ s }: any) {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '4px 0' }}>
               {s.experience.map((e: any, i: number) => (
                 <div key={i} style={{ borderLeft: '2px solid var(--border)', paddingLeft: 14 }}>
-                  <div style={{ fontWeight: 500, fontSize: 13 }}>{e.role} <span style={{ color: 'var(--muted)', fontWeight: 400 }}>· {e.company}</span></div>
+                  <div style={{ fontWeight: 500, fontSize: 13 }}>{e.role}{e.company && <span style={{ color: 'var(--muted)', fontWeight: 400 }}>{e.role ? " · " : ""}{e.company}</span>}</div>
                   <div className="small mono" style={{ color: 'var(--muted)', marginBottom: 4 }}>{e.from ?? ''}{e.to ? ' – ' + e.to : ''}</div>
                   {e.description && <div className="small" style={{ color: 'var(--text-2)', lineHeight: 1.5, marginBottom: 6 }}>{e.description}</div>}
                   <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
@@ -572,8 +572,8 @@ function BreakdownSection({ s }: any) {
                 <div key={i} style={{ display: 'flex', gap: 12, padding: '10px 14px', background: 'var(--surface-2)', borderRadius: 8 }}>
                   <Icon.Book size={18} style={{ color: 'var(--primary-3)', flexShrink: 0, marginTop: 2 }}/>
                   <div>
-                    <div style={{ fontWeight: 500, fontSize: 13 }}>{e.degree}{e.field ? ` · ${e.field}` : ''}</div>
-                    <div className="small" style={{ color: 'var(--muted)' }}>{e.institution ?? e.school ?? ''}{(e.from || e.year) ? ` · ${e.from ?? e.year ?? ''}${e.to ? ' – ' + e.to : ''}` : ''}</div>
+                    <div style={{ fontWeight: 500, fontSize: 13 }}>{joinPresent([e.degree, e.field])}</div>
+                    <div className="small" style={{ color: 'var(--muted)' }}>{joinPresent([e.institution ?? e.school, (e.from || e.year) ? `${e.from ?? e.year}${e.to ? ' – ' + e.to : ''}` : null])}</div>
                   </div>
                 </div>
               ))}

@@ -93,7 +93,7 @@ artifact page, which is no longer updated.
 | SYN-026 | P3 | In progress | UX | Some dates bypass the shared date formatters |
 | SYN-027 | P3 | Done | Scheduling | Scheduler allows dates in the past |
 | SYN-028 | P3 | In progress | Scheduling | Empty "Which round?" gives no hint |
-| SYN-029 | P3 | Open | UX | Dangling separators and singular/plural mistakes |
+| SYN-029 | P3 | In progress | UX | Dangling separators and singular/plural mistakes |
 | SYN-030 | P3 | Open | Interviews | "Open Zoom" label for every meeting link |
 | SYN-031 | P3 | Open | UX | Console errors on several pages |
 | SYN-032 | P3 | Open | Upload | "Add N to pipeline" only shows a toast |
@@ -682,11 +682,15 @@ artifact page, which is no longer updated.
 - **PR:** [#42](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/42) — open, not merged.
 
 ### SYN-029 · Dangling separators and singular/plural mistakes
-**P3** · UX · Cosmetic · Status: **Open** · Found 2026-10-24
+**P3** · UX · Cosmetic · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** "· Seattle, WA" (candidate header with no title), "Data Platform · ·" (job group header on /candidates), "30 min ·" (round with no interviewer role), "1 applicants", "1 ITEMS"; "8 positions open" also counts paused and closed jobs.
 - **Where:** `CandidateDetail.tsx` header, `Candidates.tsx` group header, `Settings.tsx` round row, `Jobs.tsx`.
 - **Done when:** separators render only between present values, counts pluralise, and "open" counts only active jobs.
+- **Fix (2026-11-30):** two helpers in `frontend/lib/utils.ts`: `plural(n, "candidate")` ("1 candidate", "3 candidates") and `joinPresent([...])`, which joins only the values that are there. Counts: the job list and job card ("1 candidate"), the candidates page ("39 candidates across 9 jobs" and each job group), the resume breakdown ("1 item"), the pipeline board, the interviewer's greeting ("2 awaiting feedback", not "2 pending feedbacks"). "N open positions" counts active jobs only, and shows nothing until the list is loaded. Separators: the round row in Settings ("30 min" with no description), the candidate header and contact line, work history (role with no company), education (no institution, or no dates), the job card.
+- **Tested:** 9 unit tests in `frontend/tests/utils.test.ts` for `plural()` and `joinPresent()` (all failed before: the functions did not exist): one is singular and none is plural, a plural that is not "+s", a count that is not a number, a missing value at either end or in the middle, nothing present, a zero is a value. Live, local app in Chrome: Jobs "9 open positions" (9 active of 9, as the API), the word "candidate" under a count of 1 and "candidates" otherwise; Candidates "39 candidates across 9 jobs" and "1 candidate" on one group; the candidate page "Leeds, UK · <address>" with no leading separator, "1 ITEM" in the resume breakdown; Settings rounds "30 min" with no trailing separator.
+- **Limits:** the job list and card now say "candidates" where they said "applicants". No local job is paused or closed, so "open" counting only active jobs was seen with every job active. Other screens that build a count by hand and get it right (the upload dialog's message) are left as they are.
+- **PR:** pending.
 
 ### SYN-030 · "Open Zoom" label for every meeting link
 **P3** · Interviews · Cosmetic · Status: **Open** · Found 2026-10-24

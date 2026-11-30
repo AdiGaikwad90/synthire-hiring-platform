@@ -897,9 +897,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "UX",
    "type": "Cosmetic",
-   "status": "open",
+   "status": "in_progress",
    "found": "2026-10-24",
-   "updated": "2026-10-24",
+   "updated": "2026-11-30",
    "problem": "\"· Seattle, WA\" (candidate header with no title), \"Data Platform · ·\" (job group header on /candidates), \"30 min ·\" (round with no interviewer role), \"1 applicants\", \"1 ITEMS\"; \"8 positions open\" also counts paused and closed jobs.",
    "where": "`CandidateDetail.tsx` header, `Candidates.tsx` group header, `Settings.tsx` round row, `Jobs.tsx`.",
    "done_when": "separators render only between present values, counts pluralise, and \"open\" counts only active jobs.",
@@ -1564,6 +1564,13 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-30T06:04:00.000Z",
+   "text": "SYN-029 in progress: counts read \"1 candidate\" / \"3 candidates\", separators appear only between values that are there, and \"open positions\" counts active jobs only; waiting for review.",
+   "ids": [
+    "SYN-029"
+   ]
+  },
   {
    "at": "2026-11-30T06:00:00.000Z",
    "text": "SYN-083 after review: a test ties the 30 days on the sign-in form to the API's session length. New: SYN-086, sign-up starts a session and then tells the user to sign in.",

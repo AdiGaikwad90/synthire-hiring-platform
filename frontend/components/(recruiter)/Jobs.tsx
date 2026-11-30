@@ -8,7 +8,7 @@ import { ResumeBatchModal } from "./ResumeBatchModal";
 import { Candidates } from "./Candidates";
 import { apiErrorMessage, type ApiJob } from "@/lib/api";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
-import { formatDate } from "@/lib/utils";
+import { formatDate, joinPresent, plural } from "@/lib/utils";
 import { JOB_STATUSES, employmentTypeLabel, experienceLevelLabel, educationLabel, jobStatusLabel } from "@/lib/job-labels";
 import { ListLoadError } from "@/components/shared/ListLoadError";
 
@@ -111,7 +111,8 @@ function Jobs() {
       <div className="tsPage-head">
         <div className="tsPage-headMain">
           <div className="h1">Jobs</div>
-          <div className="small" style={{ color: "var(--muted)" }}>{data?.pagination?.total ?? 0} positions open</div>
+          {/* "Open" is the active jobs only — paused and closed ones were counted too — and nothing until the list is in (SYN-029). */}
+          <div className="small" style={{ color: "var(--muted)" }}>{data ? plural(data.items.filter(j => j.status === "active").length, "open position") : "…"}</div>
         </div>
         <div className="tsPage-actions">
           <Button variant="primary" icon={<Icon.Plus size={14}/>} onClick={() => router.push("/jobs/new")}>New job</Button>
@@ -143,7 +144,7 @@ function Jobs() {
           <div className="tsJobsTable">
             <div className="tsJobsTable-head">
               <div>Role</div><div>Department</div><div>Location</div>
-              <div style={{ textAlign: "right" }}>Applicants</div>
+              <div style={{ textAlign: "right" }}>Candidates</div>
               <div>Pipeline</div><div></div>
             </div>
             {filtered.length === 0 && (
@@ -164,7 +165,7 @@ function Jobs() {
                 <div className="small">{j.location ?? ''}</div>
                 <div style={{ textAlign: "right" }}>
                   <div className="mono" style={{ fontWeight: 600 }}>{j.candidate_count ?? '—'}</div>
-                  <div className="small">applicants</div>
+                  <div className="small">{j.candidate_count === 1 ? "candidate" : "candidates"}</div>
                 </div>
                 <div>
                   <div style={{ height: 6, background: "var(--surface-3)", borderRadius: 999, width: 120, overflow: "hidden" }}>
@@ -412,13 +413,12 @@ const JobCard = ({ job, onClick, onEdit, onStatusChange }: { job: ApiJob; onClic
     </div>
     <div className="h3" style={{ marginBottom: 4 }}>{job.title}</div>
     <div className="small" style={{ color: "var(--muted)", marginBottom: 14 }}>
-      {[job.department, job.location].filter(Boolean).join(" · ")}
-      {job.salary_range && ` · ${job.salary_range}`}
+      {joinPresent([job.department, job.location, job.salary_range])}
     </div>
     <div style={{ display: "flex", gap: 18, marginBottom: 14 }}>
       <div>
         <div className="mono" style={{ fontSize: 18, fontWeight: 600 }}>{job.candidate_count ?? 0}</div>
-        <div className="tiny">Applicants</div>
+        <div className="tiny">{job.candidate_count === 1 ? "Candidate" : "Candidates"}</div>
       </div>
     </div>
     <div className="small" style={{ marginTop: 12, color: "var(--muted)" }}>

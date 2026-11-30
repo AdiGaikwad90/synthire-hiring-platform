@@ -5,7 +5,7 @@ import { Icon } from "@/lib/icons";
 import { Card, Button, Badge, Avatar } from "@/components/ui";
 import { useAllInterviews } from "@/hooks/queries/useInterviews";
 import { useAuth } from "@/context/AuthContext";
-import { formatDate, formatDateLong, formatDateTime, formatTime } from "@/lib/utils";
+import { formatDate, formatDateLong, formatDateTime, formatTime, plural } from "@/lib/utils";
 import { interviewStatusLabel } from "@/lib/job-labels";
 import { ListLoadError } from "@/components/shared/ListLoadError";
 
@@ -50,7 +50,7 @@ function Interviewer() {
       <div className="tsIvr-head">
         <div>
           <div className="h1">Your interviews</div>
-          <div className="small" style={{ color: "var(--muted)" }}>{greeting}, {firstName}. You have <b style={{ color: "var(--text)" }}>{todayInterviews.length} interview{todayInterviews.length === 1 ? '' : 's'}</b> today and <b style={{ color: "var(--text)" }}>{pendingFeedback.length} pending</b> feedback{pendingFeedback.length === 1 ? '' : 's'}.</div>
+          <div className="small" style={{ color: "var(--muted)" }}>{greeting}, {firstName}. You have <b style={{ color: "var(--text)" }}>{plural(todayInterviews.length, "interview")}</b> today and <b style={{ color: "var(--text)" }}>{pendingFeedback.length}</b> awaiting feedback.</div>
         </div>
         <div className="tsIvr-cal">
           <Icon.Calendar size={14}/>
