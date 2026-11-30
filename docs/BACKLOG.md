@@ -101,7 +101,7 @@ artifact page, which is no longer updated.
 | SYN-034 | P3 | In progress | Pipeline | Scheduling or completing an interview doesn't move the candidate's stage |
 | SYN-035 | P3 | In progress | Pipeline | Kanban cards and interview rows don't say which job |
 | SYN-036 | P3 | In progress | Candidates | Education field of study is hidden on two candidate views |
-| SYN-037 | P3 | In progress | Settings | Four of six Settings tabs are "coming soon" |
+| SYN-037 | P3 | In progress | Settings | Four Settings tabs are "coming soon" |
 | SYN-038 | P3 | Open | Email | Email footers say "© 2025" |
 | SYN-039 | P3 | Open | Chore | Remove 11 stale agent worktrees |
 | SYN-040 | P3 | Open | Auth | Login page illustration uses a made-up candidate |
@@ -776,16 +776,16 @@ artifact page, which is no longer updated.
 - **Limits:** "already says it" is a test of whole words in any case: "BSc CS" with the field "Computer Science" shows both. The screens used to read three more keys (`institution`, `from`, `to`); the parser has never stored them, so the function does not. The interview room shows the parsed resume only for a Word resume or when the PDF cannot be loaded — seen there by making the PDF request fail. Stored data is not changed.
 - **PR:** [#55](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/55) — open, not merged.
 
-### SYN-037 · Four of six Settings tabs are "coming soon"
+### SYN-037 · Four Settings tabs are "coming soon"
 **P3** · Settings · Gap · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** Profile, Email templates, Integrations and Billing each say "This section is coming soon." (Team members was built with SYN-003.)
 - **Where:** `frontend/components/(recruiter)/Settings.tsx`.
 - **Done when:** each tab is built or hidden.
 - **Source:** production-readiness B4 (placeholder copy fixed, tabs not built), B8 (no way to change name, email or password).
-- **Fix (2026-11-30):** the four tabs with nothing behind them are out of the menu, and so is the page they opened. Settings has three tabs, each with a page: Team members, Email activity, Interview rounds. None of the four was built here: a password is already changed by the emailed reset link (SYN-045); changing a name or an address is SYN-091; templates, integrations and billing have no item — nothing in the product needs them yet.
-- **Tested:** 3 source tests (`frontend/tests/labels.test.ts`): every tab in the menu has a page rendered for it, the placeholder page is gone, and the "coming soon" wording is retired. Live, local app in Chrome: the menu showed the three tabs, and each opened its page.
-- **Limits:** this hides the tabs; it builds none of them. A tab added to the menu without a page fails the test, but the test reads the source — it does not know whether the page is useful.
+- **Fix (2026-11-30):** the four tabs with nothing behind them are out of the menu (it had seven), and so is the page they opened. Settings has three tabs, each with a page: Team members, Email activity, Interview rounds. The top bar's menu offers "Settings" only to a recruiter or an admin: an interviewer is sent away from that page, so for them the item led nowhere. None of the four tabs was built here: a password is changed by the emailed reset link, from the login page (SYN-045); changing a name or an address is SYN-091; templates, integrations and billing have no item — nothing in the product needs them yet.
+- **Tested:** 4 source tests (`frontend/tests/labels.test.ts`): every tab in the menu has a page rendered for it, the placeholder page is gone, the "coming soon" wording is retired, and the top bar's Settings item sits behind the role check. Live, local app in Chrome: the menu showed the three tabs and each opened its page; the top bar's menu read "Settings", "Sign out" for a recruiter and only "Sign out" when the page was told the user is an interviewer.
+- **Limits:** this hides the tabs; it builds none of them. The tests read the source: a tab whose page is commented out, or written in a way the test does not expect, is judged wrongly, and the test does not know whether a page is useful. A signed-in user has no path to change a password without signing out first. "Source tracking coming soon" on the analytics page is SYN-041; the Google and LinkedIn buttons are SYN-054.
 - **PR:** pending.
 
 ### SYN-038 · Email footers say "© 2025"

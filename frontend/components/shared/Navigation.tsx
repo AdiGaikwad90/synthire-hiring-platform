@@ -30,6 +30,9 @@ export function Navigation({ onSearchClick }: NavigationProps) {
   const [menuOpen, setMenuOpen] = React.useState(false);
   const menuRef = React.useRef<HTMLDivElement>(null);
   const displayName = user?.name ?? "Loading...";
+  // Settings is a recruiter's and an admin's page: the app sends an interviewer back to
+  // their own (middleware.ts), so for them the item was a link to nowhere (SYN-037).
+  const canOpenSettings = user?.role === "recruiter" || user?.role === "admin";
   const displayRole =
     user?.role === "recruiter"
       ? "Recruiter"
@@ -93,10 +96,14 @@ export function Navigation({ onSearchClick }: NavigationProps) {
                 <div style={{ fontSize: 11, color: "var(--muted)" }}>{user?.email}</div>
               </div>
               <div style={{ padding: "6px 0" }}>
-                <button onClick={() => { setMenuOpen(false); router.push('/settings'); }} style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "8px 14px", background: "none", border: "none", cursor: "pointer", color: "var(--text)", fontSize: 13 }}>
-                  <Icon.Settings size={14}/> Settings
-                </button>
-                <div style={{ margin: "4px 0", height: 1, background: "var(--border)" }}/>
+                {canOpenSettings && (
+                  <>
+                    <button onClick={() => { setMenuOpen(false); router.push('/settings'); }} style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "8px 14px", background: "none", border: "none", cursor: "pointer", color: "var(--text)", fontSize: 13 }}>
+                      <Icon.Settings size={14}/> Settings
+                    </button>
+                    <div style={{ margin: "4px 0", height: 1, background: "var(--border)" }}/>
+                  </>
+                )}
                 <button onClick={() => { setMenuOpen(false); logout(); }} style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "8px 14px", background: "none", border: "none", cursor: "pointer", color: "var(--danger)", fontSize: 13 }}>
                   <Icon.Logout size={14}/> Sign out
                 </button>

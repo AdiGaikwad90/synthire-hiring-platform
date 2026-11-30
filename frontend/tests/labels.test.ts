@@ -53,11 +53,21 @@ describe('every Settings tab has a page (SYN-037)', () => {
   it('each tab in the menu is rendered by the component', () => {
     const source = read('components/(recruiter)/Settings.tsx')
     const menu = source.slice(source.indexOf('const sections = ['), source.indexOf('];', source.indexOf('const sections = [')))
-    const ids = [...menu.matchAll(/id: "(\w+)"/g)].map((m) => m[1])
+    // Every `id:` of the menu, however it is quoted or spaced — and as many ids as menu entries.
+    const ids = [...menu.matchAll(/id:\s*["']([^"']+)["']/g)].map((m) => m[1])
     expect(ids.length).toBeGreaterThan(0)
+    expect(ids.length, 'every menu entry must have an id this test can read').toBe(menu.split('label:').length - 1)
+    const pages = source.slice(source.indexOf('return ('))
     for (const id of ids) {
-      expect(source, `the "${id}" tab must render something`).toContain(`{section === "${id}" && `)
+      expect(pages, `the "${id}" tab must render something`).toMatch(new RegExp(`section === ["']${id}["']`))
     }
+  })
+
+  // An interviewer is sent away from /settings (middleware): the item was a link to nowhere for them.
+  it('the top bar offers Settings only to a role that can open it', () => {
+    const source = read('components/shared/Navigation.tsx')
+    expect(source).toContain('const canOpenSettings = user?.role === "recruiter" || user?.role === "admin"')
+    expect(source).toMatch(/\{canOpenSettings && \(\s*<>\s*<button onClick=\{\(\) => \{ setMenuOpen\(false\); router\.push\('\/settings'\); \}\}/)
   })
 
   it('there is no page for a tab that is not there', () => {
