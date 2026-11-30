@@ -25,6 +25,36 @@ env:
   PRODUCTION_API_URL: https://synthire-backend-production.adigaikwad4321.workers.dev
 
 jobs:
+  # ── What changed ────────────────────────────────────────────────────────────
+  # A push that only changes documentation (any *.md, docs/**, task_tracker/**)
+  # is still checked by the jobs below, but it is not deployed: a backlog update
+  # used to redeploy production (SYN-042). The rule is .github/ci/needs-deploy.sh.
+  # Anything that cannot be compared — a first push, a rewritten history —
+  # deploys. If this job fails, nothing deploys and the run is red.
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    outputs:
+      deploy: ${{ steps.decide.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Every commit of the push must be here to be compared.
+          fetch-depth: 0
+      - name: Check the rule itself
+        run: sh .github/ci/needs-deploy.test.sh
+      - name: Does this push need a deploy?
+        id: decide
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          paths=$(git diff --name-only "$BEFORE" "$AFTER" 2>/dev/null || true)
+          printf 'changed paths:\n%s\n' "$paths"
+          deploy=$(printf '%s\n' "$paths" | sh .github/ci/needs-deploy.sh)
+          echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
+          echo "deploy: $deploy"
+
   # ── Tests ───────────────────────────────────────────────────────────────────
   backend:
     name: Backend — typecheck + test
@@ -74,11 +104,12 @@ jobs:
   # ── Staging ─────────────────────────────────────────────────────────────────
   deploy-backend-staging:
     name: Deploy backend → staging
-    needs: [backend, frontend]
+    needs: [changes, backend, frontend]
     if: >-
       github.ref == 'refs/heads/main'
       && github.event_name == 'push'
       && vars.DEPLOY_STAGING == 'true'
+      && needs.changes.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     environment: staging
     defaults:
@@ -155,11 +186,12 @@ jobs:
   # ── Production ──────────────────────────────────────────────────────────────
   deploy-backend-production:
     name: Deploy backend → production
-    needs: [backend, frontend, deploy-backend-staging, deploy-frontend-staging]
+    needs: [changes, backend, frontend, deploy-backend-staging, deploy-frontend-staging]
     if: >-
       always()
       && github.ref == 'refs/heads/main'
       && github.event_name == 'push'
+      && needs.changes.outputs.deploy == 'true'
       && needs.backend.result == 'success'
       && needs.frontend.result == 'success'
       && contains(fromJSON('["success","skipped"]'), needs['deploy-backend-staging'].result)

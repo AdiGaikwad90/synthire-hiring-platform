@@ -44,7 +44,7 @@ Both tsconfigs set `skipLibCheck: true`, so `typecheck` reports only your own co
 
 **CI/CD** (`.github/workflows/ci.yml`). On every push to `main`/`feature/**` and PRs to `main`: backend lint + typecheck + tests (unit *and* integration) + coverage thresholds, frontend lint + typecheck.
 
-**A push to `main` deploys automatically** — backend to Cloudflare Workers (migrations first), then the frontend to Pages. Set repository variable `DEPLOY_STAGING=true` to rehearse against staging first; unset means staging is skipped. A green run is not proof everything shipped — check the deploy jobs say `success`, not `skipped`.
+**A push to `main` deploys automatically** — backend to Cloudflare Workers (migrations first), then the frontend to Pages. The one exception: a push that changes only documentation (any `*.md` file, `docs/**`, `task_tracker/**`) is checked like any other but is not deployed (SYN-042). The rule is `.github/ci/needs-deploy.sh` (its test, `.github/ci/needs-deploy.test.sh`, runs first in the workflow's `changes` job); a push that cannot be compared with what came before it deploys. Set repository variable `DEPLOY_STAGING=true` to rehearse against staging first; unset means staging is skipped. A green run is not proof everything shipped — check the deploy jobs say `success`, not `skipped` (on a documentation-only push `skipped` is the right answer: the `changes` job's log says `deploy: false` and lists the paths).
 
 ---
 

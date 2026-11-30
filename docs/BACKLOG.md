@@ -106,7 +106,7 @@ artifact page, which is no longer updated.
 | SYN-039 | P3 | Open | Chore | Remove 11 stale agent worktrees |
 | SYN-040 | P3 | In progress | Auth | Login page illustration uses a made-up candidate |
 | SYN-041 | P3 | Open | Analytics | Analytics Sources and Round performance are not wired |
-| SYN-042 | P3 | Open | CI | Docs-only pushes to main redeploy production |
+| SYN-042 | P3 | In progress | CI | Docs-only pushes to main redeploy production |
 | SYN-048 | P3 | Open | Auth | A network error during token refresh logs the user out |
 | SYN-049 | P3 | Open | Security | Reusing an old refresh token isn't treated as theft |
 | SYN-050 | P3 | Open | Security | Signup has no rate limit |
@@ -828,11 +828,15 @@ artifact page, which is no longer updated.
 - **Source:** production-readiness C5 (the fake chart is gone; the wiring is still open).
 
 ### SYN-042 · Docs-only pushes to main redeploy production
-**P3** · CI · Chore · Status: **Open** · Found 2026-10-25
+**P3** · CI · Chore · Status: **In progress** · Found 2026-10-25
 
 - **Problem:** The workflow deploys on every push to `main` with no path filter, so a change to `docs/BACKLOG.md` or any other doc triggers a full production backend and frontend deploy. Backlog status updates therefore wait for the next code PR instead of merging on their own.
 - **Where:** `.github/workflows/ci.yml:3-7` (triggers) and the deploy jobs.
 - **Done when:** a push that only touches `*.md` / `docs/**` still runs the checks but skips the deploy jobs.
+- **Fix (2026-11-30):** the workflow has a first job, `changes`, that lists the paths of the push and asks `.github/ci/needs-deploy.sh` whether any of them is not documentation (any `*.md`, `docs/**`, `task_tracker/**` — the tracker page changes with every backlog update). The two backend deploy jobs run only when the answer is `true`; the frontend deploys follow their backend job, as before. The lint, typecheck and test jobs do not depend on it and run on every push. A push that cannot be compared (a first push, a rewritten history) deploys; if the `changes` job itself fails, nothing deploys and the run is red.
+- **Tested:** `.github/ci/needs-deploy.test.sh` — 19 cases: documentation only (backlog and tracker, docs inside code folders, root docs, a non-`.md` file under `docs/`), code of each kind (backend, frontend, a migration, `wrangler.toml`, a lock file, the workflow, the rule itself), a doc beside code, names that only look like documentation (`backend/docs/…`, `…/cmd`, `.mdx`, `readme.md.ts`), and no paths at all. The workflow runs this test before it uses the rule. The decision step was run by hand against real commits of this repository: a backlog-only commit gave `deploy=false`; a code commit, a push with both, a first push, a pull request and an unknown starting commit gave `deploy=true`. The workflow file parses, and the job graph was read back from it.
+- **Limits:** the workflow itself was not run — the deploy jobs only run on `main`, so the first documentation-only merge after this one is the real test: its run should show the checks green and all four deploy jobs skipped. A documentation-only push made right after a failed deploy no longer retries that deploy (re-run the failed run instead). No `*.md` file and nothing under `docs/` or `task_tracker/` is part of a build today; if one ever is, the rule must change.
+- **PR:** pending.
 
 ### SYN-048 · A network error during token refresh logs the user out
 **P3** · Auth · Bug · Status: **Open** · Found 2026-10-25

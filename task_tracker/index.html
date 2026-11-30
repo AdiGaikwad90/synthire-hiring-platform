@@ -1105,9 +1105,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "CI",
    "type": "Chore",
-   "status": "open",
+   "status": "in_progress",
    "found": "2026-10-25",
-   "updated": "2026-10-25",
+   "updated": "2026-11-30",
    "problem": "The workflow deploys on every push to `main` with no path filter, so a change to `docs/BACKLOG.md` or any other doc triggers a full production backend and frontend deploy. Backlog status updates therefore wait for the next code PR instead of merging on their own.",
    "where": "`.github/workflows/ci.yml:3-7` (triggers) and the deploy jobs.",
    "done_when": "a push that only touches `*.md` / `docs/**` still runs the checks but skips the deploy jobs.",
@@ -1676,6 +1676,13 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-30T07:45:00.000Z",
+   "text": "SYN-042 in progress: a push to main that changes only documentation is checked but not deployed.",
+   "ids": [
+    "SYN-042"
+   ]
+  },
   {
    "at": "2026-11-30T07:42:00.000Z",
    "text": "New: SYN-093, the sign-in and sign-up pages do not fit a phone screen (found while checking SYN-040).",
