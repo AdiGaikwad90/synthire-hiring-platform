@@ -11,9 +11,12 @@ import {
   postLoginPath,
   getStoredUser,
   setStoredUser,
+  SESSION_NOTE,
+  SESSION_MAX_AGE,
 } from '@/lib/auth'
 import type { StoredUser } from '@/lib/auth'
-import { SESSION_NOTE } from '@/lib/auth'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 
 /**
  * Two stores that must move together: localStorage holds the access token
@@ -187,5 +190,14 @@ describe('SESSION_NOTE', () => {
   it('says how long a session lasts and how to end it', () => {
     expect(SESSION_NOTE).toBe('You stay signed in on this browser for 30 days after your last visit, or until you sign out.')
   })
-})
 
+  // The number on the screen is the API's refresh-token lifetime. It lives in two
+  // places; this fails when one of them changes without the other.
+  it('names the same length as the API gives a session, in every environment', () => {
+    // This file runs in a browser-like environment, where import.meta.url is not a file path; the tests run from frontend/.
+    const wrangler = readFileSync(resolve(process.cwd(), '..', 'backend', 'wrangler.toml'), 'utf8')
+    const lifetimes = [...wrangler.matchAll(/^REFRESH_TOKEN_EXPIRY_SECONDS = "(\d+)"/gm)].map((m) => Number(m[1]))
+    expect(lifetimes.length).toBeGreaterThanOrEqual(3) // dev, staging, production
+    for (const seconds of lifetimes) expect(seconds).toBe(SESSION_MAX_AGE)
+  })
+})

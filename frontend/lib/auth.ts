@@ -26,11 +26,13 @@ export const isSessionRole = (value: unknown): value is SessionRole =>
   SESSION_ROLES.includes(value as SessionRole)
 
 /** As long as the refresh token lives — keep in step with REFRESH_TOKEN_EXPIRY_SECONDS in backend/wrangler.toml. */
-const SESSION_MAX_AGE = 30 * 24 * 60 * 60
+export const SESSION_MAX_AGE = 30 * 24 * 60 * 60
 /**
- * What the sign-in form says about a session. Each use renews it for the same
- * length (the refresh token is replaced on use), so it ends 30 days after the
- * last visit. The form used to offer "Remember me for 30 days", a box nothing read (SYN-083).
+ * What the sign-in form says about a session. The session is renewed for the
+ * same length on the first request after the access token expires (the refresh
+ * token is replaced), so it ends 30 days after the last renewal — at most one
+ * access-token lifetime before "30 days after your last visit". The form used
+ * to offer "Remember me for 30 days", a box nothing read (SYN-083).
  */
 export const SESSION_NOTE = `You stay signed in on this browser for ${SESSION_MAX_AGE / (24 * 60 * 60)} days after your last visit, or until you sign out.`
 /** The gate cookie's name before SYN-007; still cleared so upgraded browsers don't keep a stale one. */
