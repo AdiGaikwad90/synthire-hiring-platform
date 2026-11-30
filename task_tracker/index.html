@@ -1127,7 +1127,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "`authedFetch` treats any refresh failure as an expired session: a dropped connection or a 5xx from `/api/auth/refresh` clears the token and redirects to `/login`.",
    "where": "`frontend/lib/api.ts` (`renewSession()`, `expireSession()`), `frontend/context/AuthContext.tsx`",
    "done_when": "only a 401/403 from the refresh ends the session; network errors and 5xx keep the user signed in and show a retryable error.",
-   "pr": "",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/60",
    "source": "production-readiness C10."
   },
   {
