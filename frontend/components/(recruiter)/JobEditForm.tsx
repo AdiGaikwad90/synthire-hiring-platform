@@ -43,8 +43,10 @@ export function JobEditForm({ jobId }: { jobId: string }) {
   const set = (key: string, val: any) => setForm((f: any) => ({ ...f, [key]: val }));
 
   const addSkill = (type: "required_skills" | "nice_to_have_skills", val: string) => {
-    if (!val.trim()) return;
-    set(type, [...form[type], val.trim()]);
+    const skill = val.trim();
+    // Not twice: the same skill saved twice is shown twice on every screen that lists it (SYN-031).
+    if (!skill || form[type].some((s: string) => s.toLowerCase() === skill.toLowerCase())) return;
+    set(type, [...form[type], skill]);
     if (type === "required_skills") setSkillInput("");
     else setNiceInput("");
   };

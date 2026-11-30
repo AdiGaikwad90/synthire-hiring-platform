@@ -8,7 +8,8 @@
  * refresh cookie belongs to the app's own origin.
  *
  * Deliberately narrow — it must never become a general relay to the API:
- *  - only login, signup, refresh, logout and accept-invite; anything else is 404;
+ *  - only login, signup, refresh, logout and accept-invite are forwarded (POST); anything else is 404.
+ *    The one GET, /api/auth/session, is answered here without calling the API (see the end of the file);
  *  - only the refresh cookie crosses, in either direction. The API's access
  *    cookie is dropped: the browser authenticates with the Bearer header, and
  *    that cookie's name is what collided with the route gate;

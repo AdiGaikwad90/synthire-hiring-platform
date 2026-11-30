@@ -203,7 +203,7 @@ export function JDUploadModal({ onClose, onParsed }: JDUploadModalProps) {
           {parsed.required_skills.length > 0 && (
             <div style={{ marginTop: 16 }}>
               <div className="tiny" style={{ marginBottom: 8 }}>
-                Required skills <span style={{ color: "var(--success)" }}>· {parsed.required_skills.length} extracted</span>
+                Required skills <span style={{ color: "var(--success)" }}>· {uniqueTexts(parsed.required_skills).length} extracted</span>
               </div>
               <div className="tsChips">
                 {uniqueTexts(parsed.required_skills).map((s) => (

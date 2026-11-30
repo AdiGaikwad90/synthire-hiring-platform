@@ -358,8 +358,9 @@ function CandidatesScoped({ jobId, hideUpload }: { jobId: string; hideUpload?: b
                       {uniqueTexts(job.required_skills).slice(0, 6).map(s => (
                         <span key={s} className="tsChip" style={{ fontSize: 11 }}>{s}</span>
                       ))}
-                      {job.required_skills.length > 6 && (
-                        <span className="tsChip" style={{ fontSize: 11 }}>+{job.required_skills.length - 6}</span>
+                      {/* "+N" counts what is not shown — of the list without repeats. */}
+                      {uniqueTexts(job.required_skills).length > 6 && (
+                        <span className="tsChip" style={{ fontSize: 11 }}>+{uniqueTexts(job.required_skills).length - 6}</span>
                       )}
                     </div>
                   </div>
@@ -604,7 +605,7 @@ function CandidateCard({ c, idx, onView, onProfile, onShortlist, onReject }: any
           {uniqueTexts(c.skills).slice(0, 4).map((s: string) => (
             <span key={s} className="tsChip" style={{ fontSize: 10.5 }}>{s}</span>
           ))}
-          {c.skills.length > 4 && <span className="tsChip" style={{ fontSize: 10.5, color: "var(--muted)" }}>+{c.skills.length - 4}</span>}
+          {uniqueTexts(c.skills).length > 4 && <span className="tsChip" style={{ fontSize: 10.5, color: "var(--muted)" }}>+{uniqueTexts(c.skills).length - 4}</span>}
         </div>
       )}
 

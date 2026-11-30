@@ -196,6 +196,8 @@ describe('auth proxy — GET /api/auth/session', () => {
     expect(JSON.stringify(await res.json())).not.toContain('secret-value')
     expect(res.headers.get('Cache-Control')).toBe('no-store')
     expect(res.headers.get('Set-Cookie')).toBeNull()
+    // Hostile: another site must not be able to read whether a visitor has a session.
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBeNull()
   })
 
   // Hostile: GET must not become a way to read anything else.

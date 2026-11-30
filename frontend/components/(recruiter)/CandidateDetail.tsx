@@ -474,8 +474,9 @@ function OverviewTab({ c, job }: { c: any; job?: ApiJob }) {
 
 // ===== Resume breakdown tab =====
 function BreakdownTab({ c }: any) {
-  const skills: string[] = c.skills ?? [];
-  const certs: string[] = (c as any).certifications ?? [];
+  // Each once: these lists are keyed by their text, and a resume can list a skill twice (SYN-031).
+  const skills: string[] = uniqueTexts(c.skills);
+  const certs: string[] = uniqueTexts((c as any).certifications);
   const achievements: string[] = (c as any).achievements ?? [];
   const sections = [
     skills.length > 0 && { id: "skills", title: "Technical skills", count: skills.length, icon: <Icon.Code size={14}/>,
