@@ -93,6 +93,7 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
     ├── job-labels.ts         # names and option lists of a job's and an interview's stored values; normalizers for a parsed JD (pure, tested)
     ├── rounds.ts             # roundPickerState(): what the schedule form's round step shows — ready, loading, error or empty (pure, tested)
     ├── interview-notes.ts    # what is true of an interviewer's notes: notesHint(), notesAreUnsent() (pure, tested)
+    ├── interviewer.ts        # interviewerLabel(): who an interview is assigned to (pure, tested)
     ├── insights.ts           # figures built from API data: the insight sentence (null = no card), avgDaysToHire(), aiBudgetMeter(), ratingAveragePercent(), stageBreakdown() (the stage chart's rows), latestTrendPoint() + monthLabel() (pure, tested)
     ├── email.ts              # emailTypeLabel(), emailStatus(), EMAIL_LOG_FILTERS: words for the email log (pure, tested)
     ├── paging.ts             # fetchAllPages(): loads a whole list from a paged endpoint — complete or an error (pure, tested)

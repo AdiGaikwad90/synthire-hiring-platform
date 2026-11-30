@@ -164,7 +164,22 @@ export async function createInterview(
   return row
 }
 
-export type InterviewWithCandidateName = InterviewRow & { candidate_name: string | null }
+export type InterviewWithCandidateName = InterviewRow & {
+  candidate_name: string | null
+  /** The team member the interview is assigned to. Null for someone only invited (see `interviewer_email`) and for nobody. */
+  interviewer_name: string | null
+}
+
+/**
+ * The names an interview is shown with. The interviewer's comes from a user of
+ * the same company only: the interview page used to show the viewer's own name
+ * as the interviewer because the row carried just an id (SYN-082), and an old
+ * row can hold the id of another company's user (not checked before SYN-071).
+ */
+const INTERVIEW_WITH_NAMES = `SELECT i.*, c.name AS candidate_name, u.name AS interviewer_name
+       FROM interviews i
+       LEFT JOIN candidates c ON c.id = i.candidate_id
+       LEFT JOIN users u ON u.id = i.interviewer_id AND u.company_id = i.company_id`
 
 export async function listInterviews(
   db: D1Database,
@@ -211,9 +226,7 @@ export async function listInterviews(
   // of the list could repeat an interview or skip one (SYN-072).
   const rows = await db
     .prepare(
-      `SELECT i.*, c.name AS candidate_name
-       FROM interviews i
-       LEFT JOIN candidates c ON c.id = i.candidate_id
+      `${INTERVIEW_WITH_NAMES}
        WHERE ${where}
        ORDER BY i.scheduled_at DESC, i.id
        LIMIT ? OFFSET ?`
@@ -231,9 +244,7 @@ export async function getInterview(
 ): Promise<InterviewWithCandidateName | null> {
   return db
     .prepare(
-      `SELECT i.*, c.name AS candidate_name
-       FROM interviews i
-       LEFT JOIN candidates c ON c.id = i.candidate_id
+      `${INTERVIEW_WITH_NAMES}
        WHERE i.id = ? AND i.company_id = ? LIMIT 1`
     )
     .bind(id, companyId)

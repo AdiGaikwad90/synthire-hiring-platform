@@ -12,6 +12,7 @@ import { useAuth } from "@/context/AuthContext";
 import { formatDate, formatDateTime } from "@/lib/utils";
 import { employmentTypeLabel, interviewStatusLabel } from "@/lib/job-labels";
 import { notesAreUnsent, notesHint } from "@/lib/interview-notes";
+import { interviewerLabel } from "@/lib/interviewer";
 import { questionFocusLabel } from "@/lib/scoring";
 import { ratingAveragePercent } from "@/lib/insights";
 import { apiFetchBlob, aiFailure } from "@/lib/api";
@@ -94,7 +95,7 @@ function InterviewConduct({ interviewId }: { interviewId?: string }) {
             </Badge>
           </div>
           <div className="small" style={{ color: "var(--muted)" }}>
-            {job?.title ?? 'Interview'} · Interviewer: {user?.name ?? 'You'} · {formattedDate}
+            {job?.title ?? 'Interview'} · Interviewer: {interviewerLabel(interview, user?.id)} · {formattedDate}
           </div>
         </div>
 

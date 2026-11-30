@@ -90,7 +90,13 @@ export interface CandidateList extends PaginatedData<ApiCandidateSummary> {
 
 export interface ApiInterview {
   id: string; candidate_id: string; job_id: string; company_id: string
-  interviewer_id: string; interview_type_id: string | null; scheduled_at: string
+  /** The team member it is assigned to; null while only an address is invited, or nobody. */
+  interviewer_id: string | null
+  /** The address invited to run it, when that person has no account yet. */
+  interviewer_email?: string | null
+  /** The assigned team member's name, from the API — never the viewer's (SYN-082). */
+  interviewer_name?: string | null
+  interview_type_id: string | null; scheduled_at: string
   duration_minutes: number; video_link: string | null; meeting_notes: string | null
   /** IANA zone it was scheduled in; null for interviews created before it was stored. */
   timezone: string | null

@@ -40,6 +40,7 @@ export default defineConfig({
         'lib/job-labels.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
         'lib/rounds.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
         'lib/interview-notes.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
+        'lib/interviewer.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
       },
     },
   },

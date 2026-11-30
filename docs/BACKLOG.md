@@ -85,7 +85,7 @@ artifact page, which is no longer updated.
 | SYN-076 | P2 | In progress | Landing | The landing page promises speeds, customers, plans and integrations that do not exist |
 | SYN-078 | P2 | In progress | Pipeline | Kanban cards show a made-up interview time and a made-up interviewer |
 | SYN-080 | P2 | In progress | Interviews | Interview notes say "Auto-saved" but nothing is saved |
-| SYN-082 | P2 | Open | Interviews | The interview page names whoever is looking as the interviewer |
+| SYN-082 | P2 | In progress | Interviews | The interview page names whoever is looking as the interviewer |
 | SYN-083 | P2 | Open | Auth | The sign-up page promises a 14-day trial, and "Remember me for 30 days" does nothing |
 | SYN-085 | P2 | Open | UX | Four labels say more than the data behind them |
 | SYN-024 | P3 | In progress | UX | Buttons that do nothing |
@@ -587,12 +587,16 @@ artifact page, which is no longer updated.
 - **PR:** [#44](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/44) — open, not merged.
 
 ### SYN-082 · The interview page names whoever is looking as the interviewer
-**P2** · Interviews · Wrong data · Status: **Open** · Found 2026-11-30
+**P2** · Interviews · Wrong data · Status: **In progress** · Found 2026-11-30
 
 - **Problem:** The header of the interview page reads "Interviewer: <name>", and the name is the signed-in user's. A recruiter who opens an interview from the dashboard sees their own name as the interviewer; the person the interview is assigned to (`interviewer_id`, or the invited `interviewer_email`) is not shown.
 - **Where:** `frontend/components/(interviewer)/InterviewConduct.tsx` (`Interviewer: {user?.name ?? 'You'}`).
 - **Done when:** the header names the interviewer the interview is assigned to (or the invited address), whoever is looking.
 - **Source:** found by the claim check of SYN-078.
+- **Fix (2026-11-30):** the API says who an interview is assigned to: `GET /api/interviews` and `GET /api/interviews/:id` return `interviewer_name`, the team member's name, taken from a user of the same company only. The interview page's header reads it: the interviewer's name, with "(you)" when the viewer is that person; the address with "(invited)" for someone invited who has no account yet; "Not assigned" when there is nobody. The viewer's name is no longer used.
+- **Tested:** 7 integration tests (`backend/tests/integration/routes/interview-interviewer.test.ts`, 6 failed before): the name is the assigned member's when a recruiter asks, on the single interview and on each row of the list; the interviewer reads their own; an invited address has no name; nobody assigned has neither; a user of another company is never named; another company cannot read the interview. 10 unit tests for the label (`frontend/tests/interviewer.test.ts`). Live, local app in Chrome, signed in as a recruiter: an interview of another team member showed "Interviewer: Ivy Interviewer", one of mine "Test User (you)", one with an invited address "<address> (invited)", one with nobody "Not assigned".
+- **Limits:** the interview lists (the recruiter's Interviews page) still do not show the interviewer, and still say "Your interviews" to a recruiter (SYN-055). A row whose interviewer the API does not name (an old row pointing at another company's user) shows "Name not available".
+- **PR:** pending.
 
 ### SYN-083 · The sign-up page promises a 14-day trial, and "Remember me for 30 days" does nothing
 **P2** · Auth · Fake content · Status: **Open** · Found 2026-11-30
