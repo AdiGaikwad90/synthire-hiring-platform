@@ -374,6 +374,8 @@ describe('plural', () => {
   it('invalid input: a count that is not a number is none', () => {
     for (const bad of [NaN, null, undefined, 'x']) expect(plural(bad as number, 'job'), String(bad)).toBe('0 jobs')
   })
+
+  // Error contract: N/A — it never throws.
 })
 
 describe('joinPresent', () => {
@@ -402,5 +404,17 @@ describe('joinPresent', () => {
   it('a zero is a value', () => {
     expect(joinPresent([0, 'years'])).toBe('0 · years')
   })
+
+  it('invalid input: a number that is not a number is missing, like any other missing value', () => {
+    expect(joinPresent([NaN, 'a', Infinity])).toBe('a')
+  })
+
+  it('a date range is two values with a dash: one side missing leaves the other alone', () => {
+    expect(joinPresent(['2019', '2021'], ' – ')).toBe('2019 – 2021')
+    expect(joinPresent(['2019', ''], ' – ')).toBe('2019')
+    expect(joinPresent([null, '2021'], ' – ')).toBe('2021')
+  })
+
+  // Error contract: N/A — it never throws.
 })
 

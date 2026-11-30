@@ -9,7 +9,7 @@ import { useCandidate, useGenerateQuestions, useInterviewQuestions } from "@/hoo
 import { useJob } from "@/hooks/queries/useJobs";
 import { useParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
-import { formatDate, formatDateTime } from "@/lib/utils";
+import { formatDate, formatDateTime, joinPresent, plural } from "@/lib/utils";
 import { employmentTypeLabel, interviewStatusLabel } from "@/lib/job-labels";
 import { notesAreUnsent, notesHint } from "@/lib/interview-notes";
 import { interviewerLabel } from "@/lib/interviewer";
@@ -333,7 +333,7 @@ function ResumeTab({ candidate, score }: { candidate: any; score: number }) {
               <div key={i} style={{ marginBottom: 12, paddingBottom: 12, borderBottom: i < candidate.professional_experience.length - 1 ? "1px solid var(--border)" : "none" }}>
                 <div style={{ fontWeight: 600, fontSize: 13 }}>{e.title ?? e.role}</div>
                 {e.company && <div style={{ fontSize: 12.5, color: "var(--text-2)" }}>{e.company}</div>}
-                {(e.from || e.to) && <div className="small" style={{ color: "var(--muted)" }}>{e.from} – {e.to ?? 'Present'}</div>}
+                {(e.from || e.to) && <div className="small" style={{ color: "var(--muted)" }}>{joinPresent([e.from, e.to ?? 'Present'], " – ")}</div>}
               </div>
             ))}
           </div>
@@ -345,7 +345,7 @@ function ResumeTab({ candidate, score }: { candidate: any; score: number }) {
               <div key={i} style={{ marginBottom: 10 }}>
                 <div style={{ fontWeight: 600, fontSize: 13 }}>{e.institution ?? e.school}</div>
                 <div className="small" style={{ color: "var(--muted)" }}>
-                  {e.degree}{(e.from || e.to) ? ` · ${e.from ?? ''} – ${e.to ?? ''}` : (e.year ? ` · ${e.year}` : '')}
+                  {joinPresent([e.degree, (e.from || e.to) ? joinPresent([e.from, e.to], " – ") : e.year])}
                 </div>
               </div>
             ))}
@@ -485,7 +485,7 @@ function AIQuestionsTab({ candidateId, candidateName }: { candidateId: string; c
           <AIPill>AI questions</AIPill>
           <span className="small" style={{ color: "var(--muted)", flex: 1 }}>
             {questions.length > 0
-              ? `${questions.length} questions generated for ${candidateName}${focusLabel ? ` · ${focusLabel}` : ""}`
+              ? `${plural(questions.length, "question")} generated for ${candidateName}${focusLabel ? ` · ${focusLabel}` : ""}`
               : `Generate questions from ${candidateName}'s resume, this role's required skills and the gaps between them`}
           </span>
           <Button

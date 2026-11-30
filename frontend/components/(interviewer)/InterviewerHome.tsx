@@ -16,7 +16,7 @@ function Interviewer() {
   const router = useRouter();
   const { user } = useAuth();
   const [tab, setTab] = useS_iv("today");
-  const firstName = user?.name?.split(' ')[0] ?? 'there';
+  const firstName = user?.name?.trim().split(' ')[0] || 'there';
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 
@@ -29,10 +29,10 @@ function Interviewer() {
   const past = allInterviews.filter(iv => iv.status === 'completed');
 
   const stats = [
-    { label: "Today", val: todayInterviews.length, sub: "interviews" },
-    { label: "Upcoming", val: upcoming.length, sub: "interviews" },
+    { label: "Today", val: todayInterviews.length, sub: todayInterviews.length === 1 ? "interview" : "interviews" },
+    { label: "Upcoming", val: upcoming.length, sub: upcoming.length === 1 ? "interview" : "interviews" },
     { label: "Completed", val: past.length, sub: "all time" },
-    { label: "Pending", val: pendingFeedback.length, sub: "feedbacks" },
+    { label: "Pending", val: pendingFeedback.length, sub: "awaiting feedback" },
   ];
 
   // No counts until the list is in: "0 interviews today" beside a failed load would be false.

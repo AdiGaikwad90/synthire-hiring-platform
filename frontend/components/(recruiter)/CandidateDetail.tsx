@@ -424,7 +424,7 @@ function OverviewTab({ c, job }: { c: any; job?: ApiJob }) {
               <div style={{ flex: 1 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
                   <div style={{ fontWeight: 500 }}>{e.role}{e.company && <span style={{ color: "var(--muted)", fontWeight: 400 }}>{e.role ? " · " : ""}{e.company}</span>}</div>
-                  <div className="mono small" style={{ color: "var(--muted)" }}>{e.from} – {e.to}</div>
+                  <div className="mono small" style={{ color: "var(--muted)" }}>{joinPresent([e.from, e.to], " – ")}</div>
                 </div>
                 <div className="small" style={{ color: "var(--text-2)", margin: "4px 0 8px", lineHeight: 1.5 }}>{e.description}</div>
                 <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
@@ -574,7 +574,7 @@ function BreakdownSection({ s }: any) {
                   <Icon.Book size={18} style={{ color: 'var(--primary-3)', flexShrink: 0, marginTop: 2 }}/>
                   <div>
                     <div style={{ fontWeight: 500, fontSize: 13 }}>{joinPresent([e.degree, e.field])}</div>
-                    <div className="small" style={{ color: 'var(--muted)' }}>{joinPresent([e.institution ?? e.school, (e.from || e.year) ? `${e.from ?? e.year}${e.to ? ' – ' + e.to : ''}` : null])}</div>
+                    <div className="small" style={{ color: 'var(--muted)' }}>{joinPresent([e.institution ?? e.school, joinPresent([e.from || e.year, e.to], " – ")])}</div>
                   </div>
                 </div>
               ))}

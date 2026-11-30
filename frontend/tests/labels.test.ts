@@ -34,6 +34,9 @@ const RETIRED: [file: string, phrase: string | RegExp, why: string][] = [
   ['components/(interviewer)/InterviewConduct.tsx', 'Previous feedback', 'it is this interview\'s feedback'],
   ['components/(interviewer)/InterviewConduct.tsx', 'helps with calibration', 'nothing uses the notes for calibration'],
   ['components/(interviewer)/InterviewConduct.tsx', 'Start interview', 'it starts a stopwatch only'],
+  // SYN-029: a recruiter adds candidates; nobody applies.
+  ['components/(recruiter)/Candidates.tsx', /[Rr]ecently applied/, 'the list is ordered by when a candidate was added'],
+  ['components/(interviewer)/InterviewerHome.tsx', 'feedbacks', '"feedback" has no plural'],
 ]
 
 describe('labels say what the data is (SYN-085)', () => {
