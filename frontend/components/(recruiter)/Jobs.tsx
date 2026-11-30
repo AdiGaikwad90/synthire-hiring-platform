@@ -144,7 +144,7 @@ function Jobs() {
             <div className="tsJobsTable-head">
               <div>Role</div><div>Department</div><div>Location</div>
               <div style={{ textAlign: "right" }}>Applicants</div>
-              <div>Pipeline</div><div></div>
+              <div></div>
             </div>
             {filtered.length === 0 && (
               <div style={{ padding: "48px 24px", textAlign: "center", color: "var(--muted)" }}>
@@ -165,15 +165,6 @@ function Jobs() {
                 <div style={{ textAlign: "right" }}>
                   <div className="mono" style={{ fontWeight: 600 }}>{j.candidate_count ?? '—'}</div>
                   <div className="small">applicants</div>
-                </div>
-                <div>
-                  <div style={{ height: 6, background: "var(--surface-3)", borderRadius: 999, width: 120, overflow: "hidden" }}>
-                    <div style={{
-                      height: "100%", borderRadius: 999, background: "var(--primary)",
-                      width: `${Math.min(100, Math.round(((j.candidate_count ?? 0) / Math.max(1, Math.max(...filtered.map(x => x.candidate_count ?? 0)))) * 100))}%`,
-                      transition: "width 0.4s ease"
-                    }}/>
-                  </div>
                 </div>
                 <div style={{ display: "flex", justifyContent: "flex-end" }}>
                   <JobContextMenu job={j} onEdit={() => router.push(`/jobs/${j.id}/edit`)} onStatusChange={s => handleStatusChange(j.id, s)} />

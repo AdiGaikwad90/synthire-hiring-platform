@@ -1533,7 +1533,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   {
    "id": "SYN-085",
    "num": 85,
-   "title": "Four labels say more than the data behind them",
+   "title": "Labels say more than the data behind them",
    "priority": "P2",
    "area": "UX",
    "type": "Misleading",
@@ -1561,9 +1561,33 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "done_when": "Sign-up keeps the session and goes to the dashboard, or really ends it before asking the user to sign in.",
    "pr": "",
    "source": "Found by the claim check of SYN-083"
+  },
+  {
+   "id": "SYN-087",
+   "num": 87,
+   "title": "Job and dashboard wording describes applications and publishing the product does not have",
+   "priority": "P3",
+   "area": "UX",
+   "type": "Misleading",
+   "status": "open",
+   "found": "2026-11-30",
+   "updated": "2026-11-30",
+   "problem": "\"Control whether this job is accepting applications\" (status is not checked on upload), \"Average days from application to hire\", \"Posted <date>\", and importance values shown with \"%\".",
+   "where": "`frontend/components/(recruiter)/Jobs.tsx`, `frontend/components/(recruiter)/Dashboard.tsx`",
+   "done_when": "Each line says what the product does, or the product does it.",
+   "pr": "",
+   "source": "Found by the claim check of SYN-085"
   }
  ],
  "changes": [
+  {
+   "at": "2026-11-30T06:07:00.000Z",
+   "text": "SYN-085 after review: \"Applied for\" is \"Job\", and the job table's \"Pipeline\" bar is gone. New: SYN-087, wording that describes applications and publishing the product does not have.",
+   "ids": [
+    "SYN-085",
+    "SYN-087"
+   ]
+  },
   {
    "at": "2026-11-30T06:00:00.000Z",
    "text": "SYN-083 after review: a test ties the 30 days on the sign-in form to the API's session length. New: SYN-086, sign-up starts a session and then tells the user to sign in.",

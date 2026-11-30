@@ -87,7 +87,7 @@ artifact page, which is no longer updated.
 | SYN-080 | P2 | In progress | Interviews | Interview notes say "Auto-saved" but nothing is saved |
 | SYN-082 | P2 | In progress | Interviews | The interview page names whoever is looking as the interviewer |
 | SYN-083 | P2 | In progress | Auth | The sign-up page promises a 14-day trial, and "Remember me for 30 days" does nothing |
-| SYN-085 | P2 | In progress | UX | Four labels say more than the data behind them |
+| SYN-085 | P2 | In progress | UX | Labels say more than the data behind them |
 | SYN-024 | P3 | In progress | UX | Buttons that do nothing |
 | SYN-025 | P3 | In progress | UX | Raw enum values shown to users |
 | SYN-026 | P3 | In progress | UX | Some dates bypass the shared date formatters |
@@ -130,6 +130,7 @@ artifact page, which is no longer updated.
 | SYN-081 | P3 | Open | Settings | Settings shows a failed load of the interview rounds as "no rounds" |
 | SYN-084 | P3 | Open | Settings | A round's "Interviewer role" is never saved, and "Required" is not enforced |
 | SYN-086 | P3 | Open | Auth | Sign-up starts a session, then tells the user to sign in |
+| SYN-087 | P3 | Open | UX | Job and dashboard wording describes applications and publishing the product does not have |
 
 ---
 
@@ -611,7 +612,7 @@ artifact page, which is no longer updated.
 - **Limits:** a session's length cannot be chosen: there is no way to sign in for this visit only. On a shared computer the user has to sign out. The note says "30 days after your last visit"; the session is renewed on the first request after the access token expires, so the real end is 30 days after the last renewal — earlier than the note by at most one access-token lifetime (15 minutes in production, 24 hours on staging). A password reset also ends every session; the note does not say so. Invitations create interviewers only. After sign-up the form says "Please sign in" although a session was started (SYN-086).
 - **PR:** [#46](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/46) — open, not merged.
 
-### SYN-085 · Four labels say more than the data behind them
+### SYN-085 · Labels say more than the data behind them
 **P2** · UX · Misleading · Status: **In progress** · Found 2026-11-30
 
 - **Problem:** (1) The dashboard card "Top candidates this week" lists the highest-scored candidates of all time; nothing filters by week. (2) The bar on a job card is the candidate count × 10%, so it is full at ten candidates — a scale that means nothing. (3) A candidate's Activity tab says "<name> submitted application" at the time the row was created; a recruiter uploaded the resume, the candidate submitted nothing. (4) The interview page calls its ratings "Round-specific" and "Round-specific scoring" when a round is set, but the four categories are the same for every round.
@@ -619,9 +620,9 @@ artifact page, which is no longer updated.
 - **Done when:** each label says what the data is, or the data is made to match the label.
 - **Also (found by the claim check of SYN-080):** the interview page's "Previous feedback" tab shows this interview's feedback only, not earlier rounds'; the feedback form's notes hint says the notes help "with calibration", but nothing reads them; "Start interview" starts a stopwatch on the page only.
 - **Source:** found by the claim check of SYN-078.
-- **Fix (2026-11-30):** each label now says what its data is. Dashboard: "Top candidates · Highest scores, all time"; the greeting says "3 interviews today and 31 new candidates to review" without "You have" (they are the company's). Job card: the bar is gone. Candidate Activity: "<name> was added as a candidate". Interview page: "Start timer"; the tab is "Submitted feedback"; the "Round-specific / General" tag is gone and the feedback form's heading is "Ratings"; the notes hint no longer says it "helps with calibration".
-- **Tested:** `frontend/tests/labels.test.ts`, 9 tests (all failed before): each of the eight retired wordings is gone from its component, and the replacements are there. Live, local app in Chrome: the dashboard greeting and the "Top candidates" card; a job card in the grid view with no bar; the Activity tab ("Tomas Varga was added as a candidate"); the interview page ("Start timer" started the stopwatch, the tabs, "Quick scoring" with no tag) and the feedback form ("Ratings", the shorter hint).
-- **Limits:** the test reads source and keeps old wording out; it cannot tell whether a new label is true. "Top candidates" is taken from the first page of the candidate list (the 20 highest scores) and shows five. The job list's "Pipeline" bar (table view) is each job's candidate count against the largest in the list — kept. The Activity tab still shows only two built-up events (SYN-056).
+- **Fix (2026-11-30):** each label now says what its data is. Dashboard: "Top candidates · Highest scores, all time"; the greeting says "3 interviews today and 31 new candidates to review" without "You have" (they are the company's). Job card: the bar is gone. Candidate Activity: "<name> was added as a candidate". Interview page: "Start timer"; the tab is "Submitted feedback"; the "Round-specific / General" tag is gone and the feedback form's heading is "Ratings"; the notes hint no longer says it "helps with calibration". Candidate page: "Job: <title>" where it said "Applied for:"; a resume that is still being read, or failed, appears in Activity as "A resume was uploaded", not under a placeholder name. Job table: the "Pipeline" column and its bar are gone — it drew the candidate count again, on a scale that moved with the filter.
+- **Tested:** `frontend/tests/labels.test.ts`, 11 tests (all failed before their change): each of the ten retired wordings is gone from its component, and the replacements are there. Live, local app in Chrome: the dashboard greeting and the "Top candidates" card; a job card in the grid view with no bar; the Activity tab ("Tomas Varga was added as a candidate"); the interview page ("Start timer" started the stopwatch, the tabs, "Quick scoring" with no tag) and the feedback form ("Ratings", the shorter hint); the job table with four columns and no bar; "Job: Senior Data Engineer (E2E 10-24)" on the candidate page.
+- **Limits:** the test reads source and keeps old wording out; it cannot tell whether a new label is true. "Top candidates" is taken from the first page of the candidate list (the 20 highest scores) and shows five. "Top candidates" includes rejected and hired candidates, of any job, and the card has no empty state. "New candidates to review" counts the New stage, which includes resumes still being read. The Activity tab still shows only two built-up events (SYN-056). Not seen live: "A resume was uploaded" (no local row is unread on a candidate page). More wording of the same family is logged as SYN-087.
 - **PR:** pending.
 
 ## P3
@@ -961,6 +962,14 @@ artifact page, which is no longer updated.
 - **Where:** `frontend/components/(auth)/SignupForm.tsx` (`removeToken()` after `signup()`).
 - **Done when:** sign-up either keeps the session and goes to the dashboard, or really ends it (signs out) before asking the user to sign in.
 - **Source:** found by the claim check of SYN-083.
+
+### SYN-087 · Job and dashboard wording describes applications and publishing the product does not have
+**P3** · UX · Misleading · Status: **Open** · Found 2026-11-30
+
+- **Problem:** Candidates reach the product only when a recruiter uploads a resume, and a job is never published anywhere, but several lines say otherwise: the job settings say "Control whether this job is accepting applications." (a job's status is not checked on upload — a closed job still takes resumes); the dashboard says "Average days from application to hire" (it is from the upload to the last change of a hired candidate); jobs show "Posted <date>" (the date the job was created); the job list calls candidates "Applicants" (changed with SYN-029). The job's scoring settings show each importance with a "%" although the values are independent 0–100 weights, not shares.
+- **Where:** `frontend/components/(recruiter)/Jobs.tsx` (job settings tab, "Posted", scoring weights), `frontend/components/(recruiter)/Dashboard.tsx` (time-to-hire subtitle).
+- **Done when:** each line says what the product does, or the product does it (for example a paused or closed job refuses uploads).
+- **Source:** found by the claim check of SYN-085.
 ---
 
 ## Imported from production-readiness.md (2026-10-25)
