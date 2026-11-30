@@ -101,7 +101,7 @@ artifact page, which is no longer updated.
 | SYN-034 | P3 | In progress | Pipeline | Scheduling or completing an interview doesn't move the candidate's stage |
 | SYN-035 | P3 | In progress | Pipeline | Kanban cards and interview rows don't say which job |
 | SYN-036 | P3 | In progress | Candidates | Education field of study is hidden on two candidate views |
-| SYN-037 | P3 | Open | Settings | Four of six Settings tabs are "coming soon" |
+| SYN-037 | P3 | In progress | Settings | Four of six Settings tabs are "coming soon" |
 | SYN-038 | P3 | Open | Email | Email footers say "© 2025" |
 | SYN-039 | P3 | Open | Chore | Remove 11 stale agent worktrees |
 | SYN-040 | P3 | Open | Auth | Login page illustration uses a made-up candidate |
@@ -134,6 +134,7 @@ artifact page, which is no longer updated.
 | SYN-088 | P3 | Open | Email | A meeting link that starts with http:// is a dead link in emails |
 | SYN-089 | P3 | Open | Jobs | The job page forgets its tab on reload, and an unknown tab shows nothing |
 | SYN-090 | P3 | Open | Interviews | Sending feedback a second time for the same interview answers 500 |
+| SYN-091 | P3 | Open | Settings | A user cannot change their own name or email address |
 
 ---
 
@@ -775,12 +776,16 @@ artifact page, which is no longer updated.
 - **PR:** pending.
 
 ### SYN-037 · Four of six Settings tabs are "coming soon"
-**P3** · Settings · Gap · Status: **Open** · Found 2026-10-24
+**P3** · Settings · Gap · Status: **In progress** · Found 2026-10-24
 
 - **Problem:** Profile, Email templates, Integrations and Billing each say "This section is coming soon." (Team members was built with SYN-003.)
 - **Where:** `frontend/components/(recruiter)/Settings.tsx`.
 - **Done when:** each tab is built or hidden.
 - **Source:** production-readiness B4 (placeholder copy fixed, tabs not built), B8 (no way to change name, email or password).
+- **Fix (2026-11-30):** the four tabs with nothing behind them are out of the menu, and so is the page they opened. Settings has three tabs, each with a page: Team members, Email activity, Interview rounds. None of the four was built here: a password is already changed by the emailed reset link (SYN-045); changing a name or an address is SYN-091; templates, integrations and billing have no item — nothing in the product needs them yet.
+- **Tested:** 3 source tests (`frontend/tests/labels.test.ts`): every tab in the menu has a page rendered for it, the placeholder page is gone, and the "coming soon" wording is retired. Live, local app in Chrome: the menu showed the three tabs, and each opened its page.
+- **Limits:** this hides the tabs; it builds none of them. A tab added to the menu without a page fails the test, but the test reads the source — it does not know whether the page is useful.
+- **PR:** pending.
 
 ### SYN-038 · Email footers say "© 2025"
 **P3** · Email · Cosmetic · Status: **Open** · Found 2026-10-24
@@ -1030,6 +1035,14 @@ artifact page, which is no longer updated.
 - **Where:** `backend/src/routes/interviews.ts` (feedback route), `createFeedback()` in `backend/src/db/queries/interviews.ts`.
 - **Done when:** a second feedback is refused with a clear 409 (or updates the first, if that is wanted), with a test.
 - **Source:** found in the review of SYN-034; seen on the local API.
+
+### SYN-091 · A user cannot change their own name or email address
+**P3** · Settings · Gap · Status: **Open** · Found 2026-11-30
+
+- **Problem:** The name and the address given at sign-up (or when accepting an invitation) cannot be changed afterwards: no screen offers it and the API has no route for it. A password can be changed (the emailed reset link, SYN-045).
+- **Where:** `frontend/components/(recruiter)/Settings.tsx` (no profile page); `backend/src/routes/auth.ts` (no route to update the signed-in user).
+- **Done when:** a signed-in user can change their name; a change of address is confirmed through the new address before it takes effect.
+- **Source:** production-readiness B8; split out of SYN-037 when its placeholder "Profile" tab was removed.
 ---
 
 ## Imported from production-readiness.md (2026-10-25)
@@ -1058,7 +1071,7 @@ The May 2026 audit listed 48 items. Each was checked against the code on
 | B5 | Recruiter `/interviews` uses interviewer screen | SYN-055 |
 | B6 | "Welcome back, Sarah" | SYN-010 |
 | B7 | Fake trend percentages | SYN-010 |
-| B8 | No profile settings | SYN-037 |
+| B8 | No profile settings | Placeholder tab removed (SYN-037); password by reset link (SYN-045); name and email → SYN-091 |
 | B9 | OAuth buttons | SYN-054 |
 | B10 | Dead "Forgot?" link | SYN-045 |
 | B11 | Terms/Privacy links | SYN-053 |

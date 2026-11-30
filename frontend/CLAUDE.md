@@ -140,7 +140,7 @@ Both long-running backend calls return a job id at 202 and are polled from the c
 | `/pipeline` | `PipelineKanban` | `useAllCandidates()` + `useUpdateCandidateStage()` |
 | `/interviews` | `InterviewerHome` (reused by the recruiter route) | `useAllInterviews()` |
 | `/analytics` | `Analytics` | `useFunnel`, `useTimeToHire`, `useAnalyticsSummary` |
-| `/settings` | `Settings` (+ `TeamSettings` for the Team members tab, `EmailActivity` for the Email activity tab) | `useInterviewTypes()`, `useTeam()`, `useEmailLogs()`, `useEmailStats()` |
+| `/settings` | `Settings` — three tabs, each with a page: Team members (`TeamSettings`), Email activity (`EmailActivity`), Interview rounds. A tab goes in the menu only with its page (SYN-037) | `useInterviewTypes()`, `useTeam()`, `useEmailLogs()`, `useEmailStats()` |
 | `/interviewer` | `InterviewerHome` | `useAllInterviews()` — role-filtered |
 | `/interviews/[interviewId]` | `InterviewConduct` | `useInterview(id)`, `useCandidate`, `useGenerateQuestions` |
 | `/invite/[token]` | `AcceptInvite` (public) | `useInvitation(token)`, `useAuth().acceptInvite` |

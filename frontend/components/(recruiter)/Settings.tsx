@@ -42,14 +42,12 @@ function Settings() {
     // Local reordering not supported without backend — no-op for now
   };
 
+  // A tab is here only when a page renders for it below. Profile, Email templates,
+  // Integrations and Billing were listed and opened a page with nothing on it (SYN-037).
   const sections = [
-    { id: "profile",  label: "Profile",       icon: <Icon.Settings size={15}/> },
     { id: "team",     label: "Team members",  icon: <Icon.Users size={15}/> },
     { id: "activity", label: "Email activity", icon: <Icon.Send size={15}/> },
     { id: "rounds",   label: "Interview rounds", icon: <Icon.Calendar size={15}/> },
-    { id: "email",    label: "Email templates", icon: <Icon.Mail size={15}/> },
-    { id: "integ",    label: "Integrations",  icon: <Icon.LinkIcon size={15}/> },
-    { id: "billing",  label: "Billing",       icon: <Icon.Award size={15}/> },
   ];
 
   return (
@@ -107,7 +105,6 @@ function Settings() {
 
           {section === "team" && <TeamSettings/>}
           {section === "activity" && <EmailActivity/>}
-          {section !== "rounds" && section !== "team" && section !== "activity" && <ComingSoonSection name={sections.find(s => s.id === section)?.label}/>}
         </div>
       </div>
 
@@ -149,14 +146,6 @@ function Settings() {
     </div>
   );
 };
-
-const ComingSoonSection = ({ name }: any) => (
-  <div style={{ padding: 60, textAlign: "center", color: "var(--muted)" }}>
-    <Icon.Settings size={48} style={{ opacity: 0.3, marginBottom: 12 }}/>
-    <div className="h3" style={{ marginBottom: 4, color: "var(--text)" }}>{name}</div>
-    <div className="small" style={{ maxWidth: 320, margin: "0 auto" }}>This section is coming soon. Check back in a future update.</div>
-  </div>
-);
 
 
 export { Settings };

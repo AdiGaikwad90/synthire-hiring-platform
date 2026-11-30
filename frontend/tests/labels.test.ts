@@ -43,7 +43,27 @@ const RETIRED: [file: string, phrase: string | RegExp, why: string][] = [
   // SYN-030
   ['components/(interviewer)/InterviewConduct.tsx', 'Open Zoom', 'the link can be for any provider, or missing'],
   ['components/(interviewer)/InterviewerHome.tsx', 'Join interview', 'both meeting buttons say "Join meeting"'],
+  // SYN-037: four Settings tabs opened a page that only said it was coming.
+  ['components/(recruiter)/Settings.tsx', /coming soon/i, 'a tab with nothing behind it is not on the screen'],
 ]
+
+describe('every Settings tab has a page (SYN-037)', () => {
+  // Profile, Email templates, Integrations and Billing were in the menu and opened
+  // "This section is coming soon." A tab is in the menu only when something renders for it.
+  it('each tab in the menu is rendered by the component', () => {
+    const source = read('components/(recruiter)/Settings.tsx')
+    const menu = source.slice(source.indexOf('const sections = ['), source.indexOf('];', source.indexOf('const sections = [')))
+    const ids = [...menu.matchAll(/id: "(\w+)"/g)].map((m) => m[1])
+    expect(ids.length).toBeGreaterThan(0)
+    for (const id of ids) {
+      expect(source, `the "${id}" tab must render something`).toContain(`{section === "${id}" && `)
+    }
+  })
+
+  it('there is no page for a tab that is not there', () => {
+    expect(read('components/(recruiter)/Settings.tsx')).not.toMatch(/ComingSoon/)
+  })
+})
 
 describe('labels say what the data is (SYN-085)', () => {
   for (const [file, phrase, why] of RETIRED) {
