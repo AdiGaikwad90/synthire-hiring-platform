@@ -219,7 +219,7 @@ Known edge: a provider that times out *after* accepting an email is followed by 
 
 Types: `magic_link`, `interview_scheduled`, `interview_reminder`, `resume_uploaded`, `feedback_reminder`, `team_invite`, `password_reset`. `renderTemplate()` uses an exhaustive switch with a `never` default — adding a type means updating `EmailType` in `src/types/email.ts` too.
 
-**An email footer has no year (SYN-038).** Every template ends "© Synthire": five of them said "© 2025" long after 2025. A year that someone types goes out of date, and one read from the clock would make a template depend on the time. `tests/unit/services/email/templates-footer.test.ts` renders every email type and refuses a digit after the copyright sign; a new email type must be added to its list (the test fails until it is).
+**An email footer has no year (SYN-038).** The copyright text of every footer is "© Synthire" (the five older templates follow it with the Unsubscribe link): five of them said "© 2025" long after 2025. A year that someone types goes out of date, and one read from the clock would make a template depend on the time. `tests/unit/services/email/templates-footer.test.ts` renders every email type and refuses a year in the copyright text; a new email type must be added to its list — `npm run typecheck` fails until it is.
 
 `POST /api/email/resend-callback` verifies the HMAC-SHA256 `Resend-Signature` **before** any DB write; 401 on mismatch.
 

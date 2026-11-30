@@ -35,13 +35,16 @@ describe('email footers — no year to go out of date (SYN-038)', () => {
       const { html } = renderTemplate(type, data)
 
       expect(html).toContain('&copy; Synthire')
-      // The interview's own date is in the body, so only the copyright line is read.
-      expect(html, 'a year after the copyright sign').not.toMatch(/&copy;\s*\d/)
+      // The interview's own date is in the body, so only the copyright text is read:
+      // from the sign (however it is written) to the next tag, no four digits.
+      expect(html, 'a year in the copyright text').not.toMatch(/(&copy;|&#169;|©)[^<]*\d{4}/)
     })
   }
 
   it('covers every kind of email the app sends', () => {
-    // A new email type must be added above, or its footer is not checked.
+    // A new email type must be added above, or its footer is not checked. The type of `types`
+    // is what notices a new one — `npm run typecheck` fails until it is listed here; then this
+    // comparison fails until it has an entry in EMAILS.
     const types: Record<EmailType, true> = {
       magic_link: true, resume_uploaded: true, interview_scheduled: true, feedback_reminder: true,
       interview_reminder: true, team_invite: true, password_reset: true,

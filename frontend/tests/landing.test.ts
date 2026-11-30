@@ -70,7 +70,7 @@ describe('Landing page — only what the product does (SYN-076)', () => {
   // A copyright line with no year cannot go out of date.
   it('no screen prints a copyright year that someone typed', () => {
     for (const file of [...sourceFiles('components'), ...sourceFiles('app')]) {
-      expect(readFileSync(file, 'utf8'), file).not.toMatch(/(©|&copy;)\s*\d{4}/)
+      expect(readFileSync(file, 'utf8'), file).not.toMatch(/(©|&copy;|&#169;)[^<{]*\d{4}/)
     }
     expect(source).toContain('© Synthire')
   })
