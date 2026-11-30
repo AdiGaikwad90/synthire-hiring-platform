@@ -87,7 +87,10 @@ export interface InterviewRow {
   candidate_id: string
   job_id: string
   company_id: string
-  interviewer_id: string
+  /** The team member it is assigned to; null while only an address is invited (see `interviewer_email`), or nobody. */
+  interviewer_id: string | null
+  /** The address invited to run it, when that person has no account yet (0003). */
+  interviewer_email: string | null
   interview_type_id: string | null
   scheduled_at: string
   duration_minutes: number

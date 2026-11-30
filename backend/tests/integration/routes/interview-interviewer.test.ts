@@ -11,8 +11,10 @@ import {
  * interviewer's id. A recruiter opening an interview saw their own name on it.
  * The API now says who the interview is assigned to: `interviewer_name`.
  *
- * 401 and the interviewer's own-interviews rule are in auth-matrix.test.ts and
- * role-scoping.test.ts. Invalid input: N/A — these are reads with no new input.
+ * 401 is in auth-matrix.test.ts; role-scoping.test.ts holds the interviewer's
+ * own-interviews rule for the list. The single interview now carries a
+ * colleague's name, so the refusal of an interviewer it is not assigned to is
+ * tested here. Invalid input: N/A — these are reads with no new input.
  */
 type Interview = { id: string; interviewer_id: string | null; interviewer_email: string | null; interviewer_name: string | null }
 
@@ -111,6 +113,32 @@ describe('interviewer_name — tenant isolation (hostile)', () => {
     const { interview } = await one(id)
     expect(interview.interviewer_name).toBeNull()
     expect(JSON.stringify(await all())).not.toContain('Someone Else Entirely')
+  })
+
+  it('an interviewer of the same company who is not assigned gets 403 and no name', async () => {
+    const assigned = await seedUser(env.DB, companyId, 'interviewer')
+    await env.DB.prepare('UPDATE users SET name = ? WHERE id = ?').bind('Priya Raman', assigned).run()
+    const id = await interviewFor(assigned)
+    const colleague = await seedUser(env.DB, companyId, 'interviewer')
+    const asColleague = await signTestToken(env.JWT_SECRET, { sub: colleague, company_id: companyId, role: 'interviewer' })
+
+    const res = await SELF.fetch(`https://test.local/api/interviews/${id}`, { headers: authHeader(asColleague) })
+    expect(res.status).toBe(403)
+    expect(await res.text()).not.toContain('Priya Raman')
+    // Their own list does not carry it either.
+    expect(JSON.stringify(await all(asColleague))).not.toContain('Priya Raman')
+  })
+
+  it('PATCH answers with the same named interview (recruiter only)', async () => {
+    const assigned = await seedUser(env.DB, companyId, 'interviewer')
+    await env.DB.prepare('UPDATE users SET name = ? WHERE id = ?').bind('Priya Raman', assigned).run()
+    const id = await interviewFor(assigned)
+
+    const res = await SELF.fetch(`https://test.local/api/interviews/${id}`, {
+      method: 'PATCH', headers: { ...authHeader(token), 'Content-Type': 'application/json' }, body: JSON.stringify({ meeting_notes: 'Bring the case study.' }),
+    })
+    expect(res.status).toBe(200)
+    expect(((await res.json()) as { data: Interview }).data.interviewer_name).toBe('Priya Raman')
   })
 
   it('another company cannot read the interview at all', async () => {

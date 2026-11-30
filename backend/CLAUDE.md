@@ -277,7 +277,7 @@ a hot path.
 
 Paginated responses nest `{ items, pagination: { total, page, limit, pages, has_more } }` inside `data`. `AppError(message, status)` → `errorHandler` → structured JSON; `ZodError` → 422.
 
-**An interview says who runs it (SYN-082).** `GET /api/interviews` and `GET /api/interviews/:id` return `interviewer_name` beside `interviewer_id` and `interviewer_email`: the assigned team member's name, joined from `users` **of the same company only** (`INTERVIEW_WITH_NAMES` in `db/queries/interviews.ts`) — null for someone only invited, for nobody, and for an old row whose id belongs to another company's user. The interview page used to print the viewer's own name as the interviewer.
+**An interview says who runs it (SYN-082).** `GET /api/interviews`, `GET /api/interviews/:id` and the answer of `PATCH /api/interviews/:id` return `interviewer_name` beside `interviewer_id` and `interviewer_email` (`POST` answers with the bare new row, without it): the assigned team member's name, joined from `users` **of the same company only** (`INTERVIEW_WITH_NAMES` in `db/queries/interviews.ts`) — null for someone only invited, for nobody, and for an old row whose id belongs to another company's user. The interview page used to print the viewer's own name as the interviewer.
 
 **Interviews in a time range (SYN-010).** `GET /api/interviews` takes optional `from` (inclusive) and `to` (exclusive), both instants (`z.string().datetime()`, UTC `Z` only); `to` must be after `from`, else 422. "Today" is the caller's to define — the Worker does not know the viewer's zone, so the frontend sends the two local midnights. The query compares with `datetime()` on both sides because stored `scheduled_at` values are ISO strings with or without milliseconds.
 
