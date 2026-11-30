@@ -88,12 +88,3 @@ export function normalizeEducation(v: unknown): EducationRequirement | '' {
   if (s === 'none' || s === 'null' || !s) return ''
   return 'none'
 }
-
-/** The tabs of the job page, and which one `?tab=` in the address means. Anything else is the overview. */
-export const JOB_TABS = ['overview', 'candidates', 'settings'] as const
-export type JobTab = (typeof JOB_TABS)[number]
-
-export function jobTab(param: string | null | undefined): JobTab {
-  return JOB_TABS.find((tab) => tab === param) ?? 'overview'
-}
-

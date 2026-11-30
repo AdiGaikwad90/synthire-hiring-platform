@@ -10,7 +10,7 @@ import { apiErrorMessage, apiFetchBlob, ApiError, type ApiJob } from "@/lib/api"
 import { jdFile } from "@/lib/jd-file";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { formatDate, joinPresent, plural, uniqueTexts } from "@/lib/utils";
-import { JOB_STATUSES, JOB_TABS, jobTab, type JobTab, employmentTypeLabel, experienceLevelLabel, educationLabel, jobStatusLabel } from "@/lib/job-labels";
+import { JOB_STATUSES, employmentTypeLabel, experienceLevelLabel, educationLabel, jobStatusLabel } from "@/lib/job-labels";
 import { ListLoadError } from "@/components/shared/ListLoadError";
 
 const { useState: useS_jobs, useEffect, useRef } = React;
@@ -197,11 +197,8 @@ function JobDetail({ jobId }: { jobId: string }) {
   const deleteJob = useDeleteJob();
   const [confirmDelete, setConfirmDelete] = useS_jobs(false);
   const [deleteError, setDeleteError] = useS_jobs<string | null>(null);
-  // The address says which tab is open, so a link to "?tab=candidates" works on the job that is
-  // already on screen (the upload dialog's "View candidates", SYN-032) and a reload keeps the tab.
-  // history.replaceState keeps Next's useSearchParams in step without asking the server again.
-  const tab = jobTab(searchParams.get('tab'));
-  const setTab = (next: JobTab) => window.history.replaceState(null, "", `?tab=${next}`);
+  const initialTab = (searchParams.get('tab') as "overview" | "candidates" | "settings") ?? "overview";
+  const [tab, setTab] = useS_jobs<"overview" | "candidates" | "settings">(initialTab);
   const [showUpload, setShowUpload] = useS_jobs(false);
 
   if (isLoading) return <div className="tsPage"><div style={{padding:32,color:'var(--muted)'}}>Loading...</div></div>;
@@ -267,7 +264,7 @@ function JobDetail({ jobId }: { jobId: string }) {
 
       {/* Tabs */}
       <div className="tsTabs" style={{ marginBottom: 20 }}>
-        {JOB_TABS.map(t => (
+        {(["overview", "candidates", "settings"] as const).map(t => (
           <button key={t} className={`tsTab ${tab === t ? "tsTab-active" : ""}`} onClick={() => setTab(t)}>
             {t.charAt(0).toUpperCase() + t.slice(1)}
             {t === "candidates" && (job.candidate_count ?? 0) > 0 && (

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { uploadRow, uploadPollInterval, isSettledUploadStatus, UPLOAD_POLL_TICKS, UPLOAD_POLL_MS } from '@/lib/upload-status'
-import { UPLOAD_STATUS_LABELS } from '@/lib/upload-status'
+import { UPLOAD_STATUS_LABELS, batchOutcome } from '@/lib/upload-status'
 
 /**
  * SYN-005. The upload dialog kept its own row state with hand-rolled 2-second
@@ -123,5 +123,69 @@ describe('UPLOAD_STATUS_LABELS', () => {
       background: 'Taking longer than usual',
     })
   })
+})
+
+/**
+ * SYN-032 — when every file had settled the dialog said "Complete" and
+ * "Done — 0 strong matches", also when every file had failed or was still
+ * being processed, and its last button read as if it added the candidates.
+ */
+const rowsOf = (...rows: [status: string, score?: number | null][]) => rows.map(([status, score]) => ({ status, score: score ?? null })) as Parameters<typeof batchOutcome>[0]
+
+describe('batchOutcome — happy path', () => {
+  it('every resume scored: complete, with the counts of strong and medium matches, and candidates to view', () => {
+    expect(batchOutcome(rowsOf(['done', 92], ['done', 71], ['done', 40]))).toEqual({
+      finished: true,
+      summary: 'Done — 1 strong match (≥80%), 1 medium (60–79%).',
+      canViewCandidates: true,
+    })
+  })
+})
+
+describe('batchOutcome — positive variants', () => {
+  it('some failed, some scored: still complete, and the scored ones can be viewed', () => {
+    const got = batchOutcome(rowsOf(['done', 85], ['error']))
+    expect(got.finished).toBe(true)
+    expect(got.canViewCandidates).toBe(true)
+    expect(got.summary).toBe('Done — 1 strong match (≥80%), 0 medium (60–79%). 1 could not be processed.')
+  })
+
+  it('a resume still being processed after the dialog stopped waiting is not "complete", and it is a candidate to view', () => {
+    expect(batchOutcome(rowsOf(['done', 85], ['background']))).toEqual({
+      finished: false,
+      summary: '1 resume is still being processed — it will appear among the job\'s candidates when it is done.',
+      canViewCandidates: true,
+    })
+    expect(batchOutcome(rowsOf(['background'], ['background'])).summary)
+      .toBe('2 resumes are still being processed — they will appear among the job\'s candidates when they are done.')
+  })
+})
+
+describe('batchOutcome — boundaries', () => {
+  it('scores exactly at 60 and 80 are medium and strong', () => {
+    expect(batchOutcome(rowsOf(['done', 80], ['done', 60], ['done', 79.9], ['done', 59.9])).summary)
+      .toBe('Done — 1 strong match (≥80%), 2 medium (60–79%).')
+  })
+
+  it('a resume processed without a score counts as processed, not as a match', () => {
+    expect(batchOutcome(rowsOf(['done', null]))).toEqual({ finished: true, summary: 'Done — 0 strong matches (≥80%), 0 medium (60–79%).', canViewCandidates: true })
+  })
+})
+
+describe('batchOutcome — empty and error contract', () => {
+  it('nothing scored and nothing still running: not "Done — 0 strong matches", and no candidates to view', () => {
+    expect(batchOutcome(rowsOf(['error'], ['error']))).toEqual({
+      finished: true,
+      summary: 'None of the 2 resumes could be processed. The reason is beside each file.',
+      canViewCandidates: false,
+    })
+    expect(batchOutcome(rowsOf(['error'])).summary).toBe('The resume could not be processed. The reason is beside the file.')
+  })
+
+  it('no files at all', () => {
+    expect(batchOutcome([])).toEqual({ finished: true, summary: '', canViewCandidates: false })
+  })
+
+  // Invalid input: N/A — the rows come from uploadRow(), which only gives these states.
 })
 
