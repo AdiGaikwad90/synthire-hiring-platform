@@ -9,6 +9,7 @@ import { useCandidateSearch, CANDIDATE_SEARCH_LIMIT } from "@/hooks/queries/useC
 import { candidateDisplay } from "@/lib/candidate-display";
 import { matchJobs, searchTerm } from "@/lib/search";
 import { stageLabel } from "@/lib/stages";
+import { joinPresent } from "@/lib/utils";
 
 interface CommandPaletteProps {
   open: boolean;
@@ -86,15 +87,15 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const answer = typed && !found.isError ? found.data : undefined;
   const candidates = answer?.items ?? [];
   const candidateTotal = answer?.pagination.total ?? 0;
-  const jobTitle = new Map((jobs.data?.items ?? []).map((j) => [j.id, j.title]));
   const candidateItems: PaletteItem[] = candidates.map((c) => {
     const name = candidateDisplay(c).name;
     return {
       id: c.id,
       label: name,
       type: "Candidate",
-      // The job tells two candidates with one name apart.
-      subtitle: [jobTitle.get(c.job_id), stageLabel(c.status)].filter(Boolean).join(" · "),
+      // The job tells two candidates with one name apart. It comes with the row (SYN-035),
+      // not from the job list above — that one can still be loading, or have failed.
+      subtitle: joinPresent([c.job_title, stageLabel(c.status)]),
       icon: <Avatar name={name} color="#6366F1" size={20} />,
       href: `/candidates/${c.id}`,
     };

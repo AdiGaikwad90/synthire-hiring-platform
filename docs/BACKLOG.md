@@ -134,6 +134,7 @@ artifact page, which is no longer updated.
 | SYN-088 | P3 | Open | Email | A meeting link that starts with http:// is a dead link in emails |
 | SYN-089 | P3 | Open | Jobs | The job page forgets its tab on reload, and an unknown tab shows nothing |
 | SYN-090 | P3 | Open | Interviews | Sending feedback a second time for the same interview answers 500 |
+| SYN-092 | P3 | Open | API | Two joins take a name from another table without checking the company |
 
 ---
 
@@ -758,9 +759,9 @@ artifact page, which is no longer updated.
 - **Problem:** The same person appears once per application with no job title on kanban cards or interview list rows, so they can't be told apart.
 - **Where:** `frontend/components/(recruiter)/PipelineKanban.tsx`, `frontend/components/(interviewer)/InterviewerHome.tsx`.
 - **Done when:** each card and row shows the job.
-- **Fix (2026-11-30):** the API gives the job's title with the row: `job_title` on an interview and on a candidate list row, each from a job of the same company only. Every kanban card has a line with it (its own line, the card's full width, the whole title in the tooltip). Every interview row — today, upcoming, pending feedback and past on the interviews page, and the dashboard's interviews of today — starts its second line with it, and so do the dashboard's top candidates. No screen makes a second request to find the title, so a card does not lose its job when the job list fails to load.
-- **Tested:** 16 integration tests (`backend/tests/integration/routes/job-title.test.ts`). Interviews: the list, the single interview and the answer of a change carry the title; the same person on two jobs; an interviewer's own interview; a title returned as typed; one-row pages; another company's job gives no title; another company cannot read the interview. Candidates: a row carries the title; the same person on two jobs; the job filter, search and stage filter keep it; one-row pages; another company's job gives no title; an empty list. 4 source tests (`frontend/tests/which-job.test.ts`): the four kinds of interview row, the dashboard's two lists and the kanban card render the job, and the card reads it from its own row. Live, local app in Chrome: all 40 kanban cards showed a job, none cut, the same jobs as the API's 40 rows — also with the job list request failing (500); two "JANE ANDERSON" cards read "Backend Engineer" and "Senior Backend Engineer"; the rows of all four interview tabs and both dashboard lists named the job.
-- **Limits:** the kanban shows the job also when the board is filtered to one job (every card then reads the same). A very long title is cut on a card, with the whole title in the tooltip. Not seen live as an interviewer (the API test covers their answer; the page is the same component). The pipeline's search box does not search job titles.
+- **Fix (2026-11-30):** the API gives the job's title with the row: `job_title` on an interview and on a candidate list row, each from a job of the same company only. Every kanban card has a line with it (its own line, the card's full width, the whole title in the tooltip). Every interview row — today, upcoming, pending feedback and past on the interviews page, and the dashboard's interviews of today — starts its second line with it, and so do the dashboard's top candidates and the candidates in the search palette. None of these makes a second request to find the title, so a card does not lose its job when the job list fails to load.
+- **Tested:** 16 integration tests (`backend/tests/integration/routes/job-title.test.ts`). Interviews: the list, the single interview and the answer of a change carry the title; the same person on two jobs; an interviewer's own interview; a title returned as typed; one-row pages; another company's job gives no title; another company cannot read the interview. Candidates: a row carries the title; the same person on two jobs; the job filter, search and stage filter keep it; one-row pages; another company's job gives no title; an empty list. 5 source tests (`frontend/tests/which-job.test.ts`): the four kinds of interview row, the dashboard's two lists, the kanban card and the search palette render the job, and the card and the palette read it from their own row. Live, local app in Chrome: all 40 kanban cards showed a job, none cut, the same jobs as the API's 40 rows — also with the job list request failing (500); two "JANE ANDERSON" cards read "Backend Engineer" and "Senior Backend Engineer"; the rows of all four interview tabs and both dashboard lists named the job.
+- **Limits:** the kanban shows the job also when the board is filtered to one job (every card then reads the same). A very long title is cut on a card, with the whole title in the tooltip. Not seen live as an interviewer (the API test covers their answer; the page is the same component). The pipeline's search box does not search job titles. The dashboard's "AI Insights" sentence names its highest-scoring candidates without their job.
 - **PR:** [#54](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/54) — open, not merged.
 
 ### SYN-036 · Education field of study is hidden on two candidate views
@@ -1030,6 +1031,14 @@ artifact page, which is no longer updated.
 - **Where:** `backend/src/routes/interviews.ts` (feedback route), `createFeedback()` in `backend/src/db/queries/interviews.ts`.
 - **Done when:** a second feedback is refused with a clear 409 (or updates the first, if that is wanted), with a test.
 - **Source:** found in the review of SYN-034; seen on the local API.
+
+### SYN-092 · Two joins take a name from another table without checking the company
+**P3** · API · Hardening · Status: **Open** · Found 2026-11-30
+
+- **Problem:** `GET /api/analytics/activity` joins `jobs` by id only to get the job's title, and the interviews query joins `candidates` by id only to get the candidate's name. The API never creates a row that points into another company, so nothing leaks today; a hand-made or legacy row would show another company's title or name. The joins added for SYN-082 and SYN-035 check the company; these two older ones do not.
+- **Where:** `backend/src/db/queries/analytics.ts` (activity), `INTERVIEW_WITH_NAMES` in `backend/src/db/queries/interviews.ts`.
+- **Done when:** both joins also match `company_id`, with a test that a row pointing at another company gets no name.
+- **Source:** found in the review of SYN-035.
 ---
 
 ## Imported from production-readiness.md (2026-10-25)
