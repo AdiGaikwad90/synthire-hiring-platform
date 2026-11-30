@@ -304,8 +304,9 @@ function JobDescriptionFile({ job }: { job: ApiJob }) {
   const [busy, setBusy] = React.useState<"view" | "download" | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
-  // The file belongs to the job on screen: another job starts with nothing loaded.
-  React.useEffect(() => { setUrl(null); setOpen(false); setError(null); }, [job.id]);
+  // A request that answers after the card is gone must not leave a file in memory.
+  const alive = React.useRef(true);
+  React.useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   React.useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
 
   if (!file) return null;
@@ -316,7 +317,9 @@ function JobDescriptionFile({ job }: { job: ApiJob }) {
     try {
       let fileUrl = url;
       if (!fileUrl) {
-        fileUrl = URL.createObjectURL(await apiFetchBlob(`/api/jobs/${job.id}/jd`));
+        const blob = await apiFetchBlob(`/api/jobs/${job.id}/jd`);
+        if (!alive.current) return;
+        fileUrl = URL.createObjectURL(blob);
         setUrl(fileUrl);
       }
       if (what === "view") { setOpen(true); return; }
@@ -328,7 +331,7 @@ function JobDescriptionFile({ job }: { job: ApiJob }) {
       // 404: the job has a file on record, but storage no longer holds it.
       setError(e instanceof ApiError && e.status === 404
         ? "This file is no longer in storage."
-        : "The file could not be loaded. Check your connection, then try again.");
+        : "The file could not be loaded. Try again.");
     } finally {
       setBusy(null);
     }
@@ -345,8 +348,8 @@ function JobDescriptionFile({ job }: { job: ApiJob }) {
           </div>
         </div>
         {file.viewable && (open
-          ? <Button variant="secondary" size="sm" onClick={() => setOpen(false)}>Hide</Button>
-          : <Button variant="secondary" size="sm" icon={<Icon.Eye size={12}/>} loading={busy === "view"} disabled={busy !== null} onClick={() => run("view")}>View</Button>)}
+          ? <Button variant="secondary" size="sm" aria-expanded onClick={() => setOpen(false)}>Hide</Button>
+          : <Button variant="secondary" size="sm" aria-expanded={false} icon={<Icon.Eye size={12}/>} loading={busy === "view"} disabled={busy !== null} onClick={() => run("view")}>View</Button>)}
         <Button variant="secondary" size="sm" icon={<Icon.Download size={12}/>} loading={busy === "download"} disabled={busy !== null} onClick={() => run("download")}>Download</Button>
       </div>
       {error && <div className="small" role="alert" style={{ color: "var(--danger)", marginTop: 10 }}>{error}</div>}
@@ -383,7 +386,9 @@ function JobOverviewTab({ job }: { job: ApiJob }) {
           ))}
         </Card>
 
-        <JobDescriptionFile job={job}/>
+        {/* Keyed on the file: a replaced file (same job, the job re-dated) starts with nothing loaded,
+            so the old one is never shown or saved under the new one's name. */}
+        <JobDescriptionFile key={`${job.jd_url}|${job.updated_at}`} job={job}/>
 
         {job.description && (
           <Card padded>

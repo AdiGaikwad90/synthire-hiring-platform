@@ -15,11 +15,15 @@ export interface JdFile {
 
 const TITLE_MAX = 80
 
-/** The title as part of a file name: no path parts, nothing a file system refuses, no leading or trailing dots. */
+/**
+ * The title as part of a file name: no path separators, nothing a file system
+ * refuses, no control characters or characters that turn the text around on
+ * screen, no dots or spaces at either end.
+ */
 function fileNamePart(title: unknown): string {
   if (typeof title !== 'string') return ''
   return title
-    .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ')
+    .replace(/[\\/:*?"<>|\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g, ' ')
     .replace(/\s+/g, ' ')
     .replace(/^[.\s]+|[.\s]+$/g, '')
     .slice(0, TITLE_MAX)
@@ -27,9 +31,9 @@ function fileNamePart(title: unknown): string {
 }
 
 export function jdFile(job: { title?: string | null; jd_url?: string | null } | null | undefined): JdFile | null {
-  const stored = typeof job?.jd_url === 'string' ? job.jd_url.trim() : ''
+  const stored = typeof job?.jd_url === 'string' ? job.jd_url : ''
   if (!stored) return null
-  // The same test as the API's, to the letter: the page must not call a file Word that the API serves as a PDF.
+  // The API's own test (`GET /api/jobs/:id/jd`): the page must not call a file Word that the API serves as a PDF.
   const ext = stored.endsWith('.docx') ? 'docx' : 'pdf'
   const title = fileNamePart(job?.title)
   return {

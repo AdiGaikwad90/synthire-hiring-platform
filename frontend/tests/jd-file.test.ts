@@ -37,7 +37,6 @@ describe('jdFile — empty', () => {
   it('a job with no file has nothing to offer', () => {
     expect(jdFile(job(null))).toBeNull()
     expect(jdFile(job(''))).toBeNull()
-    expect(jdFile(job('   '))).toBeNull()
     expect(jdFile(null)).toBeNull()
     expect(jdFile(undefined)).toBeNull()
   })
@@ -49,10 +48,14 @@ describe('jdFile — empty', () => {
 })
 
 describe('jdFile — boundaries', () => {
-  it('a very long title is cut, not the ending', () => {
-    const name = jdFile(job('jd/c1/j1.pdf', 'x'.repeat(300)))!.filename
-    expect(name.endsWith(' - job description.pdf')).toBe(true)
-    expect(name.length).toBeLessThanOrEqual(80 + ' - job description.pdf'.length)
+  it('a title of 80 characters is kept whole; a longer one is cut to 80, and the ending stays', () => {
+    expect(jdFile(job('jd/c1/j1.pdf', 'x'.repeat(80)))?.filename).toBe(`${'x'.repeat(80)} - job description.pdf`)
+    expect(jdFile(job('jd/c1/j1.pdf', 'x'.repeat(81)))?.filename).toBe(`${'x'.repeat(80)} - job description.pdf`)
+    expect(jdFile(job('jd/c1/j1.docx', 'x'.repeat(300)))?.filename).toBe(`${'x'.repeat(80)} - job description.docx`)
+  })
+
+  it('a cut that ends on a space leaves no space before the rest of the name', () => {
+    expect(jdFile(job('jd/c1/j1.pdf', `${'x'.repeat(79)} yyy`))?.filename).toBe(`${'x'.repeat(79)} - job description.pdf`)
   })
 
   // The API serves every stored file that is not .docx as a PDF; the page says the same.
@@ -70,6 +73,21 @@ describe('jdFile — invalid and hostile input', () => {
     expect(jdFile(job('jd/c1/j1.pdf', 'Lead <Engineer> "Platform" | A/B?*'))?.filename).toBe('Lead Engineer Platform A B - job description.pdf')
     expect(jdFile(job('jd/c1/j1.pdf', 'Data\nEngineer\t(Remote)'))?.filename).toBe('Data Engineer (Remote) - job description.pdf')
     expect(jdFile(job('jd/c1/j1.pdf', '...'))?.filename).toBe('Job description.pdf')
+  })
+
+  it('dots and spaces at either end of the title are dropped', () => {
+    expect(jdFile(job('jd/c1/j1.pdf', '..Engineer...'))?.filename).toBe('Engineer - job description.pdf')
+    expect(jdFile(job('jd/c1/j1.pdf', ' Engineer. '))?.filename).toBe('Engineer - job description.pdf')
+  })
+
+  it('control characters are taken out, not only line breaks', () => {
+    expect(jdFile(job('jd/c1/j1.pdf', 'Data\u0001Engineer\u001f'))?.filename).toBe('Data Engineer - job description.pdf')
+    expect(jdFile(job('jd/c1/j1.pdf', 'Data\u007fEngineer'))?.filename).toBe('Data Engineer - job description.pdf')
+  })
+
+  // U+202E turns the rest of a name around on screen: "…\u202Efdp.exe" reads as "…exe.pdf".
+  it('characters that change the direction of the text are taken out', () => {
+    expect(jdFile(job('jd/c1/j1.pdf', 'Lead\u202Eexe\u2066.\u200f'))?.filename).toBe('Lead exe - job description.pdf')
   })
 
   it('values that are not text are ignored', () => {
