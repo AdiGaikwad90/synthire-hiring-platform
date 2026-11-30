@@ -107,7 +107,7 @@ artifact page, which is no longer updated.
 | SYN-039 | P3 | Open | Chore | Remove 11 stale agent worktrees |
 | SYN-040 | P3 | Done | Auth | Login page illustration uses a made-up candidate |
 | SYN-041 | P3 | Open | Analytics | Analytics Sources and Round performance are not wired |
-| SYN-042 | P3 | In progress | CI | Docs-only pushes to main redeploy production |
+| SYN-042 | P3 | Done | CI | Docs-only pushes to main redeploy production |
 | SYN-048 | P3 | Done | Auth | A network error during token refresh logs the user out |
 | SYN-049 | P3 | Open | Security | Reusing an old refresh token isn't treated as theft |
 | SYN-050 | P3 | Open | Security | Signup has no rate limit |
@@ -837,7 +837,7 @@ artifact page, which is no longer updated.
 - **Source:** production-readiness C5 (the fake chart is gone; the wiring is still open).
 
 ### SYN-042 · Docs-only pushes to main redeploy production
-**P3** · CI · Chore · Status: **In progress** · Found 2026-10-25
+**P3** · CI · Chore · Status: **Done** · Found 2026-10-25
 
 - **Problem:** The workflow deploys on every push to `main` with no path filter, so a change to `docs/BACKLOG.md` or any other doc triggers a full production backend and frontend deploy. Backlog status updates therefore wait for the next code PR instead of merging on their own.
 - **Where:** `.github/workflows/ci.yml:3-7` (triggers) and the deploy jobs.
@@ -845,7 +845,7 @@ artifact page, which is no longer updated.
 - **Fix (2026-11-30):** the workflow has a first job, `changes`, that lists what differs between the push and **what production runs** — the git ref `refs/deploy/production`, which a last job moves when the whole production deploy has finished — and asks `.github/ci/needs-deploy.sh` whether any of it is not documentation (any `*.md`, `docs/**`, `task_tracker/**`; the tracker page changes with every backlog update). The two backend deploy jobs run only when the answer is `true`; the frontend deploys follow their backend job, as before. The lint, typecheck and test jobs do not depend on it and run on every push. The comparison is with that ref, not with the previous push, so code whose own run did not finish a deploy (superseded in the queue, red tests, a deploy that failed part of the way) is still deployed by the next push, even a backlog-only one. A renamed file counts under its old path too. No ref, or anything that cannot be compared, deploys; if the `changes` job itself fails, nothing deploys and the run is red. The job that moves the ref is the only one whose token can write to the repository, and it runs no dependency's code.
 - **Tested:** `.github/ci/needs-deploy.test.sh` — 29 cases. The rule (21): documentation only, code of each kind, a doc beside code, names that only look like documentation, no paths. The comparison, in a real temporary git repository (8): no deploy recorded yet, nothing changed, only the backlog changed, a docs-only push on top of code that never deployed, a source file renamed into `docs/`, a rename inside `docs/`, production running a commit that main no longer has, the ref deleted. The workflow runs this test before it uses the scripts. The push and the fetch of the ref were tried against a local repository (from a shallow clone; other clones' `git fetch --tags` and `git pull --tags` are not affected when it moves). The workflow file parses, and the job graph was read back from it.
 - **Limits:** the workflow itself was not run — the deploy jobs and the job that moves the ref only run on `main`. The first merge after this one is the real test (see the PR). If the ref cannot be moved, every push deploys, as before this change. After a deploy made by hand the ref must be deleted (root `CLAUDE.md`). The first version of this fix compared with the previous push, and the second used a tag and gave the frontend deploy job a write token; two reviews found the faults in those, and they were replaced before the PR was opened.
-- **PR:** [#59](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/59) — merged 2026-11-30 as `af77e9b`, deployed. On `main` the last job ran after the first complete deploy and set `refs/deploy/production` to `6713024`. The issue stays in progress until a push to `main` that changes documentation only is seen to skip the deploy.
+- **PR:** [#59](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/59) — merged 2026-11-30 as `af77e9b`, deployed. On `main` the last job ran after the first complete deploy and set `refs/deploy/production` to `6713024`. Seen on `main` the same day: the push of PR #62 (`eeda204`, only `docs/BACKLOG.md` and `task_tracker/index.html`) ran the checks, the `changes` job printed `deploy: false`, both production deploy jobs and the record job were skipped, and the ref stayed at `6713024` (run 46404688328).
 
 ### SYN-048 · A network error during token refresh logs the user out
 **P3** · Auth · Bug · Status: **Done** · Found 2026-10-25
