@@ -707,7 +707,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "type": "Gap",
    "status": "done",
    "found": "2026-10-25",
-   "updated": "2026-11-30",
+   "updated": "2026-12-06",
    "problem": "No error tracker is wired. `SENTRY_DSN` is declared, but `src/index.ts` only has a comment where capture would go, so exceptions in requests, the queue consumer and the cron surface only in `wrangler tail`.",
    "where": "`backend/src/index.ts:82-83` (before the fix), `backend/src/middleware/error.ts`.",
    "done_when": "unhandled errors from the fetch, queue and scheduled handlers reach an error tracker (Sentry via `SENTRY_DSN`, or Workers Logs with alerts) with the request ID.",
@@ -1689,9 +1689,50 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "done_when": "A pull request whose frontend does not build for Cloudflare Pages fails its checks before it can be merged.",
    "pr": "",
    "source": "Found when the production deploy of PRs #12 to #60 failed"
+  },
+  {
+   "id": "SYN-095",
+   "num": 95,
+   "title": "Errors in the browser are never reported",
+   "priority": "P2",
+   "area": "Observability",
+   "type": "Gap",
+   "status": "open",
+   "found": "2026-12-06",
+   "updated": "2026-12-06",
+   "pr": "",
+   "problem": "The backend reports unexpected errors to Sentry (SYN-047); the frontend reports nothing, so a crash in a user's browser is seen only if they tell someone.",
+   "where": "`frontend/` (no error tracker; built with `@cloudflare/next-on-pages`)",
+   "done_when": "Unhandled errors in the browser and in the frontend's server code reach a frontend Sentry project with release and environment; the Pages build still passes; stack traces are readable.",
+   "source": "Agreed when Sentry was set up for the backend: frontend next"
+  },
+  {
+   "id": "SYN-096",
+   "num": 96,
+   "title": "Sentry groups backend errors by message, not by where they were thrown",
+   "priority": "P3",
+   "area": "Observability",
+   "type": "Gap",
+   "status": "open",
+   "found": "2026-12-06",
+   "updated": "2026-12-06",
+   "pr": "",
+   "problem": "`buildSentryEnvelope()` sends the stack as text, not frames, so Sentry groups by type and message and shows no code for a frame.",
+   "where": "`backend/src/services/observability/report.ts`",
+   "done_when": "A backend event in Sentry has stack frames, and two errors thrown at the same place with different messages are one issue.",
+   "source": "Seen in the first event in project synthire-backend"
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-06T10:51:34.000Z",
+   "text": "Sentry is on for the production backend (project synthire-backend, alert rules for new and high-priority issues); a local test error arrived. New: SYN-095 (browser errors are not reported) and SYN-096 (backend events have no stack frames).",
+   "ids": [
+    "SYN-047",
+    "SYN-095",
+    "SYN-096"
+   ]
+  },
   {
    "at": "2026-12-06T06:04:20.000Z",
    "text": "SYN-039 is Done: the 11 worktree-agent-* branches are deleted (every commit on them has an equivalent on main) and git worktree list shows only the main checkout.",

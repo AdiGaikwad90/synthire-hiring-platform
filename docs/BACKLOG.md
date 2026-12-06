@@ -89,6 +89,7 @@ artifact page, which is no longer updated.
 | SYN-083 | P2 | Done | Auth | The sign-up page promises a 14-day trial, and "Remember me for 30 days" does nothing |
 | SYN-085 | P2 | Done | UX | Labels say more than the data behind them |
 | SYN-094 | P2 | Open | Deploy | Pull request checks never run the Cloudflare Pages build |
+| SYN-095 | P2 | Open | Observability | Errors in the browser are never reported |
 | SYN-024 | P3 | Done | UX | Buttons that do nothing |
 | SYN-025 | P3 | Done | UX | Raw enum values shown to users |
 | SYN-026 | P3 | Done | UX | Some dates bypass the shared date formatters |
@@ -138,6 +139,7 @@ artifact page, which is no longer updated.
 | SYN-091 | P3 | Open | Settings | A user cannot change their own name or email address |
 | SYN-092 | P3 | Open | API | Two joins take a name from another table without checking the company |
 | SYN-093 | P3 | Open | Auth | The sign-in and sign-up pages do not fit a phone screen |
+| SYN-096 | P3 | Open | Observability | Sentry groups backend errors by message, not by where they were thrown |
 
 ---
 
@@ -500,7 +502,8 @@ artifact page, which is no longer updated.
 - **Source:** production-readiness D6.
 - **Fix (2026-11-29):** unhandled errors from all three entry points go through one reporter, `reportError()` (`backend/src/services/observability/report.ts`). It writes one JSON line per error — where it happened (`fetch`, `queue`, `scheduled`), the request id, the error's name, message and stack — and Workers Logs is now switched on in `wrangler.toml`, so the line is kept and searchable instead of showing only in `wrangler tail`. When the `SENTRY_DSN` secret is set, the same event is posted to Sentry (one envelope with `fetch`, no SDK). Reported: a request that fails with something the code did not plan for (and 5xx answers other than a guardrail's 503); "no AI model gave a usable answer" — what a removed model looks like — from a request, from the JD parse that runs after its response, and from the queue; a malformed queue message, the real error of a message's last attempt, a message that used up its retries, a failure that could not be recorded; both cron tasks, and resumes the stale sweep had to mark failed; a queue send that failed on upload, files of a deleted candidate that could not be purged, emails of a new interview that could not be queued. Not reported: 4xx answers — including a body that is not JSON, which anyone can send without logging in and which is now answered 400 instead of 500 —, the AI-budget and quota 503s, and a resume the user can fix. At most 20 events a minute go to Sentry, so an outage cannot use up its quota; every error still gets its log line. The `request_id` in an error answer is now the id of that request's log line — it used to be a second, unrelated id.
 - **Tested:** 23 unit tests (the DSN, the event, what is reported — a malformed request never, "no usable answer" always —, never throwing, the cap of 20 a minute, a path with a one-time token written without it) and 14 integration tests through the real worker entry points: a request whose database fails answers 500 without the detail and is reported with the caller's request id, company and user; the same id is on the request's log line; no DSN means the line only; 404, 422 and a budget 503 are not reported; Sentry being down changes nothing for the caller; a body that is not JSON gets 400 and is not reported; "no usable answer" on a request is reported although the caller gets 503; a dead letter and a malformed message are reported, a missing file and a first failed attempt are not, the last attempt is reported with its real error; a failing cron task is reported with its name, a clean run reports nothing. Live, local app: a 404's `request_id` matched exactly one request log line and produced no error line; the app worked as before. `wrangler deploy --dry-run --env production` accepted the config (nothing was deployed).
-- **Limits:** **Sentry is off until someone sets the secret** (`wrangler secret put SENTRY_DSN --env production`) — and delivery to a real Sentry project was not tried, only the documented request format. Without it, errors are in Workers Logs (free plan: 200,000 log lines a day, kept 3 days), which nobody is alerted about: an alert rule has to be made in the Cloudflare or Sentry dashboard. No error was forced in the running local app; the integration tests drive the real handlers. Retries of a transient failure are logged as before, not reported, until the last one. Sentry gets the stack as text, not as frames, so it groups events by message. A Neuron count that could not be written is still only a log line. The frontend has no error reporting.
+- **Sentry on in production (2026-12-06):** Sentry organization `synthire`, project `synthire-backend`. The production Worker has the `SENTRY_DSN` secret. A test error thrown by a temporary route in the local backend, run with that DSN, arrived as issue `SYNTHIRE-BACKEND-1` with its message, request id and `where: fetch`; the route was removed and the issue resolved. No error was forced in production. Alert rules in the project email the organization's members: Sentry's default rule for high-priority issues, and "New production error" for every new issue. Both cover every environment, because Sentry does not know `production` until a production event arrives; only production has the DSN.
+- **Limits:** Workers Logs keeps every error line as well (free plan: 200,000 log lines a day, kept 3 days). The integration tests drive the real handlers. Retries of a transient failure are logged as before, not reported, until the last one. Sentry gets the stack as text, not as frames, so it groups events by message (SYN-096). A Neuron count that could not be written is still only a log line. The frontend has no error reporting (SYN-095).
 - **PR:** [#33](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/33) — merged 2026-11-30 as `041cf19`, deployed.
 
 ### SYN-059 · AI question generation fails silently
@@ -639,6 +642,14 @@ artifact page, which is no longer updated.
 - **Where:** `.github/workflows/ci.yml` (job `frontend`: no build step; job `deploy-frontend-production`: `npm run build:cf`).
 - **Done when:** a pull request whose frontend does not build for Cloudflare Pages fails its checks before it can be merged.
 - **Source:** found when the production deploy of PRs #12 to #60 failed.
+
+### SYN-095 · Errors in the browser are never reported
+**P2** · Observability · Gap · Status: **Open** · Found 2026-12-06
+
+- **Problem:** The backend reports unexpected errors to Sentry (SYN-047), but the frontend reports nothing. A page that crashes or a request that fails in a recruiter's or interviewer's browser is seen only if that person tells someone.
+- **Where:** `frontend/` — no error tracker. The app is built with `@cloudflare/next-on-pages` and served by Cloudflare Pages, so the Sentry SDK must be one that runs there.
+- **Done when:** an unhandled error in the browser, and one in the frontend's server code (the `/api/auth/*` forwarder, middleware), reaches a Sentry project for the frontend with the release and environment; the Pages build still passes; stack traces are readable (source maps); the DSN is configuration, not code.
+- **Source:** agreed on 2026-12-06 when Sentry was set up for the backend: backend first, frontend next as its own change.
 
 ## P3
 
@@ -1090,6 +1101,15 @@ artifact page, which is no longer updated.
 - **Where:** `frontend/app/globals.css` (`.tsLogin`, `.tsLogin-left`, `.tsLogin-right`); `frontend/components/(auth)/LoginForm.tsx`, `AuthLayout.tsx`.
 - **Done when:** on a phone the form is whole and usable on every account page (sign-in, sign-up, forgot password, reset password, invitation).
 - **Source:** found in the live check of SYN-040. See also SYN-077 (the landing page on a phone).
+
+### SYN-096 · Sentry groups backend errors by message, not by where they were thrown
+**P3** · Observability · Gap · Status: **Open** · Found 2026-12-06
+
+- **Problem:** `buildSentryEnvelope()` sends the error's stack as a text field (`extra.stack`), not as stack frames. Sentry therefore cannot show the code of a frame or group events by where they were thrown: it groups them by type and message. The same fault with a message that changes (an id, a count) can open several issues, and two different faults with the same message share one.
+- **Where:** `backend/src/services/observability/report.ts` (`buildSentryEnvelope`).
+- **Done when:** a backend event in Sentry has stack frames, and two errors thrown at the same place with different messages are one issue.
+- **Source:** seen on 2026-12-06 in the first event in project `synthire-backend` (the frames were absent; the stack was a text field).
+
 ---
 
 ## Imported from production-readiness.md (2026-10-25)
