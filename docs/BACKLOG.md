@@ -815,8 +815,8 @@ artifact page, which is no longer updated.
 - **Problem:** `.claude/worktrees/agent-*` and their `worktree-agent-*` branches are left over from earlier subagent runs.
 - **Where:** `git worktree list`.
 - **Done when:** `git worktree list` shows only the main checkout and the branches are deleted.
-- **Fix (2026-12-06):** no `.claude/worktrees/agent-*` folder was left and `git worktree list` already showed only the main checkout. The 11 local `worktree-agent-*` branches are deleted. All 11 pointed at one commit (`b18d2b4`); `git cherry main` found an equivalent change on `main` for each of its 16 commits, so no work went with them. The branches were local only. The same clean-up deleted 64 other local branches that were fully merged into `main`; the copies on GitHub are kept.
-- **Limits:** `backup/pre-email-rewrite` and `feature/eslint-setup` are kept: they are not merged into `main` by history, and nobody asked for them to go. The merged branches on GitHub are kept too.
+- **Fix (2026-12-06):** no `.claude/worktrees/agent-*` folder was left and `git worktree list` already showed only the main checkout. The 11 local `worktree-agent-*` branches are deleted. All 11 pointed at one commit (`b18d2b4`); `git cherry main` found an equivalent change on `main` for each of its 16 commits, so no work went with them. The branches were local only. The same clean-up deleted 64 other local branches whose tips are all in `main`'s history. 63 of them still have a branch on GitHub; `feature/skill-matching` never had one, and its tip `e0e7683` is in `main`.
+- **Limits:** `backup/pre-email-rewrite` and `feature/eslint-setup` are kept: they are not merged into `main` by history, although `git cherry` finds an equivalent on `main` for every commit on them. The branches on GitHub were not touched.
 
 ### SYN-040 · Login page illustration uses a made-up candidate
 **P3** · Auth · Fake content · Status: **Done** · Found 2026-10-24
