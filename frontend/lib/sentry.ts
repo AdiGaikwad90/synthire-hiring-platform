@@ -42,7 +42,7 @@ export function describeError(err: unknown): { name: string; message: string; st
 
 export interface ServerErrorContext {
   /** Which server code the error escaped from. */
-  where: 'auth-forwarder' | 'middleware' | 'render'
+  where: 'auth-forwarder' | 'middleware'
   /** The path that was asked for. Scrubbed before it is sent. */
   path?: string
 }
