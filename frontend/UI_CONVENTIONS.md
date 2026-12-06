@@ -103,6 +103,9 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
     ├── search.ts             # searchTerm(), matchJobs(): what the command palette sends and how it filters jobs (pure, tested)
     ├── upload-status.ts      # resume upload-row state transitions (pure, tested)
     ├── security-headers.ts   # CSP + framing/HSTS headers, applied by middleware.ts (pure, tested)
+    ├── sentry.ts             # parseSentryDsn(), scrubUrl(), the server envelope — shared by both reporters (pure, tested)
+    ├── report-browser.ts     # browser errors to Sentry: initErrorReporting(), reportError(), setReportingUser() (filters tested)
+    ├── report-server.ts      # reportServerError(): the forwarder's and the middleware's errors to Sentry (tested)
     ├── timezones.ts          # wall time in a chosen zone ↔ instant, zone picker options (pure, tested)
     └── icons.tsx             # the icon set
 ```
@@ -159,7 +162,9 @@ at all (SYN-060). Three rules that have already cost debugging time:
   the pane renders **blank with no error**.
 - **`connect-src` must name every API origin.** It listed a worker URL that was
   never deployed, so the moment the header applied in production every API call
-  would have been blocked. It is now derived from `NEXT_PUBLIC_API_URL`.
+  would have been blocked. It is now derived from `NEXT_PUBLIC_API_URL`, plus
+  the Sentry ingest origin taken from `NEXT_PUBLIC_SENTRY_DSN` when that is valid
+  (SYN-095) — without it the browser's error reports are blocked, silently.
 
 If a resource silently fails to load, check the browser console for a CSP
 violation before suspecting the code.

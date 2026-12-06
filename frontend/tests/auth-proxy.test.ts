@@ -1,5 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { POST, GET } from '@/app/api/auth/[...path]/route'
+import { reportServerError } from '@/lib/report-server'
+
+vi.mock('@/lib/report-server', () => ({ reportServerError: vi.fn(async () => {}) }))
 
 /**
  * SYN-007. The frontend (pages.dev) and the API (workers.dev) are different
@@ -19,7 +22,7 @@ beforeEach(() => {
   fetchMock = vi.fn()
   vi.stubGlobal('fetch', fetchMock)
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { vi.unstubAllGlobals(); vi.mocked(reportServerError).mockClear() })
 
 const call = (segments: string[], init: RequestInit = {}) =>
   POST(new Request(`https://app.test/api/auth/${segments.join('/')}`, { method: 'POST', ...init }), {
@@ -131,6 +134,32 @@ describe('auth proxy — error contract', () => {
     const res = await call(['refresh'])
     expect(res.status).toBe(502)
     expect(await res.json()).toMatchObject({ success: false, data: null, error: expect.stringMatching(/unavailable/i) })
+  })
+
+  // SYN-095: when Cloudflare cannot reach the API, only this handler knows.
+  it('reports an unreachable API to Sentry, with the call but not the body', async () => {
+    const err = new Error('connect ECONNREFUSED')
+    fetchMock.mockRejectedValueOnce(err)
+    await call(['login'], { body: JSON.stringify({ email: 'a@b.co', password: 'pw' }) })
+    expect(reportServerError).toHaveBeenCalledTimes(1)
+    expect(reportServerError).toHaveBeenCalledWith(err, { where: 'auth-forwarder', path: '/api/auth/login' })
+    expect(JSON.stringify(vi.mocked(reportServerError).mock.calls)).not.toContain('pw')
+  })
+
+  it('reports nothing for an answer from the API, whatever its status', async () => {
+    fetchMock.mockResolvedValueOnce(upstream({ success: false, error: 'nope' }, 500))
+    await call(['login'])
+    expect(reportServerError).not.toHaveBeenCalled()
+  })
+
+  it('reports a request body that cannot be read, and still answers 502', async () => {
+    const err = new Error('body stream already read')
+    const request = new Request('https://app.test/api/auth/login', { method: 'POST' })
+    vi.spyOn(request, 'text').mockRejectedValueOnce(err)
+    const res = await POST(request, { params: Promise.resolve({ path: ['login'] }) })
+    expect(res.status).toBe(502)
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(reportServerError).toHaveBeenCalledWith(err, { where: 'auth-forwarder', path: '/api/auth/login' })
   })
 })
 

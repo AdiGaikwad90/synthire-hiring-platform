@@ -44,6 +44,11 @@ export default defineConfig({
         'lib/meeting-link.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
         'lib/jd-file.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
         'lib/education.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
+        // SYN-095. report-browser.ts: the filters are exhaustive; the rest is the
+        // SDK's init and two one-line calls, checked in the running app.
+        'lib/sentry.ts': { statements: 100, branches: 88, functions: 100, lines: 100 },
+        'lib/report-server.ts': { statements: 88, branches: 74, functions: 100, lines: 93 },
+        'lib/report-browser.ts': { statements: 64, branches: 55, functions: 50, lines: 65 },
       },
     },
   },

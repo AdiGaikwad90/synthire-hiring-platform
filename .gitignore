@@ -71,6 +71,7 @@ coverage/
 # ── Misc ──────────────────────────────────────────────────────────────────────
 scripts/
 !backend/scripts/
+!frontend/scripts/
 *.pem
 
 # ── Dev / prototype artefacts ─────────────────────────────────────────────────

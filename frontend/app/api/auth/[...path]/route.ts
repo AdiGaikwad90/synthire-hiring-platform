@@ -19,6 +19,8 @@
  * share one rate-limit bucket there. That is why /api/auth/me and all other
  * calls still go straight to the API (lib/api.ts).
  */
+import { reportServerError } from '@/lib/report-server'
+
 export const runtime = 'edge'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8787'
@@ -47,7 +49,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ pat
       body: (await request.text()) || undefined,
       redirect: 'manual',
     })
-  } catch {
+  } catch (err) {
+    // Only this handler sees it when Cloudflare cannot reach the API (SYN-095).
+    void reportServerError(err, { where: 'auth-forwarder', path: `/api/auth/${path[0]}` })
     // 502, never 401: an unreachable API must not read as an expired session.
     return refusal('Sign-in service unavailable. Try again.', 502)
   }

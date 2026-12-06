@@ -191,6 +191,17 @@ jobs:
         run: npm run build:cf
         env:
           NEXT_PUBLIC_API_URL: ${{ env.STAGING_API_URL }}
+          # Browser and edge errors go to Sentry (SYN-095); no DSN = reporting off.
+          NEXT_PUBLIC_SENTRY_DSN: ${{ vars.NEXT_PUBLIC_SENTRY_DSN }}
+          NEXT_PUBLIC_SENTRY_ENVIRONMENT: staging
+          NEXT_PUBLIC_SENTRY_RELEASE: ${{ github.sha }}
+
+      # Sends the source maps to Sentry, then deletes them: the site never serves them.
+      - name: Source maps
+        run: npm run sourcemaps
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          NEXT_PUBLIC_SENTRY_RELEASE: ${{ github.sha }}
 
       - name: Deploy to Pages branch preview
         run: npx wrangler pages deploy --branch staging
@@ -278,6 +289,18 @@ jobs:
         run: npm run build:cf
         env:
           NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
+          # Browser and edge errors go to Sentry (SYN-095); no DSN = reporting off.
+          NEXT_PUBLIC_SENTRY_DSN: ${{ vars.NEXT_PUBLIC_SENTRY_DSN }}
+          NEXT_PUBLIC_SENTRY_ENVIRONMENT: production
+          NEXT_PUBLIC_SENTRY_RELEASE: ${{ github.sha }}
+
+      # Sends the source maps to Sentry, then deletes them: the site never serves them.
+      # A failed upload only warns (scripts/sourcemaps.sh); maps left behind fail the step.
+      - name: Source maps
+        run: npm run sourcemaps
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          NEXT_PUBLIC_SENTRY_RELEASE: ${{ github.sha }}
 
       - name: Deploy to Pages production
         run: npx wrangler pages deploy --branch main

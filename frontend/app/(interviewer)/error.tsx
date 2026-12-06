@@ -1,5 +1,6 @@
 'use client'
 import { useEffect } from 'react'
+import { reportError } from '@/lib/report-browser'
 
 export default function RecruiterError({
   error,
@@ -10,6 +11,7 @@ export default function RecruiterError({
 }) {
   useEffect(() => {
     console.error('[RecruiterError]', error)
+    reportError(error)
   }, [error])
 
   return (

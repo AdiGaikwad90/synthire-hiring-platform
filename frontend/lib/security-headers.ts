@@ -5,6 +5,8 @@
  * with no CSP or clickjacking protection at all (SYN-060).
  */
 
+import { parseSentryDsn } from './sentry'
+
 /** Same default lib/api.ts uses when NEXT_PUBLIC_API_URL is unset. */
 const DEFAULT_API_URL = 'http://localhost:8787'
 
@@ -16,8 +18,10 @@ function apiOrigin(apiUrl: string | undefined): string | null {
   }
 }
 
-export function securityHeaders(apiUrl: string | undefined): Record<string, string> {
+export function securityHeaders(apiUrl: string | undefined, sentryDsn?: string): Record<string, string> {
   const api = apiOrigin(apiUrl)
+  // The browser sends its errors there (SYN-095). No valid DSN: reporting is off, nothing is added.
+  const sentry = parseSentryDsn(sentryDsn)?.origin ?? null
   const csp = [
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
@@ -31,7 +35,7 @@ export function securityHeaders(apiUrl: string | undefined): Record<string, stri
     "frame-src 'self' blob:",
     "object-src 'self' blob:",
     // Must name the API origin the app calls, or every request is blocked.
-    ['connect-src', ...new Set(["'self'", api].filter(Boolean))].join(' '),
+    ['connect-src', ...new Set(["'self'", api, sentry].filter(Boolean))].join(' '),
     // 'self', not 'none': Safari applies this to the blob: documents the
     // viewers frame, so 'none' blanked our own previews (SYN-058). Other sites
     // still cannot frame the app.

@@ -12,10 +12,10 @@ npm run typecheck  # tsc --noEmit — must exit 0
 npm run lint       # eslint . (flat config) — clean, keep it that way
 npm test           # vitest — LOGIC only (lib/, middleware). No component rendering.
 npm run test:coverage
-npm run deploy     # next-on-pages build + wrangler pages deploy
+npm run deploy     # next-on-pages build + source maps to Sentry (then deleted) + wrangler pages deploy
 ```
 
-Only one env var, in `.env.local` (gitignored): `NEXT_PUBLIC_API_URL=http://localhost:8787`.
+One env var is needed, in `.env.local` (gitignored): `NEXT_PUBLIC_API_URL=http://localhost:8787`. Error reporting reads three more, all optional and set by the deploy jobs: `NEXT_PUBLIC_SENTRY_DSN` (none = off — leave it unset locally), `NEXT_PUBLIC_SENTRY_ENVIRONMENT`, `NEXT_PUBLIC_SENTRY_RELEASE` (see Error reporting below).
 
 > Migrated off `next lint` (removed in Next 16). Both projects now run the
 > ESLint 9 flat-config CLI. `eslint-config-next` still ships legacy
@@ -152,7 +152,19 @@ Both long-running backend calls return a job id at 202 and are polled from the c
 
 `app/(recruiter)/layout.tsx` wraps recruiter routes in Sidebar + Topbar; `app/(interviewer)/layout.tsx` bounces recruiters to `/dashboard` unless the path starts with `/interviews/`.
 
-Provider order in `app/providers.tsx`: `QueryClientProvider` → `AuthProvider` → `ToastProvider`.
+Provider order in `app/providers.tsx`: `QueryClientProvider` → `AuthProvider` → `ToastProvider` (with `ReportingUser` beside it, inside `AuthProvider`).
+
+---
+
+## Error reporting
+
+Errors go to Sentry project `synthire-frontend` (organization `synthire`) — the backend has its own, `synthire-backend` (SYN-095).
+
+- **Browser:** `@sentry/browser` (not `@sentry/nextjs`, which does not support next-on-pages), started once by `initErrorReporting()` (`lib/report-browser.ts`) at the top of `app/providers.tsx`. It catches errors and promise rejections nothing handled. The three error pages call `reportError(error)`, and so do the React Query caches for every failed query and mutation. `prepareEvent()` decides what goes: never an `ApiError` (a 4xx is an answer on purpose; a 5xx the backend reports itself); "could not reach the server" only while the browser is online, as one issue (`api-unreachable`); at most 20 events per page load. `ReportingUser` sets the user id and a `company_id` tag — never a name or an address.
+- **Scrubbing:** `scrubUrl()` (`lib/sentry.ts`) turns the token of `/invite/…`, `/reset-password/…` and `/api/auth/invitations/…` into `:token` and drops query strings, in the page URL, the referrer and every breadcrumb. Console breadcrumbs are dropped (logs can hold candidate data); cookies, bodies and IP addresses are not collected. No tracing, no session replay. A new page whose URL carries a secret needs its path in `scrubUrl()`.
+- **Server:** the browser SDK cannot run in workerd, so `reportServerError()` (`lib/report-server.ts`) sends one envelope with `fetch`, like the backend. Two callers: the auth forwarder when the API cannot be reached (it still answers 502), and `middleware.ts`, which reports an exception and throws it again. An error while a page renders on the server is not seen there — next-on-pages never calls Next's `onRequestError` — but the browser's error page reports it, with Next's generic message.
+- **Source maps:** built (`productionBrowserSourceMaps`), then `npm run sourcemaps` (`scripts/sourcemaps.sh`) sends them to Sentry with `SENTRY_AUTH_TOKEN` and deletes them before `wrangler pages deploy`, so the site never serves them. Both deploy jobs and `npm run deploy` run it; without the token it warns and still deletes them.
+- **CSP:** `connect-src` names the DSN's ingest origin (`lib/security-headers.ts`); nothing is added without a valid DSN.
 
 ---
 

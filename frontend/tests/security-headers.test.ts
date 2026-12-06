@@ -65,3 +65,18 @@ describe('securityHeaders — API origin variants and invalid input', () => {
     expect(new Set(sources).size).toBe(sources.length)
   })
 })
+
+// SYN-095: the browser sends errors to Sentry, so the CSP must allow that one origin.
+describe('securityHeaders — Sentry', () => {
+  const DSN = 'https://abc123@o42.ingest.us.sentry.io/4512554728357888'
+
+  it('allows the ingest origin named by the DSN', () => {
+    expect(csp(securityHeaders('https://api.example.com', DSN))['connect-src']).toEqual(["'self'", 'https://api.example.com', 'https://o42.ingest.us.sentry.io'])
+  })
+
+  it('adds nothing when there is no DSN, or one that is not valid', () => {
+    for (const dsn of [undefined, '', 'not a url', 'http://abc@o42.ingest.us.sentry.io/1', 'https://o42.ingest.us.sentry.io/1']) {
+      expect(csp(securityHeaders('https://api.example.com', dsn))['connect-src'], String(dsn)).toEqual(["'self'", 'https://api.example.com'])
+    }
+  })
+})

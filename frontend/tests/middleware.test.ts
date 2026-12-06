@@ -1,6 +1,9 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 import { middleware } from '@/middleware'
+import { reportServerError } from '@/lib/report-server'
+
+vi.mock('@/lib/report-server', () => ({ reportServerError: vi.fn(async () => {}) }))
 
 /**
  * Route gating. This is a UX guard, not a security boundary: it trusts a
@@ -149,5 +152,15 @@ describe('malformed and hostile cookies', () => {
   it('lets a forged role change which page renders — the API still enforces it', () => {
     // Anyone can write this cookie; it decides the page shell, nothing more.
     expect(location(middleware(req('/dashboard', 'recruiter')))).toBeNull()
+  })
+})
+
+// SYN-095: an exception here fails every page, so it is reported, then thrown as before.
+describe('an error inside the middleware', () => {
+  it('is reported to Sentry and re-thrown', () => {
+    const err = new Error('boom')
+    const broken = { nextUrl: { get pathname(): string { throw err } } } as unknown as NextRequest
+    expect(() => middleware(broken)).toThrow(err)
+    expect(reportServerError).toHaveBeenCalledWith(err, { where: 'middleware' })
   })
 })

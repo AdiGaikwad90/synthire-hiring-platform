@@ -2,13 +2,14 @@ import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 import { securityHeaders } from '@/lib/security-headers'
 import { SESSION_COOKIE, isSessionRole } from '@/lib/auth'
+import { reportServerError } from '@/lib/report-server'
 
 const RECRUITER_ROUTES = ['/dashboard', '/jobs', '/candidates', '/pipeline', '/analytics', '/settings']
 const INTERVIEWER_ROUTES = ['/interviewer']
 // /interviews is accessible to both roles
 
 // NEXT_PUBLIC_ vars are inlined at build time, so this is computed once.
-const SECURITY_HEADERS = securityHeaders(process.env.NEXT_PUBLIC_API_URL)
+const SECURITY_HEADERS = securityHeaders(process.env.NEXT_PUBLIC_API_URL, process.env.NEXT_PUBLIC_SENTRY_DSN)
 
 /**
  * Every page response passes through here, in `next dev` and on Cloudflare
@@ -16,7 +17,14 @@ const SECURITY_HEADERS = securityHeaders(process.env.NEXT_PUBLIC_API_URL)
  * next.config.mjs, whose `headers()` the Pages build ignores (SYN-060).
  */
 export function middleware(request: NextRequest) {
-  const res = route(request)
+  let res: NextResponse
+  try {
+    res = route(request)
+  } catch (err) {
+    // An exception here fails every page: report it, then fail as before (SYN-095).
+    void reportServerError(err, { where: 'middleware' })
+    throw err
+  }
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.headers.set(name, value)
   return res
 }

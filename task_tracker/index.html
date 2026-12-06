@@ -1697,7 +1697,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P2",
    "area": "Observability",
    "type": "Gap",
-   "status": "open",
+   "status": "done",
    "found": "2026-12-06",
    "updated": "2026-12-06",
    "pr": "",
@@ -1721,9 +1721,33 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "where": "`backend/src/services/observability/report.ts`",
    "done_when": "A backend event in Sentry has stack frames, and two errors thrown at the same place with different messages are one issue.",
    "source": "Seen in the first event in project synthire-backend"
+  },
+  {
+   "id": "SYN-097",
+   "num": 97,
+   "title": "Ad blockers and network filters can stop browser errors from reaching Sentry",
+   "priority": "P3",
+   "area": "Observability",
+   "type": "Gap",
+   "status": "open",
+   "found": "2026-12-06",
+   "updated": "2026-12-06",
+   "pr": "",
+   "problem": "The browser sends errors straight to Sentry's address, which common ad blockers and some company networks block; those errors never arrive and nothing says so.",
+   "where": "`frontend/lib/report-browser.ts`, `frontend/lib/security-headers.ts`",
+   "done_when": "The browser sends its events to a tunnel on the app's own origin that forwards only envelopes for project synthire-frontend, and an ad blocker does not stop them.",
+   "source": "A known limit of SYN-095, logged as its follow-up"
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-06T12:56:44.000Z",
+   "text": "SYN-095 is Done: browser errors, the auth forwarder's \"API unreachable\" and middleware exceptions go to Sentry project synthire-frontend, with tokens and query strings removed and readable stack traces from uploaded source maps (deleted from the site). New: SYN-097 (ad blockers can stop browser errors from reaching Sentry).",
+   "ids": [
+    "SYN-095",
+    "SYN-097"
+   ]
+  },
   {
    "at": "2026-12-06T10:51:34.000Z",
    "text": "Sentry is on for the production backend (project synthire-backend, alert rules for new and high-priority issues); a local test error arrived. New: SYN-095 (browser errors are not reported) and SYN-096 (backend events have no stack frames).",
