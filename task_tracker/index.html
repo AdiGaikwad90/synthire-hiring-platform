@@ -1700,7 +1700,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "status": "done",
    "found": "2026-12-06",
    "updated": "2026-12-06",
-   "pr": "",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/66",
    "problem": "The backend reports unexpected errors to Sentry (SYN-047); the frontend reports nothing, so a crash in a user's browser is seen only if they tell someone.",
    "where": "`frontend/` (no error tracker; built with `@cloudflare/next-on-pages`)",
    "done_when": "Unhandled errors in the browser and in the frontend's server code reach a frontend Sentry project with release and environment; the Pages build still passes; stack traces are readable.",
@@ -1740,6 +1740,14 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-06T16:41:35.000Z",
+   "text": "SYN-095 is live in production (PR #66, deployed): source maps reached Sentry, a production test error opened a new issue and the alert email arrived. The \"New production error\" rules of both Sentry projects now act on environment production only.",
+   "ids": [
+    "SYN-095",
+    "SYN-047"
+   ]
+  },
   {
    "at": "2026-12-06T12:56:44.000Z",
    "text": "SYN-095 is Done: browser errors, the auth forwarder's \"API unreachable\" and middleware exceptions go to Sentry project synthire-frontend, with tokens and query strings removed and readable stack traces from uploaded source maps (deleted from the site). New: SYN-097 (ad blockers can stop browser errors from reaching Sentry).",
