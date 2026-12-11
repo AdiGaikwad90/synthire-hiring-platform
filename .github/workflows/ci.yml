@@ -112,6 +112,14 @@ jobs:
         run: npm run typecheck
       - name: Test (logic only — no component rendering)
         run: npm run test:coverage
+      # The deploy's own build, so a change it refuses fails here, before the
+      # merge — not in the deploy, after the backend has shipped (SYN-094).
+      # Public URL only: no DSN, no secrets. The job keeps its name because
+      # branch protection requires "Frontend — typecheck".
+      - name: Cloudflare Pages build (the one the deploy uses)
+        run: npm run build:cf
+        env:
+          NEXT_PUBLIC_API_URL: ${{ env.PRODUCTION_API_URL }}
 
   # ── Staging ─────────────────────────────────────────────────────────────────
   deploy-backend-staging:
