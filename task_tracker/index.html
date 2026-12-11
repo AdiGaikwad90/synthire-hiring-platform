@@ -1687,7 +1687,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "The build that production uses (`npm run build:cf`) runs only in the deploy job, after the merge. A change that it refuses passes every pull request check, then stops the production frontend deploy and leaves production with the new API and an older frontend.",
    "where": "`.github/workflows/ci.yml` (job `frontend` has no build step)",
    "done_when": "A pull request whose frontend does not build for Cloudflare Pages fails its checks before it can be merged.",
-   "pr": "",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/68",
    "source": "Found when the production deploy of PRs #12 to #60 failed"
   },
   {
