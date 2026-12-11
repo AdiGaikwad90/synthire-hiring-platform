@@ -1681,9 +1681,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P2",
    "area": "Deploy",
    "type": "Gap",
-   "status": "open",
+   "status": "done",
    "found": "2026-11-30",
-   "updated": "2026-11-30",
+   "updated": "2026-12-11",
    "problem": "The build that production uses (`npm run build:cf`) runs only in the deploy job, after the merge. A change that it refuses passes every pull request check, then stops the production frontend deploy and leaves production with the new API and an older frontend.",
    "where": "`.github/workflows/ci.yml` (job `frontend` has no build step)",
    "done_when": "A pull request whose frontend does not build for Cloudflare Pages fails its checks before it can be merged.",
@@ -1740,6 +1740,13 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-11T07:20:18.000Z",
+   "text": "SYN-094 is Done: pull request checks now run the Cloudflare Pages build, so a change that build refuses fails \"Frontend — typecheck\" before the merge, and on main it stops every deploy job, backend included.",
+   "ids": [
+    "SYN-094"
+   ]
+  },
   {
    "at": "2026-12-09T09:49:11.000Z",
    "text": "Sentry: \"New production error\" in both projects now also emails when a resolved production issue comes back (tested: the rule fired 13 seconds after a production test error reopened a resolved issue).",

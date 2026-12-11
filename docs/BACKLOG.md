@@ -88,7 +88,7 @@ artifact page, which is no longer updated.
 | SYN-082 | P2 | Done | Interviews | The interview page names whoever is looking as the interviewer |
 | SYN-083 | P2 | Done | Auth | The sign-up page promises a 14-day trial, and "Remember me for 30 days" does nothing |
 | SYN-085 | P2 | Done | UX | Labels say more than the data behind them |
-| SYN-094 | P2 | Open | Deploy | Pull request checks never run the Cloudflare Pages build |
+| SYN-094 | P2 | Done | Deploy | Pull request checks never run the Cloudflare Pages build |
 | SYN-095 | P2 | Done | Observability | Errors in the browser are never reported |
 | SYN-024 | P3 | Done | UX | Buttons that do nothing |
 | SYN-025 | P3 | Done | UX | Raw enum values shown to users |
@@ -637,12 +637,15 @@ artifact page, which is no longer updated.
 - **PR:** [#47](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/47) — merged 2026-11-30 as `b9a1230`, deployed.
 
 ### SYN-094 · Pull request checks never run the Cloudflare Pages build
-**P2** · Deploy · Gap · Status: **Open** · Found 2026-11-30
+**P2** · Deploy · Gap · Status: **Done** · Found 2026-11-30
 
 - **Problem:** The frontend job of a pull request runs lint, typecheck and the tests. The build that production uses (`npm run build:cf`, `@cloudflare/next-on-pages`) runs only in the deploy job, after the merge to `main`. A change that this build refuses therefore passes every check and then stops the production frontend deploy. The backend deploy has already run by then, so production is left with the new API and the frontend of the last good deploy. Seen on 2026-11-30: `app/icon.svg` (SYN-031) passed everything, the build failed with "The following routes were not configured to run with the Edge Runtime: /icon.svg", and production ran the new API with an older frontend until the file was moved.
 - **Where:** `.github/workflows/ci.yml` (job `frontend`: no build step; job `deploy-frontend-production`: `npm run build:cf`).
 - **Done when:** a pull request whose frontend does not build for Cloudflare Pages fails its checks before it can be merged.
 - **Source:** found when the production deploy of PRs #12 to #60 failed.
+- **Fix (2026-12-11):** the `frontend` job runs `npm run build:cf` — the deploy's own build — after lint, typecheck and the tests, against the production API URL with no Sentry DSN and no secrets. The job keeps its name, "Frontend — typecheck", because branch protection on `main` requires a check of that name; a change the Pages build refuses now fails that check, and GitHub blocks the merge. On a push to `main` that bypasses the check (admins can: `enforce_admins` is off), the same job fails, and every deploy job, backend included, needs it, so nothing deploys: production can no longer get the new API with the old frontend.
+- **Tested:** red first. A route handler without `export const runtime = 'edge'` (`app/api/syn094-proof/route.ts`) passed lint, typecheck and all 645 frontend tests locally, and `build:cf` refused it ("The following routes were not configured to run with the Edge Runtime: /api/syn094-proof"). Pushed to a throwaway branch, the CI run failed only at the new step with the same error; the branch was deleted. (`app/icon.svg`, the case of 2026-11-30, was tried first: a test added by SYN-031 already catches that one file, so it fails before the build.) Locally, the clean branch builds; the pull request's own run passes.
+- **Limits:** every frontend check run takes about 50 seconds longer (the build took 49 s in CI). A push to `main` builds the frontend twice — the check, then the deploy — because the deploy compiles in other values (the Sentry DSN, the environment, the staging API URL for staging), so it cannot reuse the check's build. The check builds with the production API URL and without the Sentry variables: a build failure that appears only with the deploy's other values would still pass the check, and stop the frontend deploy after the backend has shipped. No such failure is known — these values are only compiled in as strings.
 
 ### SYN-095 · Errors in the browser are never reported
 **P2** · Observability · Gap · Status: **Done** · Found 2026-12-06
