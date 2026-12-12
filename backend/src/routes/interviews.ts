@@ -261,10 +261,13 @@ router.post('/', recruiterOnly, zv('json', createInterviewSchema), async (c) => 
         })
       }
 
-      // 3. 24h-before reminders
+      // 3. 24h-before reminders — only while that moment is still ahead. For an
+      // interview under 24 h away the queue would send it at once, right after
+      // the invitation that already gives the time (SYN-066).
       const reminderTime = new Date(new Date(scheduledAt).getTime() - 24 * 60 * 60 * 1000)
+      const remind = reminderTime.getTime() > Date.now()
 
-      if (interviewer) {
+      if (remind && interviewer) {
         await queueEmail(db, {
           companyId: user.company_id,
           recipientEmail: interviewer.email,
@@ -286,7 +289,7 @@ router.post('/', recruiterOnly, zv('json', createInterviewSchema), async (c) => 
         })
       }
 
-      if (candidateEmail) {
+      if (remind && candidateEmail) {
         await queueEmail(db, {
           companyId: user.company_id,
           recipientEmail: candidateEmail,

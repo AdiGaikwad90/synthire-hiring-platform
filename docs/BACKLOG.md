@@ -123,7 +123,7 @@ artifact page, which is no longer updated.
 | SYN-062 | P3 | Open | UX | Dates rendered on the server use UTC, causing a hydration error near midnight |
 | SYN-063 | P3 | Open | Candidates | Parsed resume preview shows the AI's verdict as the resume's summary |
 | SYN-065 | P3 | Open | Interviews | Interviewer "Today" tab uses the UTC date |
-| SYN-066 | P3 | Open | Email | An interview less than 24 h away gets its "reminder" immediately |
+| SYN-066 | P3 | Done | Email | An interview less than 24 h away gets its "reminder" immediately |
 | SYN-068 | P3 | Open | Auth | The API still accepts its access cookie as a login |
 | SYN-069 | P3 | Open | Jobs | The job page never shows its candidate count |
 | SYN-074 | P3 | Open | Settings | Interview round "Move up" / "Move down" do nothing; round messages claim success before the server answers |
@@ -1002,11 +1002,15 @@ artifact page, which is no longer updated.
 - **Done when:** "today" is the viewer's local calendar day, with a test around midnight.
 
 ### SYN-066 · An interview less than 24 h away gets its "reminder" immediately
-**P3** · Email · Bug · Status: **Open** · Found 2026-10-26
+**P3** · Email · Bug · Status: **Done** · Found 2026-10-26
 
 - **Problem:** The 24-hours-before reminder is queued for `scheduled_at − 24 h` even when that moment has already passed, so an interview booked for later today sends the confirmation and a "reminder" back to back.
 - **Where:** `backend/src/routes/interviews.ts:173-212` (`reminderTime` is never compared with now).
 - **Done when:** no reminder is queued when the interview is under 24 h away (or a shorter, sensible lead time is used), covered by a test.
+- **Fix (2026-12-12):** `POST /api/interviews` (`backend/src/routes/interviews.ts`) queues the two `interview_reminder` emails only when their send time, 24 hours before the interview, is still in the future. An interview booked less than 24 hours away gets the invitation and no reminder. No shorter lead time was added: the invitation sent at that moment already gives the time.
+- **Tested:** Three new tests in `backend/tests/integration/routes/interview-scheduling.test.ts` (red first): an interview 3 hours away queues no reminder to the candidate and none to the interviewer; one 24.5 hours away still queues it. Backend lint, typecheck, 918 tests and coverage pass. Live, local API: an interview scheduled 3 hours ahead queued only the candidate's invitation, with no reminder.
+- **Limits:** An interview booked just over 24 hours away still gets its reminder soon after the invitation (for one 24.5 hours away, 30 minutes later). That is the rule as written: the reminder goes out 24 hours before.
+
 
 ### SYN-068 · The API still accepts its access cookie as a login
 **P3** · Auth · Chore · Status: **Open** · Found 2026-11-15

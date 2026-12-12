@@ -419,3 +419,29 @@ describe('POST /api/interviews — the interviewer cannot be the candidate (SYN-
     expect(res.status).toBe(201)
   })
 })
+
+/**
+ * SYN-066 — the reminder is queued for 24 hours before the interview. When that
+ * moment had already passed, the queue sent it at once: an interview booked for
+ * later today got its confirmation and a "reminder" back to back.
+ */
+describe('POST /api/interviews — reminder lead time (SYN-066)', () => {
+  const inHours = (h: number) => new Date(Date.now() + h * 60 * 60 * 1000).toISOString()
+  const types = async () => (await queuedFor(candidateEmail)).map((e) => e.email_type).sort()
+
+  it('queues no reminder for an interview under 24 hours away', async () => {
+    expect((await schedule({ scheduled_at: inHours(3), timezone: 'UTC' })).status).toBe(201)
+    expect(await types()).toEqual(['interview_scheduled'])
+  })
+
+  it('queues no reminder to the interviewer either', async () => {
+    const id = await seedUser(env.DB, companyId, 'interviewer')
+    expect((await schedule({ scheduled_at: inHours(3), timezone: 'UTC', interviewer_id: id })).status).toBe(201)
+    expect((await queuedFor(`${id}@test.local`)).map((e) => e.email_type)).toEqual(['magic_link'])
+  })
+
+  it('still queues the reminder for an interview just over 24 hours away', async () => {
+    expect((await schedule({ scheduled_at: inHours(24.5), timezone: 'UTC' })).status).toBe(201)
+    expect(await types()).toEqual(['interview_reminder', 'interview_scheduled'])
+  })
+})

@@ -1345,9 +1345,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Email",
    "type": "Bug",
-   "status": "open",
+   "status": "done",
    "found": "2026-10-26",
-   "updated": "2026-10-26",
+   "updated": "2026-12-12",
    "problem": "The 24-hours-before reminder is queued for `scheduled_at − 24 h` even when that moment has already passed, so an interview booked for later today sends the confirmation and a \"reminder\" back to back.",
    "where": "`backend/src/routes/interviews.ts:173-212` (`reminderTime` is never compared with now).",
    "done_when": "no reminder is queued when the interview is under 24 h away (or a shorter, sensible lead time is used), covered by a test.",
@@ -1743,6 +1743,8 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   {
    "at": "2026-12-12T12:29:04.000Z",
    "text": "SYN-061 done: the interview room offers the Word resume for download, with the same note as the candidate page."
+   "at": "2026-12-12T12:30:13.000Z",
+   "text": "SYN-066 done: an interview less than 24 hours away gets no instant \"reminder\"."
   },
   {
    "at": "2026-12-12T12:14:20.000Z",
