@@ -1089,9 +1089,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Analytics",
    "type": "Gap",
-   "status": "open",
+   "status": "done",
    "found": "2026-10-24",
-   "updated": "2026-10-24",
+   "updated": "2026-12-12",
    "problem": "Known placeholders (root `CLAUDE.md` → \"Not yet wired\"): `GET /api/analytics/sources` returns zeros and nothing tracks candidate source; there is no per-round aggregation, so \"Round pass rate\" stayed empty after a completed interview with feedback.",
    "where": "`backend/src/routes/analytics.ts`, `frontend/components/(recruiter)/Analytics.tsx`.",
    "done_when": "both are built, and the \"Not yet wired\" section in `CLAUDE.md` shrinks accordingly.",
@@ -1756,6 +1756,10 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-12T15:44:53.000Z",
+   "text": "SYN-041 done — Analytics shows candidates per source (chosen at upload) and each round's share of feedback that recommends hiring"
+  },
   {
    "at": "2026-12-12T15:16:53.000Z",
    "text": "SYN-056 done — an audit log records who added, moved, interviewed, gave feedback on or deleted a candidate; the dashboard feed reads it"
