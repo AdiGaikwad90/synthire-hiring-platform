@@ -75,6 +75,24 @@ export async function logEmail(
   return id
 }
 
+/**
+ * Claims a webhook message id (SYN-051): true the first time, false for an id
+ * already seen. The same batch clears ids older than a day — the webhook
+ * refuses a timestamp more than 5 minutes off, so those can never return.
+ */
+export async function claimWebhookEvent(db: D1Database, id: string): Promise<boolean> {
+  const [claim] = await db.batch([
+    db.prepare('INSERT INTO webhook_events (id) VALUES (?) ON CONFLICT(id) DO NOTHING RETURNING id').bind(id),
+    db.prepare("DELETE FROM webhook_events WHERE received_at < datetime('now', '-1 day')"),
+  ])
+  return claim.results.length === 1
+}
+
+/** Gives a claimed id back, so the provider's retry of a message that failed is processed. */
+export async function releaseWebhookEvent(db: D1Database, id: string): Promise<void> {
+  await db.prepare('DELETE FROM webhook_events WHERE id = ?').bind(id).run()
+}
+
 export async function updateEmailLogStatus(
   db: D1Database,
   resendMessageId: string,

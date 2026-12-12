@@ -7,6 +7,8 @@ import { apiResponse, paginatedResponse, updateEmailPreferencesSchema, zv } from
 import { authMiddleware } from '../middleware/auth'
 import {
   updateEmailLogStatus,
+  claimWebhookEvent,
+  releaseWebhookEvent,
   listEmailLogs,
   getUserEmailPreferences,
   updateUserEmailPreferences,
@@ -16,6 +18,9 @@ import { recruiterReason } from '../services/email/reason'
 
 const router = new Hono<{ Bindings: Env }>()
 
+/** How far a webhook's svix-timestamp may be from the clock (SYN-051). */
+const WEBHOOK_TOLERANCE_SECONDS = 5 * 60
+
 // POST /api/email/resend-callback — public Resend webhook
 router.post('/resend-callback', async (c) => {
   const rawBody = await c.req.text()
@@ -24,7 +29,21 @@ router.post('/resend-callback', async (c) => {
   const svixTimestamp = c.req.header('svix-timestamp') ?? ''
   const svixSignature = c.req.header('svix-signature') ?? ''
 
+  // SYN-051: a signed request is still refused when its timestamp is more than
+  // 5 minutes from the clock (either way), as Svix's own verifier does — so a
+  // captured request cannot be sent again later.
+  if (!svixId) return c.json({ error: 'Missing svix-id' }, 400)
+  const sentAt = /^\d+$/.test(svixTimestamp) ? Number(svixTimestamp) : NaN
+  if (!(Math.abs(Date.now() / 1000 - sentAt) <= WEBHOOK_TOLERANCE_SECONDS)) {
+    console.warn('[resend-webhook] Timestamp outside the tolerance', { svixId, svixTimestamp })
+    return c.json({ error: 'Invalid or expired timestamp' }, 401)
+  }
+
   const payload = `${svixId}.${svixTimestamp}.${rawBody}`
+
+  // No secret (production while Brevo is the provider): nothing can be verified.
+  // An empty key would make importKey throw — a 500 for anyone calling this URL.
+  if (!c.env.RESEND_WEBHOOK_SECRET) return c.json({ error: 'Invalid signature' }, 401)
 
   // Strip whsec_ prefix and base64-decode to get raw secret bytes (Svix format)
   const secretStr = c.env.RESEND_WEBHOOK_SECRET.startsWith('whsec_')
@@ -79,6 +98,12 @@ router.post('/resend-callback', async (c) => {
   const { type, data } = body
   const now = new Date().toISOString()
 
+  // SYN-051: each message once. A repeat inside the 5 minutes is acknowledged
+  // and changes nothing.
+  if (!(await claimWebhookEvent(c.env.DB, svixId))) {
+    return c.json({ received: true, duplicate: true })
+  }
+
   let status: string
   let timestampField: Record<string, string> = {}
 
@@ -100,7 +125,12 @@ router.post('/resend-callback', async (c) => {
       return c.json({ received: true })
   }
 
-  await updateEmailLogStatus(c.env.DB, data.email_id, { status, ...timestampField })
+  try {
+    await updateEmailLogStatus(c.env.DB, data.email_id, { status, ...timestampField })
+  } catch (err) {
+    await releaseWebhookEvent(c.env.DB, svixId) // the provider retries a failed delivery
+    throw err
+  }
 
   return c.json({ received: true })
 })
