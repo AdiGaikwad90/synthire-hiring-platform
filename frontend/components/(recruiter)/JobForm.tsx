@@ -352,7 +352,7 @@ function JobForm() {
             Reset
           </Button>
           <span className="small" style={{ color: "var(--muted)" }}>
-            {step === 3 ? `Avg priority: ${avgPriority}%` : ""}
+            {step === 3 ? `Avg priority: ${avgPriority}` : ""}
           </span>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
@@ -535,12 +535,12 @@ function StepScoring({
           <div>
             <div className="h3">Scoring priorities</div>
             <div className="small" style={{ color: "var(--muted)", marginTop: 4 }}>
-              Set each dimension’s importance independently (0-100%). The backend normalizes — no need to make them sum to 100.
+              Set each dimension’s importance independently, from 0 to 100. The backend normalizes — no need to make them sum to 100.
             </div>
           </div>
           <div style={{ textAlign: "right" }}>
             <div className="tiny" style={{ color: "var(--muted)" }}>Average priority</div>
-            <div className="mono" style={{ fontSize: 28, fontWeight: 600, color: "var(--primary-3)" }}>{avgPriority}<span style={{ fontSize: 16, opacity: 0.6 }}>%</span></div>
+            <div className="mono" style={{ fontSize: 28, fontWeight: 600, color: "var(--primary-3)" }}>{avgPriority}</div>
           </div>
         </div>
 
@@ -583,7 +583,6 @@ function StepScoring({
               </div>
               <div className="tsWeight-val">
                 <span className="mono">{dims[d.id].importance}</span>
-                <span style={{ color: "var(--muted)", fontSize: 14 }}>%</span>
               </div>
             </div>
             <div className="tsWeight-slider" style={{ padding: "0 20px 14px" }}>
@@ -592,7 +591,7 @@ function StepScoring({
             <button className="tsWeight-expand" onClick={() => setExpanded(e => ({ ...e, [d.id]: !e[d.id] }))} style={{ padding: "10px 20px" }}>
               <Icon.ChevronDown size={12} style={{ transform: isOpen ? "rotate(180deg)" : "", transition: "transform 0.2s" }}/>
               <span>Sub-dimensions</span>
-              <span className="small" style={{ marginLeft: "auto", color: "var(--muted)" }}>avg {subAvg}%</span>
+              <span className="small" style={{ marginLeft: "auto", color: "var(--muted)" }}>avg {subAvg}</span>
             </button>
             {isOpen && (
               <div className="tsWeight-subs" style={{ padding: "12px 20px 20px", display: "flex", flexDirection: "column", gap: 12 }}>
@@ -605,7 +604,7 @@ function StepScoring({
                     <div style={{ width: 200 }}>
                       <Slider value={dims[d.id].sub_dimensions[s.id] ?? 0} onChange={v => updateSub(d.id, s.id, v)} color={d.color}/>
                     </div>
-                    <div className="mono" style={{ width: 42, textAlign: "right", fontSize: 13 }}>{dims[d.id].sub_dimensions[s.id] ?? 0}%</div>
+                    <div className="mono" style={{ width: 42, textAlign: "right", fontSize: 13 }}>{dims[d.id].sub_dimensions[s.id] ?? 0}</div>
                   </div>
                 ))}
               </div>
@@ -652,13 +651,13 @@ function StepReview({ form }: { form: FormState }) {
               <div key={d.id} style={{ border: "1px solid var(--border)", borderRadius: 10, padding: 12 }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
                   <span style={{ fontSize: 13, fontWeight: 500 }}>{d.label}</span>
-                  <Badge>{dim.importance}%</Badge>
+                  <Badge>{dim.importance}</Badge>
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                   {d.subs.map(s => (
                     <div key={s.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "var(--muted)" }}>
                       <span>{s.label}</span>
-                      <span className="mono">{dim.sub_dimensions[s.id] ?? 0}%</span>
+                      <span className="mono">{dim.sub_dimensions[s.id] ?? 0}</span>
                     </div>
                   ))}
                 </div>

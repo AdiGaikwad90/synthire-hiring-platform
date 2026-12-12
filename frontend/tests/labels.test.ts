@@ -45,6 +45,15 @@ const RETIRED: [file: string, phrase: string | RegExp, why: string][] = [
   ['components/(interviewer)/InterviewerHome.tsx', 'Join interview', 'both meeting buttons say "Join meeting"'],
   // SYN-037: four Settings tabs opened a page that only said it was coming.
   ['components/(recruiter)/Settings.tsx', /coming soon/i, 'a tab with nothing behind it is not on the screen'],
+  // SYN-087: a recruiter uploads resumes; a job is never published; importances are weights, not shares.
+  ['components/(recruiter)/Jobs.tsx', 'accepting applications', 'the status does not stop uploads, and nobody applies'],
+  ['components/(recruiter)/Dashboard.tsx', 'from application to hire', 'time to hire runs from the upload'],
+  ['components/(recruiter)/Jobs.tsx', /\bPosted\b/, 'the date is when the job was created; it is posted nowhere'],
+  ['components/(recruiter)/Candidates.tsx', /\bPosted\b/, 'the date is when the job was created; it is posted nowhere'],
+  ['components/(recruiter)/Jobs.tsx', /\{dim\.importance\}%</, 'an importance is a 0–100 weight, not a share'],
+  ['components/(recruiter)/JobForm.tsx', /importance\}%<|\}%<\/div>|avg \{subAvg\}%|avgPriority\}%|0-100%|>%</, 'an importance is a 0–100 weight, not a share'],
+  ['components/(auth)/AuthLayout.tsx', 'candidate matching', 'the product scores a candidate against one job; it does not search for matches'],
+  ['components/(auth)/LoginForm.tsx', 'candidate matching', 'the product scores a candidate against one job; it does not search for matches'],
 ]
 
 describe('every Settings tab has a page (SYN-037)', () => {
@@ -93,5 +102,13 @@ describe('labels say what the data is (SYN-085)', () => {
     expect(interview).toContain('Start timer')
     expect(interview).toContain('Submitted feedback')
     expect(read('components/(recruiter)/ResumeBatchModal.tsx')).toContain('View candidates')
+  })
+})
+
+describe('the invitation page does not sell the recruiter product to an interviewer (SYN-087)', () => {
+  // The product lines beside the account forms ("a pipeline in one place") are
+  // not what an invited interviewer can do; the page has its own subtitle.
+  it('turns the product lines off', () => {
+    expect(read('app/(auth)/invite/[token]/page.tsx')).toMatch(/points=\{false\}/)
   })
 })

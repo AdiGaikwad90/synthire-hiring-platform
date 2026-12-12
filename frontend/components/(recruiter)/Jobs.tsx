@@ -160,7 +160,7 @@ function Jobs() {
                   <div className="tsJobsTable-title">{j.title}</div>
                   <div className="small">
                     <Badge variant={j.status === "active" ? "success" : j.status === "closed" ? "danger" : "warning"} dot>{jobStatusLabel(j.status)}</Badge>
-                    <span style={{ marginLeft: 8, color: "var(--muted)" }}>Posted {formatDate(j.created_at)}</span>
+                    <span style={{ marginLeft: 8, color: "var(--muted)" }}>Created {formatDate(j.created_at)}</span>
                   </div>
                 </div>
                 <div>{j.department ?? ''}</div>
@@ -372,7 +372,7 @@ function JobOverviewTab({ job }: { job: ApiJob }) {
     { label: "Salary", value: job.salary_range },
     { label: "Min. experience", value: job.min_years_experience ? plural(job.min_years_experience, "yr") : null },
     { label: "Education", value: educationLabel(job.education_requirement) },
-    { label: "Posted", value: formatDate(job.created_at) },
+    { label: "Created", value: formatDate(job.created_at) },
   ].filter(r => r.value);
 
   return (
@@ -440,7 +440,7 @@ function JobSettingsTab({ job, onSave }: { job: ApiJob; onSave: (data: any) => v
     <div style={{ maxWidth: 560, display: "flex", flexDirection: "column", gap: 20 }}>
       <Card padded>
         <div className="h3" style={{ marginBottom: 4 }}>Job status</div>
-        <div className="small" style={{ color: "var(--muted)", marginBottom: 16 }}>Control whether this job is accepting applications.</div>
+        <div className="small" style={{ color: "var(--muted)", marginBottom: 16 }}>Only an active job counts as an open position. Resumes can still be uploaded to a paused or closed job.</div>
         <div style={{ display: "flex", gap: 8 }}>
           {JOB_STATUSES.map(({ value: s }) => (
             <Button key={s} variant={status === s ? "primary" : "secondary"} size="sm"
@@ -452,14 +452,14 @@ function JobSettingsTab({ job, onSave }: { job: ApiJob; onSave: (data: any) => v
       {job.scoring_dimensions && (
         <Card padded>
           <div className="h3" style={{ marginBottom: 4 }}>Scoring priorities</div>
-          <div className="small" style={{ color: "var(--muted)", marginBottom: 16 }}>AI scoring weights used to rank candidates for this job.</div>
+          <div className="small" style={{ color: "var(--muted)", marginBottom: 16 }}>How much each dimension counts in a candidate’s score for this job, each from 0 to 100.</div>
           {Object.entries(job.scoring_dimensions).map(([key, dim]: [string, any]) => (
             <div key={key} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderBottom: "1px solid var(--border)" }}>
               <span style={{ fontSize: 13.5, textTransform: "capitalize", width: 110 }}>{key}</span>
               <div style={{ flex: 1, height: 6, background: "var(--border)", borderRadius: 3 }}>
                 <div style={{ width: `${dim.importance}%`, height: "100%", background: "var(--primary)", borderRadius: 3 }}/>
               </div>
-              <span className="mono small" style={{ width: 36, textAlign: "right" }}>{dim.importance}%</span>
+              <span className="mono small" style={{ width: 36, textAlign: "right" }}>{dim.importance}</span>
             </div>
           ))}
         </Card>
@@ -489,7 +489,7 @@ const JobCard = ({ job, onClick, onEdit, onStatusChange }: { job: ApiJob; onClic
       </div>
     </div>
     <div className="small" style={{ marginTop: 12, color: "var(--muted)" }}>
-      Posted {formatDate(job.created_at)}
+      Created {formatDate(job.created_at)}
     </div>
   </Card>
 );

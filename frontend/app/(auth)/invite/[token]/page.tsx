@@ -11,6 +11,7 @@ export default function InvitePage() {
         </>
       }
       subtitle="See the interviews assigned to you, read each candidate's resume, and record your feedback."
+      points={false}
     >
       <AcceptInvite />
     </AuthLayout>

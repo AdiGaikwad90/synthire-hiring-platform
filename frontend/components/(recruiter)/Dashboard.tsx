@@ -123,7 +123,7 @@ function Dashboard() {
             <div className="tsCardHead">
               <div>
                 <div className="h3">Time-to-hire</div>
-                <div className="small">Average days from application to hire, all time</div>
+                <div className="small">Average days from resume upload to hire, all time</div>
               </div>
               <div style={{ textAlign: "right" }}>
                 <span className="mono" style={{ fontSize: 22, fontWeight: 600 }}>{daysToHire ?? "—"}</span>

@@ -132,7 +132,7 @@ artifact page, which is no longer updated.
 | SYN-081 | P3 | Done | Settings | Settings shows a failed load of the interview rounds as "no rounds" |
 | SYN-084 | P3 | Done | Settings | A round's "Interviewer role" is never saved, and "Required" is not enforced |
 | SYN-086 | P3 | Done | Auth | Sign-up starts a session, then tells the user to sign in |
-| SYN-087 | P3 | Open | UX | Job and dashboard wording describes applications and publishing the product does not have |
+| SYN-087 | P3 | Done | UX | Job and dashboard wording describes applications and publishing the product does not have |
 | SYN-088 | P3 | Done | Email | A meeting link that starts with http:// is a dead link in emails |
 | SYN-089 | P3 | Done | Jobs | The job page forgets its tab on reload, and an unknown tab shows nothing |
 | SYN-090 | P3 | Done | Interviews | Sending feedback a second time for the same interview answers 500 |
@@ -1117,13 +1117,17 @@ artifact page, which is no longer updated.
 
 
 ### SYN-087 · Job and dashboard wording describes applications and publishing the product does not have
-**P3** · UX · Misleading · Status: **Open** · Found 2026-11-30
+**P3** · UX · Misleading · Status: **Done** · Found 2026-11-30
 
 - **Problem:** Candidates reach the product only when a recruiter uploads a resume, and a job is never published anywhere, but several lines say otherwise: the job settings say "Control whether this job is accepting applications." (a job's status is not checked on upload — a closed job still takes resumes); the dashboard says "Average days from application to hire" (it is from the upload to the last change of a hired candidate); jobs show "Posted <date>" (the date the job was created); the job list calls candidates "Applicants" (changed with SYN-029). The job's scoring settings show each importance with a "%" although the values are independent 0–100 weights, not shares.
 - **Also (found in the review of SYN-040):** the three product lines beside the account forms are shown to an interviewer on the invitation page too ("Manage your entire pipeline in one place" — an interviewer cannot), and "AI-powered candidate matching" says the same as the line above it: the product scores a candidate against one job; it does not search for matches.
 - **Where:** `frontend/components/(recruiter)/Jobs.tsx` (job settings tab, "Posted", scoring weights), `frontend/components/(recruiter)/Dashboard.tsx` (time-to-hire subtitle).
 - **Done when:** each line says what the product does, or the product does it (for example a paused or closed job refuses uploads).
 - **Source:** found by the claim check of SYN-085.
+- **Fix (2026-12-12):** Wording only; no behaviour changed. The job status text now says what the status does: "Only an active job counts as an open position. Resumes can still be uploaded to a paused or closed job." The dashboard says "Average days from resume upload to hire". A job's date is "Created" (job list, job page, candidate list). Importances are shown as plain 0–100 numbers, without "%", in the job form and on the job page, and the scoring card says what they are. "AI-powered candidate matching" is replaced by "Interview scheduling with emailed invitations" beside the sign-in and sign-up forms, and the invitation page shows no product lines (`AuthLayout` `points={false}`). "Applicants" was already gone (SYN-029).
+- **Tested:** `tests/labels.test.ts` refuses the retired wording in each file and requires `points={false}` on the invitation page; it failed first (9 tests). Live in Chrome: the dashboard, the job list, a job's Overview and Settings tabs, the new-job form's weights step (not submitted), the sign-in, sign-up and invitation pages show the new text.
+- **Limits:** A closed or paused job still takes uploads; the text now says so instead of the product refusing them.
+
 
 ### SYN-088 · A meeting link that starts with http:// is a dead link in emails
 **P3** · Email · Bug · Status: **Done** · Found 2026-11-30

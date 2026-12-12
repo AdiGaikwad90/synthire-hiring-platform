@@ -63,7 +63,7 @@ function Login() {
           <div className="tsLogin-vps">
             {[
               { icon: <Icon.Zap size={16}/>, t: "AI resume screening against your role" },
-              { icon: <Icon.Target size={16}/>, t: "AI-powered candidate matching" },
+              { icon: <Icon.Target size={16}/>, t: "Interview scheduling with emailed invitations" },
               { icon: <Icon.Kanban size={16}/>, t: "Manage your entire pipeline in one place" },
             ].map(vp => (
               <div key={vp.t} className="tsLogin-vp">
