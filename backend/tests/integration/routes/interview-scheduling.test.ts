@@ -443,7 +443,10 @@ describe('POST /api/interviews — reminder lead time (SYN-066)', () => {
   it('still queues the reminder for an interview just over 24 hours away', async () => {
     expect((await schedule({ scheduled_at: inHours(24.5), timezone: 'UTC' })).status).toBe(201)
     expect(await types()).toEqual(['interview_reminder', 'interview_scheduled'])
+  })
+})
 
+/**
  * SYN-088 — the API stored a meeting link that starts with `http://`, but every
  * email prints links through `safeHref()`, which allows https only: the
  * candidate's invitation, the reminders and the interviewer's email showed a
