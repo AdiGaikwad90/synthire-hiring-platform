@@ -173,6 +173,24 @@ describe('POST /api/auth/email-change — ask to change one\'s address (SYN-091)
     expect(await mailsFor(sixth, 'email_change')).toHaveLength(0)
   })
 
+  it('hostile: password guesses count against the limit — after 5 wrong tries the right one gets 429', async () => {
+    const u = await signUp()
+    for (let i = 0; i < 5; i++) expect((await askChange(u.token, address(`guess${i}`), `wrong ${i}`)).status).toBe(403)
+    const to = address('guessed')
+    expect((await askChange(u.token, to)).status).toBe(429)
+    expect(await mailsFor(to, 'email_change')).toHaveLength(0)
+  })
+
+  it('a password reset cancels a pending address change: its link stops working', async () => {
+    const u = await signUp()
+    const link = await linkFor(u, address('beforereset'))
+    expect((await call('POST', '/api/auth/forgot-password', { email: u.email })).status).toBe(200)
+    const reset = (await mailsFor(u.email, 'password_reset')).at(-1)!.data.resetUrl.split('/reset-password/')[1]
+    expect((await call('POST', '/api/auth/reset-password', { token: reset, password: 'a brand new password 456' })).status).toBe(200)
+    expect((await confirm(link)).status).toBe(404)
+    expect((await userRow(u.userId))!.email).toBe(u.email)
+  })
+
   it('invalid: a wrong password is refused with 403, and nothing is stored or sent', async () => {
     const u = await signUp()
     const to = address('wrongpw')

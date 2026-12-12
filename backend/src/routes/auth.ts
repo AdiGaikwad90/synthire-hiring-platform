@@ -329,6 +329,9 @@ router.post('/reset-password', zv('json', resetPasswordSchema), async (c) => {
     // out the sessions started after it.
     db.prepare(`${DISARM_ALL} AND ${claimedBy}`)
       .bind(Math.floor(now.getTime() / 1000), reset.user_id, reset.id, claim),
+
+    // A pending address change was asked for with the old password: it goes too.
+    db.prepare(`DELETE FROM email_changes WHERE user_id = ? AND ${claimedBy}`).bind(reset.user_id, reset.id, claim),
   ])
 
   if ((claimed.meta?.changes ?? 0) === 0) {
@@ -585,18 +588,20 @@ router.post('/email-change', zv('json', emailChangeSchema), async (c) => {
   const user = await findUserById(db, c.get('user').sub)
   if (!user) throw new AppError('User not found', 404)
 
+  // A KV read-then-write, as for the reset link: it bounds, it does not meter.
+  // Counted before the password check: every try counts, so a held session
+  // cannot guess the password, or probe which addresses have an account.
+  const key = `rl:email-change:${user.id}`
+  const asked = parseInt((await c.env.KV_CACHE.get(key)) ?? '0', 10) || 0
+  if (asked >= EMAIL_CHANGE_MAX_REQUESTS) throw new AppError('Too many requests to change your address. Try again in an hour.', 429)
+  await c.env.KV_CACHE.put(key, String(asked + 1), { expirationTtl: EMAIL_CHANGE_WINDOW_SECONDS })
+
   // Not 401: the client would take that for an expired session and refresh it.
   if (!(await compare(password, user.password_hash))) throw new AppError('The password is not correct.', 403)
   if (email === user.email) {
     throw new z.ZodError([{ code: 'custom', path: ['email'], message: 'This is already your address.' }])
   }
   if (await findUserByEmail(db, email)) throw new AppError('That address already has a Synthire account.', 409)
-
-  // A KV read-then-write, as for the reset link: it bounds, it does not meter.
-  const key = `rl:email-change:${user.id}`
-  const asked = parseInt((await c.env.KV_CACHE.get(key)) ?? '0', 10) || 0
-  if (asked >= EMAIL_CHANGE_MAX_REQUESTS) throw new AppError('Too many requests to change your address. Try again in an hour.', 429)
-  await c.env.KV_CACHE.put(key, String(asked + 1), { expirationTtl: EMAIL_CHANGE_WINDOW_SECONDS })
 
   const token = generateRefreshToken()
   const now = Date.now()
