@@ -1633,9 +1633,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "API",
    "type": "Hardening",
-   "status": "open",
+   "status": "done",
    "found": "2026-11-30",
-   "updated": "2026-11-30",
+   "updated": "2026-12-12",
    "problem": "The activity feed joins jobs by id only for the job's title, and the interviews query joins candidates by id only for the candidate's name. Nothing leaks today (the API never creates a row that points into another company), but a hand-made or legacy row would show another company's title or name.",
    "where": "`backend/src/db/queries/analytics.ts` (activity), `INTERVIEW_WITH_NAMES` in `backend/src/db/queries/interviews.ts`",
    "done_when": "Both joins also match company_id, with a test that a row pointing at another company gets no name.",
@@ -1740,6 +1740,10 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-12T11:38:59.000Z",
+   "text": "SYN-092 is Done: four list queries (an interview's candidate name, the activity feed's job title, a job's candidate count, a pending invitation's inviter) now take a value from a row of the same company only; the two named joins plus two more of the same kind (tested live with local rows pointed at another company, then restored)."
+  },
   {
    "at": "2026-12-12T10:25:10.000Z",
    "text": "SYN-090 is Done: a second feedback from the same person for the same interview answers 409 \"You have already sent feedback for this interview.\" instead of 500, and changes nothing; the interview page then shows the feedback that was sent (tested live: a second tab's older form got the 409)."

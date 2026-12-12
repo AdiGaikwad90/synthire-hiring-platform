@@ -137,7 +137,7 @@ artifact page, which is no longer updated.
 | SYN-089 | P3 | Open | Jobs | The job page forgets its tab on reload, and an unknown tab shows nothing |
 | SYN-090 | P3 | Done | Interviews | Sending feedback a second time for the same interview answers 500 |
 | SYN-091 | P3 | Open | Settings | A user cannot change their own name or email address |
-| SYN-092 | P3 | Open | API | Two joins take a name from another table without checking the company |
+| SYN-092 | P3 | Done | API | Two joins take a name from another table without checking the company |
 | SYN-093 | P3 | Open | Auth | The sign-in and sign-up pages do not fit a phone screen |
 | SYN-096 | P3 | Open | Observability | Sentry groups backend errors by message, not by where they were thrown |
 | SYN-097 | P3 | Open | Observability | Ad blockers and network filters can stop browser errors from reaching Sentry |
@@ -1100,12 +1100,15 @@ artifact page, which is no longer updated.
 - **Source:** production-readiness B8; split out of SYN-037 when its placeholder "Profile" tab was removed.
 
 ### SYN-092 · Two joins take a name from another table without checking the company
-**P3** · API · Hardening · Status: **Open** · Found 2026-11-30
+**P3** · API · Hardening · Status: **Done** · Found 2026-11-30
 
 - **Problem:** `GET /api/analytics/activity` joins `jobs` by id only to get the job's title, and the interviews query joins `candidates` by id only to get the candidate's name. The API never creates a row that points into another company, so nothing leaks today; a hand-made or legacy row would show another company's title or name. The joins added for SYN-082 and SYN-035 check the company; these two older ones do not.
 - **Where:** `backend/src/db/queries/analytics.ts` (activity), `INTERVIEW_WITH_NAMES` in `backend/src/db/queries/interviews.ts`.
 - **Done when:** both joins also match `company_id`, with a test that a row pointing at another company gets no name.
 - **Source:** found in the review of SYN-035.
+- **Fix (2026-12-12):** each join also matches the company — the two named above and two more of the same kind found while fixing them: `LEFT JOIN candidates c ON c.id = i.candidate_id AND c.company_id = i.company_id` (`INTERVIEW_WITH_NAMES`, so `candidate_name` on `GET /api/interviews` and `/:id`); `LEFT JOIN jobs j ON j.id = c.job_id AND j.company_id = c.company_id` (`getRecentActivity()`, formerly an inner join, so a candidate whose job is another company's stays in the feed with `jobTitle: null` instead of disappearing); `c.company_id = j.company_id` in the job list's candidate count (`listJobs()`); `u.company_id = i.company_id` for a pending invitation's `invited_by_name` (`listPendingInvitations()`). The dashboard's activity row then says "moved to Feedback" — `stageEvent(stage, hasJob)` (`frontend/lib/stages.ts`) drops the "in" / "for" that a missing job would leave dangling.
+- **Tested:** red first — `backend/tests/integration/routes/company-joins.test.ts`, one test per join, each building a company-A row that points into company B with one `UPDATE`: all four got B's title, name or candidate before the fix, and pass after it; each also checks that a normal row of A still carries its value. `frontend/tests/stages.test.ts` has a test for the action without a job (red first). Backend: lint, typecheck, 913 tests and the coverage gate pass; frontend: typecheck, lint and 646 tests. Live, local app in Chrome, as the local recruiter: four local rows pointed at the second local company — the dashboard row read "Priya Raman moved to Feedback" (no job, no other company's title; before the `stageEvent` change it read "moved to Feedback in"), the job's count went from 26 to 25 (its own candidate moved away, the other company's not counted), the interview page showed the "Candidate" placeholder and the interview list did not name the other company's candidate, and the pending invitation showed no inviter. The four rows were restored and the screens checked again.
+- **Limits:** this hides values from rows that point into another company; it does not find or repair such rows (none is known).
 
 ### SYN-093 · The sign-in and sign-up pages do not fit a phone screen
 **P3** · Auth · Bug · Status: **Open** · Found 2026-11-30
