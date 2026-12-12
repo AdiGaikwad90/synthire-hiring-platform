@@ -1295,6 +1295,8 @@ artifact page, which is no longer updated.
 - **Source:** found in a review of the app on 2026-12-12, during the P3 run.
 - **Fix (2026-12-12):** the trash button now opens a confirmation (the shared `ConfirmDialog`): "Delete the round \"<name>\"?", with the text "It is removed from the list of rounds. Interviews already scheduled in it keep their time and interviewer, but no longer name a round." "Keep it" closes it and changes nothing; "Delete round" deletes. A failed delete shows its error in the dialog.
 - **Tested:** `frontend/tests/dialogs-and-controls.test.ts`, 2 tests for this item (both failed before). Live, local app in Chrome: the trash button on "Technical Screen" opened the confirmation; "Keep it" closed it, the round stayed and focus went back to its trash button. A round made for the check, "SYN-099 throwaway round", was deleted with "Delete round".
+- **PR:** [#97](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/97)
+
 
 ### SYN-100 · Dialogs are not announced as dialogs and do not take focus; the resume zoom buttons have no name
 **P3** · Accessibility · Gap · Status: **Done** · Found 2026-12-12
@@ -1306,6 +1308,8 @@ artifact page, which is no longer updated.
 - **Fix (2026-12-12):** the shared `Modal` is now `role="dialog"` with `aria-modal="true"`, named by its title (`aria-labelledby`). It takes focus when it opens and gives focus back to the element that had it when it closes. The resume viewer's zoom and download buttons are now `IconButton`, named "Zoom out", "Zoom in" and "Download resume". Every dialog that uses `Modal` gets this, `ConfirmDialog` included.
 - **Tested:** `frontend/tests/dialogs-and-controls.test.ts`, 4 tests for this item (all failed before); one reads every component and fails on a raw `tsIconBtn` button with no `aria-label`. Live, local app in Chrome: the round confirmation is one `dialog` with `aria-modal="true"`, named by its title, with focus inside; after "Keep it", focus is back on the trash button that opened it. The "Add round" form is one `dialog` too, with focus inside. The buttons over a candidate's resume are named "Zoom out", "Zoom in" and "Download resume", and "Zoom in" moves the zoom from 100% to 110%.
 - **Limits:** focus is not trapped: Tab can still leave an open dialog for the page behind it. After a round is deleted, focus goes back to its trash button, which the reloaded list then removes, so focus falls to the page. The account menu in the top bar is a separate item (SYN-104).
+- **PR:** [#97](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/97)
+
 
 ### SYN-101 · `/health` reports the current time as its uptime
 **P3** · API · Bug · Status: **Open** · Found 2026-12-12
@@ -1332,6 +1336,8 @@ artifact page, which is no longer updated.
 - **Source:** found in a review of the app on 2026-12-12, during the P3 run.
 - **Fix (2026-12-12):** the greeting is "Welcome, <first name>", or "Welcome" when the name is not known. It no longer claims an earlier visit.
 - **Tested:** `frontend/tests/dialogs-and-controls.test.ts`, 1 test (failed before). Live, local app in Chrome: the dashboard says "Welcome, Test".
+- **PR:** [#97](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/97)
+
 
 ### SYN-104 · The account menu in the top bar cannot be opened with the keyboard
 **P3** · Accessibility · Gap · Status: **Open** · Found 2026-12-12
