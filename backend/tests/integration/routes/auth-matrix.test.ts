@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest'
 import { SELF, env } from 'cloudflare:test'
-import { seedCompanyAndRecruiter, signTestToken, authHeader, makeJobData } from '../../setup/factories'
+import { seedCompanyAndRecruiter, signTestToken, authHeader, makeJobData, testId } from '../../setup/factories'
 import { createJob } from '../../../src/db/queries/jobs'
 
 /**
@@ -97,7 +97,7 @@ describe('the access cookie is not a credential (SYN-068)', () => {
   })
 
   it('signup, login, refresh and logout set no synthire_token cookie', async () => {
-    const email = `syn068-${Date.now()}@example.com`
+    const email = `${testId('syn068')}@example.com`.toLowerCase()
     const password = 'header only 123'
     const post = (path: string, body?: unknown, cookie?: string) => SELF.fetch(`https://test.local/api/auth/${path}`, {
       method: 'POST',

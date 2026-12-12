@@ -231,8 +231,8 @@ async function attemptRefresh(): Promise<void> {
 
   // Persist the new access token. Without this the refresh "succeeded" while
   // localStorage still held the EXPIRED token, so the replayed request sent a
-  // dead credential and 401'd again. Relying on the Set-Cookie alone is not
-  // enough — the browser does not always keep it (cross-origin dev).
+  // dead credential and 401'd again. The body is the only place the API sends
+  // the access token (SYN-068).
   try {
     const body = (await res.json()) as { data?: { token?: string } }
     const token = body?.data?.token
@@ -241,7 +241,7 @@ async function attemptRefresh(): Promise<void> {
       setToken(token)
     }
   } catch {
-    // Body is optional; the cookie path still works where it is honoured.
+    // No usable body: the replay will 401 and end the session.
   }
 }
 

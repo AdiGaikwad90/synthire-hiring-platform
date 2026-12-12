@@ -10,9 +10,10 @@
  * Deliberately narrow — it must never become a general relay to the API:
  *  - only login, signup, refresh, logout and accept-invite are forwarded (POST); anything else is 404.
  *    The one GET, /api/auth/session, is answered here without calling the API (see the end of the file);
- *  - only the refresh cookie crosses, in either direction. The API's access
- *    cookie is dropped: the browser authenticates with the Bearer header, and
- *    that cookie's name is what collided with the route gate;
+ *  - only the refresh cookie crosses, in either direction. An access cookie
+ *    (`synthire_token`, which the API no longer sets since SYN-068) is dropped:
+ *    the browser authenticates with the Bearer header, and that cookie's name
+ *    is what collided with the route gate;
  *  - no caller-supplied header is forwarded except Content-Type.
  *
  * Every forwarded call reaches the API from Cloudflare's address, so they

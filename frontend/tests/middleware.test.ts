@@ -12,7 +12,7 @@ vi.mock('@/lib/report-server', () => ({ reportServerError: vi.fn(async () => {})
  * routing decisions are right and that a hostile cookie cannot crash the edge.
  *
  * SYN-007: the gate reads `synthire_session` (the role, 30 days), not
- * `synthire_token`, which is the backend's 15-minute access cookie's name.
+ * `synthire_token`, the name the backend's access cookie had until SYN-068.
  */
 
 const req = (path: string, session?: string, extraCookies: Record<string, string> = {}) => {

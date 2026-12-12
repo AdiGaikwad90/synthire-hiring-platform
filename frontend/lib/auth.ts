@@ -15,7 +15,7 @@ const TOKEN_KEY = 'synthire_token'
  * credential — the API authenticates the Bearer token — so it never holds one.
  *
  * It must not share a name with the backend's cookies. It used to be called
- * `synthire_token`, the name of the API's HttpOnly 15-minute access cookie; on
+ * `synthire_token`, the name the API's HttpOnly access cookie had until SYN-068; on
  * localhost the two collided and the gate vanished 15 minutes after login
  * (SYN-007).
  */
