@@ -1601,9 +1601,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Jobs",
    "type": "Bug",
-   "status": "open",
+   "status": "done",
    "found": "2026-11-30",
-   "updated": "2026-11-30",
+   "updated": "2026-12-12",
    "problem": "The job page reads ?tab= once and a tab click does not change the address: a reload loses the tab, a link to a tab of the job on screen does nothing, and an unknown tab name shows no content.",
    "where": "`frontend/components/(recruiter)/Jobs.tsx` (`JobDetail`)",
    "done_when": "The tab comes from the address, a tab click writes it, and an unknown name shows the overview.",
@@ -1740,6 +1740,10 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-12T12:48:57.000Z",
+   "text": "SYN-089 done: the job page keeps its tab in the address."
+  },
   {
    "at": "2026-12-12T12:47:22.000Z",
    "text": "SYN-069 done: the job page shows its candidate count, the same as the job list."
