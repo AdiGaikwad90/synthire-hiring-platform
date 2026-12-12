@@ -133,7 +133,7 @@ artifact page, which is no longer updated.
 | SYN-084 | P3 | Open | Settings | A round's "Interviewer role" is never saved, and "Required" is not enforced |
 | SYN-086 | P3 | Open | Auth | Sign-up starts a session, then tells the user to sign in |
 | SYN-087 | P3 | Open | UX | Job and dashboard wording describes applications and publishing the product does not have |
-| SYN-088 | P3 | Open | Email | A meeting link that starts with http:// is a dead link in emails |
+| SYN-088 | P3 | Done | Email | A meeting link that starts with http:// is a dead link in emails |
 | SYN-089 | P3 | Open | Jobs | The job page forgets its tab on reload, and an unknown tab shows nothing |
 | SYN-090 | P3 | Done | Interviews | Sending feedback a second time for the same interview answers 500 |
 | SYN-091 | P3 | Open | Settings | A user cannot change their own name or email address |
@@ -1088,12 +1088,16 @@ artifact page, which is no longer updated.
 - **Source:** found by the claim check of SYN-085.
 
 ### SYN-088 · A meeting link that starts with http:// is a dead link in emails
-**P3** · Email · Bug · Status: **Open** · Found 2026-11-30
+**P3** · Email · Bug · Status: **Done** · Found 2026-11-30
 
 - **Problem:** `POST /api/interviews` stores a meeting link that starts with `http://` or `https://`. The emails print every link through `safeHref()`, which allows `https` only, so an `http://` link becomes `#` in the candidate's invitation, the reminders and the interviewer's email — a link that goes nowhere — while the app opens the same link.
 - **Where:** `backend/src/types/api.ts` (`createInterviewSchema.video_link`), `backend/src/utils/html.ts` (`safeHref`), the three templates that print `videoLink`.
 - **Done when:** one rule holds where the link is written — the API refuses an `http://` meeting link (422) or upgrades it — and the app and the emails agree.
 - **Source:** found by the claim check of SYN-030.
+- **Fix (2026-12-12):** `createInterviewSchema.video_link` (`backend/src/types/api.ts`) accepts https links only: `http://` and every other scheme answer 422 with "The meeting link must start with https:// — emails open secure links only", and nothing is written. A bare host still gets `https://`. A blank link is now stored as none (it was a 422; the app never sent one). The schedule form's hint says "An https:// link from Zoom, Google Meet or any video platform", and the form shows the API's reason in its error message.
+- **Tested:** Five new tests in `backend/tests/integration/routes/interview-scheduling.test.ts` (the blank and `http://` ones red first): https stored as typed, bare host, blank, `http://` in three spellings refused with no row and no email, `javascript:` and `data:` refused. Backend lint, typecheck, 920 tests and coverage pass. Live, local API: `http://zoom.us/j/123` answered 422 with the reason; `zoom.us/j/123` was stored as `https://zoom.us/j/123`.
+- **Limits:** Links stored before this change can still be `http://`: the app opens them and the emails print `#`. Nothing rewrites old rows.
+
 
 ### SYN-089 · The job page forgets its tab on reload, and an unknown tab shows nothing
 **P3** · Jobs · Bug · Status: **Open** · Found 2026-11-30

@@ -192,11 +192,15 @@ export const createInterviewSchema = z.object({
     message: 'timezone must be an IANA timezone name, e.g. America/Los_Angeles',
   }).optional(),
   duration_minutes: z.number().int().min(15).max(480).default(60),
-  video_link: z.string().transform(v => {
+  // https only: every email prints the link through safeHref(), which allows
+  // nothing else, so an http:// link was a dead link in the emails (SYN-088).
+  // A bare host ("zoom.us/j/1") gets https://; blank is no link.
+  video_link: z.string().trim().transform(v => {
     if (!v) return undefined
-    if (/^https?:\/\//i.test(v)) return v
-    return `https://${v}`
-  }).pipe(z.string().url()).optional(),
+    return /^[a-z][a-z0-9+.-]*:\/\//i.test(v) ? v : `https://${v}`
+  }).pipe(z.string().url().refine(v => /^https:\/\//i.test(v), {
+    message: 'The meeting link must start with https:// — emails open secure links only',
+  }).optional()).optional(),
   meeting_notes: z.string().max(MEETING_NOTES_MAX).optional(),
   candidate_email_override: z.string().email().optional(),
   // SYN-009: the recruiter's wording for the candidate's invitation. Plain

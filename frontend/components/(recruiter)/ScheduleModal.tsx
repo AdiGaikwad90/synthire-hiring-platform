@@ -298,7 +298,7 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
             value={link}
             onChange={(e) => setLink(e.target.value)}
             icon={<Icon.LinkIcon size={14} />}
-            hint="Zoom, Google Meet, or any video platform"
+            hint="An https:// link from Zoom, Google Meet or any video platform"
           />
           <div style={{ height: 12 }} />
           <Textarea

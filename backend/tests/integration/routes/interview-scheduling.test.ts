@@ -443,5 +443,47 @@ describe('POST /api/interviews — reminder lead time (SYN-066)', () => {
   it('still queues the reminder for an interview just over 24 hours away', async () => {
     expect((await schedule({ scheduled_at: inHours(24.5), timezone: 'UTC' })).status).toBe(201)
     expect(await types()).toEqual(['interview_reminder', 'interview_scheduled'])
+
+ * SYN-088 — the API stored a meeting link that starts with `http://`, but every
+ * email prints links through `safeHref()`, which allows https only: the
+ * candidate's invitation, the reminders and the interviewer's email showed a
+ * link to `#` while the app opened the same link. One rule where it is written:
+ * https only, and a bare host still gets `https://`.
+ */
+describe('POST /api/interviews — meeting link (SYN-088)', () => {
+  const storedLink = async () =>
+    (await env.DB.prepare('SELECT video_link FROM interviews WHERE company_id = ?').bind(companyId).first<{ video_link: string | null }>())?.video_link
+
+  it('happy path: an https link is stored as typed', async () => {
+    expect((await schedule({ scheduled_at: FUTURE, video_link: 'https://meet.google.com/abc-defg-hij' })).status).toBe(201)
+    expect(await storedLink()).toBe('https://meet.google.com/abc-defg-hij')
+  })
+
+  it('positive variant: a bare host gets https://', async () => {
+    expect((await schedule({ scheduled_at: FUTURE, video_link: 'zoom.us/j/123' })).status).toBe(201)
+    expect(await storedLink()).toBe('https://zoom.us/j/123')
+  })
+
+  it('empty: a blank link stores none', async () => {
+    expect((await schedule({ scheduled_at: FUTURE, video_link: '' })).status).toBe(201)
+    expect(await storedLink()).toBeNull()
+  })
+
+  it('invalid: an http:// link is refused with a reason, and nothing is written', async () => {
+    for (const link of ['http://zoom.us/j/123', 'HTTP://zoom.us/j/123', '  http://zoom.us/j/123']) {
+      const res = await schedule({ scheduled_at: FUTURE, video_link: link })
+      expect(res.status, link).toBe(422)
+      const body = await res.json() as FieldErrors
+      expect(body.details.fieldErrors.video_link?.[0], link).toMatch(/https/)
+    }
+    expect(await interviewCount()).toBe(0)
+    expect(await queuedFor(candidateEmail)).toEqual([])
+  })
+
+  it('hostile: a script address is refused', async () => {
+    for (const link of ['javascript:alert(1)', 'data:text/html,hi']) {
+      expect((await schedule({ scheduled_at: FUTURE, video_link: link })).status, link).toBe(422)
+    }
+    expect(await interviewCount()).toBe(0)
   })
 })
