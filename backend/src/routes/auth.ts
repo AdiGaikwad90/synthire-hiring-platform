@@ -33,6 +33,9 @@ function isSecure(env: Env): boolean {
   return env.ENVIRONMENT === 'production'
 }
 
+/** Revokes every refresh token of a user and clears `replaced_by`, so no old token stays a reuse trigger. */
+const DISARM_ALL = 'UPDATE refresh_tokens SET revoked_at = COALESCE(revoked_at, ?), replaced_by = NULL WHERE user_id = ? AND (revoked_at IS NULL OR replaced_by IS NOT NULL)'
+
 async function insertRefreshToken(
   db: Env['DB'],
   userId: string,
@@ -326,7 +329,9 @@ router.post('/reset-password', zv('json', resetPasswordSchema), async (c) => {
     // Whoever knew the old password — or held a session — is signed out: every
     // refresh token that exists now. A /refresh already past its lookup issues
     // nothing: its rotation is conditional on its own revocation (SYN-049).
-    db.prepare(`UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL AND ${claimedBy}`)
+    // Replaced tokens are disarmed too: one stolen before the reset cannot sign
+    // out the sessions started after it.
+    db.prepare(`${DISARM_ALL} AND ${claimedBy}`)
       .bind(Math.floor(now.getTime() / 1000), reset.user_id, reset.id, claim),
   ])
 
@@ -467,21 +472,22 @@ router.post('/refresh', async (c) => {
     }
     if (now - replaced.revoked_at > REUSE_GRACE_SECONDS) {
       // A token that was replaced a while ago is back: either it was stolen and
-      // the thief or the user is now using a copy. Sign every session out.
-      await db.prepare('UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
-        .bind(now, user.id).run()
-      const err = new Error('A refresh token was used again after it was replaced: every session of the user was signed out')
-      err.name = 'RefreshTokenReuse'
-      let ctx: ExecutionContext | null = null
-      try { ctx = c.executionCtx as ExecutionContext } catch { /* no execution context outside a Worker request */ }
-      reportError(c.env, ctx, err, {
-        where: 'fetch',
-        requestId: c.get('requestId' as never) as string | undefined,
-        method: c.req.method,
-        path: new URL(c.req.url).pathname,
-        userId: user.id,
-        companyId: user.company_id,
-      })
+      // the thief or the user is now using a copy. Sign every session out, and
+      // disarm the user's replaced tokens, so one old token cannot sign the
+      // user out again and again: the next replay is an ordinary 401.
+      const { meta } = await db.prepare(DISARM_ALL).bind(now, user.id).run()
+      if ((meta?.changes ?? 0) > 0) {
+        const err = new Error('A refresh token was used again after it was replaced: every session of the user was signed out')
+        err.name = 'RefreshTokenReuse'
+        reportError(c.env, c.executionCtx, err, {
+          where: 'fetch',
+          requestId: c.get('requestId' as never) as string | undefined,
+          method: c.req.method,
+          path: c.req.path,
+          userId: user.id,
+          companyId: user.company_id,
+        })
+      }
       throw new AppError('Invalid or expired refresh token', 401)
     }
     // Replaced moments ago: another tab of the same browser refreshed first and

@@ -110,6 +110,32 @@ describe('POST /api/auth/refresh — a replaced token used again (SYN-049)', () 
     expect(reported()).toBe(true)
   })
 
+  it('fires once: a later replay of the same token is an ordinary 401 and leaves the new sign-in alone', async () => {
+    const u = await signUp()
+    await refresh(u.token)
+    await age(u.token, REUSE_GRACE + 1)
+    await refresh(u.token) // detected: every session out
+    const fresh = await login(u.email)
+    errors.mockClear()
+    expect((await refresh(u.token)).status).toBe(401)
+    expect((await refresh(fresh)).status).toBe(200)
+    expect(reported()).toBe(false)
+  })
+
+  it('a token replaced before a password reset cannot sign out the sessions started after it', async () => {
+    const u = await signUp()
+    await refresh(u.token)
+    await age(u.token, REUSE_GRACE + 1)
+    expect((await call('/api/auth/forgot-password', undefined, { email: u.email })).status).toBe(200)
+    const mail = await env.DB.prepare("SELECT template_data FROM email_queue WHERE recipient_email = ? AND email_type = 'password_reset' ORDER BY rowid DESC LIMIT 1").bind(u.email).first<{ template_data: string }>()
+    const resetToken = (JSON.parse(mail!.template_data) as { resetUrl: string }).resetUrl.split('/reset-password/')[1]
+    expect((await call('/api/auth/reset-password', undefined, { token: resetToken, password: 'after reset 456' })).status).toBe(200)
+    const fresh = (await call('/api/auth/login', undefined, { email: u.email, password: 'after reset 456' })).refresh!
+    expect((await refresh(u.token)).status).toBe(401)
+    expect((await refresh(fresh)).status).toBe(200)
+    expect(reported()).toBe(false)
+  })
+
   it('leaves other users signed in', async () => {
     const thief = await signUp()
     const bystander = await signUp()
