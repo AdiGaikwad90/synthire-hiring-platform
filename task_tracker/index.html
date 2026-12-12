@@ -1159,7 +1159,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "Login is limited per email, but signup only falls under the global 300-requests-per-minute per-IP limit. Each signup creates a company, a user and email preferences, so a script can create accounts in bulk.",
    "where": "`backend/src/routes/auth.ts:50-115`, `[[ratelimits]]` in `backend/wrangler.toml`.",
    "done_when": "signup has its own tight per-IP limit through a second `[[ratelimits]]` binding (not a KV counter).",
-   "pr": "",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/86",
    "source": "production-readiness A9."
   },
   {
