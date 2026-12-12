@@ -111,7 +111,7 @@ artifact page, which is no longer updated.
 | SYN-042 | P3 | Done | CI | Docs-only pushes to main redeploy production |
 | SYN-048 | P3 | Done | Auth | A network error during token refresh logs the user out |
 | SYN-049 | P3 | Open | Security | Reusing an old refresh token isn't treated as theft |
-| SYN-050 | P3 | Open | Security | Signup has no rate limit |
+| SYN-050 | P3 | Done | Security | Signup has no rate limit |
 | SYN-051 | P3 | Open | Security | Resend webhook has no timestamp or replay check |
 | SYN-052 | P3 | Done | Security | Resume and JD files are served without nosniff |
 | SYN-053 | P3 | Done | Auth | Terms and Privacy links go nowhere |
@@ -891,12 +891,16 @@ artifact page, which is no longer updated.
 - **Source:** production-readiness A6.
 
 ### SYN-050 · Signup has no rate limit
-**P3** · Security · Hardening · Status: **Open** · Found 2026-10-25
+**P3** · Security · Hardening · Status: **Done** · Found 2026-10-25
 
 - **Problem:** Login is limited per email, but signup only falls under the global 300-requests-per-minute per-IP limit. Each signup creates a company, a user and email preferences, so a script can create accounts in bulk.
 - **Where:** `backend/src/routes/auth.ts:50-115`, `[[ratelimits]]` in `backend/wrangler.toml`.
 - **Done when:** signup has its own tight per-IP limit through a second `[[ratelimits]]` binding (not a KV counter).
 - **Source:** production-readiness A9.
+- **Fix (2026-12-12):** A second native `[[ratelimits]]` binding, `SIGNUP_RATE_LIMITER` (10 a minute, period 60), declared in all three environments (namespace ids 1004–1006). `signupRateLimit` (`backend/src/middleware/rate-limit.ts`) runs before the sign-up validator, keyed on the caller's IP like the request limit; over it the API answers 429 "Too many sign-ups from this network. Try again in a minute." with `Retry-After: 60` and writes nothing. It follows `RATE_LIMIT_ENABLED`, and a missing binding logs a warning instead of failing.
+- **Tested:** New `backend/tests/integration/routes/signup-rate-limit.test.ts` (6 tests, failed first) with a stub binding: under the limit 201 and the key is the IP; over it 429 with `Retry-After` and no company written; a malformed body counts; the switch off and a missing binding let sign-up through; sign-in is not counted. Live (`wrangler dev` with the switch on): 10 malformed sign-ups answered 400, the 11th 429; sign-in still answered 401; through the app's forwarder the 11th attempt showed the message on the sign-up form.
+- **Limits:** Sign-ups through the app reach the API from Cloudflare's address, so they share one bucket per colo (10 a minute for everyone there). A per-user key would need the forwarder to pass the client's IP with a shared secret.
+
 
 ### SYN-051 · Resend webhook has no timestamp or replay check
 **P3** · Security · Hardening · Status: **Open** · Found 2026-10-25

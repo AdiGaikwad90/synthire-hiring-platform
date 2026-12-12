@@ -1,4 +1,5 @@
 import { createMiddleware } from 'hono/factory'
+import type { Context } from 'hono'
 import type { Env } from '../types/bindings'
 import { AppError } from '../types/api'
 import { isGuardrailEnabled } from '../utils/env'
@@ -26,6 +27,36 @@ const POLLING_EXEMPT: RegExp[] = [
 
 const ALWAYS_EXEMPT = new Set(['/api/email/resend-callback', '/health'])
 
+function clientIp(c: Context): string {
+  return c.req.header('CF-Connecting-IP') ?? c.req.header('X-Forwarded-For')?.split(',')[0].trim() ?? 'unknown'
+}
+
+/**
+ * Sign-ups per IP (SYN-050), through its own binding, SIGNUP_RATE_LIMITER.
+ * Each sign-up creates a company, a user and email preferences, so the
+ * request limit (300 a minute) let a script create accounts in bulk. Put it
+ * before the validator, so malformed attempts count too.
+ *
+ * ponytail: sign-ups from the app come through the frontend's auth forwarder
+ * and reach the API from Cloudflare's address, so they share one bucket per
+ * colo; the limit is set for that (10 a minute). A caller of the API itself is
+ * limited per IP. A per-user key needs the forwarder to pass the client IP
+ * with a shared secret.
+ */
+export const signupRateLimit = createMiddleware<{ Bindings: Env }>(async (c, next) => {
+  if (!isGuardrailEnabled(c.env.RATE_LIMIT_ENABLED)) return next()
+  if (!c.env.SIGNUP_RATE_LIMITER) {
+    console.warn('[rate-limit] SIGNUP_RATE_LIMITER binding missing — the sign-up limit is OFF')
+    return next()
+  }
+  const { success } = await c.env.SIGNUP_RATE_LIMITER.limit({ key: clientIp(c) })
+  if (!success) {
+    c.header('Retry-After', '60')
+    throw new AppError('Too many sign-ups from this network. Try again in a minute.', 429)
+  }
+  await next()
+})
+
 export const rateLimitMiddleware = createMiddleware<{ Bindings: Env }>(async (c, next) => {
   const path = new URL(c.req.url).pathname
 
@@ -44,12 +75,7 @@ export const rateLimitMiddleware = createMiddleware<{ Bindings: Env }>(async (c,
     return next()
   }
 
-  const ip =
-    c.req.header('CF-Connecting-IP') ??
-    c.req.header('X-Forwarded-For')?.split(',')[0].trim() ??
-    'unknown'
-
-  const { success } = await c.env.RATE_LIMITER.limit({ key: ip })
+  const { success } = await c.env.RATE_LIMITER.limit({ key: clientIp(c) })
 
   if (!success) {
     c.header('Retry-After', c.env.RATE_LIMIT_WINDOW_SECONDS ?? '60')

@@ -147,6 +147,13 @@ name = "RATE_LIMITER"
 namespace_id = "1001"
 simple = { limit = 300, period = 60 }
 
+# Sign-ups per IP (SYN-050). Sign-ups from the app arrive from Cloudflare's address
+# (the frontend forwards them), so they share this bucket per colo.
+[[ratelimits]]
+name = "SIGNUP_RATE_LIMITER"
+namespace_id = "1004"
+simple = { limit = 10, period = 60 }
+
 # Scheduled worker for email queue processor (runs every minute)
 [triggers]
 crons = ["* * * * *"]
@@ -270,6 +277,13 @@ binding = "AI"
 name = "RATE_LIMITER"
 namespace_id = "1002"
 simple = { limit = 300, period = 60 }
+
+# Sign-ups per IP (SYN-050). Sign-ups from the app arrive from Cloudflare's address
+# (the frontend forwards them), so they share this bucket per colo.
+[[env.production.ratelimits]]
+name = "SIGNUP_RATE_LIMITER"
+namespace_id = "1005"
+simple = { limit = 10, period = 60 }
 
 [env.production.triggers]
 crons = ["* * * * *"]
@@ -395,6 +409,13 @@ binding = "AI"
 name = "RATE_LIMITER"
 namespace_id = "1003"
 simple = { limit = 300, period = 60 }
+
+# Sign-ups per IP (SYN-050). Sign-ups from the app arrive from Cloudflare's address
+# (the frontend forwards them), so they share this bucket per colo.
+[[env.staging.ratelimits]]
+name = "SIGNUP_RATE_LIMITER"
+namespace_id = "1006"
+simple = { limit = 10, period = 60 }
 
 [env.staging.triggers]
 crons = ["* * * * *"]

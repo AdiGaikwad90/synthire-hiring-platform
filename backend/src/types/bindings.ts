@@ -11,6 +11,7 @@ export interface Env {
   AI: Ai
   RESUME_QUEUE: Queue<ResumeQueueMessage>  // [[queues.producers]] — resume processing + candidate purge
   RATE_LIMITER?: RateLimit   // [[ratelimits]] binding — optional so tests/old configs still boot
+  SIGNUP_RATE_LIMITER?: RateLimit // [[ratelimits]] binding: sign-ups per IP, 10 a minute (SYN-050); optional like RATE_LIMITER
 
   // ── Secrets (.dev.vars locally / wrangler secret put in production) ────────
   JWT_SECRET: string

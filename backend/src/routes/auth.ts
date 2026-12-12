@@ -22,6 +22,7 @@ import {
   toPublicUser,
 } from '../db/queries/users'
 import { nanoid } from 'nanoid'
+import { signupRateLimit } from '../middleware/rate-limit'
 
 const router = new Hono<{ Bindings: Env }>()
 
@@ -75,7 +76,7 @@ async function startSession(
 
 // ── POST /api/auth/signup ─────────────────────────────────────────────────────
 
-router.post('/signup', zValidator('json', signupSchema), async (c) => {
+router.post('/signup', signupRateLimit, zValidator('json', signupSchema), async (c) => {
   const { email, password, name, company_name } = c.req.valid('json')
   const normalizedEmail = email.trim().toLowerCase()
 
