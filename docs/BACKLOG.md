@@ -988,6 +988,7 @@ artifact page, which is no longer updated.
 - **Done when:** time-of-day text is computed only in the browser (after mount), and no hydration error appears at any hour.
 - **Fix (2026-12-12):** New `frontend/hooks/useNow.ts`: the browser's clock, null on the server and until mount, then updated each minute. The dashboard renders its date from it (nothing before mount), so the server never renders a date. The interviews page (`InterviewerHome`) takes its greeting (`greeting(now)`, `@/lib/utils`), its date and its "today" from it, and shows its loading state until it is set.
 - **Tested:** `frontend/tests/utils.test.ts` (red first): `greeting()` at its hour boundaries, and a source check that the dashboard and the interviews page read `useNow()` and render no `formatDateLong(new Date())` or `new Date().getHours()`. Live, local app in Chrome with the browser zone set to `Pacific/Kiritimati` (a day ahead of UTC): `main` throws "Hydration failed because the server rendered text didn't match the client" on `/dashboard`; this branch logs no hydration error.
+- **PR:** [#77](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/77)
 
 
 ### SYN-063 · Parsed resume preview shows the AI's verdict as the resume's summary
@@ -1005,6 +1006,7 @@ artifact page, which is no longer updated.
 - **Done when:** "today" is the viewer's local calendar day, with a test around midnight.
 - **Fix (2026-12-12):** `isLocalToday(value, now)` (`frontend/lib/utils.ts`) tests a time against the viewer's calendar day, with the two local midnights of `localDayRange()`. The interviews page uses it for its Today tab and count, in place of the UTC date of `toISOString()`. The exception for the old line in `tests/utils.test.ts` is deleted.
 - **Tested:** `frontend/tests/utils.test.ts` (red first): `isLocalToday()` before and after local midnight, the last millisecond of the day before, the next midnight, a database timestamp without a zone, and invalid values. Live, local app in Chrome with the browser zone set to `America/Los_Angeles` and an interview at 03:00 UTC on Dec 13 (19:00 on Dec 12 local): `main`'s interviews page says "1 interview today" while its dashboard says 2; this branch says 2 on both.
+- **PR:** [#77](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/77)
 
 
 ### SYN-066 · An interview less than 24 h away gets its "reminder" immediately
