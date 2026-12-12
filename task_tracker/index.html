@@ -1249,9 +1249,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Data",
    "type": "Gap",
-   "status": "open",
+   "status": "done",
    "found": "2026-10-25",
-   "updated": "2026-10-25",
+   "updated": "2026-12-12",
    "problem": "Nothing records who changed a stage, deleted a candidate or scheduled an interview, so the activity feed can only show each candidate's last update (SYN-013).",
    "where": "no table exists; D1 migrations `0001`–`0009`.",
    "done_when": "key actions are written to an audit table with actor and time, and the dashboard activity feed reads from it.",
@@ -1756,6 +1756,10 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-12T15:16:53.000Z",
+   "text": "SYN-056 done — an audit log records who added, moved, interviewed, gave feedback on or deleted a candidate; the dashboard feed reads it"
+  },
   {
    "at": "2026-12-12T15:01:10.000Z",
    "text": "SYN-091 done: every user can change their name, and their sign-in address through a link sent to the new one."
