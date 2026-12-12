@@ -145,7 +145,7 @@ artifact page, which is no longer updated.
 | SYN-099 | P3 | Done | Settings | Deleting an interview round has no confirmation |
 | SYN-100 | P3 | Done | Accessibility | Dialogs are not announced as dialogs and do not take focus; the resume zoom buttons have no name |
 | SYN-101 | P3 | Done | API | `/health` reports the current time as its uptime |
-| SYN-102 | P3 | Open | Dashboard | The dashboard's "and N more →" under today's interviews opens every interview, not today's |
+| SYN-102 | P3 | Done | Dashboard | The dashboard's "and N more →" under today's interviews opens every interview, not today's |
 | SYN-103 | P3 | Done | Dashboard | The dashboard says "Welcome back" to a user who has just signed up |
 | SYN-104 | P3 | Open | Accessibility | The account menu in the top bar cannot be opened with the keyboard |
 
@@ -1324,12 +1324,15 @@ artifact page, which is no longer updated.
 
 
 ### SYN-102 · The dashboard's "and N more →" under today's interviews opens every interview, not today's
-**P3** · Dashboard · Bug · Status: **Open** · Found 2026-12-12
+**P3** · Dashboard · Bug · Status: **Done** · Found 2026-12-12
 
 - **Problem:** the dashboard lists 5 of today's interviews and then "and N more →". That link opens `/interviews` with no filter, so the user sees every interview and must find today's again.
 - **Where:** `frontend/components/(recruiter)/Dashboard.tsx` (the "more" link), `frontend/components/(recruiter)/InterviewList.tsx`.
 - **Done when:** the link opens the interview list on today's interviews.
 - **Source:** found in a review of the app on 2026-12-12, during the P3 run.
+- **Fix (2026-12-13):** "and N more →" under today's interviews opens `/interviews?from=<today>&to=<today>`, with today from the new `localDayKey()` (`@/lib/utils`: the viewer's day as `YYYY-MM-DD`). `InterviewList` starts its "From" and "To" fields from `?from=` and `?to=`; a value that is not a real day is dropped, so the fields and "Clear dates" agree.
+- **Tested:** `frontend/tests/utils.test.ts`, 7 new tests (all failed before): `localDayKey` padding, the local day at both ends of it (in `Asia/Kolkata`, so a UTC-date version fails also on CI), an invalid date; for 4 moments `localDaysRange(k, k)` equals the dashboard's `localDayRange(now)`; the link; the list reads the address and drops an unreal day. Live, local app in Chrome: the dashboard said "1 interview today"; `/interviews?from=2026-12-12&to=2026-12-12` filled both fields and listed 1 interview; "Clear dates" brought back all 18; an unreal day in the address showed empty fields, no "Clear dates" and all 18. The link itself was not clicked: it shows only above 5 interviews today, and the local data has 1.
+- **Limits:** "Clear dates" does not change the address, so a reload filters again. The fields read the address only when the page opens: the sidebar's "Interviews" link, or Back and Forward between two addresses of `/interviews`, change the address but keep the days.
 
 ### SYN-103 · The dashboard says "Welcome back" to a user who has just signed up
 **P3** · Dashboard · UX · Status: **Done** · Found 2026-12-12
