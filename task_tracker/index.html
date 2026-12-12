@@ -1399,7 +1399,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "The \"Move up\" and \"Move down\" buttons on an interview round call an empty function. Adding, editing and removing a round show a success message at the click, before the API answers, also when the request fails.",
    "where": "`frontend/components/(recruiter)/Settings.tsx` (`move`, `save`, `remove`); `PATCH /api/interview-types/:id` already accepts `position`",
    "done_when": "The move buttons change the order and it survives a reload (or they are removed), and each message appears only after the server confirms, with the error shown on failure.",
-   "pr": "",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/82",
    "source": "Found while fixing SYN-018"
   },
   {
@@ -1479,7 +1479,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "When the request for the interview rounds fails, Settings shows an empty list, like a company with no rounds.",
    "where": "`frontend/components/(recruiter)/Settings.tsx`",
    "done_when": "A failed load shows an error with a way to retry, never the empty state.",
-   "pr": "",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/82",
    "source": "Found by the claim check of SYN-028"
   },
   {
@@ -1527,7 +1527,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "The round dialog's \"Interviewer role\" always opens on \"Recruiter\" and is not sent to the API. \"Required rounds can't be skipped\" is not enforced.",
    "where": "`frontend/components/(recruiter)/Settings.tsx`",
    "done_when": "The dropdown is saved and shown, or is gone; the \"Required\" text says what the setting does.",
-   "pr": "",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/82",
    "source": "Found by the claim check of SYN-078"
   },
   {

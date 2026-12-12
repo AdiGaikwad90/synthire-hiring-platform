@@ -1055,6 +1055,7 @@ artifact page, which is no longer updated.
 - **Fix (2026-12-12):** "Move up" / "Move down" now work: `moveRound()` (`frontend/lib/rounds.ts`) gives the position writes for the new order, and Settings sends them with `PATCH /api/interview-types/:id`; a failed write reads the list again. `GET /api/interview-types` breaks a tie on `position` by `created_at`, then `id`. Add, edit and remove show their message only after the API answers, and a failed move shows the error; a failure shows the API's message and a failed add or edit keeps the dialog open. The round's icon buttons are now `IconButton`s with a label that names the round.
 - **Tested:** Unit tests of `moveRound()`; an integration test of the list order (tied positions listed by creation time — it failed before the tie-break) and of a move written with `PATCH`. Live in Chrome: "Move System Design up" sent two `PATCH` calls and the order survived a reload (then put back); a failed `PATCH` (mocked 500) kept the order and showed the error; a failed add (mocked 500) kept the dialog open with the error; an unchanged edit showed "Round updated." after the answer.
 - **Limits:** Deleting a round still has no confirmation dialog (existed before).
+- **PR:** [#82](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/82)
 
 
 ### SYN-077 · The landing page does not fit a phone screen
@@ -1087,6 +1088,7 @@ artifact page, which is no longer updated.
 - **Source:** found by the claim check of SYN-028.
 - **Fix (2026-12-12):** Settings → Interview rounds reads the list through `roundPickerState()`, as the schedule form does: a failed load shows `ListLoadError` with Retry and disables "Add round"; an empty list says "No interview rounds yet."
 - **Tested:** A source test requires `roundPickerState(` and `<ListLoadError` in `Settings.tsx`. Live in Chrome: the list request mocked to 500 showed "Could not load the interview rounds." with Retry and a disabled "Add round"; Retry loaded the two rounds.
+- **PR:** [#82](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/82)
 
 
 ### SYN-084 · A round's "Interviewer role" is never saved, and "Required" is not enforced
@@ -1099,6 +1101,7 @@ artifact page, which is no longer updated.
 - **Fix (2026-12-12):** The "Interviewer role" dropdown is removed (the API has no field for it). The "Required" text now says what the setting does: "Marked “Required” when an interview is scheduled, and cannot be removed while on. An interview can still be scheduled without it."
 - **Tested:** A source test refuses "Interviewer role" and "can't be skipped" in `Settings.tsx`. Live in Chrome: the add dialog has no role dropdown and shows the new text.
 - **Limits:** Required rounds are still not enforced when scheduling; the text now says so.
+- **PR:** [#82](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/82)
 
 
 ### SYN-086 · Sign-up starts a session, then tells the user to sign in
