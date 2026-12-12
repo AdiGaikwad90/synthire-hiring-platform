@@ -46,7 +46,7 @@ here rather than in a screen file.
 | `Checkbox`, `Toggle` | Boolean input | raw `<input type=checkbox">` |
 | `Slider` | Numeric range (scoring importance) | raw `<input type="range">` |
 | `Card` | Any surface/panel | a bare `<div>` with a border |
-| `Modal` | Any overlay | a hand-rolled fixed-position div |
+| `Modal` (`role="dialog"`, named by its `title`, takes focus on open and gives it back on close) | Any overlay | a hand-rolled fixed-position div |
 | `Tabs` | In-page section switching | hand-rolled button rows |
 | `Badge` | Small status/label chip | a styled `<span>` |
 | `StagePill` + `STAGE` | Candidate pipeline stage | your own stage colour map |
@@ -310,9 +310,9 @@ deleting it** — this table must shrink, or it becomes the next stale doc.
 
 | Drift | Where | Fix |
 |---|---|---|
-| 9 raw `<button className="tsIconBtn">` (counted 2026-12-12). Seven carry `title`/`aria-label`; the two resume zoom buttons in `CandidateDetail` have **no** accessible name | `ScheduleModal`, `Candidates`, `CandidateDetail`, `Sidebar`, `TweaksPanel` | swap to `IconButton` (its `label` is required) — the two zoom buttons first |
+| 6 raw `<button className="tsIconBtn">` (counted 2026-12-12), each with an `aria-label` — `tests/dialogs-and-controls.test.ts` fails on one without | `ui/modal.tsx`, `ScheduleModal`, `Candidates`, `TweaksPanel` | swap to `IconButton` (its `label` is required) |
 
-Recently cleared: the 7 icon buttons with **no** accessible name are now
+Recently cleared: the resume viewer's zoom and download buttons are `IconButton` (SYN-100); the 7 icon buttons with **no** accessible name are now
 `IconButton`; all 11 inline `toLocaleDateString()` calls now use the shared
 formatters; `Avatar` uses `initials()`; and the dead files (`lib/data.ts`,
 `InterviewsList`, `ScoreDisplay`, and the four re-export stubs) are deleted.

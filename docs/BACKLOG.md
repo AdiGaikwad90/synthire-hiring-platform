@@ -142,6 +142,12 @@ artifact page, which is no longer updated.
 | SYN-096 | P3 | Done | Observability | Sentry groups backend errors by message, not by where they were thrown |
 | SYN-097 | P3 | Done | Observability | Ad blockers and network filters can stop browser errors from reaching Sentry |
 | SYN-098 | P2 | Open | Security | Auth calls through the app share one rate-limit bucket, so one caller can block sign-in or sign-up |
+| SYN-099 | P3 | Done | Settings | Deleting an interview round has no confirmation |
+| SYN-100 | P3 | Done | Accessibility | Dialogs are not announced as dialogs and do not take focus; the resume zoom buttons have no name |
+| SYN-101 | P3 | Open | API | `/health` reports the current time as its uptime |
+| SYN-102 | P3 | Open | Dashboard | The dashboard's "and N more →" under today's interviews opens every interview, not today's |
+| SYN-103 | P3 | Done | Dashboard | The dashboard says "Welcome back" to a user who has just signed up |
+| SYN-104 | P3 | Open | Accessibility | The account menu in the top bar cannot be opened with the keyboard |
 
 ---
 
@@ -1279,6 +1285,61 @@ artifact page, which is no longer updated.
 - **Fix (2026-12-12):** The browser sends its Sentry envelopes to the app's own `/api/relay` (the SDK's `tunnel` option), not to `*.ingest.us.sentry.io`. The new edge route `app/api/relay/route.ts` forwards an envelope only when its header names the app's own DSN (same endpoint and key), and always to that DSN's endpoint, never to an address from the request. Anything else is refused: another project, key or host, or a body whose first line is not a JSON header naming the app's DSN (400), a body over 1 MB, measured in bytes (413), no DSN built in (404). Sentry's status, `Retry-After` and `X-Sentry-Rate-Limits` are passed back; Sentry unreachable is 502. `connect-src` no longer names Sentry's origin, and `securityHeaders()` no longer takes the DSN.
 - **Tested:** 10 new frontend tests: 8 for the relay (`sentry-tunnel.test.ts`: forwarding unchanged, Sentry's 429 and its rate-limit headers passed back, another project, key or host refused, bodies whose first line is not a JSON header naming the DSN refused, over 1 MB refused by bytes and by a declared `Content-Length`, 404 without a DSN, 502 when Sentry is down) and 2 for the SDK option (`report-browser-init.test.ts`); the CSP test now checks that no Sentry origin is listed (it passes on the old code too, because that build had no DSN). Frontend: typecheck and 681 tests pass; ESLint clean on the changed files. Live, local app in Chrome with every request to `sentry.io` blocked, as an ad blocker would: an error thrown on the sign-in page went to `/api/relay` (200), the browser made no request to Sentry's address, and the error arrived in project `synthire-frontend` as `SYNTHIRE-FRONTEND-7`, environment `development`; the issue was then resolved. The page's `connect-src` was `'self'` and the API only.
 - **Limits:** Each page load sends a session envelope, and each error an event, through `/api/relay`; each is a Pages Functions request (Cloudflare's free plan counts them against the daily request allowance). A blocker that matches the path `/api/relay` itself would still stop the events. Sentry sees Cloudflare's address, not the visitor's (IP addresses were not collected anyway).
+
+### SYN-099 · Deleting an interview round has no confirmation
+**P3** · Settings · Gap · Status: **Done** · Found 2026-12-12
+
+- **Problem:** the trash button on a round in Settings → Interview rounds deletes it on the first click. A slip of the mouse removes the round, and interviews already scheduled in it lose its name.
+- **Where:** `frontend/components/(recruiter)/Settings.tsx` (the rounds list).
+- **Done when:** the trash button asks first, names the round and what happens to interviews in it, and deletes only on a second, explicit choice.
+- **Source:** found in a review of the app on 2026-12-12, during the P3 run.
+- **Fix (2026-12-12):** the trash button now opens a confirmation (the shared `ConfirmDialog`): "Delete the round \"<name>\"?", with the text "It is removed from the list of rounds. Interviews already scheduled in it keep their time and interviewer, but no longer name a round." "Keep it" closes it and changes nothing; "Delete round" deletes. A failed delete shows its error in the dialog.
+- **Tested:** `frontend/tests/dialogs-and-controls.test.ts`, 2 tests for this item (both failed before). Live, local app in Chrome: the trash button on "Technical Screen" opened the confirmation; "Keep it" closed it, the round stayed and focus went back to its trash button. A round made for the check, "SYN-099 throwaway round", was deleted with "Delete round".
+
+### SYN-100 · Dialogs are not announced as dialogs and do not take focus; the resume zoom buttons have no name
+**P3** · Accessibility · Gap · Status: **Done** · Found 2026-12-12
+
+- **Problem:** the shared `Modal` is a plain `<div>`: it has no `role="dialog"`, no `aria-modal`, no label, and focus stays on the page behind it, so a keyboard or screen-reader user does not know a dialog opened and does not get back to where they were when it closes. The resume viewer's zoom buttons show only an arrow and have no accessible name.
+- **Where:** `frontend/components/ui/modal.tsx`, `frontend/components/(recruiter)/CandidateDetail.tsx` (zoom buttons).
+- **Done when:** every dialog is `role="dialog"` with `aria-modal` and is named by its title, takes focus when it opens and gives it back when it closes, and the zoom buttons are named "Zoom out" and "Zoom in".
+- **Source:** found in a review of the app on 2026-12-12, during the P3 run.
+- **Fix (2026-12-12):** the shared `Modal` is now `role="dialog"` with `aria-modal="true"`, named by its title (`aria-labelledby`). It takes focus when it opens and gives focus back to the element that had it when it closes. The resume viewer's zoom and download buttons are now `IconButton`, named "Zoom out", "Zoom in" and "Download resume". Every dialog that uses `Modal` gets this, `ConfirmDialog` included.
+- **Tested:** `frontend/tests/dialogs-and-controls.test.ts`, 4 tests for this item (all failed before); one reads every component and fails on a raw `tsIconBtn` button with no `aria-label`. Live, local app in Chrome: the round confirmation is one `dialog` with `aria-modal="true"`, named by its title, with focus inside; after "Keep it", focus is back on the trash button that opened it. The "Add round" form is one `dialog` too, with focus inside. The buttons over a candidate's resume are named "Zoom out", "Zoom in" and "Download resume", and "Zoom in" moves the zoom from 100% to 110%.
+- **Limits:** focus is not trapped: Tab can still leave an open dialog for the page behind it. The account menu in the top bar is a separate item (SYN-104).
+
+### SYN-101 · `/health` reports the current time as its uptime
+**P3** · API · Bug · Status: **Open** · Found 2026-12-12
+
+- **Problem:** `GET /health` returns `uptime: Date.now()`, the current time in milliseconds, not how long the Worker has run. A monitor that reads it gets a number that only grows with the clock and means nothing.
+- **Where:** `backend/src/routes/health.ts`.
+- **Done when:** `/health` does not return a field that claims to be an uptime unless it is one (a Worker has no process uptime, so the field is removed or renamed to what it is).
+- **Source:** found in a review of the app on 2026-12-12, during the P3 run.
+
+### SYN-102 · The dashboard's "and N more →" under today's interviews opens every interview, not today's
+**P3** · Dashboard · Bug · Status: **Open** · Found 2026-12-12
+
+- **Problem:** the dashboard lists 5 of today's interviews and then "and N more →". That link opens `/interviews` with no filter, so the user sees every interview and must find today's again.
+- **Where:** `frontend/components/(recruiter)/Dashboard.tsx` (the "more" link), `frontend/components/(recruiter)/InterviewList.tsx`.
+- **Done when:** the link opens the interview list on today's interviews.
+- **Source:** found in a review of the app on 2026-12-12, during the P3 run.
+
+### SYN-103 · The dashboard says "Welcome back" to a user who has just signed up
+**P3** · Dashboard · UX · Status: **Done** · Found 2026-12-12
+
+- **Problem:** the dashboard greeting is "Welcome back, <name>" for everyone, also on the first visit after sign-up or after accepting an invitation.
+- **Where:** `frontend/components/(recruiter)/Dashboard.tsx`.
+- **Done when:** the greeting is right for a first visit too.
+- **Source:** found in a review of the app on 2026-12-12, during the P3 run.
+- **Fix (2026-12-12):** the greeting is "Welcome, <first name>", or "Welcome" when the name is not known. It no longer claims an earlier visit.
+- **Tested:** `frontend/tests/dialogs-and-controls.test.ts`, 1 test (failed before). Live, local app in Chrome: the dashboard says "Welcome, Test".
+
+### SYN-104 · The account menu in the top bar cannot be opened with the keyboard
+**P3** · Accessibility · Gap · Status: **Open** · Found 2026-12-12
+
+- **Problem:** the account menu trigger (avatar and name, top right) is a `<div>` with an `onClick`. Tab does not reach it, Enter and Space do nothing, and a screen reader does not say it opens a menu, so a keyboard user cannot reach Settings or Sign out from there.
+- **Where:** `frontend/components/shared/Navigation.tsx` (the `tsTopBar-user` element).
+- **Done when:** the trigger is a `<button>` with `aria-haspopup` and `aria-expanded`, opens with Enter or Space, and Escape closes the menu.
+- **Source:** found in a review of the app on 2026-12-12, during the P3 run.
 
 ---
 

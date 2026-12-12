@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 /**
@@ -41,8 +41,18 @@ describe('SYN-100 — dialogs and icon buttons for screen readers and keyboards'
 
   it('the resume zoom buttons say what they do', () => {
     const detail = read('components/(recruiter)/CandidateDetail.tsx')
-    expect(detail).toMatch(/aria-label="Zoom out"/)
-    expect(detail).toMatch(/aria-label="Zoom in"/)
+    expect(detail).toMatch(/<IconButton [^\n]*label="Zoom out"/)
+    expect(detail).toMatch(/<IconButton [^\n]*label="Zoom in"/)
+  })
+
+  it('every raw tsIconBtn button has an aria-label (IconButton requires one)', () => {
+    const files = readdirSync(join(__dirname, '..', 'components'), { recursive: true, encoding: 'utf8' })
+      .filter(f => f.endsWith('.tsx'))
+    for (const f of files) {
+      for (const tag of read(join('components', f)).match(/<button className="tsIconBtn"[^\n]*/g) ?? []) {
+        expect(tag, `${f}: ${tag}`).toMatch(/aria-label=/)
+      }
+    }
   })
 })
 
