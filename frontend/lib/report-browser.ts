@@ -65,6 +65,8 @@ export function initErrorReporting(): void {
   const state = { sent: 0 }
   Sentry.init({
     dsn,
+    // The app's own origin, not Sentry's address, which ad blockers block (SYN-097).
+    tunnel: '/api/relay',
     environment: process.env.NEXT_PUBLIC_SENTRY_ENVIRONMENT || 'unknown',
     release: process.env.NEXT_PUBLIC_SENTRY_RELEASE || undefined,
     // Nothing about the person beyond the id set below: no IP address, cookies,

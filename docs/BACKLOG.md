@@ -140,7 +140,7 @@ artifact page, which is no longer updated.
 | SYN-092 | P3 | Done | API | Two joins take a name from another table without checking the company |
 | SYN-093 | P3 | Done | Auth | The sign-in and sign-up pages do not fit a phone screen |
 | SYN-096 | P3 | Done | Observability | Sentry groups backend errors by message, not by where they were thrown |
-| SYN-097 | P3 | Open | Observability | Ad blockers and network filters can stop browser errors from reaching Sentry |
+| SYN-097 | P3 | Done | Observability | Ad blockers and network filters can stop browser errors from reaching Sentry |
 | SYN-098 | P2 | Open | Security | Auth calls through the app share one rate-limit bucket, so one caller can block sign-in or sign-up |
 
 ---
@@ -1250,7 +1250,7 @@ artifact page, which is no longer updated.
 
 
 ### SYN-097 · Ad blockers and network filters can stop browser errors from reaching Sentry
-**P3** · Observability · Gap · Status: **Open** · Found 2026-12-06
+**P3** · Observability · Gap · Status: **Done** · Found 2026-12-06
 
 - **Problem:** the browser sends its errors straight to Sentry's address (`*.ingest.us.sentry.io`). Common ad blockers, and some company networks, block that address, so errors from those browsers never arrive and nothing says they are missing.
 - **Where:** `frontend/lib/report-browser.ts` (`Sentry.init`), `frontend/lib/security-headers.ts` (`connect-src`).
@@ -1314,3 +1314,6 @@ The May 2026 audit listed 48 items. Each was checked against the code on
 | D5 | `/health` lacks Neuron usage and D1 latency | SYN-057 |
 | D6 | No Sentry | SYN-047 |
 | D7 | Activity feed not from audit data | SYN-013, SYN-056 |
+- **Fix (2026-12-12):** The browser sends its Sentry envelopes to the app's own `/api/relay` (the SDK's `tunnel` option), not to `*.ingest.us.sentry.io`. The new edge route `app/api/relay/route.ts` forwards an envelope only when its header names the app's own DSN (same endpoint and key), and always to that DSN's endpoint, never to an address from the request. Anything else is refused: another project, key or host, or a body that is not an envelope (400), a body over 1 MB (413), no DSN built in (404). Sentry's status and `Retry-After` are passed back; Sentry unreachable is 502. `connect-src` no longer names Sentry's origin, and `securityHeaders()` no longer takes the DSN.
+- **Tested:** 9 new frontend tests: 7 for the relay (`sentry-tunnel.test.ts`: forwarding unchanged, Sentry's 429 passed back, another project, key or host refused, bodies that are not envelopes refused, over 1 MB refused, 404 without a DSN, 502 when Sentry is down) and 2 for the SDK option (`report-browser-init.test.ts`); the CSP test now checks that no Sentry origin is listed. Frontend: lint, typecheck and 680 tests pass. Live, local app in Chrome with every request to `sentry.io` blocked, as an ad blocker would: an error thrown on the sign-in page went to `/api/relay` (200), the browser made no request to Sentry's address, and the error arrived in project `synthire-frontend` as `SYNTHIRE-FRONTEND-7`, environment `development`; the issue was then resolved. The page's `connect-src` was `'self'` and the API only.
+- **Limits:** Each browser error is now also a Pages Functions request (Cloudflare's free plan counts them against the daily request allowance). A blocker that matches the path `/api/relay` itself would still stop the events. Sentry sees Cloudflare's address, not the visitor's (IP addresses were not collected anyway).

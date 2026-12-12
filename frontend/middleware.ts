@@ -9,7 +9,7 @@ const INTERVIEWER_ROUTES = ['/interviewer']
 // /interviews is accessible to both roles
 
 // NEXT_PUBLIC_ vars are inlined at build time, so this is computed once.
-const SECURITY_HEADERS = securityHeaders(process.env.NEXT_PUBLIC_API_URL, process.env.NEXT_PUBLIC_SENTRY_DSN)
+const SECURITY_HEADERS = securityHeaders(process.env.NEXT_PUBLIC_API_URL)
 
 /**
  * Every page response passes through here, in `next dev` and on Cloudflare

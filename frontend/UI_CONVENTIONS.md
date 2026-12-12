@@ -166,9 +166,9 @@ at all (SYN-060). Three rules that have already cost debugging time:
   the pane renders **blank with no error**.
 - **`connect-src` must name every API origin.** It listed a worker URL that was
   never deployed, so the moment the header applied in production every API call
-  would have been blocked. It is now derived from `NEXT_PUBLIC_API_URL`, plus
-  the Sentry ingest origin taken from `NEXT_PUBLIC_SENTRY_DSN` when that is valid
-  (SYN-095) — without it the browser's error reports are blocked, silently.
+  would have been blocked. It is now derived from `NEXT_PUBLIC_API_URL`. Browser
+  error reports go to the app's own `/api/relay` (SYN-097), so no Sentry origin
+  is listed.
 
 If a resource silently fails to load, check the browser console for a CSP
 violation before suspecting the code.

@@ -47,7 +47,7 @@ PR** — see "Keeping these docs current" in the root `CLAUDE.md`.
   ```
 - **A list of chips is `uniqueTexts(list).map(...)`** (`@/lib/utils`) when its React key is the text: a resume that lists "SQL" twice gave two chips with one key — a console warning — and the same skill twice on screen (SYN-031). The app's icon is `public/icon.svg`, linked by the root layout's `metadata.icons` — never `app/icon.*`, which Next turns into a route that the Cloudflare Pages build refuses (it stopped a production deploy).
 - Imports use the `@/` alias; UI primitives come from the `@/components/ui` barrel.
-- Every file in `components/` is `'use client'`; pages under `app/` are server components and export `runtime = "edge"` (19 pages — required by next-on-pages). The one route handler, `app/api/auth/[...path]/route.ts`, is edge too.
+- Every file in `components/` is `'use client'`; pages under `app/` are server components and export `runtime = "edge"` (19 pages — required by next-on-pages). The two route handlers, `app/api/auth/[...path]/route.ts` and `app/api/relay/route.ts`, are edge too.
 - `strict: false` — don't fight `any` in existing components, but type new code properly.
 - Styling: prefer existing `ts*` class names, inline `style={{}}` for one-offs, new classes go in `app/globals.css`.
 - **No thin re-export stubs.** The five that existed are deleted — import components from the file that defines them.
@@ -166,7 +166,8 @@ Errors go to Sentry project `synthire-frontend` (organization `synthire`) — th
 - **Scrubbing:** `scrubUrl()` (`lib/sentry.ts`) turns the token of `/invite/…`, `/reset-password/…` and `/api/auth/invitations/…` into `:token` and drops query strings, in the page URL, the referrer and every breadcrumb. Console breadcrumbs are dropped (logs can hold candidate data); cookies, bodies and IP addresses are not collected. No tracing, no session replay. A new page whose URL carries a secret needs its path in `scrubUrl()`.
 - **Server:** the browser SDK cannot run in workerd, so `reportServerError()` (`lib/report-server.ts`) sends one envelope with `fetch`, like the backend. Two callers: the auth forwarder when the API cannot be reached (it still answers 502), and `middleware.ts`, which reports an exception and throws it again. An error while a page renders on the server is not seen there — next-on-pages never calls Next's `onRequestError` — but the browser's error page reports it, with Next's generic message.
 - **Source maps:** built (`productionBrowserSourceMaps`), then `npm run sourcemaps` (`scripts/sourcemaps.sh`) sends them to Sentry with `SENTRY_AUTH_TOKEN` and deletes them before `wrangler pages deploy`, so the site never serves them. Both deploy jobs and `npm run deploy` run it; without the token it warns and still deletes them.
-- **CSP:** `connect-src` names the DSN's ingest origin (`lib/security-headers.ts`); nothing is added without a valid DSN.
+- **Relay (SYN-097):** the SDK sends its envelopes to the app's own `/api/relay` (`tunnel` in `initErrorReporting()`), not to Sentry's address, which ad blockers and some company networks block. `app/api/relay/route.ts` forwards an envelope only when its header names this app's own DSN (same endpoint and key), always to that DSN's endpoint — never to an address from the request; anything else is 400, a body over 1 MB 413, no DSN built in 404, Sentry unreachable 502; Sentry's own status (and `Retry-After`) is passed back.
+- **CSP:** `connect-src` is `'self'` and the API origin only; no Sentry origin is needed since the relay (`lib/security-headers.ts`).
 
 ---
 
