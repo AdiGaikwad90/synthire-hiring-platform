@@ -1357,6 +1357,8 @@ artifact page, which is no longer updated.
 - **Fix (2026-12-13):** the trigger is a `<button type="button">` with `aria-expanded` and `aria-controls` (the disclosure pattern; no `aria-haspopup`, because the list is not an ARIA menu). Escape closes the menu and gives focus back to the trigger; a click outside still closes it. The global `button` reset and `.tsTopBar-user` keep its look, hover included.
 - **Tested:** `frontend/tests/account-menu.test.ts`, 3 new tests (all failed before). Live, local app in Chrome as a recruiter: one Tab from the search box reached the trigger; Enter opened the menu (`aria-expanded` true, Account, Settings, Sign out); Tab moved to Account; Escape closed it with focus back on the trigger; Space opened it; a click opened it and a click outside closed it; the hover background is the one of `.tsTopBar-user:hover`.
 - **Limits:** arrow keys do not move between the items (Tab does). Tab out of the last item, or Shift+Tab back past the trigger, leaves the menu open. With the menu open, ⌘K opens the search and leaves the menu open. The button contains `<div>` elements (the shared `Avatar`, the name, the role): browsers show it correctly, but it is not valid HTML.
+- **PR:** [#100](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/100)
+
 
 ---
 
