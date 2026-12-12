@@ -23,6 +23,7 @@ import {
 } from '../db/queries/users'
 import { nanoid } from 'nanoid'
 import { signupRateLimit } from '../middleware/rate-limit'
+import { reportError } from '../services/observability/report'
 
 const router = new Hono<{ Bindings: Env }>()
 
@@ -323,8 +324,8 @@ router.post('/reset-password', zv('json', resetPasswordSchema), async (c) => {
       .bind(now.toISOString(), claim, reset.id, await hashToken(token), now.toISOString()),
     db.prepare(`UPDATE users SET password_hash = ? WHERE id = ? AND ${claimedBy}`).bind(passwordHash, reset.user_id, reset.id, claim),
     // Whoever knew the old password — or held a session — is signed out: every
-    // refresh token that exists now. (A /refresh already past its lookup can
-    // still issue one more; making the rotation conditional is SYN-049.)
+    // refresh token that exists now. A /refresh already past its lookup issues
+    // nothing: its rotation is conditional on its own revocation (SYN-049).
     db.prepare(`UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL AND ${claimedBy}`)
       .bind(Math.floor(now.getTime() / 1000), reset.user_id, reset.id, claim),
   ])
@@ -405,6 +406,10 @@ router.post('/login', zValidator('json', loginSchema), async (c) => {
 
 // ── POST /api/auth/refresh ────────────────────────────────────────────────────
 
+/** A replaced token presented this many seconds after its rotation is a second tab, not theft (SYN-049). */
+const REUSE_GRACE_SECONDS = 30
+type RefreshRow = { id: string; user_id: string; expires_at: number; revoked_at: number | null; replaced_by: string | null }
+
 router.post('/refresh', async (c) => {
   // Extract refresh token from cookie
   const cookieHeader = c.req.header('Cookie') ?? ''
@@ -416,29 +421,78 @@ router.post('/refresh', async (c) => {
   const tokenHash = await hashToken(rawToken)
 
   const now = Math.floor(Date.now() / 1000)
+  const db = c.env.DB
 
-  // Look up token in DB
-  const row = await c.env.DB
-    .prepare(
-      'SELECT * FROM refresh_tokens WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ? LIMIT 1'
-    )
-    .bind(tokenHash, now)
-    .first<{ id: string; user_id: string; expires_at: number }>()
-
-  if (!row) {
+  const row = await db
+    .prepare('SELECT id, user_id, expires_at, revoked_at, replaced_by FROM refresh_tokens WHERE token_hash = ? LIMIT 1')
+    .bind(tokenHash)
+    .first<RefreshRow>()
+  if (!row || row.expires_at <= now) {
     throw new AppError('Invalid or expired refresh token', 401)
   }
 
-  const user = await findUserById(c.env.DB, row.user_id)
+  const user = await findUserById(db, row.user_id)
   if (!user) {
     throw new AppError('User not found', 401)
   }
 
-  // Revoke old refresh token
-  await c.env.DB
-    .prepare('UPDATE refresh_tokens SET revoked_at = ? WHERE id = ?')
-    .bind(now, row.id)
-    .run()
+  // Rotation (SYN-049): one batch, and the new token is inserted only if this
+  // request is the one that revoked the old token. Two refreshes of one token,
+  // or a refresh racing a sign-out or a password reset, issue at most one.
+  const refreshExpiry = parseInt(c.env.REFRESH_TOKEN_EXPIRY_SECONDS, 10)
+  let newRefreshToken: string | null = null
+  let replaced = row
+  if (row.revoked_at === null) {
+    const token = generateRefreshToken()
+    const newId = nanoid()
+    const [claimed] = await db.batch([
+      db.prepare('UPDATE refresh_tokens SET revoked_at = ?, replaced_by = ? WHERE id = ? AND revoked_at IS NULL')
+        .bind(now, newId, row.id),
+      db.prepare(`INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at, created_at)
+                  SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM refresh_tokens WHERE id = ? AND replaced_by = ?)`)
+        .bind(newId, user.id, await hashToken(token), now + refreshExpiry, now, row.id, newId),
+    ])
+    if ((claimed.meta?.changes ?? 0) > 0) {
+      newRefreshToken = token
+    } else {
+      replaced = (await db.prepare('SELECT id, user_id, expires_at, revoked_at, replaced_by FROM refresh_tokens WHERE id = ?')
+        .bind(row.id).first<RefreshRow>()) ?? row
+    }
+  }
+
+  if (newRefreshToken === null) {
+    // Revoked by a sign-out or a password reset: an ordinary refusal.
+    if (!replaced.replaced_by || replaced.revoked_at === null) {
+      throw new AppError('Invalid or expired refresh token', 401)
+    }
+    if (now - replaced.revoked_at > REUSE_GRACE_SECONDS) {
+      // A token that was replaced a while ago is back: either it was stolen and
+      // the thief or the user is now using a copy. Sign every session out.
+      await db.prepare('UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
+        .bind(now, user.id).run()
+      const err = new Error('A refresh token was used again after it was replaced: every session of the user was signed out')
+      err.name = 'RefreshTokenReuse'
+      let ctx: ExecutionContext | null = null
+      try { ctx = c.executionCtx as ExecutionContext } catch { /* no execution context outside a Worker request */ }
+      reportError(c.env, ctx, err, {
+        where: 'fetch',
+        requestId: c.get('requestId' as never) as string | undefined,
+        method: c.req.method,
+        path: new URL(c.req.url).pathname,
+        userId: user.id,
+        companyId: user.company_id,
+      })
+      throw new AppError('Invalid or expired refresh token', 401)
+    }
+    // Replaced moments ago: another tab of the same browser refreshed first and
+    // its answer set the new cookie. Give this one an access token only — and
+    // only while the replacement is still live.
+    const successor = await db.prepare('SELECT 1 AS live FROM refresh_tokens WHERE id = ? AND revoked_at IS NULL AND expires_at > ?')
+      .bind(replaced.replaced_by, now).first()
+    if (!successor) {
+      throw new AppError('Invalid or expired refresh token', 401)
+    }
+  }
 
   // Issue new access token
   const accessExpiry = parseInt(c.env.JWT_EXPIRY_SECONDS, 10)
@@ -454,15 +508,11 @@ router.post('/refresh', async (c) => {
     accessExpiry
   )
 
-  // Issue new refresh token (rotation)
-  const refreshExpiry = parseInt(c.env.REFRESH_TOKEN_EXPIRY_SECONDS, 10)
-  const newRefreshToken = generateRefreshToken()
-  const newRefreshHash = await hashToken(newRefreshToken)
-  await insertRefreshToken(c.env.DB, user.id, newRefreshHash, refreshExpiry)
-
   const secure = isSecure(c.env)
   c.header('Set-Cookie', buildAccessCookie(accessToken, accessExpiry, secure), { append: true })
-  c.header('Set-Cookie', buildRefreshCookie(newRefreshToken, refreshExpiry, secure), { append: true })
+  if (newRefreshToken) {
+    c.header('Set-Cookie', buildRefreshCookie(newRefreshToken, refreshExpiry, secure), { append: true })
+  }
 
   // Return the access token in the BODY as well as the cookie. The client
   // stores it for the Authorization header; relying on the cookie alone breaks

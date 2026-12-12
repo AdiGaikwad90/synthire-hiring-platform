@@ -110,7 +110,7 @@ artifact page, which is no longer updated.
 | SYN-041 | P3 | Open | Analytics | Analytics Sources and Round performance are not wired |
 | SYN-042 | P3 | Done | CI | Docs-only pushes to main redeploy production |
 | SYN-048 | P3 | Done | Auth | A network error during token refresh logs the user out |
-| SYN-049 | P3 | Open | Security | Reusing an old refresh token isn't treated as theft |
+| SYN-049 | P3 | Done | Security | Reusing an old refresh token isn't treated as theft |
 | SYN-050 | P3 | Done | Security | Signup has no rate limit |
 | SYN-051 | P3 | Done | Security | Resend webhook has no timestamp or replay check |
 | SYN-052 | P3 | Done | Security | Resume and JD files are served without nosniff |
@@ -891,13 +891,17 @@ artifact page, which is no longer updated.
 - **PR:** [#60](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/60) — merged 2026-11-30 as `8fe4f12`, deployed.
 
 ### SYN-049 · Reusing an old refresh token isn't treated as theft
-**P3** · Security · Hardening · Status: **Open** · Found 2026-10-25
+**P3** · Security · Hardening · Status: **Done** · Found 2026-10-25
 
 - **Problem:** Refresh tokens rotate and a used one is revoked, but presenting a revoked token only returns 401. It doesn't revoke the user's other sessions, so a stolen token used first keeps working while the real user is logged out.
 - **Where:** `backend/src/routes/auth.ts:183-230` (lookup at `:198`, revoke at `:214`).
 - **Also (found with SYN-045):** `POST /api/auth/refresh` reads the token, revokes it and inserts the new one in three separate statements. Two refreshes of one token at the same moment both succeed, and a refresh already past its lookup can issue a new token just after a password reset revoked them all.
 - **Done when:** presenting a revoked refresh token revokes every refresh token for that user and logs the event; the rotation is one conditional transaction (a token rotates once; a rotation that lost to a revocation issues nothing), with a short grace for two tabs refreshing at once.
 - **Source:** production-readiness A6.
+- **Fix (2026-12-12):** `POST /api/auth/refresh` rotates in one D1 batch: the old token is revoked with `replaced_by` set to the new id, and the new row is inserted only if that revocation happened (migration 0017 adds `refresh_tokens.replaced_by`). A token rotates once, and a refresh that lost to a sign-out or a password reset issues nothing. A replaced token presented again within 30 seconds gets an access token only, and only while its replacement is live — two tabs refreshing at once both keep working. Presented later, it revokes every refresh token of the user, is reported (`RefreshTokenReuse`, to the log and Sentry) and answers 401. A token revoked by a sign-out or a reset is an ordinary 401 and signs nothing else out.
+- **Tested:** 10 integration tests, real D1 (`refresh-rotation.test.ts`); 4 failed first — two refreshes at the same moment issued two tokens, and a reused token signed nothing out. They cover the rotation, the two-tab case, the grace and its boundary, reuse signing out every device and being reported, another user unaffected, a replacement already signed out, and no false alarm for a signed-out, expired or forged token. Backend: lint, typecheck, 933 tests and coverage pass. Live, local app in Chrome (API on this branch): two tabs refreshed at the same moment, both got 200 and both dashboards loaded, and only one new token was stored; the first token replayed from another browser 31 seconds later got 401, the user's own session was signed out with it (sent to sign-in), and the reuse line was logged.
+- **Limits:** The grace is fixed at 30 seconds. Within it, a stolen token still gets a 15-minute access token and is not detected. If a refresh succeeds but its answer is lost, the browser keeps the old token, and its next refresh after the grace signs the user out everywhere. Reuse is reported, not emailed to the user.
+
 
 ### SYN-050 · Signup has no rate limit
 **P3** · Security · Hardening · Status: **Done** · Found 2026-10-25

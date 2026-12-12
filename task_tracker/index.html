@@ -1137,9 +1137,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Security",
    "type": "Hardening",
-   "status": "open",
+   "status": "done",
    "found": "2026-10-25",
-   "updated": "2026-11-29",
+   "updated": "2026-12-12",
    "problem": "Refresh tokens rotate and a used one is revoked, but presenting a revoked token only returns 401. It doesn't revoke the user's other sessions, so a stolen token used first keeps working while the real user is logged out. Also: the rotation is three separate statements, so two refreshes of one token both succeed, and one in flight can outlive a password reset.",
    "where": "`backend/src/routes/auth.ts:183-230` (lookup at `:198`, revoke at `:214`).",
    "done_when": "presenting a revoked refresh token revokes every refresh token for that user and logs the event; the rotation is one conditional transaction, with a short grace for two tabs refreshing at once.",
@@ -1756,6 +1756,10 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-12T13:32:24.000Z",
+   "text": "Refresh tokens: a reused one signs every session out"
+  },
   {
    "at": "2026-12-12T13:23:49.000Z",
    "text": "Resend webhook: old and repeated messages are refused."
