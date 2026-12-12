@@ -1265,9 +1265,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Ops",
    "type": "Gap",
-   "status": "open",
+   "status": "done",
    "found": "2026-10-25",
-   "updated": "2026-10-25",
+   "updated": "2026-12-12",
    "problem": "`/health` reports only D1 and KV reachability, uptime and version.",
    "where": "`backend/src/routes/health.ts`.",
    "done_when": "an operator can see today's Neuron usage and D1 latency without opening the analytics pages (on `/health` or an admin route) and without adding KV writes.",
@@ -1756,6 +1756,10 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-12T13:44:25.000Z",
+   "text": "/health shows D1 latency and today's AI usage"
+  },
   {
    "at": "2026-12-12T13:40:05.000Z",
    "text": "API: the access cookie is no longer a login"
