@@ -91,6 +91,7 @@ describe('shouldReport — what counts as an error someone must look at', () => 
  * events by type and message: one fault whose message carries an id opened an
  * issue per id. The event now carries stack frames, which Sentry groups by.
  */
+// Error contract: N/A — stackFrames never throws; reportError's try/catch is covered in the reportError block.
 describe('buildSentryEnvelope — stack frames (SYN-096)', () => {
   const frames = (err: unknown) => {
     const event = JSON.parse(buildSentryEnvelope(err, { where: 'fetch' }, { dsn: DSN }).split('\n')[2])
@@ -134,6 +135,20 @@ describe('buildSentryEnvelope — stack frames (SYN-096)', () => {
   it('invalid input: lines that are not frames are skipped (native code, the message, junk)', () => {
     const got = frames(withStack(['Error: at the start (not a frame:1:2', '    at Array.map (<anonymous>)', '    at native', 'garbage', '    at ok (a.js:1:1)'].join('\n')))
     expect(got).toEqual([{ function: 'ok', filename: 'a.js', lineno: 1, colno: 1, in_app: true }])
+  })
+
+  it('boundary: a stack longer than the 8000-character limit gives the same frames whatever the message length', () => {
+    const at = (message: string) => withStack(`Error: ${message}\n    at loadCandidate (a.js:1:1)\n    at handler (a.js:2:25)`)
+    // 7936: the 8000-character cut falls inside "2:25)", leaving "2:2" — a frame with the wrong column.
+    const [a, b] = ['m'.repeat(7900), 'm'.repeat(7936)].map((m) => frames(Object.assign(at(m), { message: m })))
+    expect(a!.map((f) => f.function)).toEqual(['handler', 'loadCandidate'])
+    expect(b).toEqual(a)
+  })
+
+  it('hostile: a frame-like line inside the message is not read as a frame', () => {
+    const message = 'outer failed\n    at fake (evil.js:9:9)'
+    const err = Object.assign(withStack(`Error: ${message}\n    at real (a.js:1:1)`), { message })
+    expect(frames(err)!.map((f) => f.function)).toEqual(['real'])
   })
 
   it('empty: no frames means no stacktrace — a thrown string, or an Error without a stack', () => {

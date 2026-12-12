@@ -86,15 +86,20 @@ function describe(err: unknown): { name: string; message: string; stack: string 
  * A V8 stack as Sentry stack frames, oldest call first (SYN-096). Sentry groups
  * events by their frames; with the stack only as text it grouped them by
  * message, so one fault whose message carries an id opened an issue per id.
- * Lines that are not a `file:line:col` frame (native code, the message) are skipped.
+ * Lines that are not a `file:line:col` frame (native code) are skipped. It reads
+ * the whole stack, not the copy cut at MAX_STACK, and starts after the message,
+ * so a long message cannot cut a frame and a message cannot add one.
  */
-export function stackFrames(stack: string): { function: string; filename: string; lineno: number; colno: number; in_app: boolean }[] {
+function stackFrames(err: unknown): { function: string; filename: string; lineno: number; colno: number; in_app: boolean }[] {
+  if (!(err instanceof Error)) return []
+  const stack = String(err.stack ?? '')
+  const head = `${err.name}: ${err.message}`
   const frames = []
-  for (const line of stack.split('\n')) {
+  for (const line of (stack.startsWith(head) ? stack.slice(head.length) : stack).split('\n')) {
     const m = /^\s+at (?:async )?(?:(.+?) \()?(\S.*?):(\d+):(\d+)\)?$/.exec(line)
     if (m) frames.push({ function: m[1] ?? '?', filename: m[2], lineno: Number(m[3]), colno: Number(m[4]), in_app: !m[2].includes('node_modules') })
   }
-  return frames.reverse()
+  return frames.reverse().slice(-50) // the 50 innermost: a huge custom stack cannot make a huge event
 }
 
 /** The envelope for one error event: header line, item header line, event — newline separated. */
@@ -106,7 +111,7 @@ export function buildSentryEnvelope(
   const now = opts.now ?? new Date()
   const eventId = opts.eventId ?? crypto.randomUUID().replace(/-/g, '')
   const { name, message, stack } = describe(err)
-  const frames = stackFrames(stack)
+  const frames = stackFrames(err)
   const tags: Record<string, string> = { where: context.where }
   if (context.requestId) tags.request_id = context.requestId
   if (context.companyId) tags.company_id = context.companyId
