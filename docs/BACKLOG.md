@@ -977,6 +977,7 @@ artifact page, which is no longer updated.
 - **Done when:** Word resumes show the same "Preview isn't available" note and a Download button as the candidate page.
 - **Fix (2026-12-12):** `frontend/lib/resume-file.ts` holds `resumeFile()`, `downloadResume()` and `WORD_PREVIEW_NOTE`, used by the candidate page and the interview room. For a Word resume the interview room's Resume tab now shows the same note and a "Download .docx" button as the candidate page, and says so when the download fails. When a PDF cannot be loaded, the tab now says so above the parsed resume instead of falling back without a word.
 - **Tested:** `frontend/tests/resume-file.test.ts` (red first): the helper's three cases, and both screens checked for the note and the button. Live, local app in Chrome: the interview room for Dana Cho (Word resume) shows the note, and the button downloads `Dana_Cho_Resume.docx` (a real Word file). The candidate page still downloads the Word file, and still shows Priya Raman's PDF in a frame and downloads `Priya_Raman_Resume.pdf`.
+- **PR:** [#74](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/74)
 
 
 ### SYN-062 · Dates rendered on the server use UTC, causing a hydration error near midnight
