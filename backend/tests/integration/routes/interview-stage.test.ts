@@ -301,3 +301,82 @@ describe('the stage move fails — the interview and the feedback are still save
     expect(await candidate()).toEqual({ status: 'scheduled', updated_at: BEFORE })
   })
 })
+
+/**
+ * SYN-090 — a second feedback from the same person for the same interview.
+ *
+ * Before: `interview_feedback` has UNIQUE(interview_id, interviewer_id), the
+ * insert was not caught, and the caller got 500 "Internal server error" — for
+ * a request that changed nothing. Now: 409 with a clear message, and still
+ * nothing changes: the first feedback, the interview and the candidate stay as
+ * they are. The rule is per person, so someone else can still send theirs.
+ */
+describe('POST /api/interviews/:id/feedback — a second feedback from the same person (SYN-090)', () => {
+  const feedbackRows = (interviewId: string) =>
+    env.DB.prepare('SELECT interviewer_id, technical_score, recommendation FROM interview_feedback WHERE interview_id = ?')
+      .bind(interviewId).all<{ interviewer_id: string; technical_score: number; recommendation: string }>()
+      .then((r) => r.results)
+
+  it('answers 409 with a clear message, and changes nothing', async () => {
+    const interviewId = await anInterview()
+    expect((await call('POST', `/api/interviews/${interviewId}/feedback`, GOOD_FEEDBACK)).status).toBe(201)
+    // Put the interview and the candidate back, so a write by the refused request shows.
+    await env.DB.prepare(`UPDATE interviews SET status = 'scheduled' WHERE id = ?`).bind(interviewId).run()
+    await setStage('scheduled')
+
+    const res = await call('POST', `/api/interviews/${interviewId}/feedback`, { ...GOOD_FEEDBACK, technical_score: 1, recommendation: 'no' })
+
+    expect(res.status).toBe(409)
+    const body = await res.json<{ error: string }>()
+    expect(body.error).toBe('You have already sent feedback for this interview.')
+    expect(await feedbackRows(interviewId)).toEqual([{ interviewer_id: recruiterId, technical_score: 4, recommendation: 'yes' }])
+    const interview = await env.DB.prepare('SELECT status FROM interviews WHERE id = ?').bind(interviewId).first<{ status: string }>()
+    expect(interview!.status).toBe('scheduled')
+    expect(await candidate()).toEqual({ status: 'scheduled', updated_at: BEFORE })
+  })
+
+  it('another person can still send their own feedback for the same interview', async () => {
+    const interviewId = await anInterview()
+    const adminId = await seedUser(env.DB, companyId, 'admin')
+    const adminToken = await signTestToken(env.JWT_SECRET, { sub: adminId, company_id: companyId, role: 'admin' })
+
+    expect((await call('POST', `/api/interviews/${interviewId}/feedback`, GOOD_FEEDBACK)).status).toBe(201)
+    expect((await call('POST', `/api/interviews/${interviewId}/feedback`, GOOD_FEEDBACK, adminToken)).status).toBe(201)
+
+    expect((await feedbackRows(interviewId)).map((r) => r.interviewer_id).sort()).toEqual([recruiterId, adminId].sort())
+  })
+
+  it('two at the same time: one 201 and one 409, never a 500', async () => {
+    const interviewId = await anInterview()
+
+    const statuses = (await Promise.all([
+      call('POST', `/api/interviews/${interviewId}/feedback`, GOOD_FEEDBACK),
+      call('POST', `/api/interviews/${interviewId}/feedback`, GOOD_FEEDBACK),
+    ])).map((r) => r.status).sort()
+
+    expect(statuses).toEqual([201, 409])
+    expect(await feedbackRows(interviewId)).toHaveLength(1)
+  })
+
+  it('any other database error is still a 500, not a 409', async () => {
+    const interviewId = await anInterview()
+    const failingInsert: Env = {
+      ...(env as unknown as Env),
+      DB: new Proxy(env.DB, {
+        get(db, key) {
+          if (key !== 'prepare') return Reflect.get(db, key, db) as unknown
+          return (sql: string) => {
+            if (/INSERT INTO interview_feedback/.test(sql)) throw new Error('D1 is unavailable')
+            return db.prepare(sql)
+          }
+        },
+      }),
+    }
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const res = await call('POST', `/api/interviews/${interviewId}/feedback`, GOOD_FEEDBACK, token, failingInsert)
+
+    expect(res.status).toBe(500)
+    expect(await feedbackRows(interviewId)).toHaveLength(0)
+  })
+})

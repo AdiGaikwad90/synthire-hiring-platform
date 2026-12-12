@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { interviewsApi, ApiInterviewFeedback } from '@/lib/api'
+import { interviewsApi, ApiInterviewFeedback, ApiError } from '@/lib/api'
 import { fetchAllPages } from '@/lib/paging'
 import { candidateKeys } from './useCandidates'
 
@@ -60,13 +60,17 @@ export function useInterviewFeedback(interviewId: string) {
 
 export function useSubmitFeedback(interviewId: string) {
   const qc = useQueryClient()
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: interviewKeys.all })
+    qc.invalidateQueries({ queryKey: interviewKeys.detail(interviewId) })
+    qc.invalidateQueries({ queryKey: ['interviews', interviewId, 'feedback'] })
+    invalidateCandidateStage(qc)
+  }
   return useMutation({
     mutationFn: (data: unknown) => interviewsApi.submitFeedback(interviewId, data),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: interviewKeys.all })
-      qc.invalidateQueries({ queryKey: interviewKeys.detail(interviewId) })
-      qc.invalidateQueries({ queryKey: ['interviews', interviewId, 'feedback'] })
-      invalidateCandidateStage(qc)
-    },
+    onSuccess: refresh,
+    // 409: this person's feedback is already saved (a second tab, an old page) —
+    // re-read it so the page shows the feedback that was sent (SYN-090).
+    onError: (err) => { if (err instanceof ApiError && err.status === 409) refresh() },
   })
 }

@@ -330,29 +330,38 @@ export async function createFeedback(
   const id = nanoid()
   const now = new Date().toISOString()
 
-  await db
-    .prepare(
-      `INSERT INTO interview_feedback (
-        id, interview_id, interviewer_id, technical_score, communication_score,
-        problem_solving_score, culture_score, strengths, weaknesses, notes,
-        recommendation, ai_summary, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`
-    )
-    .bind(
-      id,
-      data.interview_id,
-      data.interviewer_id,
-      data.technical_score,
-      data.communication_score,
-      data.problem_solving_score,
-      data.culture_score,
-      data.strengths ?? null,
-      data.weaknesses ?? null,
-      data.notes ?? null,
-      data.recommendation,
-      now
-    )
-    .run()
+  try {
+    await db
+      .prepare(
+        `INSERT INTO interview_feedback (
+          id, interview_id, interviewer_id, technical_score, communication_score,
+          problem_solving_score, culture_score, strengths, weaknesses, notes,
+          recommendation, ai_summary, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`
+      )
+      .bind(
+        id,
+        data.interview_id,
+        data.interviewer_id,
+        data.technical_score,
+        data.communication_score,
+        data.problem_solving_score,
+        data.culture_score,
+        data.strengths ?? null,
+        data.weaknesses ?? null,
+        data.notes ?? null,
+        data.recommendation,
+        now
+      )
+      .run()
+  } catch (err) {
+    // UNIQUE(interview_id, interviewer_id): one feedback per interview and person.
+    // Nothing was written, so the interview and the candidate stay as they are (SYN-090).
+    if (/UNIQUE constraint failed/i.test(err instanceof Error ? err.message : String(err))) {
+      throw new AppError('You have already sent feedback for this interview.', 409)
+    }
+    throw err
+  }
 
   // Mark the interview as completed
   await db

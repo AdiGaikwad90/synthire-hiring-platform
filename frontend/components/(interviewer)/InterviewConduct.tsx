@@ -17,7 +17,7 @@ import { interviewerLabel } from "@/lib/interviewer";
 import { meetingLink, openMeeting, MEETING_LINK_LABEL, NO_MEETING_LINK_LABEL } from "@/lib/meeting-link";
 import { questionFocusLabel } from "@/lib/scoring";
 import { ratingAveragePercent } from "@/lib/insights";
-import { apiFetchBlob, aiFailure } from "@/lib/api";
+import { apiFetchBlob, aiFailure, ApiError } from "@/lib/api";
 
 const { useState: useS_ic, useEffect: useE_ic, useRef: useR_ic } = React;
 
@@ -720,7 +720,13 @@ function FeedbackForm({ c, interviewId, initialScores, notes: initialNotes, onCl
                   toast({ message: "Feedback submitted successfully." });
                   onClose();
                 },
-                onError: () => {
+                onError: (err) => {
+                  // 409: already sent from another tab or an older page — trying again cannot help (SYN-090).
+                  if (err instanceof ApiError && err.status === 409) {
+                    toast({ message: err.message, variant: "error" });
+                    onClose();
+                    return;
+                  }
                   toast({ message: "Failed to submit feedback. Please try again.", variant: "error" });
                 },
               });
