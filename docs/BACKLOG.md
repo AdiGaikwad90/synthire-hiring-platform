@@ -144,7 +144,7 @@ artifact page, which is no longer updated.
 | SYN-098 | P2 | Open | Security | Auth calls through the app share one rate-limit bucket, so one caller can block sign-in or sign-up |
 | SYN-099 | P3 | Done | Settings | Deleting an interview round has no confirmation |
 | SYN-100 | P3 | Done | Accessibility | Dialogs are not announced as dialogs and do not take focus; the resume zoom buttons have no name |
-| SYN-101 | P3 | Open | API | `/health` reports the current time as its uptime |
+| SYN-101 | P3 | Done | API | `/health` reports the current time as its uptime |
 | SYN-102 | P3 | Open | Dashboard | The dashboard's "and N more →" under today's interviews opens every interview, not today's |
 | SYN-103 | P3 | Done | Dashboard | The dashboard says "Welcome back" to a user who has just signed up |
 | SYN-104 | P3 | Open | Accessibility | The account menu in the top bar cannot be opened with the keyboard |
@@ -1014,7 +1014,7 @@ artifact page, which is no longer updated.
 - **Source:** production-readiness D5.
 - **Fix (2026-12-12):** `GET /health` also reports `db_ms`, the round trip of its `SELECT 1` to D1, and `neurons: { used, limit }`: the Neurons every company together has used in the current UTC day, read from D1 `ai_usage`, against the service-wide `NEURONS_DAILY_LIMIT`. Totals only — no company is named — and no KV read or write is added. Both are `null` when D1 does not answer, and the answer is then 503 as before.
 - **Tested:** 7 new integration tests (`health.test.ts`, real D1 and KV), all failed first: the fields and the limit, two companies' usage added together, yesterday not counted, a limit of 0, no company id in the answer, a failing D1 giving 503 with `db_ms` and `neurons` null, and a failing usage read alone leaving the answer healthy with `neurons` null. Backend: lint, typecheck, tests and coverage pass. Live, local API on this branch: `/health` answered 200 with `db_ms` 6 and `neurons` 256 of 10,000; the local D1's `ai_usage` total for the day was 256.
-- **Limits:** `/health` is public, so anyone can read the service's AI usage of the day (a total, no company). `db_ms` is one query's round trip, not an average. The `uptime` field is still the current time, not an uptime (unchanged). `/health` has no rate limit, and each call now reads today's `ai_usage` rows (one per company with usage).
+- **Limits:** `/health` is public, so anyone can read the service's AI usage of the day (a total, no company). `db_ms` is one query's round trip, not an average. The `uptime` field stayed the current time, not an uptime; SYN-101 removed it. `/health` has no rate limit, and each call now reads today's `ai_usage` rows (one per company with usage).
 - **PR:** [#90](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/90)
 
 
@@ -1285,6 +1285,7 @@ artifact page, which is no longer updated.
 - **Fix (2026-12-12):** The browser sends its Sentry envelopes to the app's own `/api/relay` (the SDK's `tunnel` option), not to `*.ingest.us.sentry.io`. The new edge route `app/api/relay/route.ts` forwards an envelope only when its header names the app's own DSN (same endpoint and key), and always to that DSN's endpoint, never to an address from the request. Anything else is refused: another project, key or host, or a body whose first line is not a JSON header naming the app's DSN (400), a body over 1 MB, measured in bytes (413), no DSN built in (404). Sentry's status, `Retry-After` and `X-Sentry-Rate-Limits` are passed back; Sentry unreachable is 502. `connect-src` no longer names Sentry's origin, and `securityHeaders()` no longer takes the DSN.
 - **Tested:** 10 new frontend tests: 8 for the relay (`sentry-tunnel.test.ts`: forwarding unchanged, Sentry's 429 and its rate-limit headers passed back, another project, key or host refused, bodies whose first line is not a JSON header naming the DSN refused, over 1 MB refused by bytes and by a declared `Content-Length`, 404 without a DSN, 502 when Sentry is down) and 2 for the SDK option (`report-browser-init.test.ts`); the CSP test now checks that no Sentry origin is listed (it passes on the old code too, because that build had no DSN). Frontend: typecheck and 681 tests pass; ESLint clean on the changed files. Live, local app in Chrome with every request to `sentry.io` blocked, as an ad blocker would: an error thrown on the sign-in page went to `/api/relay` (200), the browser made no request to Sentry's address, and the error arrived in project `synthire-frontend` as `SYNTHIRE-FRONTEND-7`, environment `development`; the issue was then resolved. The page's `connect-src` was `'self'` and the API only.
 - **Limits:** Each page load sends a session envelope, and each error an event, through `/api/relay`; each is a Pages Functions request (Cloudflare's free plan counts them against the daily request allowance). A blocker that matches the path `/api/relay` itself would still stop the events. Sentry sees Cloudflare's address, not the visitor's (IP addresses were not collected anyway).
+- **PR:** [#92](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/92)
 
 ### SYN-099 · Deleting an interview round has no confirmation
 **P3** · Settings · Gap · Status: **Done** · Found 2026-12-12
@@ -1296,7 +1297,6 @@ artifact page, which is no longer updated.
 - **Fix (2026-12-12):** the trash button now opens a confirmation (the shared `ConfirmDialog`): "Delete the round \"<name>\"?", with the text "It is removed from the list of rounds. Interviews already scheduled in it keep their time and interviewer, but no longer name a round." "Keep it" closes it and changes nothing; "Delete round" deletes. A failed delete shows its error in the dialog.
 - **Tested:** `frontend/tests/dialogs-and-controls.test.ts`, 2 tests for this item (both failed before). Live, local app in Chrome: the trash button on "Technical Screen" opened the confirmation; "Keep it" closed it, the round stayed and focus went back to its trash button. A round made for the check, "SYN-099 throwaway round", was deleted with "Delete round".
 - **PR:** [#97](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/97)
-
 
 ### SYN-100 · Dialogs are not announced as dialogs and do not take focus; the resume zoom buttons have no name
 **P3** · Accessibility · Gap · Status: **Done** · Found 2026-12-12
@@ -1310,14 +1310,16 @@ artifact page, which is no longer updated.
 - **Limits:** focus is not trapped: Tab can still leave an open dialog for the page behind it. After a round is deleted, focus goes back to its trash button, which the reloaded list then removes, so focus falls to the page. The account menu in the top bar is a separate item (SYN-104).
 - **PR:** [#97](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/97)
 
-
 ### SYN-101 · `/health` reports the current time as its uptime
-**P3** · API · Bug · Status: **Open** · Found 2026-12-12
+**P3** · API · Bug · Status: **Done** · Found 2026-12-12
 
 - **Problem:** `GET /health` returns `uptime: Date.now()`, the current time in milliseconds, not how long the Worker has run. A monitor that reads it gets a number that only grows with the clock and means nothing.
 - **Where:** `backend/src/routes/health.ts`.
 - **Done when:** `/health` does not return a field that claims to be an uptime unless it is one (a Worker has no process uptime, so the field is removed or renamed to what it is).
 - **Source:** found in a review of the app on 2026-12-12, during the P3 run.
+- **Fix (2026-12-13):** the `uptime` field is removed from `GET /health`. It is not renamed: a Worker has no process uptime to report. The other fields (`ok`, `checks`, `db_ms`, `neurons`, `version`) are unchanged. Nothing in the repository read `uptime`; the CI smoke test after each deploy reads only `ok`.
+- **Tested:** `backend/tests/integration/routes/health.test.ts`: 1 new test, "reports no uptime field" (failed before). Live, local API: this branch on port 8788 returned `ok`, `checks`, `db_ms`, `neurons` and `version`, and no `uptime`; the main API on 8787 still returned `uptime` with the current time.
+- **Limits:** `version` is still the fixed string "1.0.0": it does not say which commit runs.
 
 ### SYN-102 · The dashboard's "and N more →" under today's interviews opens every interview, not today's
 **P3** · Dashboard · Bug · Status: **Open** · Found 2026-12-12
@@ -1337,7 +1339,6 @@ artifact page, which is no longer updated.
 - **Fix (2026-12-12):** the greeting is "Welcome, <first name>", or "Welcome" when the name is not known. It no longer claims an earlier visit.
 - **Tested:** `frontend/tests/dialogs-and-controls.test.ts`, 1 test (failed before). Live, local app in Chrome: the dashboard says "Welcome, Test".
 - **PR:** [#97](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/97)
-
 
 ### SYN-104 · The account menu in the top bar cannot be opened with the keyboard
 **P3** · Accessibility · Gap · Status: **Open** · Found 2026-12-12
@@ -1404,4 +1405,3 @@ The May 2026 audit listed 48 items. Each was checked against the code on
 | D5 | `/health` lacks Neuron usage and D1 latency | SYN-057 |
 | D6 | No Sentry | SYN-047 |
 | D7 | Activity feed not from audit data | SYN-013, SYN-056 |
-- **PR:** [#92](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/92)
