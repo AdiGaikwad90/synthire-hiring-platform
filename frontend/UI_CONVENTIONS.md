@@ -90,6 +90,7 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
     ├── utils.ts              # cn(), initials(), the date formatters (formatDate … formatRelative), monthName(), humanize(), plural(), joinPresent(), uniqueTexts(), localDayRange(), localDaysRange()
     ├── scoring.ts            # skill-verdict + score-breakdown view models (pure, tested); parseAiAnalysis() reads the stored AI analysis; questionFocusLabel() names the gaps generated questions target
     ├── stages.ts             # the candidate stages, their names, filter options and badge tone, and the activity feed's wording (pure, tested)
+    ├── sources.ts            # CANDIDATE_SOURCES (where a candidate came from, chosen at upload) and sourceLabel() — in step with the API's list (pure, tested)
     ├── candidate-display.ts  # a candidate row's state, display name and score — null until scored (pure, tested)
     ├── invitation.ts         # the schedule form's default message to the candidate + its length limit (pure, tested)
     ├── job-labels.ts         # names and option lists of a job's and an interview's stored values; normalizers for a parsed JD (pure, tested)
@@ -102,7 +103,7 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
     ├── jd-file.ts            # jdFile(): a job's attached JD file — type, viewable or not, file name (pure, tested)
     ├── resume-file.ts        # resumeFile(): a candidate's resume file — type, viewable or not, file name; downloadResume(); WORD_PREVIEW_NOTE
     ├── education.ts          # educationDisplay(): one education entry — degree with its field, school, year (pure, tested)
-    ├── insights.ts           # figures built from API data: the insight sentence (null = no card), avgDaysToHire(), aiBudgetMeter(), ratingAveragePercent(), stageBreakdown() (the stage chart's rows), latestTrendPoint() + monthLabel() (pure, tested)
+    ├── insights.ts           # figures built from API data: the insight sentence (null = no card), avgDaysToHire(), aiBudgetMeter(), ratingAveragePercent(), stageBreakdown() (the stage chart's rows), sourceBreakdown() and roundPassRates() (the same bars for Analytics → Source effectiveness and Round pass rate, with a detail `note` under each bar; `FunnelChart` takes an `empty` text), latestTrendPoint() + monthLabel() (pure, tested)
     ├── email.ts              # emailTypeLabel(), emailStatus(), EMAIL_LOG_FILTERS: words for the email log (pure, tested)
     ├── paging.ts             # fetchAllPages(): loads a whole list from a paged endpoint — complete or an error (pure, tested)
     ├── search.ts             # searchTerm(), matchJobs(): what the command palette sends and how it filters jobs (pure, tested)

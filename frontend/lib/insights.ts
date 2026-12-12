@@ -1,5 +1,6 @@
 import { STAGES, stageLabel } from './stages'
 import { candidateDisplay } from './candidate-display'
+import { sourceLabel } from './sources'
 
 /** A "strong" score — where the score pill turns green (`components/ui/score.tsx`). */
 export const STRONG_SCORE = 80
@@ -82,6 +83,14 @@ export interface StageRow {
   share: string
   /** Bar length, 0–100, against the largest stage. */
   width: number
+  /** A detail line under the bar (SYN-041); none for the stage chart. */
+  note?: string
+}
+
+/** A count's share of a total, ready to show: "30%", "0%", or "<1%" for a few among many. */
+const shareText = (count: number, total: number) => {
+  const percent = Math.round((count / total) * 100)
+  return count > 0 && percent === 0 ? '<1%' : `${percent}%`
 }
 
 /**
@@ -105,8 +114,7 @@ export function stageBreakdown(rows: readonly { status: string; count: number }[
   const known: readonly string[] = STAGES
   return [...STAGES, ...[...counts.keys()].filter((s) => !known.includes(s))].map((status) => {
     const count = counts.get(status) ?? 0
-    const percent = Math.round((count / total) * 100)
-    return { status, label: stageLabel(status), count, share: count > 0 && percent === 0 ? '<1%' : `${percent}%`, width: (count / max) * 100 }
+    return { status, label: stageLabel(status), count, share: shareText(count, total), width: (count / max) * 100 }
   })
 }
 
@@ -134,3 +142,46 @@ export function latestTrendPoint(points: readonly { month: string; avg_days: num
   return newest && { days: newest.avg_days, month: monthLabel(newest.month) }
 }
 
+
+/**
+ * The Analytics "Source effectiveness" bars (SYN-041), from
+ * `GET /api/analytics/sources`: one per source, its length against the
+ * largest, its share of all candidates, and the hires and average score in
+ * its note. A row that is not a positive count is left out.
+ */
+export function sourceBreakdown(
+  rows: readonly { source: string | null; candidates: number; hired: number; avg_score: number | null }[] | null | undefined,
+): StageRow[] {
+  const ok = (rows ?? []).filter((r) => Number.isInteger(r?.candidates) && r.candidates > 0)
+  const total = ok.reduce((sum, r) => sum + r.candidates, 0)
+  const max = Math.max(0, ...ok.map((r) => r.candidates))
+  return ok.map((r) => ({
+    status: r.source ?? '',
+    label: sourceLabel(r.source),
+    note: [r.hired > 0 ? `${r.hired} hired` : null, typeof r.avg_score === 'number' ? `avg score ${Math.round(r.avg_score)}` : null]
+      .filter(Boolean).join(' · ') || undefined,
+    count: r.candidates,
+    share: shareText(r.candidates, total),
+    width: (r.candidates / max) * 100,
+  }))
+}
+
+/**
+ * The Analytics "Round pass rate" bars (SYN-041), from `GET /api/analytics/rounds`:
+ * per round, the share of its feedback that recommends hiring — the bar and the
+ * figure — with "n of m recommend hiring" in the note. A row that does not add up is left out.
+ */
+export function roundPassRates(
+  rows: readonly { round_id: string | null; round: string | null; feedback: number; recommended: number }[] | null | undefined,
+): StageRow[] {
+  return (rows ?? [])
+    .filter((r) => Number.isInteger(r?.feedback) && r.feedback > 0 && Number.isInteger(r.recommended) && r.recommended >= 0 && r.recommended <= r.feedback)
+    .map((r) => ({
+      status: r.round_id ?? '',
+      label: r.round ?? 'No round set',
+      note: `${r.recommended} of ${r.feedback} recommend hiring`,
+      count: r.feedback,
+      share: `${Math.round((r.recommended / r.feedback) * 100)}%`,
+      width: (r.recommended / r.feedback) * 100,
+    }))
+}

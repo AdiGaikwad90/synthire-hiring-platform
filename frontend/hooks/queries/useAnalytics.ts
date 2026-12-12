@@ -17,6 +17,14 @@ export function useActivity() {
   return useQuery({ queryKey: ['analytics', 'activity'], queryFn: analyticsApi.activity, refetchInterval: 30_000 })
 }
 
+export function useSources() {
+  return useQuery({ queryKey: ['analytics', 'sources'], queryFn: analyticsApi.sources })
+}
+
+export function useRoundPassRates() {
+  return useQuery({ queryKey: ['analytics', 'rounds'], queryFn: analyticsApi.rounds })
+}
+
 export function useEmailStats() {
   return useQuery({ queryKey: ['analytics', 'email-stats'], queryFn: analyticsApi.emailStats })
 }

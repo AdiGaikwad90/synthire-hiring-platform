@@ -74,7 +74,6 @@ are worse than none, because they get trusted.
 | Changed testing setup, tiers, or thresholds | `TESTING.md` |
 | **Fixed** something in a "known drift" table | **delete that row** — the table must shrink as it is worked off |
 | Found a bug, or started/fixed a `docs/BACKLOG.md` item | `docs/BACKLOG.md` (row + section, status, PR) **and** the tracker page `task_tracker/index.html` (its data block) — same session, see "How this backlog works" there |
-| Wired up something previously listed as a placeholder | "Not yet wired" section below |
 
 Two rules that keep this honest:
 
@@ -133,15 +132,6 @@ Resume text extraction: `unpdf` for PDF, `mammoth` for DOCX (file type validated
 Embeddings: `@cf/baai/bge-large-en-v1.5` → 1024-dim → Vectorize. Score = cosine similarity (30%) + LLM dimension scores (70%). Scoring is v2: each dimension's importance is set independently 0–100 and the backend normalizes by weighted average — there is **no** "must sum to 100" rule.
 
 ---
-
-## Not yet wired to real endpoints
-
-Leave these as-is unless asked — they are known placeholders, not bugs:
-
-- Analytics **Sources** chart — `GET /api/analytics/sources` returns all-zero stubs; nothing tracks candidate source, and the frontend doesn't render it
-- Analytics **Round Performance** chart — no per-round aggregation endpoint
-
-AI interview question generation **is** wired (`POST /api/candidates/:id/questions`, KV-cached, `useGenerateQuestions` in InterviewConduct) — earlier docs called it a placeholder.
 
 ---
 

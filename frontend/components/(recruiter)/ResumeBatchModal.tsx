@@ -6,6 +6,7 @@ import { Icon } from "@/lib/icons";
 import { Modal, Button, Badge, AIPill, Select } from "@/components/ui";
 import { Dropzone, FileRow } from "./Dropzone";
 import { useJobs } from "@/hooks/queries/useJobs";
+import { CANDIDATE_SOURCES, sourceLabel } from "@/lib/sources";
 import { useUploadResume, useUploadProgress } from "@/hooks/queries/useCandidates";
 import { ApiError } from "@/lib/api";
 import { uploadRow, isSettledUploadStatus, batchOutcome } from "@/lib/upload-status";
@@ -28,6 +29,8 @@ interface ResumeBatchModalProps {
 export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
   const [files, setFiles] = React.useState<BatchFile[]>([]);
   const [job, setJob] = React.useState(jobId ?? "");
+  // Where these resumes came from (SYN-041): optional, one for the whole batch.
+  const [source, setSource] = React.useState("");
   const router = useRouter();
   const { data: jobsData, isError: jobsError, refetch: reloadJobs } = useJobs();
   const upload = useUploadResume();
@@ -55,7 +58,7 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
       setFiles((arr) => arr.map((x) => (x.id === id ? { ...x, ...change } : x)));
 
     batch.forEach(({ file, entry }) => {
-      upload.mutateAsync({ file, jobId: job })
+      upload.mutateAsync({ file, jobId: job, source: source || undefined })
         .then(({ candidateId }) => patch(entry.id, { candidateId }))
         .catch((err) => patch(entry.id, { uploadError: err instanceof ApiError && err.message ? err.message : "Upload failed" }));
     });
@@ -147,6 +150,18 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
               ]}
             />
             {jobsError && <ListLoadError what="the jobs" onRetry={() => reloadJobs()}/>}
+          </div>
+          <div style={{ marginBottom: 14 }}>
+            <div className="tiny" style={{ marginBottom: 6 }}>Source (optional)</div>
+            <Select
+              aria-label="Source"
+              value={source}
+              onChange={(e) => setSource(e.target.value)}
+              options={[
+                { value: "", label: "Not recorded" },
+                ...CANDIDATE_SOURCES.map((s) => ({ value: s, label: sourceLabel(s) })),
+              ]}
+            />
           </div>
           <Dropzone onFiles={handleFiles} multiple />
           <div style={{ marginTop: 14, display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>

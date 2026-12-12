@@ -573,10 +573,11 @@ export const candidatesApi = {
     apiFetch<CandidateList>(`/api/candidates?${new URLSearchParams(params ?? {})}`),
   get: (id: string) => apiFetch<ApiCandidate>(`/api/candidates/${id}`),
   /** Answers 202 at once; processing runs on a queue — follow it with useUploadProgress(). */
-  upload: (file: File, jobId: string) => {
+  upload: (file: File, jobId: string, source?: string) => {
     const form = new FormData()
     form.append('file', file)
     form.append('jobId', jobId)
+    if (source) form.append('source', source)
     return apiUpload<{ candidateId: string }>('/api/candidates/upload', form)
   },
   update: (id: string, data: { status?: string }) =>
@@ -609,6 +610,10 @@ export const analyticsApi = {
   activity: () => apiFetch<ActivityItem[]>('/api/analytics/activity'),
   emailStats: () => apiFetch<EmailStats>('/api/analytics/email-stats'),
   aiUsage: () => apiFetch<AiUsage>('/api/analytics/ai-usage'),
+  /** Candidates per source, with hires and average score (SYN-041). `source` null: not recorded. */
+  sources: () => apiFetch<{ source: string | null; candidates: number; hired: number; avg_score: number | null }[]>('/api/analytics/sources'),
+  /** Feedback per interview round, and how much recommends hiring (SYN-041). `round` null: an interview with no round. */
+  rounds: () => apiFetch<{ round_id: string | null; round: string | null; feedback: number; recommended: number }[]>('/api/analytics/rounds'),
 }
 
 // Group: Settings (interview types)

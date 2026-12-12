@@ -69,6 +69,7 @@ export interface CandidateRow {
   processing_error: string | null
   created_at: string
   updated_at: string
+  source: string | null  // one of CANDIDATE_SOURCES, or NULL (SYN-041)
 }
 
 export interface InterviewTypeRow {

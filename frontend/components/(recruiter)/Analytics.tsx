@@ -1,14 +1,16 @@
 "use client";
 import { Icon } from "@/lib/icons";
 import { Card } from "@/components/ui";
-import { useFunnel, useTimeToHire, useAnalyticsSummary } from "@/hooks/queries/useAnalytics";
+import { useFunnel, useTimeToHire, useAnalyticsSummary, useSources, useRoundPassRates } from "@/hooks/queries/useAnalytics";
 import { FunnelChart, LineChart } from "./Dashboard";
-import { avgDaysToHire, stageBreakdown, latestTrendPoint } from "@/lib/insights";
+import { avgDaysToHire, stageBreakdown, latestTrendPoint, sourceBreakdown, roundPassRates } from "@/lib/insights";
 
 function Analytics() {
   const { data: funnelData } = useFunnel();
   const { data: trendData } = useTimeToHire();
   const { data: summary } = useAnalyticsSummary();
+  const { data: sourcesData } = useSources();
+  const { data: roundsData } = useRoundPassRates();
 
   const totalCandidates = summary?.total_candidates ?? 0;
   const totalInterviews = summary?.total_interviews ?? 0;
@@ -116,15 +118,12 @@ function Analytics() {
           <div className="tsCardHead">
             <div>
               <div className="h3">Source effectiveness</div>
-              <div className="small" style={{ color: "var(--muted)" }}>By candidate source</div>
+              <div className="small" style={{ color: "var(--muted)" }}>Candidates per source, chosen at upload · share of all candidates</div>
             </div>
           </div>
-          <div style={{ padding: "32px 24px", display: "flex", flexDirection: "column", alignItems: "center", gap: 10, textAlign: "center" }}>
-            <div style={{ width: 36, height: 36, borderRadius: 10, background: "var(--surface-3)", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--muted)" }}>
-              <Icon.PieChart size={18}/>
-            </div>
-            <div style={{ fontSize: 13, fontWeight: 500, color: "var(--text-2)" }}>Source tracking coming soon</div>
-            <div className="small" style={{ color: "var(--muted)" }}>We’ll track which channels bring your best candidates.</div>
+          <div style={{ padding: "0 24px 24px" }}>
+            {/* Nothing while loading: "No candidates yet" is a statement, and must be true. */}
+            {sourcesData && <FunnelChart data={sourceBreakdown(sourcesData)}/>}
           </div>
         </Card>
 
@@ -132,15 +131,11 @@ function Analytics() {
           <div className="tsCardHead">
             <div>
               <div className="h3">Round pass rate</div>
-              <div className="small" style={{ color: "var(--muted)" }}>% of candidates advancing</div>
+              <div className="small" style={{ color: "var(--muted)" }}>Share of feedback that recommends hiring (yes or strong yes), per round</div>
             </div>
           </div>
-          <div style={{ padding: "32px 24px", display: "flex", flexDirection: "column", alignItems: "center", gap: 10, textAlign: "center" }}>
-            <div style={{ width: 36, height: 36, borderRadius: 10, background: "var(--surface-3)", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--muted)" }}>
-              <Icon.Target size={18}/>
-            </div>
-            <div style={{ fontSize: 13, fontWeight: 500, color: "var(--text-2)" }}>No round data yet</div>
-            <div className="small" style={{ color: "var(--muted)" }}>Schedule interviews and submit feedback to see pass rates.</div>
+          <div style={{ padding: "0 24px 24px" }}>
+            {roundsData && <FunnelChart data={roundPassRates(roundsData)} empty="No feedback yet"/>}
           </div>
         </Card>
       </div>

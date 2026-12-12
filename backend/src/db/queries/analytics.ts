@@ -182,3 +182,52 @@ export async function getEmailStats(
     failed: result?.failed ?? 0,
   }
 }
+
+/**
+ * Candidates per source (SYN-041), with the hires and the average score among
+ * them; largest first, candidates with no source last. A failed upload is not a
+ * candidate; one still processing counts, with no score yet.
+ */
+export async function getSourceBreakdown(
+  db: D1Database,
+  companyId: string
+): Promise<{ source: string | null; candidates: number; hired: number; avg_score: number | null }[]> {
+  const result = await db
+    .prepare(
+      `SELECT source, COUNT(*) AS candidates, SUM(status = 'hired') AS hired, ROUND(AVG(overall_score), 1) AS avg_score
+         FROM candidates
+        WHERE company_id = ? AND ${NOT_A_FAILED_UPLOAD}
+        GROUP BY source
+        ORDER BY source IS NULL, candidates DESC, source`
+    )
+    .bind(companyId)
+    .all<{ source: string | null; candidates: number; hired: number; avg_score: number | null }>()
+
+  return result.results
+}
+
+/**
+ * Feedback per interview round (SYN-041): how much was sent and how much
+ * recommends hiring (`yes` or `strong_yes`). One row per piece of feedback, so
+ * two interviewers on one interview count twice. Rounds in their order; an
+ * interview with no round of this company is the last row, with a null round.
+ */
+export async function getRoundFeedback(
+  db: D1Database,
+  companyId: string
+): Promise<{ round_id: string | null; round: string | null; feedback: number; recommended: number }[]> {
+  const result = await db
+    .prepare(
+      `SELECT t.id AS round_id, t.name AS round, COUNT(*) AS feedback,
+              SUM(f.recommendation IN ('yes', 'strong_yes')) AS recommended
+         FROM interview_feedback f
+         JOIN interviews i ON i.id = f.interview_id AND i.company_id = ?
+         LEFT JOIN interview_types t ON t.id = i.interview_type_id AND t.company_id = i.company_id
+        GROUP BY t.id
+        ORDER BY t.id IS NULL, t.position, t.name`
+    )
+    .bind(companyId)
+    .all<{ round_id: string | null; round: string | null; feedback: number; recommended: number }>()
+
+  return result.results
+}

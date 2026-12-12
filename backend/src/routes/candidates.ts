@@ -8,6 +8,7 @@ import {
   apiResponse,
   paginatedResponse,
   zv,
+  CANDIDATE_SOURCES,
 } from '../types/api'
 import { detectFileType, getExtension, getContentType } from '../services/parsing/detector'
 import { uploadToR2, getFromR2, r2Key } from '../services/storage/r2'
@@ -73,6 +74,12 @@ router.post('/upload', recruiterOnly, async (c) => {
     return c.json({ success: false, error: 'file is required' }, 400)
   }
 
+  // Where the candidate came from (SYN-041): optional, one of a fixed list.
+  const source = (formData.get('source') as string | null) || null
+  if (source !== null && !(CANDIDATE_SOURCES as readonly string[]).includes(source)) {
+    return c.json({ success: false, error: `source must be one of: ${CANDIDATE_SOURCES.join(', ')}` }, 400)
+  }
+
   const buffer = await file.arrayBuffer()
 
   if (buffer.byteLength > maxUploadBytes) {
@@ -108,6 +115,7 @@ router.post('/upload', recruiterOnly, async (c) => {
     company_id: companyId,
     name: 'Processing...',
     processing_status: 'queued',
+    source,
   }, { maxToday })
   if (!candidate) {
     return c.json(

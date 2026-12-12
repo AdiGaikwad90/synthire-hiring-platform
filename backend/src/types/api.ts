@@ -148,6 +148,12 @@ export const listJobsSchema = z.object({
  */
 export const CANDIDATE_STAGES = ['new', 'shortlisted', 'scheduled', 'inprogress', 'feedback', 'hired', 'rejected'] as const
 
+/**
+ * Where a candidate came from (SYN-041), chosen at upload. Migration 0020's
+ * CHECK holds the same list — keep frontend/lib/sources.ts in step with it.
+ */
+export const CANDIDATE_SOURCES = ['direct', 'linkedin', 'referral', 'job_board', 'agency', 'other'] as const
+
 export const updateCandidateSchema = z.object({
   status: z.enum(CANDIDATE_STAGES).optional(),
 })

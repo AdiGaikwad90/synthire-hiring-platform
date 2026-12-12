@@ -76,7 +76,7 @@ export function useCandidateSearch(term: string) {
 export function useUploadResume() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ file, jobId }: { file: File; jobId: string }) => candidatesApi.upload(file, jobId),
+    mutationFn: ({ file, jobId, source }: { file: File; jobId: string; source?: string }) => candidatesApi.upload(file, jobId, source),
     onSuccess: () => invalidateCandidateViews(qc),
   })
 }

@@ -107,7 +107,7 @@ React Query v5. Cache keys, stale times, and invalidation live inside the hooks 
 | `useJobs.ts` | `useJobs` (every job, all pages), `useJob`, `useCreateJob`, `useUpdateJob`, `useDeleteJob` |
 | `useCandidates.ts` | `useCandidates` (one page), `useAllCandidates` (every page), `useCandidateSearch` (the command palette: name or email, searched by the API), `useCandidate`, `useUploadResume`, `useUploadProgress`, `useUpdateCandidateStage`, `useDeleteCandidate`, `useGenerateQuestions`, `useInterviewQuestions` |
 | `useInterviews.ts` | `useInterviews` (one page), `useAllInterviews` (every page), `useInterview`, `useScheduleInterview`, `useSubmitFeedback`, `useInterviewFeedback`. The two mutations also re-read candidates and analytics: the API moves the candidate's stage when an interview is scheduled or its feedback is sent (SYN-034) |
-| `useAnalytics.ts` | `useFunnel`, `useTimeToHire`, `useAnalyticsSummary`, `useActivity`, `useEmailStats`, `useAiUsage` (sidebar AI budget meter — the company's own allowance for the day, and which limit is reached, SYN-046; every 5 min, on window focus, and when a resume finishes in the upload dialog) |
+| `useAnalytics.ts` | `useFunnel`, `useTimeToHire`, `useAnalyticsSummary`, `useActivity`, `useEmailStats`, `useSources` and `useRoundPassRates` (Analytics → Source effectiveness and Round pass rate, SYN-041), `useAiUsage` (sidebar AI budget meter — the company's own allowance for the day, and which limit is reached, SYN-046; every 5 min, on window focus, and when a resume finishes in the upload dialog) |
 | `useSettings.ts` | `useInterviewTypes` + create/update/delete |
 | `useEmail.ts` | `useEmailLogs` (Settings → Email activity: every send attempt for the company, newest first, with the API's plain-words `reason` when it failed or was not sent), `useEmailPreferences`, `useUpdateEmailPreferences` |
 | `useAccount.ts` | `useRename`, `useRequestEmailChange`, `useConfirmEmailChange` (public: the link from the new address) — SYN-091 |
@@ -144,7 +144,7 @@ Both long-running backend calls return a job id at 202 and are polled from the c
 | `/candidates/[candidateId]` | `CandidateDetail` | `useCandidate(id)` (incl. `skill_matches`, `score_attribution`), `useJob(job_id)` |
 | `/pipeline` | `PipelineKanban` | `useAllCandidates()` + `useUpdateCandidateStage()`; `useJobs()` for the job filter only |
 | `/interviews` | `InterviewList` — every interview in the company, newest first, with job, interviewer and status, filtered by two days the user picks (`localDaysRange()`, both included). An interviewer is sent to `/interviewer` by `middleware.ts`; `/interviews/<id>` stays shared (SYN-055) | `useAllInterviews({ from, to })` |
-| `/analytics` | `Analytics` | `useFunnel`, `useTimeToHire`, `useAnalyticsSummary` |
+| `/analytics` | `Analytics` — the stage chart, the time-to-hire trend, Source effectiveness (candidates per source chosen at upload, with hires and average score) and Round pass rate (share of feedback per round that recommends hiring), SYN-041 | `useFunnel`, `useTimeToHire`, `useAnalyticsSummary`, `useSources`, `useRoundPassRates` |
 | `/settings` | `Settings` — three tabs, each with a page: Team members (`TeamSettings`), Email activity (`EmailActivity`), Interview rounds. A tab goes in the menu only with its page, and the top bar's menu offers Settings only to a recruiter or an admin — an interviewer is sent away from `/settings` (SYN-037) | `useInterviewTypes()`, `useTeam()`, `useEmailLogs()`, `useEmailStats()` |
 | `/interviewer` | `InterviewerHome` | `useAllInterviews()` — role-filtered |
 | `/interviews/[interviewId]` | `InterviewConduct` | `useInterview(id)`, `useCandidate`, `useGenerateQuestions` |
@@ -181,11 +181,3 @@ Tokens are CSS custom properties in `app/globals.css` (~80 KB, holds all compone
 
 See `FE_DESIGN_GUIDELINES.md` for visual direction and `UI_CONVENTIONS.md` for structure before building new UI.
 
----
-
-## Known gaps
-
-| Feature | Status |
-|---|---|
-| Analytics **Sources** chart | `GET /api/analytics/sources` exists but returns all-zero stubs; no source tracking in the pipeline. The frontend doesn't render it. |
-| Analytics **Round Performance** | No per-round aggregation endpoint |

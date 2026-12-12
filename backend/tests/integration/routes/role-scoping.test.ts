@@ -86,6 +86,7 @@ const ACCESS: Record<string, Access> = {
   'GET /api/analytics/activity': 'recruiter',
   'GET /api/analytics/email-stats': 'recruiter',
   'GET /api/analytics/sources': 'recruiter',
+  'GET /api/analytics/rounds': 'recruiter',
   'GET /api/analytics/r2-usage': 'recruiter',
   'GET /api/analytics/quota-usage': 'recruiter',
   'GET /api/analytics/ai-usage': 'recruiter',

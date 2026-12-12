@@ -62,6 +62,7 @@ export async function createCandidate(
     location?: string
     resume_url?: string
     processing_status: string
+    source?: string | null
   },
   /**
    * With `maxToday`: create the row only while the company has fewer uploads
@@ -84,14 +85,14 @@ export async function createCandidate(
         certifications, achievements, overall_score, semantic_score, skills_score,
         experience_score, education_score, achievements_score, ai_analysis,
         status, parsing_quality, model_used, processing_status, processing_error,
-        created_at, updated_at
+        created_at, updated_at, source
       ) SELECT
         ?, ?, ?, ?, ?, ?, ?, ?,
         NULL, '[]', '[]', '[]',
         '[]', '[]', NULL, NULL, NULL,
         NULL, NULL, NULL, NULL,
         'new', NULL, NULL, ?, NULL,
-        ?, ?
+        ?, ?, ?
       ${limited ? `WHERE (${UPLOADS_TODAY}) < ?` : ''}`
     )
     .bind(
@@ -106,6 +107,7 @@ export async function createCandidate(
       data.processing_status,
       now,
       now,
+      data.source ?? null,
       ...(limited ? [data.company_id, opts.maxToday] : []),
     )
     .run()

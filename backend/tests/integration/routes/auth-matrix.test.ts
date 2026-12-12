@@ -192,6 +192,7 @@ describe('role scoping', () => {
       '/api/analytics/time-to-hire',
       '/api/analytics/activity',
       '/api/analytics/sources',
+      '/api/analytics/rounds',
       '/api/analytics/email-stats',
       '/api/analytics/r2-usage',
       '/api/analytics/quota-usage',

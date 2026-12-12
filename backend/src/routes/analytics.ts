@@ -9,6 +9,8 @@ import {
   getAnalyticsSummary,
   getRecentActivity,
   getEmailStats,
+  getSourceBreakdown,
+  getRoundFeedback,
 } from '../db/queries/analytics'
 import { getR2Usage } from '../services/storage/r2-limits'
 import { buildR2LimitConfig } from '../services/storage/r2'
@@ -63,16 +65,14 @@ router.get('/email-stats', async (c) => {
   return c.json(apiResponse(data))
 })
 
-// GET /api/analytics/sources  (placeholder — source tracking not yet implemented)
+// GET /api/analytics/sources — candidates per source, with hires and average score (SYN-041)
 router.get('/sources', async (c) => {
-  return c.json(
-    apiResponse([
-      { source: 'Direct', count: 0, percentage: 0 },
-      { source: 'LinkedIn', count: 0, percentage: 0 },
-      { source: 'Referral', count: 0, percentage: 0 },
-      { source: 'Job Board', count: 0, percentage: 0 },
-    ])
-  )
+  return c.json(apiResponse(await getSourceBreakdown(c.env.DB, c.get('user').company_id)))
+})
+
+// GET /api/analytics/rounds — feedback per interview round, and how much recommends hiring (SYN-041)
+router.get('/rounds', async (c) => {
+  return c.json(apiResponse(await getRoundFeedback(c.env.DB, c.get('user').company_id)))
 })
 
 // GET /api/analytics/r2-usage  (recruiter/admin only — shows R2 storage + op counts)

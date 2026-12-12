@@ -238,12 +238,13 @@ const AIInsightsCard = () => {
 // Where candidates are now: one bar per stage, in pipeline order, with its share
 // of all candidates. `data` is `stageBreakdown()`'s rows. It is not a funnel of
 // conversions — nothing records the stages a candidate passed through (SYN-075).
-const FunnelChart = ({ data }: { data: StageRow[] }) => {
-  if (!data || data.length === 0) return <div style={{ padding: '32px 0', textAlign: 'center', color: 'var(--muted)', fontSize: 13 }}>No candidates yet</div>;
+const FunnelChart = ({ data, empty = "No candidates yet" }: { data: StageRow[]; empty?: string }) => {
+  if (!data || data.length === 0) return <div style={{ padding: '32px 0', textAlign: 'center', color: 'var(--muted)', fontSize: 13 }}>{empty}</div>;
   return (
     <div className="tsFunnel">
       {data.map((d) => (
-        <div key={d.status} className="tsFunnel-row">
+        <div key={d.status}>
+        <div className="tsFunnel-row">
           <div className="tsFunnel-label">
             <span>{d.label}</span>
             <span className="mono small" style={{ color: "var(--muted)" }}>{d.count.toLocaleString()}</span>
@@ -253,6 +254,8 @@ const FunnelChart = ({ data }: { data: StageRow[] }) => {
           </div>
           {/* Beside the bar, not on it: a figure on the track is unreadable where the fill ends under it. */}
           <span className="tsFunnel-pct mono">{d.share}</span>
+        </div>
+        {d.note && <div className="small" style={{ color: "var(--muted)", marginTop: 3 }}>{d.note}</div>}
         </div>
       ))}
     </div>
