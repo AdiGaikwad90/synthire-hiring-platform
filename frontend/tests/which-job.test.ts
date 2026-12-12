@@ -31,6 +31,24 @@ describe('which job — interview rows', () => {
   })
 })
 
+describe("the recruiter's interview list (SYN-055)", () => {
+  it('/interviews renders the company-wide list, not the interviewer\'s own screen', () => {
+    const page = read('app/(recruiter)/interviews/page.tsx')
+    expect(page).toContain('<InterviewList />')
+    expect(page).not.toContain('InterviewerHome')
+  })
+
+  it('a row renders the job, the interviewer from the interview, and the status', () => {
+    const source = read('components/(recruiter)/InterviewList.tsx')
+    expect(source).toContain('{joinPresent([iv.job_title,')
+    expect(source).toContain('interviewerLabel(iv, user?.id)')
+    expect(source).toContain('interviewStatusLabel(iv.status)')
+    // Filtered by the API over the whole list, not over one page on hand.
+    expect(source).toContain('useAllInterviews(')
+    expect(source).toContain('localDaysRange(')
+  })
+})
+
 describe('which job — candidate cards and rows', () => {
   it('a kanban card renders the job of its candidate, from the row itself', () => {
     const source = read('components/(recruiter)/PipelineKanban.tsx')

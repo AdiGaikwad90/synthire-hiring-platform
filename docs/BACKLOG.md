@@ -116,7 +116,7 @@ artifact page, which is no longer updated.
 | SYN-052 | P3 | Done | Security | Resume and JD files are served without nosniff |
 | SYN-053 | P3 | Done | Auth | Terms and Privacy links go nowhere |
 | SYN-054 | P3 | Done | Auth | Google and LinkedIn sign-in only say "coming soon" |
-| SYN-055 | P3 | Open | Interviews | Recruiters get the interviewer's interview screen |
+| SYN-055 | P3 | Done | Interviews | Recruiters get the interviewer's interview screen |
 | SYN-056 | P3 | Open | Data | No audit log |
 | SYN-057 | P3 | Done | Ops | /health doesn't report AI budget or database latency |
 | SYN-061 | P3 | Done | Interviews | Interview room offers no download for Word resumes |
@@ -969,12 +969,16 @@ artifact page, which is no longer updated.
 
 
 ### SYN-055 · Recruiters get the interviewer's interview screen
-**P3** · Interviews · UX · Status: **Open** · Found 2026-10-25
+**P3** · Interviews · UX · Status: **Done** · Found 2026-10-25
 
 - **Problem:** `/interviews` for a recruiter renders `InterviewerHome`: "Your interviews", "pending feedbacks", and no interviewer or job column, although a recruiter sees every interview in the company.
 - **Where:** `frontend/app/(recruiter)/interviews/page.tsx`.
 - **Done when:** recruiters get a company-wide list with interviewer, job and status, filterable by date.
 - **Source:** production-readiness B5.
+- **Fix (2026-12-12):** `/interviews` for a recruiter or an admin renders the new `InterviewList` (`components/(recruiter)/InterviewList.tsx`), not the interviewer's `InterviewerHome`. It lists every interview in the company, newest first: date and time, candidate, job, interviewer (`interviewerLabel()`, from the interview) and status. A scheduled interview whose time has passed shows "Scheduled · awaiting feedback". Two date fields, From and To, filter the list; both days are included. The new `localDaysRange()` (`lib/utils.ts`) turns the two days into the API's `from` (inclusive) and `to` (exclusive) instants. A first day after the last day sends nothing and says so. "View" opens the interview page. `middleware.ts` sends an interviewer who opens `/interviews` to `/interviewer`, their own list; `/interviews/<id>` stays shared.
+- **Tested:** 11 new frontend tests: 7 for `localDaysRange()` (`utils.test.ts`: a range, one day, one end only, month and year roll-over, no dates, unreal days ignored, a reversed range refused), 1 for the clock rule on the new screen, 2 tripwires in `which-job.test.ts` (the page renders `InterviewList`; a row renders the job, the interviewer and the status from the API) and 1 middleware test (an interviewer is sent from `/interviews` to `/interviewer`; a recruiter and an admin stay). Frontend: lint, typecheck and 690 tests pass. Live, local app in Chrome as a recruiter: the list showed 18 interviews, the same number as the sidebar and `GET /api/interviews`, each with its job and interviewer (a team member, "(you)", an invited address, or "Not assigned"); From = To = 30 Nov 2026 sent `from=2026-11-29T18:30:00.000Z&to=2026-11-30T18:30:00.000Z` (IST) and showed the 4 interviews of that day; a reversed range showed the message; an empty day showed "No interviews on these days."; Clear dates went back to 18; View opened the interview page and Back returned. With the session cookie set to each role, `/interviews` answered 307 → `/interviewer` for an interviewer and 200 for a recruiter and an admin; `/interviews/<id>` answered 200 for an interviewer.
+- **Limits:** The list loads every interview in the range (all pages, 100 at a time), as the interviewer's screen does; there is no paging on screen. There is no filter by status, job or interviewer. The dashboard's "and N more →" link opens the whole list, not today's.
+
 
 ### SYN-056 · No audit log
 **P3** · Data · Gap · Status: **Open** · Found 2026-10-25

@@ -6,7 +6,7 @@ import { reportServerError } from '@/lib/report-server'
 
 const RECRUITER_ROUTES = ['/dashboard', '/jobs', '/candidates', '/pipeline', '/analytics', '/settings']
 const INTERVIEWER_ROUTES = ['/interviewer']
-// /interviews is accessible to both roles
+// An interview page, /interviews/<id>, is shared by both roles; the list /interviews is not (SYN-055)
 
 // NEXT_PUBLIC_ vars are inlined at build time, so this is computed once.
 const SECURITY_HEADERS = securityHeaders(process.env.NEXT_PUBLIC_API_URL)
@@ -51,7 +51,8 @@ function route(request: NextRequest): NextResponse {
   const isRecruiterRoute = RECRUITER_ROUTES.some(p => pathname === p || pathname.startsWith(p + '/'))
   const isInterviewerRoute = INTERVIEWER_ROUTES.some(p => pathname === p || pathname.startsWith(p + '/'))
 
-  if (isRecruiterRoute && role === 'interviewer') {
+  // /interviews is the company-wide list (SYN-055); an interview page under it is shared.
+  if ((isRecruiterRoute || pathname === '/interviews') && role === 'interviewer') {
     return NextResponse.redirect(new URL('/interviewer', request.url))
   }
   if (isInterviewerRoute && role === 'recruiter') {

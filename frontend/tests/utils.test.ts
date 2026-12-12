@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT, sourceFiles } from './source-files'
-import { cn, initials, formatDate, formatDateLong, formatTime, formatDateTime, formatRelative, localDayRange, isLocalToday, greeting, monthName, humanize, plural, joinPresent, uniqueTexts } from '@/lib/utils'
+import { cn, initials, formatDate, formatDateLong, formatTime, formatDateTime, formatRelative, localDayRange, localDaysRange, isLocalToday, greeting, monthName, humanize, plural, joinPresent, uniqueTexts } from '@/lib/utils'
 
 /**
  * These formatters are the fix for 11 inline `toLocaleDateString()` calls in 4
@@ -164,6 +164,53 @@ describe('localDayRange', () => {
     const { from, to } = localDayRange()
     expect(Date.parse(from)).toBeLessThanOrEqual(Date.now())
     expect(Date.parse(to)).toBeGreaterThan(Date.now())
+  })
+})
+
+/**
+ * SYN-055 — the recruiter's interview list is filtered by two calendar days the
+ * viewer picks (`<input type="date">` values), both included. The API takes two
+ * instants, `from` inclusive and `to` exclusive, so the last day ends at the
+ * next local midnight.
+ */
+describe('localDaysRange — happy path and variants', () => {
+  it('starts at local midnight of the first day and ends at local midnight after the last', () => {
+    const r = localDaysRange('2026-11-02', '2026-11-05')
+    expect(new Date(r!.from!)).toEqual(new Date(2026, 10, 2))
+    expect(new Date(r!.to!)).toEqual(new Date(2026, 10, 6))
+  })
+
+  it('a single day: the same date twice is that whole day', () => {
+    const r = localDaysRange('2026-11-29', '2026-11-29')
+    expect(r).toEqual(localDayRange(new Date(2026, 10, 29, 12)))
+  })
+
+  it('one end only: the other is left out, so the range is open on that side', () => {
+    expect(localDaysRange('2026-11-02', '')).toEqual({ from: new Date(2026, 10, 2).toISOString() })
+    expect(localDaysRange('', '2026-11-05')).toEqual({ to: new Date(2026, 10, 6).toISOString() })
+  })
+})
+
+describe('localDaysRange — boundaries', () => {
+  it('the last day of a month and of a year roll over', () => {
+    expect(new Date(localDaysRange('', '2026-11-30')!.to!)).toEqual(new Date(2026, 11, 1))
+    expect(new Date(localDaysRange('', '2026-12-31')!.to!)).toEqual(new Date(2027, 0, 1))
+  })
+})
+
+describe('localDaysRange — empty, invalid and error contract', () => {
+  it('no dates: no filter', () => {
+    expect(localDaysRange('', '')).toEqual({})
+  })
+
+  it('a value that is not a real calendar day is ignored, not sent', () => {
+    for (const v of ['2026-02-30', '2026-13-01', 'abc', '2026-1-5', ' 2026-11-02']) {
+      expect(localDaysRange(v, ''), v).toEqual({})
+    }
+  })
+
+  it('a first day after the last day is refused (null): the API would answer 422', () => {
+    expect(localDaysRange('2026-11-06', '2026-11-05')).toBeNull()
   })
 })
 
@@ -501,7 +548,7 @@ describe('greeting', () => {
  */
 describe('clock text is rendered in the browser only', () => {
   const read = (path: string) => readFileSync(join(ROOT, path), 'utf8')
-  for (const path of ['components/(recruiter)/Dashboard.tsx', 'components/(interviewer)/InterviewerHome.tsx']) {
+  for (const path of ['components/(recruiter)/Dashboard.tsx', 'components/(interviewer)/InterviewerHome.tsx', 'components/(recruiter)/InterviewList.tsx']) {
     it(`${path} reads the clock through useNow()`, () => {
       const source = read(path)
       expect(source).toContain('useNow()')

@@ -86,9 +86,16 @@ describe('role routing', () => {
     expect(location(middleware(req('/interviewer', interviewer)))).toBeNull()
   })
 
-  it('lets BOTH roles reach /interviews, which is shared', () => {
+  it('lets BOTH roles reach an interview page, /interviews/<id>, which is shared', () => {
+    expect(location(middleware(req('/interviews/xyz', recruiter)))).toBeNull()
+    expect(location(middleware(req('/interviews/xyz', interviewer)))).toBeNull()
+  })
+
+  // SYN-055: /interviews is the company-wide list. An interviewer's own list is /interviewer.
+  it('sends an interviewer from the list /interviews to /interviewer, and lets a recruiter stay', () => {
     expect(location(middleware(req('/interviews', recruiter)))).toBeNull()
-    expect(location(middleware(req('/interviews', interviewer)))).toBeNull()
+    expect(location(middleware(req('/interviews', interviewer)))).toContain('/interviewer')
+    expect(location(middleware(req('/interviews', 'admin')))).toBeNull()
   })
 
   it('lets an admin reach recruiter and interviewer routes', () => {

@@ -141,6 +141,27 @@ export function localDayRange(now: Date = new Date()): { from: string; to: strin
   return { from: start.toISOString(), to: end.toISOString() };
 }
 
+/**
+ * Two calendar days the viewer picked (`YYYY-MM-DD`, as `<input type="date">`
+ * gives them), both included, as the API's `from` (inclusive) and `to`
+ * (exclusive): the first day's local midnight and the local midnight after the
+ * last day (SYN-055). A day left empty, or not a real date, is left out. Null
+ * when the first day is after the last.
+ */
+export function localDaysRange(fromDay: string, toDay: string): { from?: string; to?: string } | null {
+  const day = (v: string, offset: number) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+    if (!m) return undefined;
+    const d = new Date(+m[1], +m[2] - 1, +m[3]);
+    if (d.getMonth() !== +m[2] - 1 || d.getDate() !== +m[3]) return undefined;
+    return new Date(+m[1], +m[2] - 1, +m[3] + offset).toISOString();
+  };
+  const from = day(fromDay, 0);
+  const to = day(toDay, 1);
+  if (from && to && Date.parse(from) >= Date.parse(to)) return null;
+  return { ...(from ? { from } : {}), ...(to ? { to } : {}) };
+}
+
 /** Whether a time falls on the viewer's calendar day — not the UTC date (SYN-065). */
 export function isLocalToday(d: Date | string | null | undefined, now: Date): boolean {
   const date = toDate(d);

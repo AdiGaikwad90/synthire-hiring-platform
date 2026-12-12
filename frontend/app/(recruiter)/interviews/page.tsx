@@ -1,8 +1,7 @@
 export const runtime = "edge"
-import { InterviewerHome } from "@/components/(interviewer)/InterviewerHome";
+import { InterviewList } from "@/components/(recruiter)/InterviewList";
 
-// Recruiter-side interview list. Reuses the interviewer portal because the surface
-// is the same — when you wire BE, swap to a recruiter-scoped query.
+// Every interview in the company, for a recruiter or an admin (SYN-055).
 export default function InterviewsPage() {
-  return <InterviewerHome />;
+  return <InterviewList />;
 }
