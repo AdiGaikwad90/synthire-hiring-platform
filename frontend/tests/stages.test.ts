@@ -90,6 +90,14 @@ describe('stageEvent', () => {
     expect(stageEvent('new')).toEqual({ action: 'is a new candidate for', type: 'screen' })
   })
 
+  it('without a job to name, the action does not end in "in" or "for" (SYN-092)', () => {
+    // The activity feed's job title is null when the candidate's job is not of the same company.
+    expect(stageEvent('feedback', false).action).toBe('moved to Feedback')
+    expect(stageEvent('new', false).action).toBe('is a new candidate')
+    expect(stageEvent('applied', false).action).toBe('was updated')
+    expect(stageEvent('feedback', true).action).toBe('moved to Feedback in')
+  })
+
   it('hired and rejected carry their own tone', () => {
     expect(stageEvent('hired').type).toBe('offer')
     expect(stageEvent('rejected').type).toBe('reject')

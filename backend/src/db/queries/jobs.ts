@@ -83,7 +83,7 @@ export async function listJobs(
     .prepare(
       `SELECT j.*, COUNT(c.id) as candidate_count
        FROM jobs j
-       LEFT JOIN candidates c ON c.job_id = j.id AND c.${NOT_A_FAILED_UPLOAD}
+       LEFT JOIN candidates c ON c.job_id = j.id AND c.company_id = j.company_id AND c.${NOT_A_FAILED_UPLOAD}
        WHERE ${where}
        GROUP BY j.id
        ORDER BY j.created_at DESC, j.id LIMIT ? OFFSET ?`

@@ -103,7 +103,7 @@ function Dashboard() {
             <div className="tsTimeline">
               {/* Each row is a candidate's latest update; stageEvent() says what that update was (SYN-013). */}
               {(activityData ?? []).map(a => {
-                const event = stageEvent(a.status);
+                const event = stageEvent(a.status, !!a.jobTitle);
                 return <ActivityRow key={a.candidateId} a={{ who: candidateDisplay({ name: a.candidateName }).name, action: event.action, target: a.jobTitle, time: a.updatedAt, type: event.type }}/>;
               })}
               {activityData && activityData.length === 0 && (

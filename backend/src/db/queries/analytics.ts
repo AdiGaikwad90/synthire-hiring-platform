@@ -109,6 +109,7 @@ export async function getAnalyticsSummary(
 
 // Recent activity: last 20 candidate stage changes (most recent first).
 // Processed candidates only — until then the name column holds a placeholder.
+// The job's title comes from a job of the same company only, else null (SYN-092).
 export async function getRecentActivity(
   db: D1Database,
   companyId: string
@@ -117,7 +118,7 @@ export async function getRecentActivity(
     candidateId: string
     candidateName: string
     status: string
-    jobTitle: string
+    jobTitle: string | null
     updatedAt: string
   }[]
 > {
@@ -125,7 +126,7 @@ export async function getRecentActivity(
     .prepare(
       `SELECT c.id as candidateId, c.name as candidateName, c.status, j.title as jobTitle, c.updated_at as updatedAt
        FROM candidates c
-       JOIN jobs j ON c.job_id = j.id
+       LEFT JOIN jobs j ON j.id = c.job_id AND j.company_id = c.company_id
        WHERE c.company_id=? AND c.processing_status = 'complete'
        ORDER BY c.updated_at DESC
        LIMIT 20`
@@ -135,7 +136,7 @@ export async function getRecentActivity(
       candidateId: string
       candidateName: string
       status: string
-      jobTitle: string
+      jobTitle: string | null
       updatedAt: string
     }>()
 

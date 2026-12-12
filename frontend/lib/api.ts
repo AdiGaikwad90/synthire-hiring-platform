@@ -126,7 +126,7 @@ export interface AnalyticsSummary {
 }
 
 export interface ActivityItem {
-  candidateId: string; candidateName: string; status: string; jobTitle: string; updatedAt: string
+  candidateId: string; candidateName: string; status: string; jobTitle: string | null; updatedAt: string
 }
 
 /** The company's AI usage today against its own daily allowance (SYN-046). */

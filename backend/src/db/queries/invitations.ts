@@ -67,7 +67,7 @@ export async function listPendingInvitations(db: D1Database, companyId: string) 
   const { results } = await db
     .prepare(
       `SELECT i.*, u.name AS invited_by_name
-         FROM invitations i LEFT JOIN users u ON u.id = i.invited_by
+         FROM invitations i LEFT JOIN users u ON u.id = i.invited_by AND u.company_id = i.company_id
         WHERE i.company_id = ? AND i.accepted_at IS NULL AND i.revoked_at IS NULL
         ORDER BY i.created_at DESC, i.id`,
     )

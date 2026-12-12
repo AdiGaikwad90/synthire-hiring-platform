@@ -49,11 +49,13 @@ export function stageTone(stage: string | null | undefined): 'success' | 'danger
  * change, so past New the latest update is the move to that stage; a candidate
  * in New has not moved anywhere. `type` picks the row's icon and tone (SYN-013).
  */
-export function stageEvent(stage: string | null | undefined): { action: string; type: 'screen' | 'move' | 'offer' | 'reject' } {
-  if (!isStage(stage)) return { action: 'was updated in', type: 'move' }
-  if (stage === 'new') return { action: 'is a new candidate for', type: 'screen' }
+export function stageEvent(stage: string | null | undefined, hasJob = true): { action: string; type: 'screen' | 'move' | 'offer' | 'reject' } {
+  // No job to name after it (SYN-092): no dangling "in" / "for".
+  const to = (word: string) => (hasJob ? ` ${word}` : '')
+  if (!isStage(stage)) return { action: `was updated${to('in')}`, type: 'move' }
+  if (stage === 'new') return { action: `is a new candidate${to('for')}`, type: 'screen' }
   return {
-    action: `moved to ${STAGE_LABELS[stage]} in`,
+    action: `moved to ${STAGE_LABELS[stage]}${to('in')}`,
     type: stage === 'hired' ? 'offer' : stage === 'rejected' ? 'reject' : 'move',
   }
 }
