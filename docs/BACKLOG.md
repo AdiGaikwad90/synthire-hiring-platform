@@ -119,7 +119,7 @@ artifact page, which is no longer updated.
 | SYN-055 | P3 | Open | Interviews | Recruiters get the interviewer's interview screen |
 | SYN-056 | P3 | Open | Data | No audit log |
 | SYN-057 | P3 | Open | Ops | /health doesn't report AI budget or database latency |
-| SYN-061 | P3 | Open | Interviews | Interview room offers no download for Word resumes |
+| SYN-061 | P3 | Done | Interviews | Interview room offers no download for Word resumes |
 | SYN-062 | P3 | Open | UX | Dates rendered on the server use UTC, causing a hydration error near midnight |
 | SYN-063 | P3 | Open | Candidates | Parsed resume preview shows the AI's verdict as the resume's summary |
 | SYN-065 | P3 | Open | Interviews | Interviewer "Today" tab uses the UTC date |
@@ -970,11 +970,14 @@ artifact page, which is no longer updated.
 - **Source:** production-readiness D5.
 
 ### SYN-061 · Interview room offers no download for Word resumes
-**P3** · Interviews · Gap · Status: **Open** · Found 2026-10-25
+**P3** · Interviews · Gap · Status: **Done** · Found 2026-10-25
 
 - **Problem:** For a `.docx` resume the interview room's Resume tab shows only the parsed data — no note that a preview isn't possible and no way to download the original, which the candidate page now offers.
 - **Where:** `frontend/components/(interviewer)/InterviewConduct.tsx:250-300` (the Download button exists only in the PDF branch).
 - **Done when:** Word resumes show the same "Preview isn't available" note and a Download button as the candidate page.
+- **Fix (2026-12-12):** `frontend/lib/resume-file.ts` holds `resumeFile()`, `downloadResume()` and `WORD_PREVIEW_NOTE`, used by the candidate page and the interview room. For a Word resume the interview room's Resume tab now shows the same note and a "Download .docx" button as the candidate page, and says so when the download fails. When a PDF cannot be loaded, the tab now says so above the parsed resume instead of falling back without a word.
+- **Tested:** `frontend/tests/resume-file.test.ts` (red first): the helper's three cases, and both screens checked for the note and the button. Live, local app in Chrome: the interview room for Dana Cho (Word resume) shows the note, and the button downloads `Dana_Cho_Resume.docx` (a real Word file). The candidate page still downloads the Word file, and still shows Priya Raman's PDF in a frame and downloads `Priya_Raman_Resume.pdf`.
+
 
 ### SYN-062 · Dates rendered on the server use UTC, causing a hydration error near midnight
 **P3** · UX · Bug · Status: **Open** · Found 2026-10-25

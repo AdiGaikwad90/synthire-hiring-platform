@@ -15,6 +15,7 @@ import { apiErrorMessage, apiFetchBlob, aiFailure } from "@/lib/api";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { candidateDisplay } from "@/lib/candidate-display";
 import { educationDisplay } from "@/lib/education";
+import { WORD_PREVIEW_NOTE, downloadResume, resumeFile } from "@/lib/resume-file";
 import type { ApiJob } from "@/lib/api";
 import { VERDICT_META, VERDICT_ORDER, attributionRows, evaluationCoverage, parseAiAnalysis, parseAttribution, questionFocusLabel, skillsUnavailableReason, sortSkillMatches, verdictCounts } from "@/lib/scoring";
 
@@ -22,18 +23,6 @@ import { VERDICT_META, VERDICT_ORDER, attributionRows, evaluationCoverage, parse
 const { useState: useS_cd, useEffect: useE_cd } = React;
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8787'
-
-async function downloadResume(candidateId: string, filename: string) {
-  // apiFetchBlob, not raw fetch — it refreshes on 401 instead of silently
-  // failing once the 15-minute access token expires.
-  const blob = await apiFetchBlob(`/api/candidates/${candidateId}/resume`)
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  a.click()
-  URL.revokeObjectURL(url)
-}
 
 function CandidateDetail({ candidateId }: { candidateId?: string }) {
   const router = useRouter();
@@ -56,8 +45,7 @@ function CandidateDetail({ candidateId }: { candidateId?: string }) {
   const [resumeError, setResumeError] = useS_cd<string | null>(null);
   // Browsers can't render a Word file in a frame (and may start a download
   // instead), so only PDFs are previewed; Word files get a download prompt.
-  const resumeExt = apiCandidate?.resume_url?.endsWith('.docx') ? 'docx' : 'pdf';
-  const canPreview = !!apiCandidate?.resume_url && resumeExt === 'pdf';
+  const canPreview = !!resumeFile(apiCandidate, '')?.viewable;
 
   useE_cd(() => {
     if (!actualId || !canPreview) return;
@@ -106,7 +94,8 @@ function CandidateDetail({ candidateId }: { candidateId?: string }) {
     years: 0,
   };
 
-  const resumeFilename = `${c.name.replace(/\s+/g, '_')}_Resume.${resumeExt}`;
+  const file = resumeFile(apiCandidate, c.name);
+  const resumeFilename = file?.filename ?? `${c.name.replace(/\s+/g, '_')}_Resume.pdf`;
 
   return (
     <div className="tsCD">
@@ -211,9 +200,9 @@ function CandidateDetail({ candidateId }: { candidateId?: string }) {
               />
             ) : (
               <div className="tsResume" style={{ transform: `scale(${zoom/100})`, transformOrigin: "top center" }}>
-                {resumeExt === 'docx' && apiCandidate.resume_url && (
+                {file?.ext === 'docx' && (
                   <div className="small" style={{ color: "var(--muted)", padding: "8px 12px", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                    <span>Preview isn&apos;t available for Word files. Showing the parsed resume instead.</span>
+                    <span>{WORD_PREVIEW_NOTE}</span>
                     <Button variant="secondary" size="sm" icon={<Icon.Download size={12}/>} onClick={() => downloadResume(actualId, resumeFilename)}>Download .docx</Button>
                   </div>
                 )}

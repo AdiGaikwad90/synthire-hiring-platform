@@ -11,6 +11,7 @@ import { useParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { formatDate, formatDateTime, joinPresent, plural, uniqueTexts } from "@/lib/utils";
 import { educationDisplay } from "@/lib/education";
+import { WORD_PREVIEW_NOTE, downloadResume, resumeFile } from "@/lib/resume-file";
 import { employmentTypeLabel, interviewStatusLabel } from "@/lib/job-labels";
 import { notesAreUnsent, notesHint } from "@/lib/interview-notes";
 import { interviewerLabel } from "@/lib/interviewer";
@@ -256,8 +257,9 @@ function ResumeTab({ candidate, score }: { candidate: any; score: number }) {
   const [blobUrl, setBlobUrl] = useS_ic<string | null>(null);
   const [loadError, setLoadError] = useS_ic(false);
   const [loading, setLoading] = useS_ic(false);
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8787';
-  const isPdf = candidate?.resume_url && !candidate.resume_url.endsWith('.docx');
+  const [downloadError, setDownloadError] = useS_ic(false);
+  const file = resumeFile(candidate, candidate?.name ?? 'Candidate');
+  const isPdf = !!file?.viewable;
 
   useE_ic(() => {
     if (!candidate?.id || !isPdf || blobUrl) return;
@@ -292,7 +294,7 @@ function ResumeTab({ candidate, score }: { candidate: any; score: number }) {
           <ScorePill score={score}/>
           <span className="small" style={{ color: "var(--muted)" }}>Match score</span>
           <span style={{ flex: 1 }}/>
-          <a href={blobUrl} download={`${candidate.name}_Resume.pdf`}>
+          <a href={blobUrl} download={file.filename}>
             <Button variant="ghost" size="sm" icon={<Icon.Download size={12}/>}>Download</Button>
           </a>
         </div>
@@ -308,6 +310,19 @@ function ResumeTab({ candidate, score }: { candidate: any; score: number }) {
         <ScorePill score={score}/>
         <span className="small" style={{ color: "var(--muted)" }}>Match score</span>
       </div>
+      {/* Word files cannot be shown in a frame: say so and offer the file, as the candidate page does (SYN-061). */}
+      {file?.ext === 'docx' && (
+        <div className="small" style={{ color: "var(--muted)", marginBottom: 12, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <span>{WORD_PREVIEW_NOTE}</span>
+          <Button variant="secondary" size="sm" icon={<Icon.Download size={12}/>} onClick={() => { setDownloadError(false); downloadResume(candidate.id, file.filename).catch(() => setDownloadError(true)); }}>Download .docx</Button>
+        </div>
+      )}
+      {downloadError && (
+        <div className="small" role="alert" style={{ color: "var(--danger)", marginBottom: 12 }}>Could not download the resume file. Try again.</div>
+      )}
+      {loadError && (
+        <div className="small" style={{ color: "var(--danger)", marginBottom: 12 }}>Could not load the resume file. Showing the parsed resume instead.</div>
+      )}
       <div className="tsResume"><div className="tsResume-doc">
         <div className="tsResume-name">{candidate.name}</div>
         {(candidate.email || candidate.location) && (
