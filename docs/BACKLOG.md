@@ -147,7 +147,7 @@ artifact page, which is no longer updated.
 | SYN-101 | P3 | Done | API | `/health` reports the current time as its uptime |
 | SYN-102 | P3 | Done | Dashboard | The dashboard's "and N more →" under today's interviews opens every interview, not today's |
 | SYN-103 | P3 | Done | Dashboard | The dashboard says "Welcome back" to a user who has just signed up |
-| SYN-104 | P3 | Open | Accessibility | The account menu in the top bar cannot be opened with the keyboard |
+| SYN-104 | P3 | Done | Accessibility | The account menu in the top bar cannot be opened with the keyboard |
 
 ---
 
@@ -1348,12 +1348,15 @@ artifact page, which is no longer updated.
 - **PR:** [#97](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/97)
 
 ### SYN-104 · The account menu in the top bar cannot be opened with the keyboard
-**P3** · Accessibility · Gap · Status: **Open** · Found 2026-12-12
+**P3** · Accessibility · Gap · Status: **Done** · Found 2026-12-12
 
 - **Problem:** the account menu trigger (avatar and name, top right) is a `<div>` with an `onClick`. Tab does not reach it, Enter and Space do nothing, and a screen reader does not say it opens a menu, so a keyboard user cannot reach Settings or Sign out from there.
 - **Where:** `frontend/components/shared/Navigation.tsx` (the `tsTopBar-user` element).
 - **Done when:** the trigger is a `<button>` with `aria-haspopup` and `aria-expanded`, opens with Enter or Space, and Escape closes the menu.
 - **Source:** found in a review of the app on 2026-12-12, during the P3 run.
+- **Fix (2026-12-13):** the trigger is a `<button type="button">` with `aria-expanded` and `aria-controls` (the disclosure pattern; no `aria-haspopup`, because the list is not an ARIA menu). Escape closes the menu and gives focus back to the trigger; a click outside still closes it. The global `button` reset and `.tsTopBar-user` keep its look, hover included.
+- **Tested:** `frontend/tests/account-menu.test.ts`, 3 new tests (all failed before). Live, local app in Chrome as a recruiter: one Tab from the search box reached the trigger; Enter opened the menu (`aria-expanded` true, Account, Settings, Sign out); Tab moved to Account; Escape closed it with focus back on the trigger; Space opened it; a click opened it and a click outside closed it; the hover background is the one of `.tsTopBar-user:hover`.
+- **Limits:** arrow keys do not move between the items (Tab does). Tab out of the last item, or Shift+Tab back past the trigger, leaves the menu open. With the menu open, ⌘K opens the search and leaves the menu open. The button contains `<div>` elements (the shared `Avatar`, the name, the role): browsers show it correctly, but it is not valid HTML.
 
 ---
 
