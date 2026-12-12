@@ -86,6 +86,62 @@ describe('shouldReport — what counts as an error someone must look at', () => 
   })
 })
 
+/**
+ * SYN-096. The stack went to Sentry as one text field, so Sentry grouped
+ * events by type and message: one fault whose message carries an id opened an
+ * issue per id. The event now carries stack frames, which Sentry groups by.
+ */
+describe('buildSentryEnvelope — stack frames (SYN-096)', () => {
+  const frames = (err: unknown) => {
+    const event = JSON.parse(buildSentryEnvelope(err, { where: 'fetch' }, { dsn: DSN }).split('\n')[2])
+    return event.exception.values[0].stacktrace?.frames as { function: string; filename: string; lineno: number; colno: number; in_app: boolean }[] | undefined
+  }
+  const withStack = (stack: string) => Object.assign(new Error('x'), { stack })
+
+  it('happy path: the frames of a V8 stack, oldest call first, as Sentry expects', () => {
+    const got = frames(withStack([
+      'Error: x',
+      '    at loadJob (index.js:120:11)',
+      '    at async handler (index.js:300:5)',
+      '    at dispatch (index.js:40:9)',
+    ].join('\n')))
+    expect(got).toEqual([
+      { function: 'dispatch', filename: 'index.js', lineno: 40, colno: 9, in_app: true },
+      { function: 'handler', filename: 'index.js', lineno: 300, colno: 5, in_app: true },
+      { function: 'loadJob', filename: 'index.js', lineno: 120, colno: 11, in_app: true },
+    ])
+  })
+
+  it('positive variants: an anonymous frame, a constructor, a method and a dependency', () => {
+    const got = frames(withStack([
+      'Error: x',
+      '    at file:///app/src/routes/jobs.ts:10:3',
+      '    at new Parser (/app/node_modules/unpdf/index.js:5:1)',
+      '    at Object.<anonymous> (src/index.ts:7:2)',
+    ].join('\n')))!
+    expect(got.map((f) => f.function)).toEqual(['Object.<anonymous>', 'new Parser', '?'])
+    expect(got[2].filename).toBe('file:///app/src/routes/jobs.ts')
+    expect(got.find((f) => f.function === 'new Parser')!.in_app).toBe(false)
+  })
+
+  it('two errors thrown at the same place with different messages get the same frames', () => {
+    const fail = (id: string) => { try { throw new Error(`candidate ${id} not found`) } catch (e) { return e } }
+    const [a, b] = ['cand_1', 'cand_2'].map((id) => frames(fail(id))!) // one call site for both
+    expect(a.length).toBeGreaterThan(0)
+    expect(b).toEqual(a)
+  })
+
+  it('invalid input: lines that are not frames are skipped (native code, the message, junk)', () => {
+    const got = frames(withStack(['Error: at the start (not a frame:1:2', '    at Array.map (<anonymous>)', '    at native', 'garbage', '    at ok (a.js:1:1)'].join('\n')))
+    expect(got).toEqual([{ function: 'ok', filename: 'a.js', lineno: 1, colno: 1, in_app: true }])
+  })
+
+  it('empty: no frames means no stacktrace — a thrown string, or an Error without a stack', () => {
+    expect(frames('a string')).toBeUndefined()
+    expect(frames(withStack(''))).toBeUndefined()
+  })
+})
+
 describe('buildSentryEnvelope', () => {
   const build = (err: unknown, context: Parameters<typeof buildSentryEnvelope>[1] = { where: 'fetch' }) =>
     buildSentryEnvelope(err, context, { dsn: DSN, environment: 'production', now: new Date('2026-11-29T12:00:00.000Z'), eventId: 'a'.repeat(32) })

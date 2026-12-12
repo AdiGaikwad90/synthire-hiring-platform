@@ -82,6 +82,21 @@ function describe(err: unknown): { name: string; message: string; stack: string 
   return { name: 'NonError', message: text.slice(0, MAX_MESSAGE), stack: '' }
 }
 
+/**
+ * A V8 stack as Sentry stack frames, oldest call first (SYN-096). Sentry groups
+ * events by their frames; with the stack only as text it grouped them by
+ * message, so one fault whose message carries an id opened an issue per id.
+ * Lines that are not a `file:line:col` frame (native code, the message) are skipped.
+ */
+export function stackFrames(stack: string): { function: string; filename: string; lineno: number; colno: number; in_app: boolean }[] {
+  const frames = []
+  for (const line of stack.split('\n')) {
+    const m = /^\s+at (?:async )?(?:(.+?) \()?(\S.*?):(\d+):(\d+)\)?$/.exec(line)
+    if (m) frames.push({ function: m[1] ?? '?', filename: m[2], lineno: Number(m[3]), colno: Number(m[4]), in_app: !m[2].includes('node_modules') })
+  }
+  return frames.reverse()
+}
+
 /** The envelope for one error event: header line, item header line, event — newline separated. */
 export function buildSentryEnvelope(
   err: unknown,
@@ -91,6 +106,7 @@ export function buildSentryEnvelope(
   const now = opts.now ?? new Date()
   const eventId = opts.eventId ?? crypto.randomUUID().replace(/-/g, '')
   const { name, message, stack } = describe(err)
+  const frames = stackFrames(stack)
   const tags: Record<string, string> = { where: context.where }
   if (context.requestId) tags.request_id = context.requestId
   if (context.companyId) tags.company_id = context.companyId
@@ -102,7 +118,7 @@ export function buildSentryEnvelope(
     level: 'error',
     environment: opts.environment ?? 'unknown',
     tags,
-    exception: { values: [{ type: name, value: message }] },
+    exception: { values: [{ type: name, value: message, ...(frames.length ? { stacktrace: { frames } } : {}) }] },
     ...(context.path ? { request: { method: context.method, url: loggablePath(context.path) } } : {}),
     ...(context.userId ? { user: { id: context.userId } } : {}),
     extra: { ...context.extra, stack },
