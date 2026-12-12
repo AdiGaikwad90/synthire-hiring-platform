@@ -31,15 +31,16 @@ describe('POST /api/relay — happy path (SYN-097)', () => {
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     expect(url).toBe(ENDPOINT)
     expect(init.method).toBe('POST')
-    expect(init.body).toBe(body)
+    expect(new TextDecoder().decode(init.body as ArrayBuffer)).toBe(body)
     expect(new Headers(init.headers).get('content-type')).toBe('application/x-sentry-envelope')
   })
 
-  it("positive variant: Sentry's refusal (429) is passed back, so the SDK backs off", async () => {
-    fetchMock.mockResolvedValueOnce(new Response('', { status: 429, headers: { 'Retry-After': '60' } }))
+  it("positive variant: Sentry's refusal (429) is passed back with its limits, so the SDK backs off", async () => {
+    fetchMock.mockResolvedValueOnce(new Response('', { status: 429, headers: { 'Retry-After': '60', 'X-Sentry-Rate-Limits': '60:error:organization' } }))
     const res = await relay(envelope(DSN))
     expect(res.status).toBe(429)
     expect(res.headers.get('retry-after')).toBe('60')
+    expect(res.headers.get('x-sentry-rate-limits')).toBe('60:error:organization')
   })
 })
 
@@ -55,16 +56,23 @@ describe('POST /api/relay — hostile and invalid input (SYN-097)', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('refuses a body that is not an envelope: no header line, a header that is not JSON, no dsn', async () => {
-    for (const body of ['', 'not json\n{}', envelope(undefined), envelope(42), '[]\n{}']) {
+  it('refuses a body whose first line is not a JSON header naming the DSN', async () => {
+    for (const body of ['', 'not json\n{}', envelope(undefined), envelope(42), '[]\n{}', `${JSON.stringify({ dsn: DSN })}X`]) {
       expect((await relay(body)).status, JSON.stringify(body).slice(0, 40)).toBe(400)
     }
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('boundary: refuses an envelope over 1 MB without sending it', async () => {
-    const res = await relay(envelope(DSN, `{"type":"event"}\n${'x'.repeat(1024 * 1024)}\n`))
+  it('boundary: refuses an envelope over 1 MB (bytes, not characters) without sending it', async () => {
+    // 400,000 three-byte characters: 1.2 MB, though only 400,000 characters long.
+    const res = await relay(envelope(DSN, `{"type":"event"}\n${'€'.repeat(400_000)}\n`))
     expect(res.status).toBe(413)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('boundary: refuses a declared Content-Length over 1 MB before reading the body', async () => {
+    const req = new Request('https://app.test/api/relay', { method: 'POST', body: envelope(DSN), headers: { 'Content-Length': String(2 * 1024 * 1024) } })
+    expect((await POST(req)).status).toBe(413)
     expect(fetchMock).not.toHaveBeenCalled()
   })
 })

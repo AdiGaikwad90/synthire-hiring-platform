@@ -17,17 +17,23 @@ export async function POST(request: Request) {
   const own = parseSentryDsn(process.env.NEXT_PUBLIC_SENTRY_DSN)
   if (!own) return new Response(null, { status: 404 })
 
-  const body = await request.text()
-  if (body.length > MAX_BYTES) return new Response(null, { status: 413 })
+  if (Number(request.headers.get('content-length')) > MAX_BYTES) return new Response(null, { status: 413 })
+  const body = await request.arrayBuffer()
+  if (body.byteLength > MAX_BYTES) return new Response(null, { status: 413 })
   let header: unknown
-  try { header = JSON.parse(body.slice(0, body.indexOf('\n'))) } catch { header = null }
+  try { header = JSON.parse(new TextDecoder().decode(body).split('\n', 1)[0]) } catch { header = null }
   const dsn = parseSentryDsn((header as { dsn?: unknown } | null)?.dsn)
   if (!dsn || dsn.endpoint !== own.endpoint || dsn.publicKey !== own.publicKey) return new Response(null, { status: 400 })
 
   try {
     const res = await fetch(own.endpoint, { method: 'POST', headers: { 'Content-Type': 'application/x-sentry-envelope' }, body })
-    const retryAfter = res.headers.get('retry-after')
-    return new Response(null, { status: res.status, headers: retryAfter ? { 'Retry-After': retryAfter } : {} })
+    // The SDK backs off on these two; without them it keeps sending into a refusal.
+    const headers = new Headers()
+    for (const name of ['Retry-After', 'X-Sentry-Rate-Limits']) {
+      const value = res.headers.get(name)
+      if (value) headers.set(name, value)
+    }
+    return new Response(null, { status: res.status, headers })
   } catch {
     return new Response(null, { status: 502 })
   }

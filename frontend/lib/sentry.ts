@@ -7,7 +7,7 @@
  */
 
 /** `https://<key>@<host>/<path>/<project>` → where envelopes go. Null for anything else: reporting is then off. */
-export function parseSentryDsn(dsn: unknown): { origin: string; endpoint: string; publicKey: string } | null {
+export function parseSentryDsn(dsn: unknown): { endpoint: string; publicKey: string } | null {
   if (typeof dsn !== 'string' || !dsn.trim()) return null
   let url: URL
   try { url = new URL(dsn.trim()) } catch { return null }
@@ -15,7 +15,7 @@ export function parseSentryDsn(dsn: unknown): { origin: string; endpoint: string
   const projectId = parts.pop()
   if (url.protocol !== 'https:' || !url.username || !projectId) return null
   const prefix = parts.length ? `/${parts.join('/')}` : ''
-  return { origin: url.origin, endpoint: `${url.origin}${prefix}/api/${projectId}/envelope/`, publicKey: url.username }
+  return { endpoint: `${url.origin}${prefix}/api/${projectId}/envelope/`, publicKey: url.username }
 }
 
 /**

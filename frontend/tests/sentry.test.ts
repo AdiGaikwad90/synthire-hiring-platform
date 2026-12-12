@@ -13,7 +13,6 @@ const DSN = 'https://abc123@o42.ingest.us.sentry.io/4512554728357888'
 describe('parseSentryDsn — happy path', () => {
   it('finds the ingest origin, the envelope endpoint and the public key', () => {
     expect(parseSentryDsn(DSN)).toEqual({
-      origin: 'https://o42.ingest.us.sentry.io',
       endpoint: 'https://o42.ingest.us.sentry.io/api/4512554728357888/envelope/',
       publicKey: 'abc123',
     })
