@@ -1713,9 +1713,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Observability",
    "type": "Gap",
-   "status": "open",
+   "status": "done",
    "found": "2026-12-06",
-   "updated": "2026-12-06",
+   "updated": "2026-12-12",
    "pr": "",
    "problem": "`buildSentryEnvelope()` sends the stack as text, not frames, so Sentry groups by type and message and shows no code for a frame.",
    "where": "`backend/src/services/observability/report.ts`",
@@ -1756,6 +1756,10 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-12T13:49:35.000Z",
+   "text": "SYN-096 done: backend errors reach Sentry with stack frames, so Sentry groups them by where they were thrown."
+  },
   {
    "at": "2026-12-12T13:44:25.000Z",
    "text": "/health shows D1 latency and today's AI usage"
