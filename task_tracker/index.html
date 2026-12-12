@@ -1153,9 +1153,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Security",
    "type": "Hardening",
-   "status": "open",
+   "status": "done",
    "found": "2026-10-25",
-   "updated": "2026-10-25",
+   "updated": "2026-12-12",
    "problem": "Login is limited per email, but signup only falls under the global 300-requests-per-minute per-IP limit. Each signup creates a company, a user and email preferences, so a script can create accounts in bulk.",
    "where": "`backend/src/routes/auth.ts:50-115`, `[[ratelimits]]` in `backend/wrangler.toml`.",
    "done_when": "signup has its own tight per-IP limit through a second `[[ratelimits]]` binding (not a KV counter).",
@@ -1737,9 +1737,33 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "where": "`frontend/lib/report-browser.ts`, `frontend/lib/security-headers.ts`",
    "done_when": "The browser sends its events to a tunnel on the app's own origin that forwards only envelopes for project synthire-frontend, and an ad blocker does not stop them.",
    "source": "A known limit of SYN-095, logged as its follow-up"
+  },
+  {
+   "id": "SYN-098",
+   "num": 98,
+   "title": "Auth calls through the app share one rate-limit bucket, so one caller can block sign-in or sign-up",
+   "priority": "P2",
+   "area": "Security",
+   "type": "Availability",
+   "status": "open",
+   "found": "2026-12-12",
+   "updated": "2026-12-12",
+   "pr": "",
+   "problem": "The app's auth forwarder calls the API from Cloudflare's address and passes no client IP, so all sign-ins, sign-ups and refreshes through the app share one rate-limit bucket per colo; one caller can use it up and block everyone there.",
+   "where": "`frontend/app/api/auth/[...path]/route.ts`, `backend/src/middleware/rate-limit.ts`",
+   "done_when": "The forwarder sends the client's IP with a secret shared with the API, the API keys its limits on that IP, and one caller's requests no longer limit anyone else.",
+   "source": "The claims audit of SYN-050"
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-12T13:22:31.000Z",
+   "text": "SYN-098 found: auth calls through the app share one rate-limit bucket per colo, so one caller can block sign-in or sign-up there."
+  },
+  {
+   "at": "2026-12-12T13:18:35.000Z",
+   "text": "Sign-up: 10 attempts a minute per IP."
+  },
   {
    "at": "2026-12-12T13:13:36.000Z",
    "text": "Sign-in and the other account pages: the form fits a phone."
