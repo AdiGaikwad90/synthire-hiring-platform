@@ -1377,9 +1377,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Jobs",
    "type": "Bug",
-   "status": "open",
+   "status": "done",
    "found": "2026-11-15",
-   "updated": "2026-11-15",
+   "updated": "2026-12-12",
    "problem": "On a job's own page the Candidates tab never shows its count badge. The page reads `candidate_count` from `GET /api/jobs/:id`, which does not return it; only the jobs list does.",
    "where": "`backend/src/db/queries/jobs.ts`, `frontend/components/(recruiter)/Jobs.tsx:245`",
    "done_when": "The job page shows the same candidate count as the jobs list, and it updates after an upload.",
@@ -1740,6 +1740,10 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-12T12:47:22.000Z",
+   "text": "SYN-069 done: the job page shows its candidate count, the same as the job list."
+  },
   {
    "at": "2026-12-12T12:43:04.000Z",
    "text": "SYN-063 done: the parsed resume no longer shows the AI's verdict as the candidate's summary."
