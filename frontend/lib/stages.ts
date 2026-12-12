@@ -44,18 +44,30 @@ export function stageTone(stage: string | null | undefined): 'success' | 'danger
 }
 
 /**
- * What a candidate's latest update was, as a phrase for an activity feed:
- * "<name> <action> <job>". A processed candidate is only updated by a stage
- * change, so past New the latest update is the move to that stage; a candidate
- * in New has not moved anywhere. `type` picks the row's icon and tone (SYN-013).
+ * An audit-log row (SYN-056) as a phrase for the activity feed:
+ * "<who> <action> <job>". `who` is the actor; a row from before the log
+ * recorded actors names the candidate instead, as the feed did before. A
+ * deleted candidate is not named. `type` picks the row's icon and tone.
  */
-export function stageEvent(stage: string | null | undefined, hasJob = true): { action: string; type: 'screen' | 'move' | 'offer' | 'reject' } {
+export function activityEvent(a: {
+  action: string | null | undefined; actorName: string | null; candidateName: string | null; jobTitle: string | null; toStage: string | null | undefined
+}): { who: string; action: string; type: 'screen' | 'interview' | 'move' | 'offer' | 'reject' | 'neutral' } {
   // No job to name after it (SYN-092): no dangling "in" / "for".
-  const to = (word: string) => (hasJob ? ` ${word}` : '')
-  if (!isStage(stage)) return { action: `was updated${to('in')}`, type: 'move' }
-  if (stage === 'new') return { action: `is a new candidate${to('for')}`, type: 'screen' }
-  return {
-    action: `moved to ${STAGE_LABELS[stage]}${to('in')}`,
-    type: stage === 'hired' ? 'offer' : stage === 'rejected' ? 'reject' : 'move',
+  const job = (word: string) => (a.jobTitle ? ` ${word}` : '')
+  const moveType = a.toStage === 'hired' ? 'offer' : a.toStage === 'rejected' ? 'reject' : 'move'
+  const label = isStage(a.toStage) ? STAGE_LABELS[a.toStage] : null
+  if (!a.actorName && (a.action === 'candidate_added' || (a.action === 'stage_changed' && label))) {
+    const who = a.candidateName ?? 'A deleted candidate'
+    return a.action === 'candidate_added'
+      ? { who, action: `is a new candidate${job('for')}`, type: 'screen' }
+      : { who, action: `moved to ${label}${job('in')}`, type: moveType }
   }
+  const who = a.actorName ?? 'Someone'
+  const cand = a.candidateName ?? 'a deleted candidate'
+  if (a.action === 'candidate_added') return { who, action: `added ${cand}${job('to')}`, type: 'screen' }
+  if (a.action === 'stage_changed' && label) return { who, action: `moved ${cand} to ${label}${job('in')}`, type: moveType }
+  if (a.action === 'interview_scheduled') return { who, action: `scheduled an interview with ${cand}${job('for')}`, type: 'interview' }
+  if (a.action === 'feedback_submitted') return { who, action: `sent feedback on ${cand}${job('for')}`, type: 'interview' }
+  if (a.action === 'candidate_deleted') return { who, action: `deleted a candidate${job('from')}`, type: 'neutral' }
+  return { who, action: `updated ${cand}${job('in')}`, type: 'move' }
 }

@@ -231,6 +231,7 @@ async function snapshot() {
     interviews: await rows('SELECT id, candidate_id, status, meeting_notes FROM interviews WHERE company_id = ? ORDER BY id'),
     rounds: await rows('SELECT id, name, duration_minutes FROM interview_types WHERE company_id = ? ORDER BY id'),
     invitations: await rows('SELECT id, email, token_hash, revoked_at, accepted_at FROM invitations WHERE company_id = ? ORDER BY id'),
+    audit: await rows('SELECT id, action, candidate_id FROM audit_log WHERE company_id = ? ORDER BY id'),
     files: [...await keys(`resumes/${w.co}/`), ...await keys(`jd-pending/${w.co}/`), ...await keys(`jd/${w.co}/`)],
     jdParses: (await env.KV_CACHE.list({ prefix: 'jdparse:' })).keys.map((k) => k.name),
   })

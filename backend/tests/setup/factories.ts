@@ -216,3 +216,17 @@ export async function setNeuronsUsedToday(db: D1Database, companyId: string, neu
     await db.prepare('INSERT INTO ai_usage (day, company_id, neurons) VALUES (?, ?, ?)').bind(day, companyId, neurons).run()
   }
 }
+
+/** One `audit_log` row (SYN-056), for a feed test that needs rows the routes would not write. */
+export async function insertAuditEntry(
+  db: D1Database,
+  e: { companyId: string; action: string; actorId?: string; candidateId?: string; jobId?: string; fromStage?: string; toStage?: string; createdAt?: string },
+): Promise<string> {
+  const id = testId('audit')
+  await db.prepare(
+    `INSERT INTO audit_log (id, company_id, actor_id, action, candidate_id, job_id, from_stage, to_stage, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).bind(id, e.companyId, e.actorId ?? null, e.action, e.candidateId ?? null, e.jobId ?? null, e.fromStage ?? null, e.toStage ?? null,
+    e.createdAt ?? new Date().toISOString()).run()
+  return id
+}

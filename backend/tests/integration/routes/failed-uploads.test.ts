@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { SELF, env } from 'cloudflare:test'
 import { createJob } from '../../../src/db/queries/jobs'
 import { FAILED_UPLOADS_MAX } from '../../../src/db/queries/candidates'
-import { seedCompanyAndRecruiter, makeJobData, insertCandidate, insertInterview, seedUser, signTestToken, authHeader } from '../../setup/factories'
+import { seedCompanyAndRecruiter, makeJobData, insertCandidate, insertInterview, seedUser, signTestToken, authHeader, insertAuditEntry } from '../../setup/factories'
 
 /**
  * SYN-008 — a resume that failed processing is a failed upload, not a candidate.
@@ -184,6 +184,9 @@ describe('candidate counts — failed uploads are not counted', () => {
   })
 
   it('activity feed: only candidates with a real name appear', async () => {
+    // Every upload is recorded as added (SYN-056); the feed shows the processed one only.
+    const ids = (await env.DB.prepare('SELECT id FROM candidates WHERE company_id = ?').bind(companyId).all<{ id: string }>()).results
+    for (const { id } of ids) await insertAuditEntry(env.DB, { companyId, actorId: recruiterId, candidateId: id, jobId, action: 'candidate_added' })
     const activity = await data<{ candidateName: string }[]>('/api/analytics/activity')
     expect(activity.map((a) => a.candidateName)).toEqual(['Dana Cho'])
   })

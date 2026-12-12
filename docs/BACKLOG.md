@@ -117,7 +117,7 @@ artifact page, which is no longer updated.
 | SYN-053 | P3 | Done | Auth | Terms and Privacy links go nowhere |
 | SYN-054 | P3 | Done | Auth | Google and LinkedIn sign-in only say "coming soon" |
 | SYN-055 | P3 | Done | Interviews | Recruiters get the interviewer's interview screen |
-| SYN-056 | P3 | Open | Data | No audit log |
+| SYN-056 | P3 | Done | Data | No audit log |
 | SYN-057 | P3 | Done | Ops | /health doesn't report AI budget or database latency |
 | SYN-061 | P3 | Done | Interviews | Interview room offers no download for Word resumes |
 | SYN-062 | P3 | Done | UX | Dates rendered on the server use UTC, causing a hydration error near midnight |
@@ -982,12 +982,16 @@ artifact page, which is no longer updated.
 
 
 ### SYN-056 · No audit log
-**P3** · Data · Gap · Status: **Open** · Found 2026-10-25
+**P3** · Data · Gap · Status: **Done** · Found 2026-10-25
 
 - **Problem:** Nothing records who changed a stage, deleted a candidate or scheduled an interview, so the activity feed can only show each candidate's last update (SYN-013).
 - **Where:** no table exists; D1 migrations `0001`–`0009`.
 - **Done when:** key actions are written to an audit table with actor and time, and the dashboard activity feed reads from it.
 - **Source:** production-readiness D4, D7.
+- **Fix (2026-12-12):** New table `audit_log` (migration `0019`) records one row per action on a candidate, with the actor and the time: a resume added (`POST /api/candidates/upload`), a stage changed (`PATCH /api/candidates/:id`, and the move an interview makes), an interview scheduled, feedback sent, a candidate deleted. `auditCandidate()` (`db/queries/audit.ts`) writes the row in the same D1 batch as the stage change, the delete and the interview's move; after an upload, an interview or feedback (already saved), a failed audit write is reported, not returned. `GET /api/analytics/activity` now reads the newest 20 rows of the company and joins the actor, candidate and job names at read time, so a deleted candidate is not named. The dashboard's Recent activity says who did what ("Priya Shah moved Dana Cho to Shortlisted in Platform Engineer"), worded by the new `activityEvent()` in `lib/stages.ts`, which replaces `stageEvent()`. The migration fills the log from the candidates already processed (added at `created_at`, and past New moved at `updated_at`, with no actor), so the feed does not start empty; those rows read as before ("Dana Cho moved to Shortlisted in …").
+- **Tested:** 18 new integration tests in `tests/integration/routes/audit-log.test.ts` (17 failed before the change; the interviewer-403 test passed before): each action writes its row with actor, candidate, job and stages; a move to the current stage, a refused request, another company's candidate and an interview for a candidate already past Scheduled write no move row; the feed is newest first, at most 20, empty for a new company, shows no other company's rows or names, hides an added resume until it is processed, and names no deleted candidate; the migration's backfill, run twice, writes each row once. `role-scoping.test.ts` also compares `audit_log` before and after each refused request. Two older feed tests now seed audit rows (new factory `insertAuditEntry()`). 7 `activityEvent` tests replace the 6 `stageEvent` tests. Backend: lint, typecheck, 953 tests and coverage pass. Frontend: lint, typecheck and 697 tests pass. Live, local app in Chrome with this branch's API and migration `0019` on the local D1 (282 "added" and 197 "moved" rows backfilled): the dashboard feed showed the backfilled rows in the old wording; "Shortlist" on a candidate's page added "Test User moved Tomas Varga to Shortlisted in Platform Engineer (Playwright verification) · Just now" at the top.
+- **Limits:** No screen lists the whole log, filters it, or shows one candidate's history (the candidate page's Activity tab is unchanged). Not recorded: jobs created, edited or deleted, interviews rescheduled or cancelled, emails, sign-ins, team changes. Rows are kept for ever; only the company's own deletion removes them. Backfilled rows have no actor, and a backfilled "moved" row is dated at the candidate's last update. Scheduling, feedback and deletion were checked by the integration tests, not in the browser.
+
 
 ### SYN-057 · /health doesn't report AI budget or database latency
 **P3** · Ops · Gap · Status: **Done** · Found 2026-10-25

@@ -1,7 +1,8 @@
-import type { D1Database } from '@cloudflare/workers-types'
+import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types'
 import { nanoid } from 'nanoid'
 import type { CandidateRow } from '../../types/db'
 import { AppError, CANDIDATE_STAGES } from '../../types/api'
+import { auditCandidate } from './audit'
 import type { ParsedResume } from '../../services/ai/prompts/parse-resume'
 import type { ScoringResult } from '../../services/scoring/pipeline'
 import type { ScoreAttribution } from '../../services/scoring/attribution'
@@ -483,16 +484,16 @@ export async function updateCandidateStatus(
   db: D1Database,
   id: string,
   companyId: string,
-  status: string
+  status: string,
+  actorId: string,
 ): Promise<ReturnType<typeof toCandidate> | null> {
   const now = new Date().toISOString()
 
-  await db
-    .prepare(
-      `UPDATE candidates SET status = ?, updated_at = ? WHERE id = ? AND company_id = ?`
-    )
-    .bind(status, now, id, companyId)
-    .run()
+  // The move and its audit row (SYN-056) in one transaction.
+  await db.batch([
+    auditCandidate(db, 'stage_changed', { companyId, actorId, candidateId: id }, { to: status, from: CANDIDATE_STAGES.filter((s) => s !== status) }),
+    db.prepare(`UPDATE candidates SET status = ?, updated_at = ? WHERE id = ? AND company_id = ?`).bind(status, now, id, companyId),
+  ])
 
   return getCandidate(db, id, companyId)
 }
@@ -504,22 +505,27 @@ export async function updateCandidateStatus(
  * is left exactly as they are, `updated_at` included (it is read as "when the
  * candidate last moved", SYN-013). One UPDATE, so a recruiter moving the card
  * at the same moment cannot be overwritten by a stage read a moment earlier.
+ * Returns the statements, with the move's audit row, for the caller's batch.
  */
-export async function advanceCandidateStage(
+export function advanceCandidateStage(
   db: D1Database,
   id: string,
   companyId: string,
-  to: 'scheduled' | 'feedback'
-): Promise<void> {
+  to: 'scheduled' | 'feedback',
+  actorId: string,
+): D1PreparedStatement[] {
   // CANDIDATE_STAGES is in pipeline order: everything before `to` is behind it.
   const behind = CANDIDATE_STAGES.slice(0, CANDIDATE_STAGES.indexOf(to))
-  await db
-    .prepare(
-      `UPDATE candidates SET status = ?, updated_at = ?
-        WHERE id = ? AND company_id = ? AND status IN (${behind.map(() => '?').join(', ')})`
-    )
-    .bind(to, new Date().toISOString(), id, companyId, ...behind)
-    .run()
+  // The audit row (SYN-056) first: it reads the stage the UPDATE changes.
+  return [
+    auditCandidate(db, 'stage_changed', { companyId, actorId, candidateId: id }, { to, from: behind }),
+    db
+      .prepare(
+        `UPDATE candidates SET status = ?, updated_at = ?
+          WHERE id = ? AND company_id = ? AND status IN (${behind.map(() => '?').join(', ')})`
+      )
+      .bind(to, new Date().toISOString(), id, companyId, ...behind),
+  ]
 }
 
 // ── Delete candidate ──────────────────────────────────────────────────────────
@@ -527,7 +533,8 @@ export async function advanceCandidateStage(
 export async function deleteCandidate(
   db: D1Database,
   id: string,
-  companyId: string
+  companyId: string,
+  actorId: string,
 ): Promise<{ resumeUrl: string | null } | null> {
   const row = await db
     .prepare('SELECT resume_url FROM candidates WHERE id = ? AND company_id = ? LIMIT 1')
@@ -548,6 +555,8 @@ export async function deleteCandidate(
                 IN (SELECT id FROM interviews WHERE candidate_id = ? AND company_id = ?)`,
       )
       .bind(id, companyId),
+    // Before the DELETE: the row copies the candidate's job (SYN-056).
+    auditCandidate(db, 'candidate_deleted', { companyId, actorId, candidateId: id }),
     db.prepare('DELETE FROM candidates WHERE id = ? AND company_id = ?').bind(id, companyId),
   ])
 

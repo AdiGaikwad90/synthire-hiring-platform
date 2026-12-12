@@ -12,7 +12,7 @@ import { formatDateLong, formatDateTime, formatRelative, formatTime, joinPresent
 import { useNow } from "@/hooks/useNow";
 import { useAuth } from "@/context/AuthContext";
 import { STRONG_SCORE, strongUnreviewedInsight, avgDaysToHire, stageBreakdown, monthLabel, type StageRow } from "@/lib/insights";
-import { stageEvent, stageLabel } from "@/lib/stages";
+import { activityEvent, stageLabel } from "@/lib/stages";
 import { interviewStatusLabel } from "@/lib/job-labels";
 
 // Dashboard screen
@@ -104,10 +104,10 @@ function Dashboard() {
               <div className="h3">Recent activity</div>
             </div>
             <div className="tsTimeline">
-              {/* Each row is a candidate's latest update; stageEvent() says what that update was (SYN-013). */}
+              {/* Each row is one action from the audit log; activityEvent() words it (SYN-056). */}
               {(activityData ?? []).map(a => {
-                const event = stageEvent(a.status, !!a.jobTitle);
-                return <ActivityRow key={a.candidateId} a={{ who: candidateDisplay({ name: a.candidateName }).name, action: event.action, target: a.jobTitle, time: a.updatedAt, type: event.type }}/>;
+                const event = activityEvent({ ...a, candidateName: a.candidateName === null ? null : candidateDisplay({ name: a.candidateName }).name });
+                return <ActivityRow key={a.id} a={{ ...event, target: a.jobTitle, time: a.createdAt }}/>;
               })}
               {activityData && activityData.length === 0 && (
                 <div className="small" style={{ color: "var(--muted)", padding: "8px 24px 20px" }}>No activity yet.</div>

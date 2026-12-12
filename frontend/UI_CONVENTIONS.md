@@ -89,7 +89,7 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
     ├── types.ts              # domain types
     ├── utils.ts              # cn(), initials(), the date formatters (formatDate … formatRelative), monthName(), humanize(), plural(), joinPresent(), uniqueTexts(), localDayRange(), localDaysRange()
     ├── scoring.ts            # skill-verdict + score-breakdown view models (pure, tested); parseAiAnalysis() reads the stored AI analysis; questionFocusLabel() names the gaps generated questions target
-    ├── stages.ts             # the candidate stages, their names, filter options and badge tone (pure, tested)
+    ├── stages.ts             # the candidate stages, their names, filter options and badge tone, and the activity feed's wording (pure, tested)
     ├── candidate-display.ts  # a candidate row's state, display name and score — null until scored (pure, tested)
     ├── invitation.ts         # the schedule form's default message to the candidate + its length limit (pure, tested)
     ├── job-labels.ts         # names and option lists of a job's and an interview's stored values; normalizers for a parsed JD (pure, tested)

@@ -20,6 +20,7 @@ import {
   getFeedback,
 } from '../db/queries/interviews'
 import { advanceCandidateStage, getCandidate, requireProcessed } from '../db/queries/candidates'
+import { auditCandidate } from '../db/queries/audit'
 import { getJob } from '../db/queries/jobs'
 import { findUserById, findUserByEmailInCompany } from '../db/queries/users'
 import { queueEmail } from '../db/queries/email'
@@ -49,17 +50,22 @@ const router = new Hono<{ Bindings: Env }>()
  * is reported, not returned — a 500 would invite a second interview with its
  * emails, or a second try at feedback that is already saved. The report names
  * the candidate, so the stage that was left behind can be found and set.
+ * The same batch writes the audit rows (SYN-056): the event, and the move if any.
  */
 async function followInPipeline(
   c: Context<{ Bindings: Env }>,
   candidateId: string,
   companyId: string,
   to: 'scheduled' | 'feedback',
+  event: 'interview_scheduled' | 'feedback_submitted',
 ): Promise<void> {
+  const db = c.env.DB
+  const ids = { companyId, actorId: c.get('user').sub, candidateId }
   try {
-    await advanceCandidateStage(c.env.DB, candidateId, companyId, to)
+    // The event's audit row (SYN-056), then the move with its own row.
+    await db.batch([auditCandidate(db, event, ids), ...advanceCandidateStage(db, candidateId, companyId, to, ids.actorId)])
   } catch (err) {
-    reportError(c.env, c.executionCtx, err, { where: 'fetch', method: 'POST', path: c.req.path, companyId, extra: { doing: `moving the candidate to "${to}"`, candidateId } })
+    reportError(c.env, c.executionCtx, err, { where: 'fetch', method: 'POST', path: c.req.path, companyId, extra: { doing: `recording "${event}" and moving the candidate to "${to}"`, candidateId } })
   }
 }
 
@@ -204,7 +210,7 @@ router.post('/', recruiterOnly, zv('json', createInterviewSchema), async (c) => 
     company_id: user.company_id,
   })
 
-  await followInPipeline(c, body.candidate_id, user.company_id, 'scheduled')
+  await followInPipeline(c, body.candidate_id, user.company_id, 'scheduled', 'interview_scheduled')
 
   // Fire-and-forget email queuing — wrapped in waitUntil so the Worker isn't killed after response
   c.executionCtx.waitUntil((async () => {
@@ -386,7 +392,7 @@ router.post('/:id/feedback', zv('json', submitFeedbackSchema), async (c) => {
     ...body,
   })
 
-  await followInPipeline(c, interview.candidate_id, user.company_id, 'feedback')
+  await followInPipeline(c, interview.candidate_id, user.company_id, 'feedback', 'feedback_submitted')
 
   return c.json(apiResponse(feedback), 201)
 })

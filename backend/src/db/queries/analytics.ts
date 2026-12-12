@@ -1,5 +1,6 @@
 import type { D1Database } from '@cloudflare/workers-types'
 import { NOT_A_FAILED_UPLOAD } from './candidates'
+import type { AuditAction } from './audit'
 
 // Funnel: candidate counts per status for a company
 export async function getFunnelData(
@@ -110,35 +111,42 @@ export async function getAnalyticsSummary(
 // Recent activity: last 20 candidate stage changes (most recent first).
 // Processed candidates only — until then the name column holds a placeholder.
 // The job's title comes from a job of the same company only, else null (SYN-092).
-export async function getRecentActivity(
-  db: D1Database,
-  companyId: string
-): Promise<
-  {
-    candidateId: string
-    candidateName: string
-    status: string
-    jobTitle: string | null
-    updatedAt: string
-  }[]
-> {
+/** One row of the dashboard's activity feed: an `audit_log` row with its names (SYN-056). */
+export interface ActivityItem {
+  id: string
+  action: AuditAction
+  /** Null for a row written before the log recorded actors. */
+  actorName: string | null
+  candidateId: string | null
+  /** Null once the candidate is deleted: the name is not kept. */
+  candidateName: string | null
+  jobTitle: string | null
+  fromStage: string | null
+  toStage: string | null
+  createdAt: string
+}
+
+/**
+ * The newest 20 actions of a company. Names are joined at read time, each from
+ * a row of the same company (SYN-092). A resume being added shows only once it
+ * is processed: before that the candidate has no name, and a failed upload
+ * never gets one.
+ */
+export async function getRecentActivity(db: D1Database, companyId: string): Promise<ActivityItem[]> {
   const result = await db
     .prepare(
-      `SELECT c.id as candidateId, c.name as candidateName, c.status, j.title as jobTitle, c.updated_at as updatedAt
-       FROM candidates c
-       LEFT JOIN jobs j ON j.id = c.job_id AND j.company_id = c.company_id
-       WHERE c.company_id=? AND c.processing_status = 'complete'
-       ORDER BY c.updated_at DESC
-       LIMIT 20`
+      `SELECT a.id, a.action, u.name AS actorName, a.candidate_id AS candidateId, c.name AS candidateName,
+              j.title AS jobTitle, a.from_stage AS fromStage, a.to_stage AS toStage, a.created_at AS createdAt
+         FROM audit_log a
+         LEFT JOIN users u ON u.id = a.actor_id AND u.company_id = a.company_id
+         LEFT JOIN candidates c ON c.id = a.candidate_id AND c.company_id = a.company_id
+         LEFT JOIN jobs j ON j.id = a.job_id AND j.company_id = a.company_id
+        WHERE a.company_id = ? AND (a.action <> 'candidate_added' OR c.processing_status = 'complete')
+        ORDER BY a.created_at DESC, a.rowid DESC
+        LIMIT 20`
     )
     .bind(companyId)
-    .all<{
-      candidateId: string
-      candidateName: string
-      status: string
-      jobTitle: string | null
-      updatedAt: string
-    }>()
+    .all<ActivityItem>()
 
   return result.results
 }

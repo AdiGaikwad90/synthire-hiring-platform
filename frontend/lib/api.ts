@@ -125,8 +125,12 @@ export interface AnalyticsSummary {
   avg_score: number; avg_time_to_hire_days: number; active_jobs: number
 }
 
+/** One action from the audit log (SYN-056). Null names: no actor recorded, a deleted candidate, a job not found. */
 export interface ActivityItem {
-  candidateId: string; candidateName: string; status: string; jobTitle: string | null; updatedAt: string
+  id: string
+  action: 'candidate_added' | 'stage_changed' | 'interview_scheduled' | 'feedback_submitted' | 'candidate_deleted'
+  actorName: string | null; candidateId: string | null; candidateName: string | null; jobTitle: string | null
+  fromStage: string | null; toStage: string | null; createdAt: string
 }
 
 /** The company's AI usage today against its own daily allowance (SYN-046). */

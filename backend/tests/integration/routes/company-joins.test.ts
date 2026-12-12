@@ -3,7 +3,7 @@ import { SELF, env } from 'cloudflare:test'
 import { createJob } from '../../../src/db/queries/jobs'
 import { hashToken } from '../../../src/middleware/auth'
 import {
-  seedCompanyAndRecruiter, makeJobData, insertCandidate, insertInterview, insertInvitation, signTestToken, authHeader,
+  seedCompanyAndRecruiter, makeJobData, insertCandidate, insertInterview, insertInvitation, signTestToken, authHeader, insertAuditEntry,
 } from '../../setup/factories'
 
 /**
@@ -51,6 +51,9 @@ describe('GET /api/analytics/activity — the job title', () => {
     const own = await insertCandidate(env.DB, a.companyId, a.jobId, 'A Person')
     const odd = await insertCandidate(env.DB, a.companyId, a.jobId, 'A Odd Person')
     await env.DB.prepare('UPDATE candidates SET job_id = ? WHERE id = ?').bind(b.jobId, odd).run()
+    // The feed reads the audit log (SYN-056): one row per candidate, with its job.
+    await insertAuditEntry(env.DB, { companyId: a.companyId, candidateId: own, jobId: a.jobId, action: 'candidate_added' })
+    await insertAuditEntry(env.DB, { companyId: a.companyId, candidateId: odd, jobId: b.jobId, action: 'candidate_added' })
 
     const rows = await get<{ candidateId: string; jobTitle: string | null }[]>('/api/analytics/activity')
 

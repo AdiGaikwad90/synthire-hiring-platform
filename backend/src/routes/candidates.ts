@@ -27,6 +27,7 @@ import {
 import { isGuardrailEnabled } from '../utils/env'
 import { listSkillMatches } from '../db/queries/skill-matches'
 import { getJob } from '../db/queries/jobs'
+import { auditCandidate } from '../db/queries/audit'
 import { authMiddleware } from '../middleware/auth'
 import { recruiterOnly, requireInterviewAccess } from '../middleware/authorize'
 import { hasAssignedInterview } from '../db/queries/interviews'
@@ -114,6 +115,10 @@ router.post('/upload', recruiterOnly, async (c) => {
       429,
     )
   }
+
+  // Who added the candidate (SYN-056). The upload goes on if this fails: it is reported.
+  await auditCandidate(c.env.DB, 'candidate_added', { companyId, actorId: payload.sub, candidateId: candidate.id }).run().catch((err) =>
+    reportError(c.env, c.executionCtx, err, { where: 'fetch', method: 'POST', path: '/api/candidates/upload', companyId, extra: { doing: 'recording an audit row', candidateId: candidate.id } }))
 
   const env = c.env
   const candidateId = candidate.id
@@ -206,7 +211,7 @@ router.patch('/:id', recruiterOnly, zValidator('json', updateCandidateSchema), a
   // activity feed and by time-to-hire (SYN-013).
   if (current.status === status) return c.json(apiResponse(current))
 
-  const candidate = await updateCandidateStatus(c.env.DB, id, payload.company_id, status)
+  const candidate = await updateCandidateStatus(c.env.DB, id, payload.company_id, status, payload.sub)
   if (!candidate) {
     return c.json({ success: false, error: 'Candidate not found' }, 404)
   }
@@ -340,7 +345,7 @@ router.delete('/:id', recruiterOnly, async (c) => {
   const payload = c.get('user')
   const id = c.req.param('id')
 
-  const result = await deleteCandidate(c.env.DB, id, payload.company_id)
+  const result = await deleteCandidate(c.env.DB, id, payload.company_id, payload.sub)
   if (!result) {
     return c.json({ success: false, error: 'Candidate not found' }, 404)
   }

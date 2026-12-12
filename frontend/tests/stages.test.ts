@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { STAGES, STAGE_LABELS, STAGE_FILTER_OPTIONS, stageLabel, stageTone, stageEvent } from '@/lib/stages'
+import { STAGES, STAGE_LABELS, STAGE_FILTER_OPTIONS, stageLabel, stageTone, activityEvent } from '@/lib/stages'
 
 /**
  * SYN-006. The Candidates page had its own list of stages for the filter —
@@ -71,41 +71,57 @@ describe('stageTone', () => {
 })
 
 /**
- * SYN-013 — the dashboard's activity feed said "<name> moved to <status>" for
- * every row, including candidates that were only ever in New ("moved to new").
+ * SYN-056 — the dashboard's activity feed reads the audit log: one row per
+ * action, with who did it. Before, it showed each candidate's latest update
+ * with no actor (SYN-013), and the wording guessed the action from the stage.
  */
-describe('stageEvent', () => {
-  it('happy path: a candidate past New moved to that stage, named as every other screen names it', () => {
-    expect(stageEvent('shortlisted')).toEqual({ action: 'moved to Shortlisted in', type: 'move' })
-    expect(stageEvent('inprogress')).toEqual({ action: 'moved to In Progress in', type: 'move' })
+describe('activityEvent', () => {
+  const row = (over: Partial<Parameters<typeof activityEvent>[0]> = {}) =>
+    ({ action: 'stage_changed', actorName: 'Priya Shah', candidateName: 'Dana Cho', jobTitle: 'Platform Engineer', toStage: 'shortlisted', ...over })
+
+  it('happy path: the actor moved the candidate to the stage, named as every other screen names it', () => {
+    expect(activityEvent(row())).toEqual({ who: 'Priya Shah', action: 'moved Dana Cho to Shortlisted in', type: 'move' })
+    expect(activityEvent(row({ toStage: 'inprogress' })).action).toBe('moved Dana Cho to In Progress in')
   })
 
-  it('positive variants: every stage past New reads "moved to <its label>"', () => {
-    for (const stage of STAGES.filter((s) => s !== 'new')) {
-      expect(stageEvent(stage).action, stage).toBe(`moved to ${STAGE_LABELS[stage]} in`)
+  it('positive variants: each recorded action has its own phrase and icon', () => {
+    expect(activityEvent(row({ action: 'candidate_added', toStage: null }))).toEqual({ who: 'Priya Shah', action: 'added Dana Cho to', type: 'screen' })
+    expect(activityEvent(row({ action: 'interview_scheduled', toStage: null }))).toEqual({ who: 'Priya Shah', action: 'scheduled an interview with Dana Cho for', type: 'interview' })
+    expect(activityEvent(row({ action: 'feedback_submitted', toStage: null }))).toEqual({ who: 'Priya Shah', action: 'sent feedback on Dana Cho for', type: 'interview' })
+    expect(activityEvent(row({ action: 'candidate_deleted', candidateName: null, toStage: null }))).toEqual({ who: 'Priya Shah', action: 'deleted a candidate from', type: 'neutral' })
+    for (const stage of STAGES) {
+      expect(activityEvent(row({ toStage: stage })).action, stage).toBe(`moved Dana Cho to ${STAGE_LABELS[stage]} in`)
     }
   })
 
-  it('a candidate in New did not move anywhere: it is a new candidate', () => {
-    expect(stageEvent('new')).toEqual({ action: 'is a new candidate for', type: 'screen' })
-  })
-
-  it('without a job to name, the action does not end in "in" or "for" (SYN-092)', () => {
-    // The activity feed's job title is null when the candidate's job is not of the same company.
-    expect(stageEvent('feedback', false).action).toBe('moved to Feedback')
-    expect(stageEvent('new', false).action).toBe('is a new candidate')
-    expect(stageEvent('applied', false).action).toBe('was updated')
-    expect(stageEvent('feedback', true).action).toBe('moved to Feedback in')
-  })
-
   it('hired and rejected carry their own tone', () => {
-    expect(stageEvent('hired').type).toBe('offer')
-    expect(stageEvent('rejected').type).toBe('reject')
+    expect(activityEvent(row({ toStage: 'hired' })).type).toBe('offer')
+    expect(activityEvent(row({ toStage: 'rejected' })).type).toBe('reject')
   })
 
-  it('empty and invalid input: an unknown or missing stage is "was updated", not a raw value', () => {
+  it('a row from before the log recorded actors names the candidate, as the feed did before', () => {
+    expect(activityEvent(row({ actorName: null }))).toEqual({ who: 'Dana Cho', action: 'moved to Shortlisted in', type: 'move' })
+    expect(activityEvent(row({ actorName: null, action: 'candidate_added', toStage: null }))).toEqual({ who: 'Dana Cho', action: 'is a new candidate for', type: 'screen' })
+    expect(activityEvent(row({ actorName: null, action: 'interview_scheduled', toStage: null })).who).toBe('Someone')
+  })
+
+  it('a deleted candidate is not named', () => {
+    expect(activityEvent(row({ candidateName: null })).action).toBe('moved a deleted candidate to Shortlisted in')
+    expect(activityEvent(row({ candidateName: null, actorName: null })).who).toBe('A deleted candidate')
+  })
+
+  it('without a job to name, the action does not end in "in", "to", "for" or "from" (SYN-092)', () => {
+    expect(activityEvent(row({ jobTitle: null })).action).toBe('moved Dana Cho to Shortlisted')
+    expect(activityEvent(row({ jobTitle: null, action: 'candidate_added' })).action).toBe('added Dana Cho')
+    expect(activityEvent(row({ jobTitle: null, action: 'interview_scheduled' })).action).toBe('scheduled an interview with Dana Cho')
+    expect(activityEvent(row({ jobTitle: null, action: 'candidate_deleted', candidateName: null })).action).toBe('deleted a candidate')
+    expect(activityEvent(row({ jobTitle: null, actorName: null, action: 'candidate_added' })).action).toBe('is a new candidate')
+  })
+
+  it('empty and invalid input: an unknown action or stage is "updated", never a raw value', () => {
     for (const bad of [undefined, null, '', 'applied', 'NEW']) {
-      expect(stageEvent(bad as never), String(bad)).toEqual({ action: 'was updated in', type: 'move' })
+      expect(activityEvent(row({ toStage: bad as never })).action, String(bad)).toBe('updated Dana Cho in')
+      expect(activityEvent(row({ action: bad as never })).action, String(bad)).toBe('updated Dana Cho in')
     }
   })
 })
