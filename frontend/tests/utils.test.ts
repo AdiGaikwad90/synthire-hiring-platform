@@ -214,10 +214,12 @@ describe('localDaysRange — empty, invalid and error contract', () => {
   })
 })
 
-/**
- * SYN-013 — the activity feed printed raw ISO strings ("2026-10-05T12:55:49.080Z").
- */
 describe('localDayKey (SYN-102)', () => {
+  // Pinned to a zone ahead of UTC: local midnight there is the day before in
+  // UTC, so a UTC-date version fails here — it would not on CI, which runs in UTC.
+  beforeAll(() => { vi.stubEnv('TZ', 'Asia/Kolkata') })
+  afterAll(() => { vi.unstubAllEnvs() })
+
   it("is the viewer's calendar day as YYYY-MM-DD, zero-padded", () => {
     expect(localDayKey(new Date(2026, 0, 5, 9, 30))).toBe('2026-01-05')
     expect(localDayKey(new Date(2026, 11, 31, 12))).toBe('2026-12-31')
@@ -262,6 +264,9 @@ describe('the dashboard\'s "and N more" opens today\'s interviews (SYN-102)', ()
   })
 })
 
+/**
+ * SYN-013 — the activity feed printed raw ISO strings ("2026-10-05T12:55:49.080Z").
+ */
 describe('formatRelative', () => {
   const NOW = new Date('2026-11-29T12:00:00.000Z')
   const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString()
