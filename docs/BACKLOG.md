@@ -921,6 +921,7 @@ artifact page, which is no longer updated.
 - **Source:** production-readiness A10.
 - **Fix (2026-12-12):** `POST /api/email/resend-callback` refuses (401) a `svix-timestamp` more than 5 minutes from the clock, either way, and (400) a request without `svix-id`. Each `svix-id` is claimed once in a new D1 table, `webhook_events` (migration 0016), with `INSERT … ON CONFLICT DO NOTHING RETURNING`; a repeat answers 200 `{ duplicate: true }` and changes nothing, and a failed log update releases the id so the provider's retry is processed. Only events that change a log are claimed. Ids older than a day are deleted with each claim (indexed). Also fixed: with no `RESEND_WEBHOOK_SECRET` set the route answered 500 for any caller; it now answers 401.
 - **Tested:** New `backend/tests/integration/routes/resend-webhook.test.ts` (12 tests; the 7 on the new checks failed first): a signed event updates the log; a wrong signature, no secret, a timestamp 6 minutes old or ahead, a non-numeric timestamp and a missing id are refused and change nothing; 4 minutes old is accepted; a replay is acknowledged and does not overwrite a newer status; a failed update releases the id; day-old ids are cleared. Live (`wrangler dev`, a throwaway secret): fresh 200, replay 200 duplicate, 6 minutes old and ahead 401, no id 400, and a replayed bounce left the newer "delivered" status in place.
+- **PR:** [#87](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/87)
 
 
 ### SYN-052 · Resume and JD files are served without nosniff

@@ -1175,7 +1175,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "The webhook verifies the Svix signature but never compares `svix-timestamp` with the clock or remembers `svix-id`, so a captured request can be replayed. It only matters where `EMAIL_PROVIDER = \"resend\"` (no environment today: all three use Brevo).",
    "where": "`backend/src/routes/email.ts:19-60`.",
    "done_when": "requests more than 5 minutes old are rejected and each `svix-id` is accepted once.",
-   "pr": "",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/87",
    "source": "production-readiness A10."
   },
   {
