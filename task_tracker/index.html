@@ -1649,9 +1649,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Settings",
    "type": "Gap",
-   "status": "open",
+   "status": "done",
    "found": "2026-11-30",
-   "updated": "2026-11-30",
+   "updated": "2026-12-12",
    "problem": "The name and the address given at sign-up cannot be changed afterwards: no screen offers it and the API has no route for it. A password can be changed by the emailed reset link.",
    "where": "`frontend/components/(recruiter)/Settings.tsx`; `backend/src/routes/auth.ts`",
    "done_when": "A signed-in user can change their name; a change of address is confirmed through the new address before it takes effect.",
@@ -1756,6 +1756,10 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-12T15:01:10.000Z",
+   "text": "SYN-091 done: every user can change their name, and their sign-in address through a link sent to the new one."
+  },
   {
    "at": "2026-12-12T14:45:44.000Z",
    "text": "SYN-055 done: recruiters get a company-wide interview list with job, interviewer and status, filtered by date."
