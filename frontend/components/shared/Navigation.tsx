@@ -30,6 +30,8 @@ export function Navigation({ onSearchClick }: NavigationProps) {
   const router = useRouter();
   const [menuOpen, setMenuOpen] = React.useState(false);
   const menuRef = React.useRef<HTMLDivElement>(null);
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
+  const menuId = React.useId();
   const displayName = user?.name ?? "Loading...";
   // Settings is a recruiter's and an admin's page: the app sends an interviewer back to
   // their own (middleware.ts), so for them the item was a link to nowhere (SYN-037).
@@ -48,8 +50,13 @@ export function Navigation({ onSearchClick }: NavigationProps) {
     const handler = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
     };
+    // Escape closes it and gives focus back to the trigger (SYN-104).
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { setMenuOpen(false); triggerRef.current?.focus(); }
+    };
     document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', handler); document.removeEventListener('keydown', onKey); };
   }, [menuOpen]);
 
   return (
@@ -78,9 +85,14 @@ export function Navigation({ onSearchClick }: NavigationProps) {
 
       <div className="tsTopBar-right">
         <div ref={menuRef} style={{ position: "relative" }}>
-          <div
+          {/* A button, so the keyboard reaches and opens it (SYN-104). */}
+          <button
+            ref={triggerRef}
+            type="button"
             className="tsTopBar-user"
-            style={{ cursor: "pointer" }}
+            aria-expanded={menuOpen}
+            aria-controls={menuId}
+            style={{ cursor: "pointer", background: "none", border: "none", color: "inherit", font: "inherit" }}
             onClick={() => setMenuOpen(o => !o)}
           >
             <Avatar name={displayName} color="#6366F1" size={28} />
@@ -89,9 +101,9 @@ export function Navigation({ onSearchClick }: NavigationProps) {
               <div className="tsTopBar-userRole">{displayRole}</div>
             </div>
             <Icon.ChevronDown size={14} style={{ transition: 'transform 0.15s', transform: menuOpen ? 'rotate(180deg)' : 'rotate(0deg)' }}/>
-          </div>
+          </button>
           {menuOpen && (
-            <div style={{ position: "absolute", right: 0, top: "calc(100% + 6px)", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 10, minWidth: 180, boxShadow: "0 8px 24px rgba(0,0,0,0.18)", zIndex: 200, overflow: "hidden" }}>
+            <div id={menuId} style={{ position: "absolute", right: 0, top: "calc(100% + 6px)", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 10, minWidth: 180, boxShadow: "0 8px 24px rgba(0,0,0,0.18)", zIndex: 200, overflow: "hidden" }}>
               <div style={{ padding: "10px 14px 8px", borderBottom: "1px solid var(--border)" }}>
                 <div style={{ fontWeight: 500, fontSize: 13 }}>{displayName}</div>
                 <div style={{ fontSize: 11, color: "var(--muted)" }}>{user?.email}</div>
