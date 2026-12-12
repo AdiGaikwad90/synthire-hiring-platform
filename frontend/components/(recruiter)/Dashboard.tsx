@@ -8,7 +8,7 @@ import { useInterviews } from "@/hooks/queries/useInterviews";
 import { useCandidates } from "@/hooks/queries/useCandidates";
 import { candidateDisplay } from "@/lib/candidate-display";
 import { ResumeBatchModal } from "./ResumeBatchModal";
-import { formatDateLong, formatDateTime, formatRelative, formatTime, joinPresent, localDayRange, plural } from "@/lib/utils";
+import { formatDateLong, formatDateTime, formatRelative, formatTime, joinPresent, localDayKey, localDayRange, plural } from "@/lib/utils";
 import { useNow } from "@/hooks/useNow";
 import { useAuth } from "@/context/AuthContext";
 import { STRONG_SCORE, strongUnreviewedInsight, avgDaysToHire, stageBreakdown, monthLabel, type StageRow } from "@/lib/insights";
@@ -155,7 +155,7 @@ function Dashboard() {
                 </div>
               ))}
               {todaysInterviews.length > 5 && (
-                <button className="tsLink small" style={{ alignSelf: "flex-start" }} onClick={() => router.push("/interviews")}>and {(interviewsToday ?? todaysInterviews.length) - 5} more →</button>
+                <button className="tsLink small" style={{ alignSelf: "flex-start" }} onClick={() => router.push(`/interviews?from=${localDayKey()}&to=${localDayKey()}`)}>and {(interviewsToday ?? todaysInterviews.length) - 5} more →</button>
               )}
             </div>
           </Card>

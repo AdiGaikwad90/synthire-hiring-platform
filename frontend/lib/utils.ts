@@ -162,6 +162,13 @@ export function localDaysRange(fromDay: string, toDay: string): { from?: string;
   return { ...(from ? { from } : {}), ...(to ? { to } : {}) };
 }
 
+/** The viewer's calendar day as `YYYY-MM-DD`, the form `localDaysRange` and `<input type="date">` take (SYN-102). Empty for an invalid date. */
+export function localDayKey(now: Date = new Date()): string {
+  if (isNaN(now.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
 /** Whether a time falls on the viewer's calendar day — not the UTC date (SYN-065). */
 export function isLocalToday(d: Date | string | null | undefined, now: Date): boolean {
   const date = toDate(d);

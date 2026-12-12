@@ -1,6 +1,6 @@
 "use client";
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Badge, Button, Card, Input } from "@/components/ui";
 import { ListLoadError } from "@/components/shared/ListLoadError";
 import { useAllInterviews } from "@/hooks/queries/useInterviews";
@@ -21,8 +21,12 @@ export function InterviewList() {
   const router = useRouter();
   const { user } = useAuth();
   const now = useNow();
-  const [fromDay, setFromDay] = React.useState("");
-  const [toDay, setToDay] = React.useState("");
+  // The days can come from the address: the dashboard links to today's (SYN-102).
+  // One that is not a real day is dropped, so the fields and "Clear dates" agree.
+  const params = useSearchParams();
+  const urlDay = (k: string) => { const v = params.get(k) ?? ""; return localDaysRange(v, "").from ? v : ""; };
+  const [fromDay, setFromDay] = React.useState(() => urlDay("from"));
+  const [toDay, setToDay] = React.useState(() => urlDay("to"));
   const range = localDaysRange(fromDay, toDay);
   // A first day after the last asks for nothing: the API would refuse it.
   const interviews = useAllInterviews(range ?? {}, { enabled: range !== null });

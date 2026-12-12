@@ -87,7 +87,7 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
     ├── api.ts                # typed client — components never import this directly
     ├── auth.ts               # token storage, the route-gate cookie (role only), postLoginPath() (tested)
     ├── types.ts              # domain types
-    ├── utils.ts              # cn(), initials(), the date formatters (formatDate … formatRelative), monthName(), humanize(), plural(), joinPresent(), uniqueTexts(), localDayRange(), localDaysRange()
+    ├── utils.ts              # cn(), initials(), the date formatters (formatDate … formatRelative), monthName(), humanize(), plural(), joinPresent(), uniqueTexts(), localDayRange(), localDaysRange(), localDayKey()
     ├── scoring.ts            # skill-verdict + score-breakdown view models (pure, tested); parseAiAnalysis() reads the stored AI analysis; questionFocusLabel() names the gaps generated questions target
     ├── stages.ts             # the candidate stages, their names, filter options and badge tone, and the activity feed's wording (pure, tested)
     ├── sources.ts            # CANDIDATE_SOURCES (where a candidate came from, chosen at upload) and sourceLabel() — in step with the API's list (pure, tested)
@@ -222,7 +222,9 @@ is the UTC date, which is yesterday or tomorrow for part of every day outside
 UTC (SYN-010). Days the viewer picks in `<input type="date">` fields, both
 included, go through `localDaysRange(fromDay, toDay)`: an empty or unreal day
 is left out, and a first day after the last gives `null` — say so on the
-screen and send nothing (SYN-055).
+screen and send nothing (SYN-055). The viewer's day in that same `YYYY-MM-DD`
+form is `localDayKey()` — what a link passes to `/interviews?from=…&to=…`
+(SYN-102).
 
 Same rule for initials: `initials()` from `@/lib/utils`, or just use `Avatar`.
 

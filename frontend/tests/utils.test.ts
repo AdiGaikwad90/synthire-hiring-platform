@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT, sourceFiles } from './source-files'
-import { cn, initials, formatDate, formatDateLong, formatTime, formatDateTime, formatRelative, localDayRange, localDaysRange, isLocalToday, greeting, monthName, humanize, plural, joinPresent, uniqueTexts } from '@/lib/utils'
+import { cn, initials, formatDate, formatDateLong, formatTime, formatDateTime, formatRelative, localDayRange, localDaysRange, localDayKey, isLocalToday, greeting, monthName, humanize, plural, joinPresent, uniqueTexts } from '@/lib/utils'
 
 /**
  * These formatters are the fix for 11 inline `toLocaleDateString()` calls in 4
@@ -217,6 +217,51 @@ describe('localDaysRange — empty, invalid and error contract', () => {
 /**
  * SYN-013 — the activity feed printed raw ISO strings ("2026-10-05T12:55:49.080Z").
  */
+describe('localDayKey (SYN-102)', () => {
+  it("is the viewer's calendar day as YYYY-MM-DD, zero-padded", () => {
+    expect(localDayKey(new Date(2026, 0, 5, 9, 30))).toBe('2026-01-05')
+    expect(localDayKey(new Date(2026, 11, 31, 12))).toBe('2026-12-31')
+  })
+
+  it('takes the local day at both ends of it, not the UTC date', () => {
+    expect(localDayKey(new Date(2026, 10, 2, 0, 0, 0))).toBe('2026-11-02')
+    expect(localDayKey(new Date(2026, 10, 2, 23, 59, 59))).toBe('2026-11-02')
+  })
+
+  it('round-trips: the interview list filtered on the key shows the range the dashboard counts as today', () => {
+    for (const now of [new Date(2026, 10, 2, 0, 0), new Date(2026, 10, 2, 23, 59), new Date(2026, 1, 28, 12), new Date(2026, 11, 31, 23, 30)]) {
+      const k = localDayKey(now)
+      expect(localDaysRange(k, k), now.toString()).toEqual(localDayRange(now))
+    }
+  })
+
+  it('is empty for an invalid date, not "NaN-NaN-NaN"', () => {
+    expect(localDayKey(new Date(NaN))).toBe('')
+  })
+})
+
+describe('the dashboard\'s "and N more" opens today\'s interviews (SYN-102)', () => {
+  const read = (f: string) => readFileSync(join(ROOT, f), 'utf8')
+  it('the link passes today as both days', () => {
+    const dash = read('components/(recruiter)/Dashboard.tsx')
+    const more = dash.match(/router\.push\(([^\n]*?)\)\}>and \{/)
+    expect(more, 'the "and N more" link').not.toBeNull()
+    expect(more![1]).toMatch(/^`\/interviews\?from=\$\{localDayKey\(\)\}&to=\$\{localDayKey\(\)\}`$/)
+  })
+  it('the interview list starts from the days in the address', () => {
+    const list = read('components/(recruiter)/InterviewList.tsx')
+    expect(list).toMatch(/useSearchParams\(\)/)
+    expect(list).toMatch(/useState\([^\n]*urlDay\("from"\)/)
+    expect(list).toMatch(/useState\([^\n]*urlDay\("to"\)/)
+  })
+  it('a day in the address that is not a real day is ignored, so the fields and "Clear dates" agree', () => {
+    // The list keeps a day only when localDaysRange accepts it as a first day.
+    const list = read('components/(recruiter)/InterviewList.tsx')
+    expect(list).toMatch(/localDaysRange\(v, ""\)\.from \? v : ""/)
+    for (const v of ['garbage', '2026-02-30', '2026-13-01', '']) expect(localDaysRange(v, '')!.from, v).toBeUndefined()
+  })
+})
+
 describe('formatRelative', () => {
   const NOW = new Date('2026-11-29T12:00:00.000Z')
   const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString()
