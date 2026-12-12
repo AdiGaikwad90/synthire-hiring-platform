@@ -56,11 +56,10 @@ export function activityEvent(a: {
   const job = (word: string) => (a.jobTitle ? ` ${word}` : '')
   const moveType = a.toStage === 'hired' ? 'offer' : a.toStage === 'rejected' ? 'reject' : 'move'
   const label = isStage(a.toStage) ? STAGE_LABELS[a.toStage] : null
-  if (!a.actorName && (a.action === 'candidate_added' || (a.action === 'stage_changed' && label))) {
+  if (!a.actorName && (a.action === 'candidate_added' || a.action === 'stage_changed')) {
     const who = a.candidateName ?? 'A deleted candidate'
-    return a.action === 'candidate_added'
-      ? { who, action: `is a new candidate${job('for')}`, type: 'screen' }
-      : { who, action: `moved to ${label}${job('in')}`, type: moveType }
+    if (a.action === 'candidate_added') return { who, action: `is a new candidate${job('for')}`, type: 'screen' }
+    return label ? { who, action: `moved to ${label}${job('in')}`, type: moveType } : { who, action: `was updated${job('in')}`, type: 'move' }
   }
   const who = a.actorName ?? 'Someone'
   const cand = a.candidateName ?? 'a deleted candidate'

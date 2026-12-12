@@ -108,9 +108,6 @@ export async function getAnalyticsSummary(
   }
 }
 
-// Recent activity: last 20 candidate stage changes (most recent first).
-// Processed candidates only — until then the name column holds a placeholder.
-// The job's title comes from a job of the same company only, else null (SYN-092).
 /** One row of the dashboard's activity feed: an `audit_log` row with its names (SYN-056). */
 export interface ActivityItem {
   id: string
@@ -130,7 +127,8 @@ export interface ActivityItem {
  * The newest 20 actions of a company. Names are joined at read time, each from
  * a row of the same company (SYN-092). A resume being added shows only once it
  * is processed: before that the candidate has no name, and a failed upload
- * never gets one.
+ * never gets one. Once the candidate is deleted, its "added" row shows again,
+ * unnamed.
  */
 export async function getRecentActivity(db: D1Database, companyId: string): Promise<ActivityItem[]> {
   const result = await db
@@ -141,7 +139,7 @@ export async function getRecentActivity(db: D1Database, companyId: string): Prom
          LEFT JOIN users u ON u.id = a.actor_id AND u.company_id = a.company_id
          LEFT JOIN candidates c ON c.id = a.candidate_id AND c.company_id = a.company_id
          LEFT JOIN jobs j ON j.id = a.job_id AND j.company_id = a.company_id
-        WHERE a.company_id = ? AND (a.action <> 'candidate_added' OR c.processing_status = 'complete')
+        WHERE a.company_id = ? AND (a.action <> 'candidate_added' OR c.processing_status = 'complete' OR c.id IS NULL)
         ORDER BY a.created_at DESC, a.rowid DESC
         LIMIT 20`
     )

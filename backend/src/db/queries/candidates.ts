@@ -491,7 +491,7 @@ export async function updateCandidateStatus(
 
   // The move and its audit row (SYN-056) in one transaction.
   await db.batch([
-    auditCandidate(db, 'stage_changed', { companyId, actorId, candidateId: id }, { to: status, from: CANDIDATE_STAGES.filter((s) => s !== status) }),
+    auditCandidate(db, 'stage_changed', { companyId, actorId, candidateId: id }, { to: status }),
     db.prepare(`UPDATE candidates SET status = ?, updated_at = ? WHERE id = ? AND company_id = ?`).bind(status, now, id, companyId),
   ])
 

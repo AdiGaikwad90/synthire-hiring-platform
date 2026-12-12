@@ -103,6 +103,8 @@ describe('activityEvent', () => {
     expect(activityEvent(row({ actorName: null }))).toEqual({ who: 'Dana Cho', action: 'moved to Shortlisted in', type: 'move' })
     expect(activityEvent(row({ actorName: null, action: 'candidate_added', toStage: null }))).toEqual({ who: 'Dana Cho', action: 'is a new candidate for', type: 'screen' })
     expect(activityEvent(row({ actorName: null, action: 'interview_scheduled', toStage: null })).who).toBe('Someone')
+    // A backfilled row of an old status that is not a stage reads as the old feed did.
+    expect(activityEvent(row({ actorName: null, toStage: 'applied' }))).toEqual({ who: 'Dana Cho', action: 'was updated in', type: 'move' })
   })
 
   it('a deleted candidate is not named', () => {

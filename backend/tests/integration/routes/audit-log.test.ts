@@ -95,6 +95,12 @@ describe('audit_log — a stage change (PATCH /api/candidates/:id)', () => {
     expect((await entries()).map((e) => [e.from_stage, e.to_stage])).toEqual([['new', 'shortlisted'], ['shortlisted', 'rejected']])
   })
 
+  it('a candidate whose stored status is not a stage (an old row) is still recorded when moved', async () => {
+    await env.DB.prepare("UPDATE candidates SET status = 'applied' WHERE id = ?").bind(candidateId).run()
+    expect((await move('shortlisted')).status).toBe(200)
+    expect((await entries()).map((e) => [e.from_stage, e.to_stage])).toEqual([['applied', 'shortlisted']])
+  })
+
   it('boundary: moving to the stage it is already in is not a move, and writes no row', async () => {
     expect((await move('new')).status).toBe(200)
     expect(await entries()).toEqual([])
@@ -153,9 +159,11 @@ describe('audit_log — deleting a candidate', () => {
     await move('shortlisted')
     expect((await call('DELETE', `/api/candidates/${candidateId}`, undefined, token, { RESUME_QUEUE: { send: async () => {} } as unknown as Queue })).status).toBe(200)
     expect((await entries()).at(-1)).toMatchObject({ action: 'candidate_deleted', actor_id: recruiterId, candidate_id: candidateId, job_id: jobId })
+    // The candidate came from an upload: its "added" row stays in the feed after the delete, unnamed.
+    await insertAuditEntry(env.DB, { companyId, actorId: recruiterId, candidateId, jobId, action: 'candidate_added', createdAt: '2026-01-01T00:00:00.000Z' })
     const items = await feed()
-    expect(items.map((i) => i.action)).toEqual(['candidate_deleted', 'stage_changed'])
-    expect(items.map((i) => i.candidateName)).toEqual([null, null])
+    expect(items.map((i) => i.action)).toEqual(['candidate_deleted', 'stage_changed', 'candidate_added'])
+    expect(items.map((i) => i.candidateName)).toEqual([null, null, null])
     expect(JSON.stringify(items)).not.toContain('Dana Cho')
   })
 
