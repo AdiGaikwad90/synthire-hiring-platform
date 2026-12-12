@@ -1169,10 +1169,10 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Security",
    "type": "Hardening",
-   "status": "open",
+   "status": "done",
    "found": "2026-10-25",
-   "updated": "2026-10-25",
-   "problem": "The webhook verifies the Svix signature but never compares `svix-timestamp` with the clock or remembers `svix-id`, so a captured request can be replayed. It only matters where `EMAIL_PROVIDER = \"resend\"` (staging today).",
+   "updated": "2026-12-12",
+   "problem": "The webhook verifies the Svix signature but never compares `svix-timestamp` with the clock or remembers `svix-id`, so a captured request can be replayed. It only matters where `EMAIL_PROVIDER = \"resend\"` (no environment today: all three use Brevo).",
    "where": "`backend/src/routes/email.ts:19-60`.",
    "done_when": "requests more than 5 minutes old are rejected and each `svix-id` is accepted once.",
    "pr": "",
@@ -1756,6 +1756,10 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-12T13:23:49.000Z",
+   "text": "Resend webhook: old and repeated messages are refused."
+  },
   {
    "at": "2026-12-12T13:22:31.000Z",
    "text": "SYN-098 found: auth calls through the app share one rate-limit bucket per colo, so one caller can block sign-in or sign-up there."
