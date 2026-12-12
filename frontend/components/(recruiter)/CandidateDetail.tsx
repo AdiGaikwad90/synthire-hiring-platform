@@ -246,12 +246,6 @@ const ResumePreview = ({ c }: any) => (
     <div className="tsResume-contact">
       <span>{joinPresent([c.email, c.location])}</span>
     </div>
-    {c.ai_analysis && (
-      <div className="tsResume-section">
-        <div className="tsResume-h">Summary</div>
-        <div className="tsResume-p">{c.ai_analysis}</div>
-      </div>
-    )}
     {c.experience.length > 0 && (
       <div className="tsResume-section">
         <div className="tsResume-h">Experience</div>

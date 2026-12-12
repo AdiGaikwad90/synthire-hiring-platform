@@ -39,3 +39,19 @@ describe('Word resumes — the note and the download on both screens', () => {
     })
   }
 })
+
+/**
+ * SYN-063 — the parsed resume on the candidate page showed the AI's verdict
+ * ("Strong fit with 6 years…") under "Summary", as if the candidate wrote it.
+ * The parser keeps no summary of the resume's own, so the parsed resume has no
+ * Summary section; the verdict is shown in the "AI summary" card only.
+ */
+describe('the parsed resume shows what the resume says, not the AI', () => {
+  it('ResumePreview renders no AI analysis', () => {
+    const source = readFileSync(join(ROOT, 'components/(recruiter)/CandidateDetail.tsx'), 'utf8')
+    const start = source.indexOf('const ResumePreview')
+    expect(start).toBeGreaterThan(-1)
+    const preview = source.slice(start, source.indexOf('\n);', start))
+    expect(preview).not.toMatch(/ai_analysis|Summary/)
+  })
+})

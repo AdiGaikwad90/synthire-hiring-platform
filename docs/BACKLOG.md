@@ -121,7 +121,7 @@ artifact page, which is no longer updated.
 | SYN-057 | P3 | Open | Ops | /health doesn't report AI budget or database latency |
 | SYN-061 | P3 | Done | Interviews | Interview room offers no download for Word resumes |
 | SYN-062 | P3 | Done | UX | Dates rendered on the server use UTC, causing a hydration error near midnight |
-| SYN-063 | P3 | Open | Candidates | Parsed resume preview shows the AI's verdict as the resume's summary |
+| SYN-063 | P3 | Done | Candidates | Parsed resume preview shows the AI's verdict as the resume's summary |
 | SYN-065 | P3 | Done | Interviews | Interviewer "Today" tab uses the UTC date |
 | SYN-066 | P3 | Done | Email | An interview less than 24 h away gets its "reminder" immediately |
 | SYN-068 | P3 | Open | Auth | The API still accepts its access cookie as a login |
@@ -992,11 +992,14 @@ artifact page, which is no longer updated.
 
 
 ### SYN-063 · Parsed resume preview shows the AI's verdict as the resume's summary
-**P3** · Candidates · Bug · Status: **Open** · Found 2026-10-25
+**P3** · Candidates · Bug · Status: **Done** · Found 2026-10-25
 
 - **Problem:** On the candidate page, the parsed-resume preview (used for Word files and when the PDF can't load) shows the AI's evaluation ("Strong fit with 6 years… evidencing all required technologies") under "SUMMARY", as if the candidate wrote it. Dana Cho's resume actually says "Data engineer with 6 years building batch and streaming pipelines."
 - **Where:** `ResumePreview` in `frontend/components/(recruiter)/CandidateDetail.tsx`; the parsed resume's own summary field.
 - **Done when:** the preview shows the resume's own summary (or none), and the AI's verdict appears only in the AI analysis areas.
+- **Fix (2026-12-12):** The "Summary" block is removed from `ResumePreview` (`frontend/components/(recruiter)/CandidateDetail.tsx`). It printed the AI's verdict (`ai_analysis.summary`). The parser keeps no summary of the resume's own (`parse-resume.ts` has no such field), so the parsed resume shows contact, experience, education and skills only. The verdict stays in the AI analysis tab's "AI summary" card. No summary field was added to the parser: that needs a prompt change and a new parse of every resume.
+- **Tested:** `frontend/tests/resume-file.test.ts` (red first): the source of `ResumePreview` contains no `ai_analysis` and no "Summary". Frontend typecheck, lint and 653 tests pass. Live, local app in Chrome: Dana Cho's parsed resume (a Word file) has the headings Experience, Education and Technical skills, and no Summary; the AI analysis tab still shows the "AI summary" card.
+
 
 ### SYN-065 · Interviewer "Today" tab uses the UTC date
 **P3** · Interviews · Bug · Status: **Done** · Found 2026-10-26
