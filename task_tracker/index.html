@@ -1367,7 +1367,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "The API checks its `synthire_token` cookie before the `Authorization` header and still issues that cookie. Since SYN-007 the browser never receives it, so it is an unused second way to log in, and a cookie credential on a cross-site API is what makes cross-site request forgery possible.",
    "where": "`backend/src/middleware/auth.ts`, `backend/src/routes/auth.ts`",
    "done_when": "The API authenticates with the `Authorization` header only, the access cookie is no longer issued, and the tests that log in by cookie are updated.",
-   "pr": "",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/89",
    "source": "Found while fixing SYN-007"
   },
   {
