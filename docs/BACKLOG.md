@@ -1097,6 +1097,7 @@ artifact page, which is no longer updated.
 - **Fix (2026-12-12):** `createInterviewSchema.video_link` (`backend/src/types/api.ts`) accepts https links only: `http://` and every other `scheme://` link answer 422 with "The meeting link must start with https:// — emails open secure links only", and nothing is written. A bare host still gets `https://`. `javascript:` and `data:` answer 422 as an invalid URL. A blank link is now stored as none (it was a 422; the app sent one only for a field of spaces). The schedule form's hint says "An https:// link from Zoom, Google Meet or any video platform", and the form shows the API's reason in its error message.
 - **Tested:** Five new tests in `backend/tests/integration/routes/interview-scheduling.test.ts` (the blank and `http://` ones red first): https stored as typed, bare host, blank, `http://` in three spellings refused with no row and no email, `javascript:` and `data:` refused. Backend lint, typecheck, 920 tests and coverage pass. Live, local API: `http://zoom.us/j/123` answered 422 with the reason; `zoom.us/j/123` was stored as `https://zoom.us/j/123`.
 - **Limits:** Links stored before this change can still be `http://`: the app opens them and the emails print `#`. Nothing rewrites old rows.
+- **PR:** [#76](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/76)
 
 
 ### SYN-089 · The job page forgets its tab on reload, and an unknown tab shows nothing
