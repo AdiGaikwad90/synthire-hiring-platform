@@ -1361,9 +1361,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Auth",
    "type": "Chore",
-   "status": "open",
+   "status": "done",
    "found": "2026-11-15",
-   "updated": "2026-11-15",
+   "updated": "2026-12-12",
    "problem": "The API checks its `synthire_token` cookie before the `Authorization` header and still issues that cookie. Since SYN-007 the browser never receives it, so it is an unused second way to log in, and a cookie credential on a cross-site API is what makes cross-site request forgery possible.",
    "where": "`backend/src/middleware/auth.ts`, `backend/src/routes/auth.ts`",
    "done_when": "The API authenticates with the `Authorization` header only, the access cookie is no longer issued, and the tests that log in by cookie are updated.",
@@ -1756,6 +1756,10 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-12T13:40:05.000Z",
+   "text": "API: the access cookie is no longer a login"
+  },
   {
    "at": "2026-12-12T13:32:24.000Z",
    "text": "Refresh tokens: a reused one signs every session out"

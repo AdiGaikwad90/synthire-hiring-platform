@@ -124,7 +124,7 @@ artifact page, which is no longer updated.
 | SYN-063 | P3 | Done | Candidates | Parsed resume preview shows the AI's verdict as the resume's summary |
 | SYN-065 | P3 | Done | Interviews | Interviewer "Today" tab uses the UTC date |
 | SYN-066 | P3 | Done | Email | An interview less than 24 h away gets its "reminder" immediately |
-| SYN-068 | P3 | Open | Auth | The API still accepts its access cookie as a login |
+| SYN-068 | P3 | Done | Auth | The API still accepts its access cookie as a login |
 | SYN-069 | P3 | Done | Jobs | The job page never shows its candidate count |
 | SYN-074 | P3 | Done | Settings | Interview round "Move up" / "Move down" do nothing; round messages claim success before the server answers |
 | SYN-077 | P3 | Done | Landing | The landing page does not fit a phone screen |
@@ -1049,12 +1049,16 @@ artifact page, which is no longer updated.
 
 
 ### SYN-068 · The API still accepts its access cookie as a login
-**P3** · Auth · Chore · Status: **Open** · Found 2026-11-15
+**P3** · Auth · Chore · Status: **Done** · Found 2026-11-15
 
 - **Problem:** `authMiddleware` reads the `synthire_token` cookie first and only then the `Authorization` header, and login/signup/refresh still issue that cookie. Since SYN-007 the browser never receives it (the frontend forwarder drops it), so it is an unused second way to log in. A cookie credential on a cross-site API is also what makes cross-site request forgery possible (a multipart upload needs no preflight), and "cookie first" means a stale cookie can outrank a fresh header.
 - **Where:** `backend/src/middleware/auth.ts` (cookie-first lookup, `buildAccessCookie`), `backend/src/routes/auth.ts` (three `Set-Cookie` calls for the access cookie).
 - **Done when:** the API authenticates with the `Authorization` header only, the access cookie is no longer issued, and the integration tests that log in by cookie are updated.
 - **Source:** found while fixing SYN-007.
+- **Fix (2026-12-12):** `authMiddleware` reads the `Authorization: Bearer` header only; the `synthire_token` cookie is no longer a credential. Signup, login, accepting an invitation and refresh no longer set the access cookie, and logout no longer clears it (`buildAccessCookie` and `clearAccessCookie` are deleted). The access token is sent in the response body only, as the frontend already used it. The frontend forwarder is unchanged: it still drops a `synthire_token` cookie if one ever arrives.
+- **Tested:** 3 new integration tests in `auth-matrix.test.ts`, all failed first: a valid token sent only as the cookie gets 401; a valid header with a stale cookie gets 200 (the stale cookie used to win, 401); signup, login, refresh and logout set no `synthire_token` cookie. Backend: lint, typecheck, 950 tests and coverage pass. Live, local app in Chrome (API on this branch): sign-in reached the dashboard, and Candidates, Jobs, Interviews and Settings loaded with no 4xx answer from the API; against the API directly, the Bearer header got 200, the same token as a `synthire_token` cookie got 401, and the login answer set `synthire_refresh` only.
+- **Limits:** A browser that still holds an old `synthire_token` cookie for the API's domain keeps it until it expires (15 minutes after it was set); the API ignores it.
+
 
 ### SYN-069 · The job page never shows its candidate count
 **P3** · Jobs · Bug · Status: **Done** · Found 2026-11-15

@@ -22,19 +22,10 @@ export const authMiddleware = createMiddleware<{ Bindings: Env }>(async (c, next
     return c.json({ success: false, error: 'Server misconfiguration', data: null, timestamp: new Date().toISOString() }, 500)
   }
 
-  // Prefer HttpOnly cookie, fall back to Authorization: Bearer header
-  const cookieHeader = c.req.header('Cookie') ?? ''
-  let token: string | null = null
-
-  const cookieMatch = cookieHeader.match(/(?:^|;\s*)synthire_token=([^;]+)/)
-  if (cookieMatch) {
-    token = cookieMatch[1]
-  } else {
-    const authHeader = c.req.header('Authorization')
-    if (authHeader?.startsWith('Bearer ')) {
-      token = authHeader.slice(7)
-    }
-  }
+  // The Authorization header only (SYN-068). A cookie credential on a
+  // cross-site API is what cross-site request forgery needs.
+  const authHeader = c.req.header('Authorization')
+  const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null
 
   if (!token) {
     throw new AppError('Missing authorization token', 401)
@@ -99,16 +90,8 @@ function sameSitePolicy(secure: boolean): string {
   return secure ? 'SameSite=None; Secure' : 'SameSite=Lax'
 }
 
-export function buildAccessCookie(token: string, maxAge: number, secure: boolean): string {
-  return `synthire_token=${token}; HttpOnly; ${sameSitePolicy(secure)}; Path=/; Max-Age=${maxAge}`
-}
-
 export function buildRefreshCookie(token: string, maxAge: number, secure: boolean): string {
   return `synthire_refresh=${token}; HttpOnly; ${sameSitePolicy(secure)}; Path=/api/auth; Max-Age=${maxAge}`
-}
-
-export function clearAccessCookie(secure: boolean): string {
-  return `synthire_token=; HttpOnly; ${sameSitePolicy(secure)}; Path=/; Max-Age=0`
 }
 
 export function clearRefreshCookie(secure: boolean): string {

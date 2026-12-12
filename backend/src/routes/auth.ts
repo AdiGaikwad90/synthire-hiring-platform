@@ -11,9 +11,7 @@ import {
   authMiddleware,
   generateRefreshToken,
   hashToken,
-  buildAccessCookie,
   buildRefreshCookie,
-  clearAccessCookie,
   clearRefreshCookie,
 } from '../middleware/auth'
 import {
@@ -54,8 +52,7 @@ async function insertRefreshToken(
 }
 
 /**
- * Signs a new user in: access token in the body and as a cookie, refresh token
- * as a cookie. Signup and accepting an invitation both end here.
+ * Signs a new user in: access token in the body, refresh token as a cookie. Signup and accepting an invitation both end here.
  */
 async function startSession(
   c: Context<{ Bindings: Env }>,
@@ -73,7 +70,6 @@ async function startSession(
   await insertRefreshToken(c.env.DB, user.id, await hashToken(refreshToken), refreshExpiry)
 
   const secure = isSecure(c.env)
-  c.header('Set-Cookie', buildAccessCookie(accessToken, accessExpiry, secure), { append: true })
   c.header('Set-Cookie', buildRefreshCookie(refreshToken, refreshExpiry, secure), { append: true })
   return accessToken
 }
@@ -398,7 +394,6 @@ router.post('/login', zValidator('json', loginSchema), async (c) => {
   await insertRefreshToken(c.env.DB, user.id, refreshHash, refreshExpiry)
 
   const secure = isSecure(c.env)
-  c.header('Set-Cookie', buildAccessCookie(accessToken, accessExpiry, secure), { append: true })
   c.header('Set-Cookie', buildRefreshCookie(refreshToken, refreshExpiry, secure), { append: true })
 
   return c.json(
@@ -515,15 +510,12 @@ router.post('/refresh', async (c) => {
   )
 
   const secure = isSecure(c.env)
-  c.header('Set-Cookie', buildAccessCookie(accessToken, accessExpiry, secure), { append: true })
   if (newRefreshToken) {
     c.header('Set-Cookie', buildRefreshCookie(newRefreshToken, refreshExpiry, secure), { append: true })
   }
 
-  // Return the access token in the BODY as well as the cookie. The client
-  // stores it for the Authorization header; relying on the cookie alone breaks
-  // whenever the browser will not keep it (cross-origin dev, or a SameSite
-  // policy change), which leaves an expired session with no way to recover.
+  // The access token is in the body only: the client stores it for the
+  // Authorization header, the API's only credential (SYN-068).
   return c.json(apiResponse({ user: toPublicUser(user), token: accessToken }))
 })
 
@@ -544,7 +536,6 @@ router.post('/logout', async (c) => {
   }
 
   const secure = isSecure(c.env)
-  c.header('Set-Cookie', clearAccessCookie(secure), { append: true })
   c.header('Set-Cookie', clearRefreshCookie(secure), { append: true })
 
   return c.json(apiResponse({ message: 'Logged out successfully' }))

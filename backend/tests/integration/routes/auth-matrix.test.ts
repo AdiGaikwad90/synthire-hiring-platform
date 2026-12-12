@@ -76,6 +76,46 @@ describe('malformed and hostile credentials', () => {
   })
 })
 
+/**
+ * SYN-068. The middleware read the `synthire_token` cookie FIRST and the header
+ * second, and login, signup and refresh still issued that cookie. The browser
+ * never gets it (the frontend forwarder drops it), so it was only a second way
+ * in: a cookie credential on a cross-site API is what cross-site request
+ * forgery needs, and "cookie first" let a stale cookie outrank a fresh header.
+ */
+describe('the access cookie is not a credential (SYN-068)', () => {
+  it('hostile: 401s a valid token sent only as the synthire_token cookie', async () => {
+    const res = await SELF.fetch('https://test.local/api/jobs', { headers: { Cookie: `synthire_token=${recruiterToken}` } })
+    expect(res.status).toBe(401)
+  })
+
+  it('uses the Authorization header when a stale cookie is also sent', async () => {
+    const res = await SELF.fetch('https://test.local/api/jobs', {
+      headers: { ...authHeader(recruiterToken), Cookie: 'synthire_token=stale.not.valid' },
+    })
+    expect(res.status).toBe(200)
+  })
+
+  it('signup, login, refresh and logout set no synthire_token cookie', async () => {
+    const email = `syn068-${Date.now()}@example.com`
+    const password = 'header only 123'
+    const post = (path: string, body?: unknown, cookie?: string) => SELF.fetch(`https://test.local/api/auth/${path}`, {
+      method: 'POST',
+      headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { Cookie: cookie } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    })
+    const signup = await post('signup', { email, password, name: 'Hedda Header', company_name: 'Header Co' })
+    const login = await post('login', { email, password })
+    const refreshCookie = /synthire_refresh=[^;]+/.exec(login.headers.get('Set-Cookie') ?? '')![0]
+    const refresh = await post('refresh', undefined, refreshCookie)
+    const logout = await post('logout', undefined, /synthire_refresh=[^;]+/.exec(refresh.headers.get('Set-Cookie') ?? '')![0])
+    for (const [name, res] of [['signup', signup], ['login', login], ['refresh', refresh], ['logout', logout]] as const) {
+      expect(res.status, name).toBeLessThan(300)
+      expect(res.headers.get('Set-Cookie') ?? '', `${name} must not set the access cookie`).not.toContain('synthire_token')
+    }
+  })
+})
+
 describe('authenticated happy path', () => {
   it('200s with a valid recruiter token and returns the standard envelope', async () => {
     const res = await SELF.fetch('https://test.local/api/jobs', { headers: authHeader(recruiterToken) })
