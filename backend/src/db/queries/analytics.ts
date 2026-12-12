@@ -17,7 +17,7 @@ export async function getFunnelData(
 }
 
 /**
- * Average days from application to hire, by the month of the hire: the 12
+ * Average days from resume upload to hire, by the month of the hire: the 12
  * newest months that have one, **oldest first**. The screens draw this as a
  * line, point after point — newest first made the trend run backwards and put
  * the "latest" marker on the oldest month (SYN-075). The inner query picks the

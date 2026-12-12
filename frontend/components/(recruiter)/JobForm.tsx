@@ -260,7 +260,7 @@ function JobForm() {
     }));
   };
 
-  const stepLabels = ["Job basics", "Requirements", "Scoring priorities", "Review & publish"];
+  const stepLabels = ["Job basics", "Requirements", "Scoring priorities", "Review & create"];
 
   return (
     <div className="tsWizardLayout">
@@ -627,7 +627,7 @@ function StepReview({ form }: { form: FormState }) {
 
   return (
     <Card padded style={{ padding: 28 }}>
-      <div className="h3" style={{ marginBottom: 4 }}>Review & publish</div>
+      <div className="h3" style={{ marginBottom: 4 }}>Review & create</div>
       <div className="small" style={{ color: "var(--muted)", marginBottom: 18 }}>Double-check before creating. You can edit any field afterwards.</div>
 
       <Row label="Title" value={form.title}/>

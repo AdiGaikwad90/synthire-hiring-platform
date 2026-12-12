@@ -51,7 +51,8 @@ const RETIRED: [file: string, phrase: string | RegExp, why: string][] = [
   ['components/(recruiter)/Jobs.tsx', /\bPosted\b/, 'the date is when the job was created; it is posted nowhere'],
   ['components/(recruiter)/Candidates.tsx', /\bPosted\b/, 'the date is when the job was created; it is posted nowhere'],
   ['components/(recruiter)/Jobs.tsx', /\{dim\.importance\}%</, 'an importance is a 0–100 weight, not a share'],
-  ['components/(recruiter)/JobForm.tsx', /importance\}%<|\}%<\/div>|avg \{subAvg\}%|avgPriority\}%|0-100%|>%</, 'an importance is a 0–100 weight, not a share'],
+  ['components/(recruiter)/JobForm.tsx', /\}%<|>%<|0-100%|avgPriority\}%|subAvg\}%/, 'an importance is a 0–100 weight, not a share'],
+  ['components/(recruiter)/JobForm.tsx', 'publish', 'a job is never published anywhere'],
   ['components/(auth)/AuthLayout.tsx', 'candidate matching', 'the product scores a candidate against one job; it does not search for matches'],
   ['components/(auth)/LoginForm.tsx', 'candidate matching', 'the product scores a candidate against one job; it does not search for matches'],
 ]

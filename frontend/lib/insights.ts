@@ -33,7 +33,7 @@ export function strongUnreviewedInsight(
 }
 
 /**
- * Average days from application to hire, or null when unknown. The API sends 0
+ * Average days from resume upload to hire, or null when unknown. The API sends 0
  * both for "nobody hired yet" and for a same-day hire; the hired count tells
  * them apart (SYN-012).
  */
