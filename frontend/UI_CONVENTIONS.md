@@ -185,6 +185,13 @@ violation before suspecting the code.
   persisted by `TweaksPanel`. Anything hardcoded ignores both.
 - AI surfaces use `.ai-text`, `.ai-border`, `.ai-surface` so AI output is
   visually distinguishable from user data.
+- **Phones:** only the public pages have a narrow-screen layout — the landing
+  page and the account pages (`.tsLanding-*`, `.tsLogin-*`), in the one
+  `@media (max-width: 760px)` block of `globals.css` (SYN-077, SYN-093).
+  `body` does not scroll (`overflow: hidden`), so a full-page layout scrolls
+  itself (`overflow-y: auto`). Scope a phone rule to its page: `.tsGrid-3` is
+  shared, so the landing page narrows `.tsLanding-features .tsGrid-3` only.
+  `tests/phone-layout.test.ts` keeps the block's main rules.
 
 ---
 

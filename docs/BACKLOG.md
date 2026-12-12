@@ -127,7 +127,7 @@ artifact page, which is no longer updated.
 | SYN-068 | P3 | Open | Auth | The API still accepts its access cookie as a login |
 | SYN-069 | P3 | Done | Jobs | The job page never shows its candidate count |
 | SYN-074 | P3 | Done | Settings | Interview round "Move up" / "Move down" do nothing; round messages claim success before the server answers |
-| SYN-077 | P3 | Open | Landing | The landing page does not fit a phone screen |
+| SYN-077 | P3 | Done | Landing | The landing page does not fit a phone screen |
 | SYN-079 | P3 | Done | Jobs | A job's education requirement cannot be cleared once it is set |
 | SYN-081 | P3 | Done | Settings | Settings shows a failed load of the interview rounds as "no rounds" |
 | SYN-084 | P3 | Done | Settings | A round's "Interviewer role" is never saved, and "Required" is not enforced |
@@ -138,7 +138,7 @@ artifact page, which is no longer updated.
 | SYN-090 | P3 | Done | Interviews | Sending feedback a second time for the same interview answers 500 |
 | SYN-091 | P3 | Open | Settings | A user cannot change their own name or email address |
 | SYN-092 | P3 | Done | API | Two joins take a name from another table without checking the company |
-| SYN-093 | P3 | Open | Auth | The sign-in and sign-up pages do not fit a phone screen |
+| SYN-093 | P3 | Done | Auth | The sign-in and sign-up pages do not fit a phone screen |
 | SYN-096 | P3 | Open | Observability | Sentry groups backend errors by message, not by where they were thrown |
 | SYN-097 | P3 | Open | Observability | Ad blockers and network filters can stop browser errors from reaching Sentry |
 
@@ -1059,12 +1059,15 @@ artifact page, which is no longer updated.
 
 
 ### SYN-077 · The landing page does not fit a phone screen
-**P3** · Landing · Cosmetic · Status: **Open** · Found 2026-11-30
+**P3** · Landing · Cosmetic · Status: **Done** · Found 2026-11-30
 
 - **Problem:** At a phone width (390 px) the hero illustration lies over the headline and the text, the headline breaks into six lines, and the feature cards stay in three narrow columns. The stylesheet has no rule for narrow screens on this page.
 - **Where:** `frontend/app/globals.css` (`.tsLanding-*`, `.tsHeroVis`), `frontend/components/(auth)/Landing.tsx`.
 - **Done when:** at 390 px wide the page reads top to bottom with nothing overlapping: the illustration is below the text or hidden, and the feature cards are one column.
 - **Source:** found during the live check of SYN-076. Not caused by it: the layout rules are unchanged.
+- **Fix (2026-12-12):** One `@media (max-width: 760px)` block in `frontend/app/globals.css`: the hero is one column without the illustration, the headline is 38 px, the feature cards are one column (`.tsLanding-features .tsGrid-3` only — the grid class is shared), and the paddings are smaller.
+- **Tested:** New `frontend/tests/phone-layout.test.ts` (failed first) pins the block's main rules. Live in Chrome at 390 × 844: nothing is wider than the screen, the headline takes 4 lines (it took 6), the cards are one column, the illustration is hidden; at 1440 px the page is unchanged.
+- **Limits:** The signed-in app still has no phone layout; that was never in scope.
 
 
 ### SYN-079 · A job's education requirement cannot be cleared once it is set
@@ -1188,12 +1191,15 @@ artifact page, which is no longer updated.
 - **PR:** [#71](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/71)
 
 ### SYN-093 · The sign-in and sign-up pages do not fit a phone screen
-**P3** · Auth · Bug · Status: **Open** · Found 2026-11-30
+**P3** · Auth · Bug · Status: **Done** · Found 2026-11-30
 
 - **Problem:** At 390 px wide the sign-in page keeps its two columns: the left panel takes 120 px and the form starts at 160 px with a width of 252 px, so its right edge (412 px) is outside the screen and cannot be scrolled to. The fields and the "Sign in" button are cut on the right. The other account pages use the same layout. `.tsLogin` has no rule for a narrow screen.
 - **Where:** `frontend/app/globals.css` (`.tsLogin`, `.tsLogin-left`, `.tsLogin-right`); `frontend/components/(auth)/LoginForm.tsx`, `AuthLayout.tsx`.
 - **Done when:** on a phone the form is whole and usable on every account page (sign-in, sign-up, forgot password, reset password, invitation).
 - **Source:** found in the live check of SYN-040. See also SYN-077 (the landing page on a phone).
+- **Fix (2026-12-12):** The same block puts `.tsLogin` in one column on a phone: a short header (logo, heading, subtitle, no product lines) above the form. The page scrolls itself, because `body` does not scroll. This covers every page built on `.tsLogin`: sign-in, sign-up, forgot password, reset password and the invitation.
+- **Tested:** `frontend/tests/phone-layout.test.ts` requires one column for `.tsLogin`. Live in Chrome at 390 × 844: on all five account pages nothing is wider than the screen; the sign-in button spans 20–370 px (it ran to 412 px); the sign-up button can be scrolled to; at 1440 px the two columns are unchanged.
+
 
 ### SYN-096 · Sentry groups backend errors by message, not by where they were thrown
 **P3** · Observability · Gap · Status: **Open** · Found 2026-12-06
