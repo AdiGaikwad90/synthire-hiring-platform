@@ -386,7 +386,6 @@ function JobDescTab({ job }: { job: any }) {
   const [blobUrl, setBlobUrl] = useS_ic<string | null>(null);
   const [loadError, setLoadError] = useS_ic(false);
   const [loading, setLoading] = useS_ic(false);
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8787';
 
   useE_ic(() => {
     if (!job?.id || !job.jd_url || blobUrl) return;

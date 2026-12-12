@@ -22,7 +22,6 @@ import { VERDICT_META, VERDICT_ORDER, attributionRows, evaluationCoverage, parse
 // Candidate Detail — Resume + AI Analysis
 const { useState: useS_cd, useEffect: useE_cd } = React;
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8787'
 
 function CandidateDetail({ candidateId }: { candidateId?: string }) {
   const router = useRouter();
