@@ -1191,7 +1191,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "Files are served `inline`, which the in-app viewers need, but without `X-Content-Type-Options: nosniff` or a sandboxing CSP on the response.",
    "where": "`backend/src/routes/candidates.ts:198-205`, `backend/src/routes/jobs.ts:260-266`.",
    "done_when": "both responses send `nosniff` and `Content-Security-Policy: sandbox`, and both viewers still render.",
-   "pr": "",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/72\n1",
    "source": "production-readiness A7, restated: switching to `attachment` would break the viewers."
   },
   {

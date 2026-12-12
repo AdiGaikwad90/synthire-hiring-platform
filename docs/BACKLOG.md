@@ -916,6 +916,9 @@ artifact page, which is no longer updated.
 - **Fix (2026-12-12):** both file routes — `GET /api/candidates/:id/resume` and `GET /api/jobs/:id/jd` — send `X-Content-Type-Options: nosniff` and `Content-Security-Policy: sandbox` beside `inline`. The viewers fetch the file with `apiFetchBlob()` and show a `blob:` URL, which the headers do not affect.
 - **Tested:** red first — a test in `backend/tests/integration/routes/role-scoping.test.ts` fetches both files and asserts both headers; it failed (no `nosniff`) before the change. Backend: lint, typecheck, 915 tests pass. Live, local app in Chrome: the resume PDF on a candidate page and the JD PDF on a job page (View) both render; the JD response carried `nosniff` and `sandbox`, and a direct request showed both headers on both routes.
 - **Limits:** the files are cached by the browser for an hour (`Cache-Control: private, max-age=3600`), so a copy fetched before the deploy keeps its old headers until it expires.
+- **PR:** [#72
+1](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/72
+1)
 
 
 ### SYN-053 · Terms and Privacy links go nowhere
