@@ -118,7 +118,7 @@ artifact page, which is no longer updated.
 | SYN-054 | P3 | Done | Auth | Google and LinkedIn sign-in only say "coming soon" |
 | SYN-055 | P3 | Open | Interviews | Recruiters get the interviewer's interview screen |
 | SYN-056 | P3 | Open | Data | No audit log |
-| SYN-057 | P3 | Open | Ops | /health doesn't report AI budget or database latency |
+| SYN-057 | P3 | Done | Ops | /health doesn't report AI budget or database latency |
 | SYN-061 | P3 | Done | Interviews | Interview room offers no download for Word resumes |
 | SYN-062 | P3 | Done | UX | Dates rendered on the server use UTC, causing a hydration error near midnight |
 | SYN-063 | P3 | Done | Candidates | Parsed resume preview shows the AI's verdict as the resume's summary |
@@ -985,12 +985,16 @@ artifact page, which is no longer updated.
 - **Source:** production-readiness D4, D7.
 
 ### SYN-057 · /health doesn't report AI budget or database latency
-**P3** · Ops · Gap · Status: **Open** · Found 2026-10-25
+**P3** · Ops · Gap · Status: **Done** · Found 2026-10-25
 
 - **Problem:** `/health` reports only D1 and KV reachability, uptime and version.
 - **Where:** `backend/src/routes/health.ts`.
 - **Done when:** an operator can see today's Neuron usage and D1 latency without opening the analytics pages (on `/health` or an admin route) and without adding KV writes.
 - **Source:** production-readiness D5.
+- **Fix (2026-12-12):** `GET /health` also reports `db_ms`, the round trip of its `SELECT 1` to D1, and `neurons: { used, limit }`: the Neurons every company together has used in the current UTC day, read from D1 `ai_usage`, against the service-wide `NEURONS_DAILY_LIMIT`. Totals only — no company is named — and no KV read or write is added. Both are `null` when D1 does not answer, and the answer is then 503 as before.
+- **Tested:** 6 new integration tests (`health.test.ts`, real D1 and KV), all failed first: the fields and the limit, two companies' usage added together, yesterday not counted, a limit of 0, no company id in the answer, and a failing D1 giving 503 with `db_ms` and `neurons` null. Backend: lint, typecheck, tests and coverage pass. Live, local API on this branch: `/health` answered 200 with `db_ms` 6 and `neurons` 256 of 10,000; the local D1's `ai_usage` total for the day was 256.
+- **Limits:** `/health` is public, so anyone can read the service's AI usage of the day (a total, no company). `db_ms` is one query's round trip, not an average. The `uptime` field is still the current time, not an uptime (unchanged).
+
 
 ### SYN-061 · Interview room offers no download for Word resumes
 **P3** · Interviews · Gap · Status: **Done** · Found 2026-10-25
