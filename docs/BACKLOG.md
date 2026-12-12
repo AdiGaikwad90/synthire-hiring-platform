@@ -1113,6 +1113,8 @@ artifact page, which is no longer updated.
 - **Source:** found by the claim check of SYN-083.
 - **Fix (2026-12-12):** `SignupForm` keeps the session the API started and opens `postLoginPath(null)` (`/dashboard`), as `LoginForm` does. The `removeToken()` call, the "Please sign in." message and the trip to `/login` are gone.
 - **Tested:** New `frontend/tests/signup.test.ts` (failed first): the form must not call `removeToken(`, must not say "Please sign in", and must open `postLoginPath(`. Live in Chrome: a new account (`syn086-signup@synthire.test`, kept) landed on the dashboard signed in, with the access token and the `synthire_refresh` and `synthire_session` cookies; a reload stayed on the dashboard.
+- **PR:** [#83](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/83)
+
 
 ### SYN-087 · Job and dashboard wording describes applications and publishing the product does not have
 **P3** · UX · Misleading · Status: **Open** · Found 2026-11-30
