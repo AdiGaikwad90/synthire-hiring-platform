@@ -25,8 +25,6 @@ import { ROOT, sourceFiles } from './source-files'
  * fewer than it says — the list can only shrink.
  */
 const EXCEPTIONS: Record<string, { count: number; why: string }> = {
-  'components/(auth)/LoginForm.tsx: <a>': { count: 2, why: 'Terms and Privacy, with no page to open — SYN-053' },
-  'components/(auth)/SignupForm.tsx: <a style={{ color: "var(--primary-3)" }}>': { count: 2, why: 'Terms and Privacy, with no page to open — SYN-053' },
 }
 
 /** Every opening tag of a control: read to the `>` that closes it, skipping `{…}` and strings. */

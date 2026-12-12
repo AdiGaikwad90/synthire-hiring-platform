@@ -114,8 +114,8 @@ artifact page, which is no longer updated.
 | SYN-050 | P3 | Open | Security | Signup has no rate limit |
 | SYN-051 | P3 | Open | Security | Resend webhook has no timestamp or replay check |
 | SYN-052 | P3 | Done | Security | Resume and JD files are served without nosniff |
-| SYN-053 | P3 | Open | Auth | Terms and Privacy links go nowhere |
-| SYN-054 | P3 | Open | Auth | Google and LinkedIn sign-in only say "coming soon" |
+| SYN-053 | P3 | Done | Auth | Terms and Privacy links go nowhere |
+| SYN-054 | P3 | Done | Auth | Google and LinkedIn sign-in only say "coming soon" |
 | SYN-055 | P3 | Open | Interviews | Recruiters get the interviewer's interview screen |
 | SYN-056 | P3 | Open | Data | No audit log |
 | SYN-057 | P3 | Open | Ops | /health doesn't report AI budget or database latency |
@@ -916,26 +916,32 @@ artifact page, which is no longer updated.
 - **Fix (2026-12-12):** both file routes — `GET /api/candidates/:id/resume` and `GET /api/jobs/:id/jd` — send `X-Content-Type-Options: nosniff` and `Content-Security-Policy: sandbox` beside `inline`. The viewers fetch the file with `apiFetchBlob()` and show a `blob:` URL, which the headers do not affect.
 - **Tested:** red first — a test in `backend/tests/integration/routes/role-scoping.test.ts` fetches both files and asserts both headers; it failed (no `nosniff`) before the change. Backend: lint, typecheck, 915 tests pass. Live, local app in Chrome: the resume PDF on a candidate page and the JD PDF on a job page (View) both render; the JD response carried `nosniff` and `sandbox`, and a direct request showed both headers on both routes.
 - **Limits:** the files are cached by the browser for an hour (`Cache-Control: private, max-age=3600`), so a copy fetched before the deploy keeps its old headers until it expires.
-- **PR:** [#72
-1](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/72
-1)
+- **PR:** [#72](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/72)
 
 
 ### SYN-053 · Terms and Privacy links go nowhere
-**P3** · Auth · Gap · Status: **Open** · Found 2026-10-25
+**P3** · Auth · Gap · Status: **Done** · Found 2026-10-25
 
 - **Problem:** The Terms and Privacy links on the login and signup pages are `<a>` tags with no `href`.
 - **Where:** `frontend/components/(auth)/LoginForm.tsx:163`, `frontend/components/(auth)/SignupForm.tsx:88-89`.
 - **Done when:** they open real Terms and Privacy pages, or the sentence is removed until those exist.
 - **Source:** production-readiness B11.
+- **Fix (2026-12-12):** the Terms and Privacy links are removed: the sentence under the sign-in form, and the sign-up form's "I agree to the Terms and Privacy Policy" box, which the form required before it would submit. No Terms or Privacy page exists, and the product does not write legal text it has not got. Their two entries in the `EXCEPTIONS` list of `tests/no-dead-controls.test.ts` are gone.
+- **Tested:** red first — with the two exceptions removed, `tests/no-dead-controls.test.ts` failed on the four links, and a new test in `tests/landing.test.ts` (no "Terms", "Privacy" or "I agree" in either form) failed; both pass after the change. Frontend: typecheck, lint and 647 tests pass. Live, local app in Chrome: the sign-in and sign-up pages show no Terms or Privacy text and no checkbox; "Create workspace" is enabled without one.
+- **Limits:** when real Terms and Privacy pages exist, link them again (and decide whether sign-up needs an agreement box).
+
 
 ### SYN-054 · Google and LinkedIn sign-in only say "coming soon"
-**P3** · Auth · Gap · Status: **Open** · Found 2026-10-25
+**P3** · Auth · Gap · Status: **Done** · Found 2026-10-25
 
 - **Problem:** Both buttons on the login page show a "coming soon" toast.
 - **Where:** `frontend/components/(auth)/LoginForm.tsx:156-157`.
 - **Done when:** OAuth works, or the buttons and the "or continue with" divider are hidden.
 - **Source:** production-readiness B9.
+- **Fix (2026-12-12):** the "Continue with Google" and "Continue with LinkedIn" buttons and the "or continue with" divider are removed from the sign-in form; they only showed a "coming soon" toast. The CSS rules (`.tsLogin-divider`, `.tsLogin-social`) and the two icons (`Google`, `Linkedin` in `lib/icons.tsx`) that only they used are deleted too.
+- **Tested:** red first — a new test in `tests/landing.test.ts` (no "coming soon" and no "continue with" in the sign-in or sign-up form) failed, and passes after the change. Frontend: typecheck, lint and 647 tests pass. Live, local app in Chrome: the sign-in page has one button, "Sign in".
+- **Limits:** OAuth sign-in is not built; it needs an app registered with each provider. Add the buttons back only with it.
+
 
 ### SYN-055 · Recruiters get the interviewer's interview screen
 **P3** · Interviews · UX · Status: **Open** · Found 2026-10-25

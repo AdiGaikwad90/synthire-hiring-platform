@@ -2508,16 +2508,6 @@ a { color: inherit; text-decoration: none; }
   margin-bottom: 6px;
 }
 .tsLogin-formSub { color: var(--muted); margin-bottom: 28px; font-size: 14px; }
-.tsLogin-divider {
-  display: flex; align-items: center; gap: 12px;
-  margin: 24px 0;
-  color: var(--muted);
-  font-size: 11.5px;
-}
-.tsLogin-divider::before, .tsLogin-divider::after {
-  content: ""; flex: 1; height: 1px; background: var(--border);
-}
-.tsLogin-social { display: flex; flex-direction: column; gap: 8px; }
 .tsLogin-foot {
   margin-top: 22px;
   text-align: center;

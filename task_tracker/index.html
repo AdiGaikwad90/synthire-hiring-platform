@@ -1191,7 +1191,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "Files are served `inline`, which the in-app viewers need, but without `X-Content-Type-Options: nosniff` or a sandboxing CSP on the response.",
    "where": "`backend/src/routes/candidates.ts:198-205`, `backend/src/routes/jobs.ts:260-266`.",
    "done_when": "both responses send `nosniff` and `Content-Security-Policy: sandbox`, and both viewers still render.",
-   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/72\n1",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/72",
    "source": "production-readiness A7, restated: switching to `attachment` would break the viewers."
   },
   {
@@ -1201,9 +1201,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Auth",
    "type": "Gap",
-   "status": "open",
+   "status": "done",
    "found": "2026-10-25",
-   "updated": "2026-10-25",
+   "updated": "2026-12-12",
    "problem": "The Terms and Privacy links on the login and signup pages are `<a>` tags with no `href`.",
    "where": "`frontend/components/(auth)/LoginForm.tsx:163`, `frontend/components/(auth)/SignupForm.tsx:88-89`.",
    "done_when": "they open real Terms and Privacy pages, or the sentence is removed until those exist.",
@@ -1217,9 +1217,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Auth",
    "type": "Gap",
-   "status": "open",
+   "status": "done",
    "found": "2026-10-25",
-   "updated": "2026-10-25",
+   "updated": "2026-12-12",
    "problem": "Both buttons on the login page show a \"coming soon\" toast.",
    "where": "`frontend/components/(auth)/LoginForm.tsx:156-157`.",
    "done_when": "OAuth works, or the buttons and the \"or continue with\" divider are hidden.",
@@ -1740,6 +1740,14 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-12T12:14:20.000Z",
+   "text": "SYN-054 is Done: the Google and LinkedIn \"coming soon\" buttons and their divider are gone from the sign-in page."
+  },
+  {
+   "at": "2026-12-12T12:14:20.000Z",
+   "text": "SYN-053 is Done: the sign-in and sign-up forms no longer link to Terms and Privacy pages that do not exist, and sign-up no longer asks to agree to them."
+  },
   {
    "at": "2026-12-12T12:01:08.000Z",
    "text": "SYN-052 is Done: resume and JD files are served with nosniff and a sandbox Content-Security-Policy; both in-app viewers still render."

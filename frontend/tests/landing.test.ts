@@ -66,6 +66,14 @@ describe('Landing page — only what the product does (SYN-076)', () => {
     expect(form).toContain('{SESSION_NOTE}')
   })
 
+  // SYN-053, SYN-054: links to Terms and Privacy pages that do not exist, an "I agree" box
+  // for them, and Google and LinkedIn buttons that only said "coming soon".
+  it('the sign-in and sign-up forms offer no sign-in method and no document that does not exist', () => {
+    for (const path of ['components/(auth)/LoginForm.tsx', 'components/(auth)/SignupForm.tsx']) {
+      absent([/coming soon/i, /Continue with (Google|LinkedIn)/, /continue with/i, /Terms/, /Privacy/, /I agree/i], read(path), path)
+    }
+  })
+
   // SYN-038: "© 2025" stood in five emails long after 2025, and "© 2026" here was on the same road.
   // A copyright line with no year cannot go out of date.
   it('no screen prints a copyright year that someone typed', () => {

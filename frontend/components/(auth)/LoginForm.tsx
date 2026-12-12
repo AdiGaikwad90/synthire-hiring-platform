@@ -1,7 +1,7 @@
 "use client";
 import * as React from "react";
 import { Icon } from "@/lib/icons";
-import { Button, Input, useToast } from "@/components/ui";
+import { Button, Input } from "@/components/ui";
 import { Logo } from "@/components/shared/Logo";
 import { useAuth, useForwardSignedIn } from "@/context/AuthContext";
 import { postLoginPath, SESSION_NOTE } from "@/lib/auth";
@@ -17,7 +17,6 @@ function Login() {
   const searchParams = useSearchParams();
   const { login } = useAuth();
   useForwardSignedIn(searchParams.get('from'));
-  const toast = useToast();
   const [email, setEmail] = useS_lg("");
   const [password, setPassword] = useS_lg("");
   const [showPw, setShowPw] = useS_lg(false);
@@ -131,18 +130,8 @@ function Login() {
             <Button variant="primary" size="lg" loading={loading} type="submit" style={{ width: "100%", justifyContent: "center" }}>Sign in</Button>
           </div>
 
-          <div className="tsLogin-divider">OR CONTINUE WITH</div>
-
-          <div className="tsLogin-social">
-            <Button type="button" variant="secondary" size="md" icon={<Icon.Google size={16}/>} style={{ justifyContent: "center", width: "100%" }} onClick={() => toast({ message: 'Google login coming soon' })}>Continue with Google</Button>
-            <Button type="button" variant="secondary" size="md" icon={<Icon.Linkedin size={16}/>} style={{ justifyContent: "center", width: "100%" }} onClick={() => toast({ message: 'LinkedIn login coming soon' })}>Continue with LinkedIn</Button>
-          </div>
-
           <div className="tsLogin-foot">
             Don’t have an account? <a onClick={() => router.push("/signup")} style={{ cursor: "pointer", color: "var(--primary-3)" }}>Sign up free</a>
-            <div style={{ marginTop: 12, color: "var(--faint)", fontSize: 11 }}>
-              By signing in you agree to our <a>Terms of Service</a> and <a>Privacy Policy</a>.
-            </div>
           </div>
         </form>
       </div>

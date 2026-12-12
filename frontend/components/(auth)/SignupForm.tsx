@@ -2,7 +2,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/lib/icons";
-import { Button, Input, Checkbox } from "@/components/ui";
+import { Button, Input } from "@/components/ui";
 import { useAuth, useForwardSignedIn } from "@/context/AuthContext";
 import { useToast } from "@/components/ui";
 import { ApiError } from "@/lib/api";
@@ -22,13 +22,12 @@ export function SignupForm() {
   const [name, setName] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [company, setCompany] = React.useState("");
-  const [agree, setAgree] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
   const [apiError, setApiError] = React.useState<string | null>(null);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.includes('@') || password.length < 8 || !company || !name || !agree) return;
+    if (!email.includes('@') || password.length < 8 || !company || !name) return;
     setLoading(true);
     setApiError(null);
     try {
@@ -83,23 +82,12 @@ export function SignupForm() {
           placeholder="At least 8 characters"
           required
         />
-        <Checkbox
-          checked={agree}
-          onChange={setAgree}
-          label={
-            <span className="small">
-              I agree to the <a style={{ color: "var(--primary-3)" }}>Terms</a> and{" "}
-              <a style={{ color: "var(--primary-3)" }}>Privacy Policy</a>.
-            </span>
-          }
-        />
 
         <Button
           variant="primary"
           size="lg"
           loading={loading}
           type="submit"
-          disabled={!agree}
           style={{ width: "100%", justifyContent: "center" }}
         >
           Create workspace
