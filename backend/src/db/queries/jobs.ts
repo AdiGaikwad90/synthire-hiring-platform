@@ -178,6 +178,15 @@ export async function getJob(
   return row ? toJob(row) : null
 }
 
+/** A job's candidates as the job list counts them: same company, failed uploads left out (SYN-069). */
+export async function countJobCandidates(db: D1Database, jobId: string, companyId: string): Promise<number> {
+  const row = await db
+    .prepare(`SELECT COUNT(*) AS n FROM candidates c WHERE c.job_id = ? AND c.company_id = ? AND c.${NOT_A_FAILED_UPLOAD}`)
+    .bind(jobId, companyId)
+    .first<{ n: number }>()
+  return row?.n ?? 0
+}
+
 // ── Update job ────────────────────────────────────────────────────────────────
 
 export async function updateJob(

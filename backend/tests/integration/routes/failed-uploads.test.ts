@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { SELF, env } from 'cloudflare:test'
 import { createJob } from '../../../src/db/queries/jobs'
 import { FAILED_UPLOADS_MAX } from '../../../src/db/queries/candidates'
-import { seedCompanyAndRecruiter, makeJobData, insertCandidate, signTestToken, authHeader } from '../../setup/factories'
+import { seedCompanyAndRecruiter, makeJobData, insertCandidate, insertInterview, seedUser, signTestToken, authHeader } from '../../setup/factories'
 
 /**
  * SYN-008 — a resume that failed processing is a failed upload, not a candidate.
@@ -140,6 +140,30 @@ describe('candidate counts — failed uploads are not counted', () => {
   it('job list: candidate_count is the finished and in-progress candidates only', async () => {
     const jobs = await data<{ items: { id: string; candidate_count: number }[] }>('/api/jobs')
     expect(jobs.items.find((j) => j.id === jobId)?.candidate_count).toBe(2)
+  })
+
+  // SYN-069: the job page read candidate_count from GET /api/jobs/:id, which did
+  // not return it, so the page's Candidates badge never showed and its overview said 0.
+  it('job page: GET /api/jobs/:id carries the same candidate_count as the list', async () => {
+    const job = await data<{ id: string; candidate_count?: number }>(`/api/jobs/${jobId}`)
+    expect(job.candidate_count).toBe(2)
+    const jobs = await data<{ items: { id: string; candidate_count: number }[] }>('/api/jobs')
+    expect(jobs.items.find((j) => j.id === jobId)?.candidate_count).toBe(job.candidate_count)
+  })
+
+  it('job page: a job with no candidates counts zero', async () => {
+    const empty = (await createJob(env.DB, makeJobData(companyId, recruiterId, { title: 'Nobody yet' }))).id
+    expect((await data<{ candidate_count?: number }>(`/api/jobs/${empty}`)).candidate_count).toBe(0)
+  })
+
+  it('job page: an interviewer who may open the job is not told how many candidates it has', async () => {
+    const interviewer = await seedUser(env.DB, companyId, 'interviewer')
+    const candidate = await insertCandidate(env.DB, companyId, jobId, 'Lee Park')
+    await insertInterview(env.DB, { companyId, jobId, candidateId: candidate, interviewerId: interviewer })
+    const t = await signTestToken(env.JWT_SECRET, { sub: interviewer, company_id: companyId, role: 'interviewer' })
+    const res = await api(`/api/jobs/${jobId}`, {}, t)
+    expect(res.status).toBe(200)
+    expect(((await res.json()) as { data: Record<string, unknown> }).data).not.toHaveProperty('candidate_count')
   })
 
   it('job list: a job whose every upload failed counts zero and is still listed', async () => {

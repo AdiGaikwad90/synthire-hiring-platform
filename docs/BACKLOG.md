@@ -125,7 +125,7 @@ artifact page, which is no longer updated.
 | SYN-065 | P3 | Done | Interviews | Interviewer "Today" tab uses the UTC date |
 | SYN-066 | P3 | Done | Email | An interview less than 24 h away gets its "reminder" immediately |
 | SYN-068 | P3 | Open | Auth | The API still accepts its access cookie as a login |
-| SYN-069 | P3 | Open | Jobs | The job page never shows its candidate count |
+| SYN-069 | P3 | Done | Jobs | The job page never shows its candidate count |
 | SYN-074 | P3 | Open | Settings | Interview round "Move up" / "Move down" do nothing; round messages claim success before the server answers |
 | SYN-077 | P3 | Open | Landing | The landing page does not fit a phone screen |
 | SYN-079 | P3 | Open | Jobs | A job's education requirement cannot be cleared once it is set |
@@ -1034,12 +1034,15 @@ artifact page, which is no longer updated.
 - **Source:** found while fixing SYN-007.
 
 ### SYN-069 · The job page never shows its candidate count
-**P3** · Jobs · Bug · Status: **Open** · Found 2026-11-15
+**P3** · Jobs · Bug · Status: **Done** · Found 2026-11-15
 
 - **Problem:** On a job's own page the Candidates tab never shows its count badge, however many candidates the job has. The page reads `candidate_count` from `GET /api/jobs/:id`, which does not return it; only the jobs list does.
 - **Where:** `backend/src/db/queries/jobs.ts` (the list query counts candidates, the single-job query does not), `frontend/components/(recruiter)/Jobs.tsx:245`.
 - **Done when:** the job page shows the same candidate count as the jobs list, and it updates after an upload.
 - **Source:** found while testing SYN-005.
+- **Fix (2026-12-12):** `GET /api/jobs/:id` returns `candidate_count` for a recruiter or an admin, counted like the job list (same company, failed uploads left out) by the new `countJobCandidates()` in `backend/src/db/queries/jobs.ts`. An interviewer who may open the job gets no count. No frontend change: the job page already read `candidate_count`, and an upload or a delete already refreshes the job (`['jobs']`).
+- **Tested:** Three new tests in `backend/tests/integration/routes/failed-uploads.test.ts` (the first two red first): the job page's count equals the list's (2, with a queued upload counted and a failed one not), a job with no candidates counts 0, and an interviewer gets no `candidate_count`. Backend lint, typecheck, 918 tests and coverage pass. Live, local app in Chrome: the job page's Candidates badge shows 26, as the job list does; after one resume upload in the job page's dialog it shows 27 without a reload.
+
 
 ### SYN-074 · Interview round "Move up" / "Move down" do nothing; round messages claim success before the server answers
 **P3** · Settings · No-op · Status: **Open** · Found 2026-11-29

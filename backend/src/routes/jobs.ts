@@ -14,6 +14,7 @@ import {
   listJobs,
   createJob,
   getJob,
+  countJobCandidates,
   updateJob,
   deleteJob,
 } from '../db/queries/jobs'
@@ -300,7 +301,10 @@ router.get('/:id', async (c) => {
     throw new AppError('Job not found', 404)
   }
   await requireJobAccess(c, job.id)
-  return c.json(apiResponse(job))
+  // The job page's count, as the list gives it (SYN-069). Not for an interviewer:
+  // they may open the job of their interview, not learn about its other candidates.
+  if (user.role === 'interviewer') return c.json(apiResponse(job))
+  return c.json(apiResponse({ ...job, candidate_count: await countJobCandidates(c.env.DB, job.id, user.company_id) }))
 })
 
 // PATCH /api/jobs/:id — partial update
