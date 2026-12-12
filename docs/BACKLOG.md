@@ -994,6 +994,8 @@ artifact page, which is no longer updated.
 - **Fix (2026-12-12):** `GET /health` also reports `db_ms`, the round trip of its `SELECT 1` to D1, and `neurons: { used, limit }`: the Neurons every company together has used in the current UTC day, read from D1 `ai_usage`, against the service-wide `NEURONS_DAILY_LIMIT`. Totals only — no company is named — and no KV read or write is added. Both are `null` when D1 does not answer, and the answer is then 503 as before.
 - **Tested:** 7 new integration tests (`health.test.ts`, real D1 and KV), all failed first: the fields and the limit, two companies' usage added together, yesterday not counted, a limit of 0, no company id in the answer, a failing D1 giving 503 with `db_ms` and `neurons` null, and a failing usage read alone leaving the answer healthy with `neurons` null. Backend: lint, typecheck, tests and coverage pass. Live, local API on this branch: `/health` answered 200 with `db_ms` 6 and `neurons` 256 of 10,000; the local D1's `ai_usage` total for the day was 256.
 - **Limits:** `/health` is public, so anyone can read the service's AI usage of the day (a total, no company). `db_ms` is one query's round trip, not an average. The `uptime` field is still the current time, not an uptime (unchanged). `/health` has no rate limit, and each call now reads today's `ai_usage` rows (one per company with usage).
+- **PR:** [#90](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/90)
+
 
 ### SYN-061 · Interview room offers no download for Word resumes
 **P3** · Interviews · Gap · Status: **Done** · Found 2026-10-25
