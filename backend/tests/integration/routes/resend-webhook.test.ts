@@ -76,12 +76,14 @@ describe('POST /api/email/resend-callback — the signature', () => {
 })
 
 describe('POST /api/email/resend-callback — no secret configured', () => {
-  // Production has no RESEND_WEBHOOK_SECRET while Brevo is the provider. An empty
-  // key used to make importKey throw: a 500, reported as an error, for anyone
-  // who called the public URL.
-  it('error contract: answers 401 and changes nothing', async () => {
-    const res = await deliver({ messageId, over: { RESEND_WEBHOOK_SECRET: '' } })
-    expect(res.status).toBe(401)
+  // While Brevo is the provider no RESEND_WEBHOOK_SECRET is needed. A missing
+  // secret used to throw at .startsWith, an empty one at importKey: a 500,
+  // reported as an error, for anyone who called the public URL.
+  it('error contract: answers 401 and changes nothing, for an empty or a missing secret', async () => {
+    for (const secret of ['', undefined]) {
+      const res = await deliver({ messageId, over: { RESEND_WEBHOOK_SECRET: secret } })
+      expect(res.status, `secret ${JSON.stringify(secret)}`).toBe(401)
+    }
     expect(await statusOf()).toBe('sent')
   })
 })
@@ -102,6 +104,7 @@ describe('POST /api/email/resend-callback — the timestamp (SYN-051)', () => {
   it('hostile: a timestamp 6 minutes in the future is refused', async () => {
     const res = await deliver({ messageId, ts: String(Math.floor(Date.now() / 1000) + 360) })
     expect(res.status).toBe(401)
+    expect(await statusOf()).toBe('sent')
   })
 
   it('invalid input: a request without svix-id is refused with 400', async () => {

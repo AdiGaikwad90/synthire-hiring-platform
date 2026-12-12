@@ -77,8 +77,9 @@ export async function logEmail(
 
 /**
  * Claims a webhook message id (SYN-051): true the first time, false for an id
- * already seen. The same batch clears ids older than a day — the webhook
- * refuses a timestamp more than 5 minutes off, so those can never return.
+ * already seen. The same batch clears ids older than a day: a captured request
+ * older than 5 minutes cannot pass the timestamp check, and the day catches
+ * the provider's own retries of a message already processed.
  */
 export async function claimWebhookEvent(db: D1Database, id: string): Promise<boolean> {
   const [claim] = await db.batch([

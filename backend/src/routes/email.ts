@@ -42,7 +42,7 @@ router.post('/resend-callback', async (c) => {
   const payload = `${svixId}.${svixTimestamp}.${rawBody}`
 
   // No secret (production while Brevo is the provider): nothing can be verified.
-  // An empty key would make importKey throw — a 500 for anyone calling this URL.
+  // A missing secret threw at .startsWith, an empty one at importKey — a 500 for anyone calling this URL.
   if (!c.env.RESEND_WEBHOOK_SECRET) return c.json({ error: 'Invalid signature' }, 401)
 
   // Strip whsec_ prefix and base64-decode to get raw secret bytes (Svix format)
@@ -98,12 +98,6 @@ router.post('/resend-callback', async (c) => {
   const { type, data } = body
   const now = new Date().toISOString()
 
-  // SYN-051: each message once. A repeat inside the 5 minutes is acknowledged
-  // and changes nothing.
-  if (!(await claimWebhookEvent(c.env.DB, svixId))) {
-    return c.json({ received: true, duplicate: true })
-  }
-
   let status: string
   let timestampField: Record<string, string> = {}
 
@@ -123,6 +117,12 @@ router.post('/resend-callback', async (c) => {
     default:
       // Acknowledge but don't process unknown events
       return c.json({ received: true })
+  }
+
+  // SYN-051: each message once. A repeat within a day is acknowledged and
+  // changes nothing. Claimed only for the events that change something.
+  if (!(await claimWebhookEvent(c.env.DB, svixId))) {
+    return c.json({ received: true, duplicate: true })
   }
 
   try {
