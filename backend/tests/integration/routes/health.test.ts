@@ -57,6 +57,16 @@ describe('GET /health — happy path (SYN-057)', () => {
   })
 })
 
+describe('GET /health — no false uptime (SYN-101)', () => {
+  // `uptime` was `Date.now()`: the current time, not how long anything had run.
+  // A Worker has no process uptime to report, so the field is gone, not renamed.
+  it('reports no uptime field', async () => {
+    const res = await health()
+    expect(res.status).toBe(200)
+    expect(Object.keys(res.body)).not.toContain('uptime')
+  })
+})
+
 describe('GET /health — boundaries and empty (SYN-057)', () => {
   it("does not count yesterday's Neurons", async () => {
     const before = (await health()).body.neurons!.used

@@ -15,7 +15,7 @@ npm run deploy       # applies prod D1 migrations, then deploys --env production
 npm run deploy:staging
 ```
 
-Health check: `curl http://localhost:8787/health` — probes D1 and KV, returns 503 if either is down. It also reports `db_ms` (the D1 round trip of `SELECT 1`) and `neurons: { used, limit }` — today's Neurons of every company together against `NEURONS_DAILY_LIMIT` (SYN-057). Totals only, D1 reads only; both are `null` when D1 is down. Public, like the rest of `/health`.
+Health check: `curl http://localhost:8787/health` — probes D1 and KV, returns 503 if either is down. It also reports `db_ms` (the D1 round trip of `SELECT 1`) and `neurons: { used, limit }` — today's Neurons of every company together against `NEURONS_DAILY_LIMIT` (SYN-057). Totals only, D1 reads only; both are `null` when D1 is down. Public, like the rest of `/health`. There is no `uptime`: a Worker has none, and the field was the current time (SYN-101).
 
 CI (`.github/workflows/ci.yml`) gates on `typecheck` + `test`. `tsconfig.json` sets `skipLibCheck: true`, so a non-zero typecheck exit is a real error in `src/` — don't disable it, `unpdf`/`mammoth`/`tinybench` ship `.d.ts` files that produce ~88 errors under this repo's `lib`/`types` settings.
 

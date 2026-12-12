@@ -47,7 +47,6 @@ router.get('/', async (c) => {
     checks,
     db_ms: dbMs,
     neurons,
-    uptime: Date.now(),
     version: '1.0.0',
   }, healthy ? 200 : 503)
 })
