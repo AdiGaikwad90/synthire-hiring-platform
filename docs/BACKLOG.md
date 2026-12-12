@@ -1320,6 +1320,8 @@ artifact page, which is no longer updated.
 - **Fix (2026-12-13):** the `uptime` field is removed from `GET /health`. It is not renamed: a Worker has no process uptime to report. The other fields (`ok`, `checks`, `db_ms`, `neurons`, `version`) are unchanged. Nothing in the repository read `uptime`; the CI smoke test after each deploy reads only `ok`.
 - **Tested:** `backend/tests/integration/routes/health.test.ts`: 1 new test, "reports no uptime field" (failed before). Live, local API: this branch on port 8788 returned `ok`, `checks`, `db_ms`, `neurons` and `version`, and no `uptime`; the main API on 8787 still returned `uptime` with the current time.
 - **Limits:** `version` is still the fixed string "1.0.0": it does not say which commit runs.
+- **PR:** [#98](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/98)
+
 
 ### SYN-102 · The dashboard's "and N more →" under today's interviews opens every interview, not today's
 **P3** · Dashboard · Bug · Status: **Open** · Found 2026-12-12
