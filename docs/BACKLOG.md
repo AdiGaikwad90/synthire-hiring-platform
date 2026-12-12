@@ -929,6 +929,7 @@ artifact page, which is no longer updated.
 - **Fix (2026-12-12):** the Terms and Privacy links are removed: the sentence under the sign-in form, and the sign-up form's "I agree to the Terms and Privacy Policy" box, which the form required before it would submit. No Terms or Privacy page exists, and the product does not write legal text it has not got. Their two entries in the `EXCEPTIONS` list of `tests/no-dead-controls.test.ts` are gone.
 - **Tested:** red first — with the two exceptions removed, `tests/no-dead-controls.test.ts` failed on the four links, and a new test in `tests/landing.test.ts` (no "Terms", "Privacy" or "I agree" in either form) failed; both pass after the change. Frontend: typecheck, lint and 647 tests pass. Live, local app in Chrome: the sign-in and sign-up pages show no Terms or Privacy text and no checkbox; "Create workspace" is enabled without one.
 - **Limits:** when real Terms and Privacy pages exist, link them again (and decide whether sign-up needs an agreement box).
+- **PR:** [#73](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/73)
 
 
 ### SYN-054 · Google and LinkedIn sign-in only say "coming soon"
@@ -941,6 +942,7 @@ artifact page, which is no longer updated.
 - **Fix (2026-12-12):** the "Continue with Google" and "Continue with LinkedIn" buttons and the "or continue with" divider are removed from the sign-in form; they only showed a "coming soon" toast. The CSS rules (`.tsLogin-divider`, `.tsLogin-social`) and the two icons (`Google`, `Linkedin` in `lib/icons.tsx`) that only they used are deleted too.
 - **Tested:** red first — a new test in `tests/landing.test.ts` (no "coming soon" and no "continue with" in the sign-in or sign-up form) failed, and passes after the change. Frontend: typecheck, lint and 647 tests pass. Live, local app in Chrome: the sign-in page has one button, "Sign in".
 - **Limits:** OAuth sign-in is not built; it needs an app registered with each provider. Add the buttons back only with it.
+- **PR:** [#73](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/73)
 
 
 ### SYN-055 · Recruiters get the interviewer's interview screen
