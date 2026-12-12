@@ -113,7 +113,7 @@ artifact page, which is no longer updated.
 | SYN-049 | P3 | Open | Security | Reusing an old refresh token isn't treated as theft |
 | SYN-050 | P3 | Open | Security | Signup has no rate limit |
 | SYN-051 | P3 | Open | Security | Resend webhook has no timestamp or replay check |
-| SYN-052 | P3 | Open | Security | Resume and JD files are served without nosniff |
+| SYN-052 | P3 | Done | Security | Resume and JD files are served without nosniff |
 | SYN-053 | P3 | Open | Auth | Terms and Privacy links go nowhere |
 | SYN-054 | P3 | Open | Auth | Google and LinkedIn sign-in only say "coming soon" |
 | SYN-055 | P3 | Open | Interviews | Recruiters get the interviewer's interview screen |
@@ -907,12 +907,16 @@ artifact page, which is no longer updated.
 - **Source:** production-readiness A10.
 
 ### SYN-052 · Resume and JD files are served without nosniff
-**P3** · Security · Hardening · Status: **Open** · Found 2026-10-25
+**P3** · Security · Hardening · Status: **Done** · Found 2026-10-25
 
 - **Problem:** Files are served `inline`, which the in-app viewers need, but without `X-Content-Type-Options: nosniff` or a sandboxing CSP on the response.
 - **Where:** `backend/src/routes/candidates.ts:198-205`, `backend/src/routes/jobs.ts:260-266`.
 - **Done when:** both responses send `nosniff` and `Content-Security-Policy: sandbox`, and both viewers still render.
 - **Source:** production-readiness A7, restated: switching to `attachment` would break the viewers.
+- **Fix (2026-12-12):** both file routes — `GET /api/candidates/:id/resume` and `GET /api/jobs/:id/jd` — send `X-Content-Type-Options: nosniff` and `Content-Security-Policy: sandbox` beside `inline`. The viewers fetch the file with `apiFetchBlob()` and show a `blob:` URL, which the headers do not affect.
+- **Tested:** red first — a test in `backend/tests/integration/routes/role-scoping.test.ts` fetches both files and asserts both headers; it failed (no `nosniff`) before the change. Backend: lint, typecheck, 915 tests pass. Live, local app in Chrome: the resume PDF on a candidate page and the JD PDF on a job page (View) both render; the JD response carried `nosniff` and `sandbox`, and a direct request showed both headers on both routes.
+- **Limits:** the files are cached by the browser for an hour (`Cache-Control: private, max-age=3600`), so a copy fetched before the deploy keeps its old headers until it expires.
+
 
 ### SYN-053 · Terms and Privacy links go nowhere
 **P3** · Auth · Gap · Status: **Open** · Found 2026-10-25

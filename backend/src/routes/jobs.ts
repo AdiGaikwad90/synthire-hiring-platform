@@ -274,6 +274,9 @@ router.get('/:id/jd', async (c) => {
     headers: {
       'Content-Type': contentType,
       'Content-Disposition': `inline; filename="JobDescription.${ext}"`,
+      // Served inline for the viewers; never sniffed or run as a page (SYN-052).
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': 'sandbox',
       'Cache-Control': 'private, max-age=3600',
       'Access-Control-Allow-Origin': corsOrigin,
       'Vary': 'Origin',

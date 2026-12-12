@@ -172,6 +172,8 @@ The `queue()` consumer (`src/queue/`) runs `processResume`: parse (llama-3.3-70b
 
 A pipeline that dies mid-way (abandoned in a retry wait) would leave the row in `parsing`/`scoring` or `queued` for ever. The every-minute cron runs `failStaleProcessing()`, which marks rows in `pending`/`parsing`/`scoring` untouched for 10 minutes (`STALE_PROCESSING_MINUTES`) as `error`, and `queued` rows untouched for 25 hours (`QUEUED_STALE_HOURS`) as `error`, both with an "interrupted — upload again" message.
 
+**The two file routes** (`GET /api/candidates/:id/resume`, `GET /api/jobs/:id/jd`) serve the original `inline` for the in-app viewers, with `X-Content-Type-Options: nosniff` and `Content-Security-Policy: sandbox`, so a file is never sniffed into another type or run as a page on the API's origin (SYN-052). The viewers read the file through `apiFetchBlob()` into a `blob:` URL, which these headers do not affect.
+
 **JD files.** `POST /api/jobs/parse-jd` stores the upload at `jd-pending/{company}/{parseId}.{ext}` (expired by an R2 lifecycle rule after 1 day) and keeps a tenant-tagged record in KV for 24 h. The client creates the job with `jd_parse_id`, never a storage path; the server checks the record belongs to the caller's company (422 otherwise), moves the file to `jd/{company}/{jobId}.{ext}` and sets `jd_url`. If the pending file expired in between, the job is still created and the response carries `jd_attached: false`. A `jd-pending/` upload is counted in R2 storage accounting as soon as it's written; the lifecycle rule that deletes it after 1 day does **not** decrement that count — a small known overstatement in `GET /api/analytics/r2-usage`, not a leak of the real object.
 
 ### Infrastructure not created by `wrangler deploy`

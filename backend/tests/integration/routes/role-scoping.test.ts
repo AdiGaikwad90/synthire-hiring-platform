@@ -314,6 +314,16 @@ describe('interviewer — candidate and job reads (happy path)', () => {
     expect(jd.status).toBe(200)
   })
 
+  it('serves both files with nosniff and a sandbox CSP, so a file is never run as a page (SYN-052)', async () => {
+    const token = await tokenFor(w.interviewer, 'interviewer')
+    for (const path of [`/api/candidates/${w.candidate}/resume`, `/api/jobs/${w.job}/jd`]) {
+      const res = await call('GET', path, token)
+      expect(res.status, path).toBe(200)
+      expect(res.headers.get('X-Content-Type-Options'), path).toBe('nosniff')
+      expect(res.headers.get('Content-Security-Policy'), path).toBe('sandbox')
+    }
+  })
+
   it('still lists only their own interviews and reads their own feedback route', async () => {
     const token = await tokenFor(w.interviewer, 'interviewer')
     const list = await call('GET', '/api/interviews', token)

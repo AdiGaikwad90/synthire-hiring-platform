@@ -1185,9 +1185,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Security",
    "type": "Hardening",
-   "status": "open",
+   "status": "done",
    "found": "2026-10-25",
-   "updated": "2026-10-25",
+   "updated": "2026-12-12",
    "problem": "Files are served `inline`, which the in-app viewers need, but without `X-Content-Type-Options: nosniff` or a sandboxing CSP on the response.",
    "where": "`backend/src/routes/candidates.ts:198-205`, `backend/src/routes/jobs.ts:260-266`.",
    "done_when": "both responses send `nosniff` and `Content-Security-Policy: sandbox`, and both viewers still render.",
@@ -1740,6 +1740,10 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-12T12:01:08.000Z",
+   "text": "SYN-052 is Done: resume and JD files are served with nosniff and a sandbox Content-Security-Policy; both in-app viewers still render."
+  },
   {
    "at": "2026-12-12T11:38:59.000Z",
    "text": "SYN-092 is Done: five queries (an interview's candidate name, the activity feed's job title, a job's candidate count, and an invitation's inviter in Settings and on the public invitation page) now take a value from a row of the same company only; the two named joins plus three more of the same kind (tested live with local rows pointed at another company, then restored)."
