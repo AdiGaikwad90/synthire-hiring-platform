@@ -27,6 +27,8 @@ describe('narrow screens (SYN-077, SYN-093)', () => {
 
   it('puts the account pages in one column', () => {
     expect(rule('.tsLogin')).toMatch(/grid-template-columns:\s*1fr;/)
+    // body does not scroll, so without this the lower fields could not be reached.
+    expect(rule('.tsLogin')).toMatch(/overflow-y:\s*auto/)
   })
 
   it('puts the landing hero in one column, without the illustration', () => {
