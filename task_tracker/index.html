@@ -1639,7 +1639,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "The activity feed joins jobs by id only for the job's title, and the interviews query joins candidates by id only for the candidate's name. Nothing leaks today (the API never creates a row that points into another company), but a hand-made or legacy row would show another company's title or name.",
    "where": "`backend/src/db/queries/analytics.ts` (activity), `INTERVIEW_WITH_NAMES` in `backend/src/db/queries/interviews.ts`",
    "done_when": "Both joins also match company_id, with a test that a row pointing at another company gets no name.",
-   "pr": "",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/71",
    "source": "Found in the review of SYN-035"
   },
   {
