@@ -135,7 +135,7 @@ artifact page, which is no longer updated.
 | SYN-087 | P3 | Open | UX | Job and dashboard wording describes applications and publishing the product does not have |
 | SYN-088 | P3 | Open | Email | A meeting link that starts with http:// is a dead link in emails |
 | SYN-089 | P3 | Open | Jobs | The job page forgets its tab on reload, and an unknown tab shows nothing |
-| SYN-090 | P3 | Open | Interviews | Sending feedback a second time for the same interview answers 500 |
+| SYN-090 | P3 | Done | Interviews | Sending feedback a second time for the same interview answers 500 |
 | SYN-091 | P3 | Open | Settings | A user cannot change their own name or email address |
 | SYN-092 | P3 | Open | API | Two joins take a name from another table without checking the company |
 | SYN-093 | P3 | Open | Auth | The sign-in and sign-up pages do not fit a phone screen |
@@ -1080,12 +1080,15 @@ artifact page, which is no longer updated.
 - **Source:** found while fixing SYN-032 (a fix was written and taken out of that change: nothing there needs it).
 
 ### SYN-090 · Sending feedback a second time for the same interview answers 500
-**P3** · Interviews · Bug · Status: **Open** · Found 2026-11-30
+**P3** · Interviews · Bug · Status: **Done** · Found 2026-11-30
 
 - **Problem:** `POST /api/interviews/:id/feedback` from someone who already sent feedback for that interview answers 500 "Internal server error". The table allows one feedback per interview and person, and the failed insert is not caught. Nothing is written twice, but the caller is told the server broke.
 - **Where:** `backend/src/routes/interviews.ts` (feedback route), `createFeedback()` in `backend/src/db/queries/interviews.ts`.
 - **Done when:** a second feedback is refused with a clear 409 (or updates the first, if that is wanted), with a test.
 - **Source:** found in the review of SYN-034; seen on the local API.
+- **Fix (2026-12-12):** a second feedback from the same person for the same interview answers **409** "You have already sent feedback for this interview." `createFeedback()` catches the database's unique-constraint error on the insert and throws that answer; any other error is thrown unchanged and is still a 500. The insert is the first write, so a refused request changes nothing: not the first feedback, not the interview's status, not the candidate's stage (the route throws before `followInPipeline()`). The rule is per person: someone else can still send their own feedback for the interview. The interview page, on a 409, shows the message, closes the form and re-reads the interview and its feedback, so it shows the feedback that was sent; any other failure keeps "Failed to submit feedback. Please try again." The second feedback is refused, not saved over the first: editing sent feedback would be a new feature.
+- **Tested:** red first — the new tests in `backend/tests/integration/routes/interview-stage.test.ts` got 500 where they expected 409. They cover: a second feedback answers 409 and leaves the first feedback, the interview's status and the candidate's stage as they were; another person (an admin) can still send theirs; two at the same time give one 201 and one 409, never a 500; any other database error on the insert is still a 500. Backend: lint, typecheck, 909 tests and the coverage gate pass; frontend: typecheck, lint and 645 tests pass. Live, local app in Chrome, as the local test interviewer: the feedback form opened in a second tab, feedback sent from the first tab (201), then the second tab's form sent — 409, the message shown once, the form closed, the header said "Feedback submitted" and "Submitted feedback" showed the first tab's answers. The database held one feedback row, the first tab's; the API log showed the 409 and no 500.
+- **Limits:** the 409 is chosen by the text of the database's error ("UNIQUE constraint failed"), as `routes/auth.ts` already does: if D1 changed that text, the answer would be a 500 again, and the first test above would fail. The answers typed into the refused form are not kept.
 
 ### SYN-091 · A user cannot change their own name or email address
 **P3** · Settings · Gap · Status: **Open** · Found 2026-11-30

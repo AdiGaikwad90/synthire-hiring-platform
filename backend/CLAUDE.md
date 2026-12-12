@@ -297,6 +297,8 @@ Paginated responses nest `{ items, pagination: { total, page, limit, pages, has_
 
 **An interview moves its candidate forward (SYN-034).** `POST /api/interviews` moves the candidate to `scheduled`, `POST /api/interviews/:id/feedback` to `feedback` — through `advanceCandidateStage()` (`db/queries/candidates.ts`), one `UPDATE` that only matches a stage *before* the target. A candidate at or past it, or `hired` / `rejected`, is left untouched, `updated_at` included. Nothing moves a candidate back, and nothing sets `inprogress`. Because the stage belongs to one job's pipeline, `POST /api/interviews` refuses (422 on `job_id`) an interview for a job the candidate is not a candidate for. If the move itself fails, the request still answers 201 and the failure is reported with the candidate's id (`followInPipeline()` in `routes/interviews.ts`): the interview or feedback is already saved.
 
+**One feedback per interview and person (SYN-090).** `interview_feedback` is unique on `(interview_id, interviewer_id)`. A second `POST /api/interviews/:id/feedback` from the same person answers 409 and writes nothing — `createFeedback()` maps the unique-constraint error; any other database error stays a 500. Someone else can still send theirs.
+
 `apiResponse(data)` takes one argument — set the HTTP status on `c.json(apiResponse(x), 202)`, not on `apiResponse`.
 
 ---

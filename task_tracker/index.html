@@ -1617,9 +1617,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Interviews",
    "type": "Bug",
-   "status": "open",
+   "status": "done",
    "found": "2026-11-30",
-   "updated": "2026-11-30",
+   "updated": "2026-12-12",
    "problem": "A second feedback from the same person for the same interview answers 500 \"Internal server error\": the table allows one, and the failed insert is not caught.",
    "where": "`backend/src/routes/interviews.ts` (feedback route), `createFeedback()`",
    "done_when": "A second feedback is refused with a clear 409 (or updates the first), with a test.",
@@ -1740,6 +1740,10 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-12T10:25:10.000Z",
+   "text": "SYN-090 is Done: a second feedback from the same person for the same interview answers 409 \"You have already sent feedback for this interview.\" instead of 500, and changes nothing; the interview page then shows the feedback that was sent (tested live: a second tab's older form got the 409)."
+  },
   {
    "at": "2026-12-11T07:20:18.000Z",
    "text": "SYN-094 is Done: pull request checks now run the Cloudflare Pages build, so a change that build refuses fails \"Frontend — typecheck\" before the merge, and on main it stops every deploy job, backend included.",
