@@ -1409,9 +1409,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Landing",
    "type": "Cosmetic",
-   "status": "open",
+   "status": "done",
    "found": "2026-11-30",
-   "updated": "2026-11-30",
+   "updated": "2026-12-12",
    "problem": "At a phone width the hero illustration lies over the headline and the text, and the feature cards stay in three narrow columns. The page has no rule for narrow screens.",
    "where": "`frontend/app/globals.css` (`.tsLanding-*`, `.tsHeroVis`), `frontend/components/(auth)/Landing.tsx`",
    "done_when": "At 390 px wide the page reads top to bottom with nothing overlapping, and the feature cards are one column.",
@@ -1665,9 +1665,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Auth",
    "type": "Bug",
-   "status": "open",
+   "status": "done",
    "found": "2026-11-30",
-   "updated": "2026-11-30",
+   "updated": "2026-12-12",
    "problem": "At 390 px wide the sign-in page keeps its two columns, and the form's right edge is outside the screen and cannot be scrolled to. The other account pages use the same layout.",
    "where": "`frontend/app/globals.css` (`.tsLogin`), `frontend/components/(auth)/LoginForm.tsx`, `AuthLayout.tsx`",
    "done_when": "On a phone the form is whole and usable on every account page.",
@@ -1740,6 +1740,14 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-12T13:13:36.000Z",
+   "text": "Sign-in and the other account pages: the form fits a phone."
+  },
+  {
+   "at": "2026-12-12T13:13:36.000Z",
+   "text": "Landing page: reads top to bottom on a phone."
+  },
   {
    "at": "2026-12-12T13:10:05.000Z",
    "text": "Jobs, dashboard and sign-in wording: says what the product does."
