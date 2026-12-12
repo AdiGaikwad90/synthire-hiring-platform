@@ -15,8 +15,9 @@ export function roundPickerState(query: { isPending: boolean; isError: boolean; 
 
 /**
  * The position writes that move one round up (-1) or down (1) in the list as
- * shown (SYN-074): every round whose place changes gets its index, so tied or
- * gapped positions are put straight too. Nothing to write at either end.
+ * shown (SYN-074): every round whose stored position is not its index in the
+ * new order gets that index, so tied or gapped positions are put straight too.
+ * Nothing to write at either end.
  */
 export function moveRound(rounds: readonly { id: string; position: number }[], id: string, dir: -1 | 1): { id: string; position: number }[] {
   const i = rounds.findIndex(r => r.id === id)

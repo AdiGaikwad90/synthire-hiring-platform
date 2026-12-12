@@ -298,7 +298,7 @@ deleting it** — this table must shrink, or it becomes the next stale doc.
 
 | Drift | Where | Fix |
 |---|---|---|
-| 15 raw `<button className="tsIconBtn">` that already carry `title`/`aria-label` | across screens | swap to `IconButton` for consistency (not an a11y bug — they have accessible names) |
+| 9 raw `<button className="tsIconBtn">` (counted 2026-12-12). Seven carry `title`/`aria-label`; the two resume zoom buttons in `CandidateDetail` have **no** accessible name | `ScheduleModal`, `Candidates`, `CandidateDetail`, `Sidebar`, `TweaksPanel` | swap to `IconButton` (its `label` is required) — the two zoom buttons first |
 
 Recently cleared: the 7 icon buttons with **no** accessible name are now
 `IconButton`; all 11 inline `toLocaleDateString()` calls now use the shared

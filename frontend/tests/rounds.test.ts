@@ -65,8 +65,9 @@ describe('roundPickerState — invalid input', () => {
 /**
  * SYN-074 — "Move up" and "Move down" in Settings → Interview rounds called a
  * function with an empty body. `moveRound()` gives the position writes that put
- * the list in its new order: every round whose place changed gets its index,
- * so positions that tie (two rounds created at once) are put straight too.
+ * the list in its new order: every round whose stored position is not its new
+ * index gets that index, so positions that tie (two rounds created at once) are
+ * put straight too.
  */
 describe('moveRound', () => {
   const r = (id: string, position: number) => ({ id, position })
