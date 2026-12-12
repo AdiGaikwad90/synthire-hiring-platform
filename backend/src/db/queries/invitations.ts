@@ -89,7 +89,8 @@ export async function findInvitationByTokenHash(db: D1Database, tokenHash: strin
   return db
     .prepare(
       `SELECT i.*, c.name AS company_name, u.name AS invited_by_name
-         FROM invitations i JOIN companies c ON c.id = i.company_id LEFT JOIN users u ON u.id = i.invited_by
+         FROM invitations i JOIN companies c ON c.id = i.company_id
+         LEFT JOIN users u ON u.id = i.invited_by AND u.company_id = i.company_id
         WHERE i.token_hash = ?`,
     )
     .bind(tokenHash)

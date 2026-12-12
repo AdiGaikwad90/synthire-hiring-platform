@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { SELF, env } from 'cloudflare:test'
 import { createJob } from '../../../src/db/queries/jobs'
+import { hashToken } from '../../../src/middleware/auth'
 import {
   seedCompanyAndRecruiter, makeJobData, insertCandidate, insertInterview, insertInvitation, signTestToken, authHeader,
 } from '../../setup/factories'
@@ -8,9 +9,10 @@ import {
 /**
  * SYN-092 — a join takes a value from a row of the same company only.
  *
- * Four list queries joined a second table by id alone: the activity feed's job
+ * Five queries joined a second table by id alone: the activity feed's job
  * title, an interview's candidate name, a job's candidate count, and a pending
- * invitation's inviter. The API never writes a row that points into another
+ * invitation's inviter (in Settings, and on the public page an invitation link
+ * opens). The API never writes a row that points into another
  * company, so nothing leaked; a hand-made or legacy row would have shown
  * another company's title or name, or counted its candidate. Each test builds
  * such a row with one UPDATE (the factories refuse to) and checks that
@@ -34,6 +36,8 @@ beforeEach(async () => {
   }
   const bJob = (await createJob(env.DB, makeJobData(sb.companyId, sb.recruiterId, { title: 'B Secret Role' }))).id
   b = { ...sb, jobId: bJob, candidateId: await insertCandidate(env.DB, sb.companyId, bJob, 'B Secret Person') }
+  // The factory names every recruiter "Test Recruiter"; B's own name tells the two apart.
+  await env.DB.prepare("UPDATE users SET name = 'B Secret Recruiter' WHERE id = ?").bind(sb.recruiterId).run()
 })
 
 const get = async <T>(path: string): Promise<T> => {
@@ -90,5 +94,23 @@ describe('GET /api/team — the inviter of a pending invitation', () => {
     const team = await get<{ invitations: { id: string; invited_by_name: string | null }[] }>('/api/team')
 
     expect(Object.fromEntries(team.invitations.map((i) => [i.id, i.invited_by_name]))).toEqual({ [own]: aName, [odd]: null })
+  })
+})
+
+describe('GET /api/auth/invitations/:token — the inviter on the page an invitation link opens', () => {
+  it("an invitation whose inviter is another company's user names no inviter", async () => {
+    const own = await insertInvitation(env.DB, a.companyId, a.recruiterId)
+    const odd = await insertInvitation(env.DB, a.companyId, b.recruiterId)
+    for (const [id, token] of [[own, 'tok-own'], [odd, 'tok-odd']]) {
+      await env.DB.prepare('UPDATE invitations SET token_hash = ? WHERE id = ?').bind(await hashToken(token), id).run()
+    }
+    const inviter = async (token: string) => {
+      const res = await SELF.fetch(`https://test.local/api/auth/invitations/${token}`)
+      expect(res.status, token).toBe(200)
+      return ((await res.json()) as { data: { invited_by: string | null } }).data.invited_by
+    }
+
+    expect(await inviter('tok-own')).toBe('Test Recruiter')
+    expect(await inviter('tok-odd')).toBeNull()
   })
 })
