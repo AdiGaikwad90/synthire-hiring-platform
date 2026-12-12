@@ -1753,9 +1753,121 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "where": "`frontend/app/api/auth/[...path]/route.ts`, `backend/src/middleware/rate-limit.ts`",
    "done_when": "The forwarder sends the client's IP with a secret shared with the API, the API keys its limits on that IP, and one caller's requests no longer limit anyone else.",
    "source": "The claims audit of SYN-050"
+  },
+  {
+   "id": "SYN-099",
+   "num": 99,
+   "title": "Deleting an interview round has no confirmation",
+   "priority": "P3",
+   "area": "Settings",
+   "type": "Gap",
+   "status": "done",
+   "found": "2026-12-12",
+   "updated": "2026-12-12",
+   "pr": "",
+   "problem": "The trash button deletes an interview round on the first click, with no confirmation.",
+   "where": "`frontend/components/(recruiter)/Settings.tsx`",
+   "done_when": "Asks before it deletes, names the round, deletes only on an explicit choice.",
+   "source": "A review of the app during the P3 run"
+  },
+  {
+   "id": "SYN-100",
+   "num": 100,
+   "title": "Dialogs are not announced as dialogs and do not take focus; the resume zoom buttons have no name",
+   "priority": "P3",
+   "area": "Accessibility",
+   "type": "Gap",
+   "status": "done",
+   "found": "2026-12-12",
+   "updated": "2026-12-12",
+   "pr": "",
+   "problem": "The shared Modal has no dialog role, label or focus handling, and the resume zoom buttons have no name.",
+   "where": "`frontend/components/ui/modal.tsx`, `frontend/components/(recruiter)/CandidateDetail.tsx`",
+   "done_when": "Dialogs are announced, named by their title, take focus and give it back; the zoom buttons are named.",
+   "source": "A review of the app during the P3 run"
+  },
+  {
+   "id": "SYN-101",
+   "num": 101,
+   "title": "/health reports the current time as its uptime",
+   "priority": "P3",
+   "area": "API",
+   "type": "Bug",
+   "status": "open",
+   "found": "2026-12-12",
+   "updated": "2026-12-12",
+   "pr": "",
+   "problem": "/health returns uptime: Date.now(), the current time, not an uptime.",
+   "where": "`backend/src/routes/health.ts`",
+   "done_when": "/health returns no false uptime.",
+   "source": "A review of the app during the P3 run"
+  },
+  {
+   "id": "SYN-102",
+   "num": 102,
+   "title": "The dashboard's \"and N more →\" under today's interviews opens every interview, not today's",
+   "priority": "P3",
+   "area": "Dashboard",
+   "type": "Bug",
+   "status": "open",
+   "found": "2026-12-12",
+   "updated": "2026-12-12",
+   "pr": "",
+   "problem": "\"and N more →\" under today's interviews opens all interviews, not today's.",
+   "where": "`frontend/components/(recruiter)/Dashboard.tsx`, `frontend/components/(recruiter)/InterviewList.tsx`",
+   "done_when": "The link opens the interview list on today's interviews.",
+   "source": "A review of the app during the P3 run"
+  },
+  {
+   "id": "SYN-103",
+   "num": 103,
+   "title": "The dashboard says \"Welcome back\" to a user who has just signed up",
+   "priority": "P3",
+   "area": "Dashboard",
+   "type": "UX",
+   "status": "done",
+   "found": "2026-12-12",
+   "updated": "2026-12-12",
+   "pr": "",
+   "problem": "The dashboard greets a user who has just signed up with \"Welcome back\".",
+   "where": "`frontend/components/(recruiter)/Dashboard.tsx`",
+   "done_when": "The greeting is right on a first visit too.",
+   "source": "A review of the app during the P3 run"
+  },
+  {
+   "id": "SYN-104",
+   "num": 104,
+   "title": "The account menu in the top bar cannot be opened with the keyboard",
+   "priority": "P3",
+   "area": "Accessibility",
+   "type": "Gap",
+   "status": "open",
+   "found": "2026-12-12",
+   "updated": "2026-12-12",
+   "pr": "",
+   "problem": "The top-bar account menu trigger is a div: Tab does not reach it and the keyboard cannot open it.",
+   "where": "`frontend/components/shared/Navigation.tsx`",
+   "done_when": "The trigger is a button with aria-haspopup and aria-expanded; the keyboard opens and closes it.",
+   "source": "A review of the app during the P3 run"
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-12T16:46:07.000Z",
+   "text": "Dashboard: \"Welcome\", not \"Welcome back\"."
+  },
+  {
+   "at": "2026-12-12T16:46:07.000Z",
+   "text": "Dialogs: announced, named, and they take focus."
+  },
+  {
+   "at": "2026-12-12T16:46:07.000Z",
+   "text": "Interview rounds: the delete asks first."
+  },
+  {
+   "at": "2026-12-12T16:45:55.000Z",
+   "text": "SYN-099 to SYN-104 found: round delete without a confirmation, dialogs and controls without names, /health uptime, the dashboard \"more\" link, the greeting, the account menu."
+  },
   {
    "at": "2026-12-12T15:44:53.000Z",
    "text": "SYN-041 done — Analytics shows candidates per source (chosen at upload) and each round's share of feedback that recommends hiring"
