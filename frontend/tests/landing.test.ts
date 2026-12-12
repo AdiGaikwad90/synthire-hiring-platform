@@ -70,7 +70,7 @@ describe('Landing page — only what the product does (SYN-076)', () => {
   // for them, and Google and LinkedIn buttons that only said "coming soon".
   it('the sign-in and sign-up forms offer no sign-in method and no document that does not exist', () => {
     for (const path of ['components/(auth)/LoginForm.tsx', 'components/(auth)/SignupForm.tsx']) {
-      absent([/coming soon/i, /Continue with (Google|LinkedIn)/, /continue with/i, /Terms/, /Privacy/, /I agree/i], read(path), path)
+      absent([/coming soon/i, /continue with/i, /Terms/, /Privacy/, /I agree/i], read(path), path)
     }
   })
 

@@ -80,6 +80,7 @@ export function SignupForm() {
           icon={<Icon.Lock size={14} />}
           type="password"
           placeholder="At least 8 characters"
+          minLength={8}
           required
         />
 
