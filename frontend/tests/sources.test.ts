@@ -24,7 +24,7 @@ describe('CANDIDATE_SOURCES', () => {
 })
 
 describe('sourceBreakdown', () => {
-  it('happy path: one bar per source against the largest, its share of all candidates, hires and average score in the label', () => {
+  it('happy path: one bar per source against the largest, its share of all candidates, hires and average score in the note', () => {
     expect(sourceBreakdown([
       { source: 'linkedin', candidates: 3, hired: 0, avg_score: 70 },
       { source: 'referral', candidates: 1, hired: 1, avg_score: 80.5 },
@@ -57,6 +57,10 @@ describe('roundPassRates', () => {
       { status: 'r1', label: 'Phone screen', note: '1 of 3 recommend hiring', count: 3, share: '33%', width: (1 / 3) * 100 },
       { status: 'r2', label: 'Onsite', note: '2 of 2 recommend hiring', count: 2, share: '100%', width: 100 },
     ])
+  })
+
+  it('boundary: a few among many is "<1%", not "0%" beside a bar', () => {
+    expect(roundPassRates([{ round_id: 'r', round: 'R', feedback: 300, recommended: 1 }])[0].share).toBe('<1%')
   })
 
   it('boundary and variant: none recommended is 0%; an interview with no round is "No round set"', () => {

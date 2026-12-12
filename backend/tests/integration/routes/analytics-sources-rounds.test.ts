@@ -3,6 +3,7 @@ import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:
 import worker from '../../../src/index'
 import { createJob } from '../../../src/db/queries/jobs'
 import type { Env } from '../../../src/types/bindings'
+import { CANDIDATE_SOURCES } from '../../../src/types/api'
 import {
   seedCompanyAndRecruiter, makeJobData, signTestToken, authHeader, insertCandidate, insertInterview, insertInterviewType, seedUser,
 } from '../../setup/factories'
@@ -24,8 +25,8 @@ import {
  * boundary (a round with no feedback is not listed; failed uploads not
  * counted), invalid (an unknown source on upload → 400, nothing stored), empty
  * ([] for a new company), tenant (another company's rows are not counted).
- * Auth (401) is in auth-matrix.test.ts, the interviewer's 403 in
- * role-scoping.test.ts.
+ * Auth (401, for /rounds) is in auth-matrix.test.ts, the interviewer's 403
+ * in role-scoping.test.ts.
  */
 
 const BLANK_PDF = Uint8Array.from(atob('JVBERi0xLjQKJSVFT0YK'), (ch) => ch.charCodeAt(0))
@@ -100,6 +101,14 @@ describe('POST /api/candidates/upload — the source', () => {
       expect(res.status, String(s)).toBe(202)
       expect(await sourceOf(((await res.json()) as { data: { candidateId: string } }).data.candidateId), String(s)).toBeNull()
     }
+  })
+
+  it('every source the API accepts is one the database accepts (the CHECK of migration 0020)', async () => {
+    for (const s of CANDIDATE_SOURCES) {
+      const res = await upload(s)
+      expect(res.status, s).toBe(202)
+    }
+    expect(await candidateCount()).toBe(CANDIDATE_SOURCES.length)
   })
 
   it('invalid: an unknown source is refused with 400, and no candidate is created', async () => {
@@ -177,6 +186,16 @@ describe('GET /api/analytics/rounds', () => {
       { round_id: screen, round: 'Phone screen', feedback: 2, recommended: 1 },
       { round_id: null, round: null, feedback: 1, recommended: 1 },
     ])
+  })
+
+  it('rounds at the same position come in the order Settings shows them: oldest first', async () => {
+    const later = await insertInterviewType(env.DB, companyId, 'Aptitude', 2)
+    const earlier = await insertInterviewType(env.DB, companyId, 'Onsite', 2)
+    await env.DB.prepare("UPDATE interview_types SET created_at = '2026-01-01 00:00:00' WHERE id = ?").bind(earlier).run()
+    await env.DB.prepare("UPDATE interview_types SET created_at = '2026-06-01 00:00:00' WHERE id = ?").bind(later).run()
+    await feedbackOn(later, 'yes')
+    await feedbackOn(earlier, 'yes')
+    expect((await data<{ round: string }[]>('/api/analytics/rounds')).map((r) => r.round)).toEqual(['Onsite', 'Aptitude'])
   })
 
   it('boundary: a round with interviews but no feedback yet is not listed', async () => {

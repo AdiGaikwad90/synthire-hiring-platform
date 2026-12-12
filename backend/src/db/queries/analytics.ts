@@ -209,7 +209,8 @@ export async function getSourceBreakdown(
 /**
  * Feedback per interview round (SYN-041): how much was sent and how much
  * recommends hiring (`yes` or `strong_yes`). One row per piece of feedback, so
- * two interviewers on one interview count twice. Rounds in their order; an
+ * two interviewers on one interview count twice. Rounds in Settings' order
+ * (position, then the oldest first); an
  * interview with no round of this company is the last row, with a null round.
  */
 export async function getRoundFeedback(
@@ -224,7 +225,7 @@ export async function getRoundFeedback(
          JOIN interviews i ON i.id = f.interview_id AND i.company_id = ?
          LEFT JOIN interview_types t ON t.id = i.interview_type_id AND t.company_id = i.company_id
         GROUP BY t.id
-        ORDER BY t.id IS NULL, t.position, t.name`
+        ORDER BY t.id IS NULL, t.position, t.created_at, t.id`
     )
     .bind(companyId)
     .all<{ round_id: string | null; round: string | null; feedback: number; recommended: number }>()

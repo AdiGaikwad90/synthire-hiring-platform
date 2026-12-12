@@ -22,6 +22,7 @@ const PROTECTED = [
   '/api/interviews',
   '/api/interview-types',
   '/api/analytics/summary',
+  '/api/analytics/rounds',
 ] as const
 
 let secret: string

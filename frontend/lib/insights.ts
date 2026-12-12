@@ -181,7 +181,7 @@ export function roundPassRates(
       label: r.round ?? 'No round set',
       note: `${r.recommended} of ${r.feedback} recommend hiring`,
       count: r.feedback,
-      share: `${Math.round((r.recommended / r.feedback) * 100)}%`,
+      share: shareText(r.recommended, r.feedback),
       width: (r.recommended / r.feedback) * 100,
     }))
 }

@@ -3,14 +3,15 @@ import { Icon } from "@/lib/icons";
 import { Card } from "@/components/ui";
 import { useFunnel, useTimeToHire, useAnalyticsSummary, useSources, useRoundPassRates } from "@/hooks/queries/useAnalytics";
 import { FunnelChart, LineChart } from "./Dashboard";
+import { ListLoadError } from "@/components/shared/ListLoadError";
 import { avgDaysToHire, stageBreakdown, latestTrendPoint, sourceBreakdown, roundPassRates } from "@/lib/insights";
 
 function Analytics() {
   const { data: funnelData } = useFunnel();
   const { data: trendData } = useTimeToHire();
   const { data: summary } = useAnalyticsSummary();
-  const { data: sourcesData } = useSources();
-  const { data: roundsData } = useRoundPassRates();
+  const { data: sourcesData, isError: sourcesError, refetch: reloadSources } = useSources();
+  const { data: roundsData, isError: roundsError, refetch: reloadRounds } = useRoundPassRates();
 
   const totalCandidates = summary?.total_candidates ?? 0;
   const totalInterviews = summary?.total_interviews ?? 0;
@@ -124,6 +125,7 @@ function Analytics() {
           <div style={{ padding: "0 24px 24px" }}>
             {/* Nothing while loading: "No candidates yet" is a statement, and must be true. */}
             {sourcesData && <FunnelChart data={sourceBreakdown(sourcesData)}/>}
+            {sourcesError && <ListLoadError what="the sources" onRetry={() => reloadSources()}/>}
           </div>
         </Card>
 
@@ -136,6 +138,7 @@ function Analytics() {
           </div>
           <div style={{ padding: "0 24px 24px" }}>
             {roundsData && <FunnelChart data={roundPassRates(roundsData)} empty="No feedback yet"/>}
+            {roundsError && <ListLoadError what="the round figures" onRetry={() => reloadRounds()}/>}
           </div>
         </Card>
       </div>

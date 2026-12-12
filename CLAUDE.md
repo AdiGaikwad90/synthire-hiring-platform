@@ -133,8 +133,6 @@ Embeddings: `@cf/baai/bge-large-en-v1.5` → 1024-dim → Vectorize. Score = cos
 
 ---
 
----
-
 ## Git
 
 Commit prefix convention: `feat:` / `fix:` / `chore:`

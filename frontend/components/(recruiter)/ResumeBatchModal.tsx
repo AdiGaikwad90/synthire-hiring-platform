@@ -152,9 +152,8 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
             {jobsError && <ListLoadError what="the jobs" onRetry={() => reloadJobs()}/>}
           </div>
           <div style={{ marginBottom: 14 }}>
-            <div className="tiny" style={{ marginBottom: 6 }}>Source (optional)</div>
             <Select
-              aria-label="Source"
+              label="Source (optional)"
               value={source}
               onChange={(e) => setSource(e.target.value)}
               options={[
