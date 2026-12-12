@@ -1297,9 +1297,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "UX",
    "type": "Bug",
-   "status": "open",
+   "status": "done",
    "found": "2026-10-25",
-   "updated": "2026-10-25",
+   "updated": "2026-12-12",
    "problem": "The dashboard greeting date is rendered on the server in UTC and again in the browser's time zone. Around midnight they differ (\"Sunday, October 25\" vs \"Monday, October 26\" in Asia/Kolkata), React logs error #418 and re-renders. Verified on the Pages build on 2026-10-25.",
    "where": "`frontend/components/(recruiter)/Dashboard.tsx:16` (`formatDateLong(new Date())` during render); check `InterviewerHome.tsx`'s greeting the same way.",
    "done_when": "time-of-day text is computed only in the browser (after mount), and no hydration error appears at any hour.",
@@ -1329,9 +1329,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Interviews",
    "type": "Bug",
-   "status": "open",
+   "status": "done",
    "found": "2026-10-26",
-   "updated": "2026-10-26",
+   "updated": "2026-12-12",
    "problem": "The interviewer home decides which interviews are \"today\" by comparing `scheduled_at` with today's date in UTC, so for anyone not on UTC the Today tab and count are wrong for part of the day (in India, interviews between midnight and 5:30 AM local count as the previous day).",
    "where": "`frontend/components/(interviewer)/InterviewerHome.tsx:23-24` (`new Date().toISOString().split('T')[0]` + `startsWith`).",
    "done_when": "\"today\" is the viewer's local calendar day, with a test around midnight.",
@@ -1740,6 +1740,14 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-12T12:37:58.000Z",
+   "text": "SYN-065 done: the interviewer's Today tab and count use the viewer's local day."
+  },
+  {
+   "at": "2026-12-12T12:37:58.000Z",
+   "text": "SYN-062 done: the dashboard's date is rendered in the browser only, so no hydration error near midnight."
+  },
   {
    "at": "2026-12-12T12:33:40.000Z",
    "text": "SYN-088 done: a meeting link must be https; the API refuses http:// with a reason."
