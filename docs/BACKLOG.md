@@ -1125,6 +1125,7 @@ artifact page, which is no longer updated.
 - **Source:** found while fixing SYN-032 (a fix was written and taken out of that change: nothing there needs it).
 - **Fix (2026-12-12):** The job page (`JobDetail` in `frontend/components/(recruiter)/Jobs.tsx`) reads its tab from `?tab=` on every render and keeps no tab state. A tab click replaces the address (`router.replace`), so Back still leaves the page. New `frontend/lib/job-tab.ts`: `jobTab()` names the tab an address gives (an unknown name is the overview) and `jobTabHref()` builds the address (the overview is the bare job address).
 - **Tested:** `frontend/tests/job-tab.test.ts` (red first): known, missing, unknown and odd names, the addresses, an encoded id, and a source check that `JobDetail` reads the address and has no tab state. Frontend typecheck, lint and 658 tests pass. Live, local app in Chrome: a click on Candidates writes `?tab=candidates`; a reload keeps it; Back after two tab clicks goes to `/jobs`; `?tab=anything-else` shows the Overview tab.
+- **PR:** [#80](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/80)
 
 
 ### SYN-090 · Sending feedback a second time for the same interview answers 500
