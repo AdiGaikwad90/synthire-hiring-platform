@@ -12,6 +12,8 @@ const TYPE_LABELS: Record<string, string> = {
   magic_link: 'Interview assignment',
   team_invite: 'Team invitation',
   password_reset: 'Password reset',
+  email_change: 'New address confirmation',
+  email_changed: 'Address changed notice',
 }
 
 

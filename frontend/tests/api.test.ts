@@ -234,7 +234,8 @@ describe('apiFetch — session expiry while already on an auth page (regression)
 
   // SYN-045: the same for someone who forgot their password — they are signed
   // out by definition, and the reset pages must stay on screen.
-  for (const page of ['/forgot-password', '/reset-password/some-token']) {
+  // SYN-091: the link that confirms a new address is opened from an email, often in another browser.
+  for (const page of ['/forgot-password', '/reset-password/some-token', '/confirm-email/some-token']) {
     it(`does NOT navigate away from ${page}`, async () => {
       setPathname(page)
       setToken('stale')

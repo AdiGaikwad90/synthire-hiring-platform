@@ -12,6 +12,8 @@ interface AuthContextValue {
   /** Creates the account an invitation is for and signs in. Resolves to the new user's role. */
   acceptInvite: (token: string, name: string, password: string) => Promise<StoredUser>
   logout: (to?: string) => Promise<void>
+  /** Keeps a user the API returned after a change to the account (SYN-091), so the top bar shows it at once. */
+  rememberUser: (u: StoredUser) => void
 }
 
 const AuthContext = React.createContext<AuthContextValue | null>(null)
@@ -71,6 +73,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return u
   }
 
+  const rememberUser = (u: StoredUser) => {
+    setStoredUser(u)
+    setUser(u)
+  }
+
   /** Ends this browser's session, then opens `to` — a path on this site. */
   const logout = async (to: string = '/login') => {
     try {
@@ -84,7 +91,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, signup, acceptInvite, logout }}>
+    <AuthContext.Provider value={{ user, isLoading, login, signup, acceptInvite, logout, rememberUser }}>
       {children}
     </AuthContext.Provider>
   )

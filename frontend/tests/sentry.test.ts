@@ -41,6 +41,10 @@ describe('scrubUrl — removes secrets from URLs', () => {
     expect(scrubUrl('https://api.test/api/auth/invitations/s3cr3t')).toBe('https://api.test/api/auth/invitations/:token')
   })
 
+  it('replaces the token of a link that confirms a new address (SYN-091)', () => {
+    expect(scrubUrl('https://app.test/confirm-email/s3cr3t')).toBe('https://app.test/confirm-email/:token')
+  })
+
   it('drops the query string and the fragment (unsubscribe tokens, ?from=)', () => {
     expect(scrubUrl('https://api.test/api/email/unsubscribe?token=s3cr3t')).toBe('https://api.test/api/email/unsubscribe')
     expect(scrubUrl('/login?from=/jobs#top')).toBe('/login')

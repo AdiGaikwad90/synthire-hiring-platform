@@ -11,8 +11,9 @@ export default function InterviewerLayout({ children }: { children: React.ReactN
 
   React.useEffect(() => {
     if (!isLoading && user && user.role === 'recruiter') {
-      // Allow recruiters to access interview conduct pages
-      if (!window.location.pathname.startsWith('/interviews/')) {
+      // Allow recruiters to access interview conduct pages, and their own account page (SYN-091)
+      const { pathname } = window.location;
+      if (!pathname.startsWith('/interviews/') && pathname !== '/account') {
         router.replace('/dashboard');
       }
     }

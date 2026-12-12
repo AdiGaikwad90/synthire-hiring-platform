@@ -18,6 +18,7 @@ const TITLES: Record<string, string> = {
   "/interviews": "Interviews",
   "/analytics": "Analytics",
   "/settings": "Settings",
+  "/account": "Account",
 };
 
 export function Navigation({ onSearchClick }: NavigationProps) {
@@ -96,14 +97,18 @@ export function Navigation({ onSearchClick }: NavigationProps) {
                 <div style={{ fontSize: 11, color: "var(--muted)" }}>{user?.email}</div>
               </div>
               <div style={{ padding: "6px 0" }}>
+                {/* Every role: the name and the sign-in address are the user's own (SYN-091). */}
+                <button onClick={() => { setMenuOpen(false); router.push('/account'); }} style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "8px 14px", background: "none", border: "none", cursor: "pointer", color: "var(--text)", fontSize: 13 }}>
+                  <Icon.ShieldCheck size={14}/> Account
+                </button>
                 {canOpenSettings && (
                   <>
                     <button onClick={() => { setMenuOpen(false); router.push('/settings'); }} style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "8px 14px", background: "none", border: "none", cursor: "pointer", color: "var(--text)", fontSize: 13 }}>
                       <Icon.Settings size={14}/> Settings
                     </button>
-                    <div style={{ margin: "4px 0", height: 1, background: "var(--border)" }}/>
                   </>
                 )}
+                <div style={{ margin: "4px 0", height: 1, background: "var(--border)" }}/>
                 <button onClick={() => { setMenuOpen(false); logout(); }} style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "8px 14px", background: "none", border: "none", cursor: "pointer", color: "var(--danger)", fontSize: 13 }}>
                   <Icon.Logout size={14}/> Sign out
                 </button>

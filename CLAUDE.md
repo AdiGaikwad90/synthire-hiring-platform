@@ -103,6 +103,7 @@ Two rules that keep this honest:
 - Roles: `recruiter` | `interviewer` | `admin`. **Interviewers are scoped** — their own interviews, plus the candidate and job of an interview assigned to them; everything else is recruiter/admin only (`backend/CLAUDE.md` → Auth). Every new route must be added to `ACCESS` in `backend/tests/integration/routes/role-scoping.test.ts` — the suite fails until it is.
 - Unauthenticated routes: `/api/auth/*`, `/api/email/resend-callback`, `/api/email/unsubscribe`, `/health`.
 - **A forgotten password is reset by an emailed link** (`/forgot-password` → `/reset-password/<token>`): single use, 60 minutes, only its hash stored; using it signs every session out and the user signs in again (`backend/CLAUDE.md` → Auth → Password reset).
+- **A user changes their own name and sign-in address** on `/account` (every role). A new address takes effect only when the link sent to it is opened (`/confirm-email/<token>`): single use, 60 minutes, only its hash stored; asking needs the current password, and the old address is told afterwards (`backend/CLAUDE.md` → Auth → Own account).
 - **Signup always creates a new company.** Anyone else joins by invitation: a recruiter or admin invites an address from Settings → Team members, and the emailed one-time link (`/invite/<token>`) creates an `interviewer` in that company (`backend/CLAUDE.md` → Auth → Team invitations).
 
 ---

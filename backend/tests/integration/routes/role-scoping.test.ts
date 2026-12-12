@@ -46,6 +46,9 @@ const ACCESS: Record<string, Access> = {
   'POST /api/auth/reset-password/check': 'public',
   'POST /api/auth/reset-password': 'public',
   'GET /api/auth/me': 'any',
+  'PATCH /api/auth/me': 'any',
+  'POST /api/auth/email-change': 'any',
+  'POST /api/auth/email-change/confirm': 'public',
 
   'GET /api/jobs': 'recruiter',
   'POST /api/jobs': 'recruiter',

@@ -17,7 +17,7 @@ const MAX_LIMIT_DEFERRALS = 24
  * row still to be retried keeps it: it has to be rendered again.
  */
 const WITHOUT_CREDENTIAL =
-  "CASE WHEN email_type IN ('team_invite', 'password_reset') AND json_valid(template_data) THEN json_remove(template_data, '$.inviteUrl', '$.resetUrl') ELSE template_data END"
+  "CASE WHEN email_type IN ('team_invite', 'password_reset', 'email_change') AND json_valid(template_data) THEN json_remove(template_data, '$.inviteUrl', '$.resetUrl', '$.confirmUrl') ELSE template_data END"
 
 /** `ctx` keeps the Worker alive for the report of a run of failures; without one the report is started and not awaited. */
 export async function processEmailQueue(env: Env, ctx: Pick<ExecutionContext, 'waitUntil'> | null = null): Promise<void> {

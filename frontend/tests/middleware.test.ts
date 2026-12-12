@@ -49,6 +49,7 @@ describe('protected routes require a cookie', () => {
     '/interviewer',
     '/interviews',
     '/interviews/xyz',
+    '/account',
   ]
 
   for (const path of protectedPaths) {
@@ -72,6 +73,11 @@ describe('protected routes require a cookie', () => {
 })
 
 describe('role routing', () => {
+  // SYN-091: everyone has an account page — the name and the sign-in address are their own.
+  it('lets every role reach /account', () => {
+    for (const role of [recruiter, interviewer, 'admin']) expect(location(middleware(req('/account', role))), role).toBeNull()
+  })
+
   it('sends an interviewer away from recruiter routes', () => {
     expect(location(middleware(req('/dashboard', interviewer)))).toContain('/interviewer')
     expect(location(middleware(req('/analytics', interviewer)))).toContain('/interviewer')

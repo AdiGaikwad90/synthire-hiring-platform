@@ -14,6 +14,8 @@ describe('emailTypeLabel — what an email was, in words', () => {
     expect(emailTypeLabel('magic_link')).toBe('Interview assignment')
     expect(emailTypeLabel('team_invite')).toBe('Team invitation')
     expect(emailTypeLabel('password_reset')).toBe('Password reset')
+    expect(emailTypeLabel('email_change')).toBe('New address confirmation')
+    expect(emailTypeLabel('email_changed')).toBe('Address changed notice')
   })
 
   it('invalid / empty: a type this screen does not know is shown readably, never as a raw code or blank', () => {

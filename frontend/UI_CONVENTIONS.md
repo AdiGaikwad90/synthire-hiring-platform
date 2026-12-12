@@ -77,7 +77,8 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
 │   ├── shared/               # ← cross-role composites: Sidebar, Navigation,
 │   │                         #    CommandPalette, TweaksPanel, Logo, NotificationToast,
 │   │                         #    ListLoadError ("Could not load …" + Retry),
-│   │                         #    ConfirmDialog (confirm an action that cannot be undone)
+│   │                         #    ConfirmDialog (confirm an action that cannot be undone),
+│   │                         #    Account (/account: own name and sign-in address, every role)
 │   ├── (auth)/ (recruiter)/ (interviewer)/    # screens, by role
 ├── hooks/queries/            # ← ALL data access. One file per domain.
 ├── hooks/useNow.ts           # useNow(): the browser's clock, null until mounted — for any date, greeting or "today" in a page

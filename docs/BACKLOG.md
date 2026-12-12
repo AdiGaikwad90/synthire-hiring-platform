@@ -136,7 +136,7 @@ artifact page, which is no longer updated.
 | SYN-088 | P3 | Done | Email | A meeting link that starts with http:// is a dead link in emails |
 | SYN-089 | P3 | Done | Jobs | The job page forgets its tab on reload, and an unknown tab shows nothing |
 | SYN-090 | P3 | Done | Interviews | Sending feedback a second time for the same interview answers 500 |
-| SYN-091 | P3 | Open | Settings | A user cannot change their own name or email address |
+| SYN-091 | P3 | Done | Settings | A user cannot change their own name or email address |
 | SYN-092 | P3 | Done | API | Two joins take a name from another table without checking the company |
 | SYN-093 | P3 | Done | Auth | The sign-in and sign-up pages do not fit a phone screen |
 | SYN-096 | P3 | Done | Observability | Sentry groups backend errors by message, not by where they were thrown |
@@ -1210,12 +1210,16 @@ artifact page, which is no longer updated.
 - **PR:** [#69](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/69)
 
 ### SYN-091 · A user cannot change their own name or email address
-**P3** · Settings · Gap · Status: **Open** · Found 2026-11-30
+**P3** · Settings · Gap · Status: **Done** · Found 2026-11-30
 
 - **Problem:** The name and the address given at sign-up (or when accepting an invitation) cannot be changed afterwards: no screen offers it and the API has no route for it. A password can be changed (the emailed reset link, SYN-045).
 - **Where:** `frontend/components/(recruiter)/Settings.tsx` (no profile page); `backend/src/routes/auth.ts` (no route to update the signed-in user).
 - **Done when:** a signed-in user can change their name; a change of address is confirmed through the new address before it takes effect.
 - **Source:** production-readiness B8; split out of SYN-037 when its placeholder "Profile" tab was removed.
+- **Fix (2026-12-12):** A signed-in user of any role changes their name and sign-in address on the new `/account` page ("Account" in the top bar menu). The name is saved at once by `PATCH /api/auth/me`. A new address needs the current password: `POST /api/auth/email-change` emails a one-time link to the new address (60 minutes, only its hash stored in the new table `email_changes`, migration `0018`) and the address does not change yet. The public page `/confirm-email/<token>` confirms it with a click (`POST /api/auth/email-change/confirm`); one D1 batch changes the address and queues a notice to the old address. A wrong password is 403, the user's own address 422, an address with an account 409, more than 5 requests in an hour 429; a used or expired link is 410, and an address taken meanwhile is 409 with the link still usable.
+- **Tested:** 26 new backend tests: 24 in `tests/integration/routes/account.test.ts` (rename: stored, trimmed, 100/101 characters, blank and non-text refused, other fields ignored, 401; request: hash only and 60 minutes, email to the new address only, lower case, a new request replaces the old link, the 6th request 429, wrong password 403, malformed 422, own address 422, taken address 409, 401; confirm: address changed and old address told, sign-in follows the address, second use 410, expired 410, unknown 404, missing 422, address taken meanwhile 409 with nothing changed, two confirms at once — one wins and one notice; the link removed from the queued email once it is closed; both emails render and escape) and 2 in `templates-footer.test.ts` (the two new emails). 9 new frontend tests: `account.test.ts` (5: the page, the menu item for every role, the layout, the confirm page, confirm on click), `scrubUrl` hides a `/confirm-email/` token, `/confirm-email/` is an account page, `/account` needs a session and every role reaches it. Backend: lint, typecheck, 961 tests and coverage pass. Frontend: lint, typecheck and 691 tests pass. Live, local app in Chrome with this branch's API: a new recruiter account renamed itself (top bar updated at once); a wrong password, then the account's own address, showed the API's error; the right password showed "A link is on its way"; the link opened in another browser context made no API call until "Confirm my new address" was clicked, then said the address was changed; sign-in with the new address was 200 and with the old one 401; a second use of the link showed "This link has already been used."; the notice to the old address was queued; `/account` showed the new address after a reload. With the session cookie set to each role, `/account` answered 200 for an interviewer, a recruiter and an admin, and 307 to `/login` without one.
+- **Limits:** An interviewer's `/account` was checked through the middleware and the layout code, not signed in as an interviewer in the browser. A tab that is already open shows the new address after its next page load. The confirmation link goes only to the new address; nothing asks the old address before the change, which is announced to it afterwards. Changing the address does not end other sessions (the password did not change).
+
 
 ### SYN-092 · Two joins take a name from another table without checking the company
 **P3** · API · Hardening · Status: **Done** · Found 2026-11-30

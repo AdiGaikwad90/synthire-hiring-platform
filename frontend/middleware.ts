@@ -32,7 +32,7 @@ export function middleware(request: NextRequest) {
 function route(request: NextRequest): NextResponse {
   const { pathname } = request.nextUrl
 
-  const isProtected = [...RECRUITER_ROUTES, ...INTERVIEWER_ROUTES, '/interviews'].some(
+  const isProtected = [...RECRUITER_ROUTES, ...INTERVIEWER_ROUTES, '/interviews', '/account'].some(
     p => pathname === p || pathname.startsWith(p + '/')
   )
   if (!isProtected) return NextResponse.next()

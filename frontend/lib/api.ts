@@ -366,7 +366,7 @@ async function doRefreshOnce(): Promise<void> {
  * because /login carries a ?from= query string.
  */
 // /invite/: the invitee has no account yet (SYN-003) — the form must stay.
-const AUTH_PAGES = ['/login', '/signup', '/invite/', '/forgot-password', '/reset-password/']
+const AUTH_PAGES = ['/login', '/signup', '/invite/', '/forgot-password', '/reset-password/', '/confirm-email/']
 
 function isLoginPage(): boolean {
   if (typeof window === 'undefined') return false
@@ -524,6 +524,15 @@ export const authApi = {
   /** Sets the new password. Creates no session: the user signs in with it next. */
   resetPassword: (token: string, password: string) =>
     apiFetch<{ message: string }>('/api/auth/reset-password', { method: 'POST', body: JSON.stringify({ token, password }) }),
+  /** Changes the signed-in user's name (SYN-091). */
+  rename: (name: string) =>
+    apiFetch<StoredUser>('/api/auth/me', { method: 'PATCH', body: JSON.stringify({ name }) }),
+  /** Emails a link to the new address; the address changes only when it is opened. Needs the current password. */
+  requestEmailChange: (email: string, password: string) =>
+    apiFetch<{ message: string }>('/api/auth/email-change', { method: 'POST', body: JSON.stringify({ email, password }) }),
+  /** Public: the token from the emailed link is the credential. It goes in the body, never in a URL sent to the API. */
+  confirmEmailChange: (token: string) =>
+    apiFetch<{ email: string }>('/api/auth/email-change/confirm', { method: 'POST', body: JSON.stringify({ token }) }),
 }
 
 // Group: Team (recruiter and admin)

@@ -554,4 +554,116 @@ router.get('/me', async (c) => {
   return c.json(apiResponse(toPublicUser(user)))
 })
 
+// ── Own account (SYN-091) ─────────────────────────────────────────────────────
+
+// PATCH /api/auth/me — change one's own name. Nothing else in the body is read.
+const renameSchema = z.object({ name: z.string().trim().min(1).max(100) })
+
+router.patch('/me', zv('json', renameSchema), async (c) => {
+  const { sub } = c.get('user')
+  await c.env.DB.prepare('UPDATE users SET name = ? WHERE id = ?').bind(c.req.valid('json').name, sub).run()
+  const user = await findUserById(c.env.DB, sub)
+  if (!user) throw new AppError('User not found', 404)
+  return c.json(apiResponse(toPublicUser(user)))
+})
+
+/** How long a link to confirm a new address works. */
+const EMAIL_CHANGE_EXPIRY_MINUTES = 60
+/** Requests one user can make in EMAIL_CHANGE_WINDOW_SECONDS: each one emails an address they chose. */
+const EMAIL_CHANGE_MAX_REQUESTS = 5
+const EMAIL_CHANGE_WINDOW_SECONDS = 3600
+
+const emailChangeSchema = z.object({ email: z.string().trim().toLowerCase().email().max(254), password: z.string().min(1).max(200) })
+
+// POST /api/auth/email-change — email a confirmation link to the new address.
+// The address changes only when that link is opened (…/confirm). The current
+// password is asked for: a session left open must not be enough to take the account.
+router.use('/email-change', authMiddleware)
+router.post('/email-change', zv('json', emailChangeSchema), async (c) => {
+  const { email, password } = c.req.valid('json')
+  const db = c.env.DB
+  const user = await findUserById(db, c.get('user').sub)
+  if (!user) throw new AppError('User not found', 404)
+
+  // Not 401: the client would take that for an expired session and refresh it.
+  if (!(await compare(password, user.password_hash))) throw new AppError('The password is not correct.', 403)
+  if (email === user.email) {
+    throw new z.ZodError([{ code: 'custom', path: ['email'], message: 'This is already your address.' }])
+  }
+  if (await findUserByEmail(db, email)) throw new AppError('That address already has a Synthire account.', 409)
+
+  // A KV read-then-write, as for the reset link: it bounds, it does not meter.
+  const key = `rl:email-change:${user.id}`
+  const asked = parseInt((await c.env.KV_CACHE.get(key)) ?? '0', 10) || 0
+  if (asked >= EMAIL_CHANGE_MAX_REQUESTS) throw new AppError('Too many requests to change your address. Try again in an hour.', 429)
+  await c.env.KV_CACHE.put(key, String(asked + 1), { expirationTtl: EMAIL_CHANGE_WINDOW_SECONDS })
+
+  const token = generateRefreshToken()
+  const now = Date.now()
+  // One link per user, as for a password reset: a new one replaces the old,
+  // with its unsent email, in one transaction.
+  await db.batch([
+    db.prepare('DELETE FROM email_changes WHERE user_id = ?').bind(user.id),
+    db.prepare("DELETE FROM email_queue WHERE status = 'pending' AND email_type = 'email_change' AND json_valid(template_data) AND json_extract(template_data, '$.userId') = ?").bind(user.id),
+    db.prepare('INSERT INTO email_changes (id, user_id, new_email, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(nanoid(), user.id, email, await hashToken(token), new Date(now).toISOString(), new Date(now + EMAIL_CHANGE_EXPIRY_MINUTES * 60_000).toISOString()),
+    queueEmailStatement(db, {
+      companyId: user.company_id,
+      recipientEmail: email,
+      emailType: 'email_change',
+      templateData: {
+        confirmUrl: `${c.env.FRONTEND_ORIGIN.replace(/\/+$/, '')}/confirm-email/${token}`,
+        name: user.name,
+        newEmail: email,
+        expiresInMinutes: EMAIL_CHANGE_EXPIRY_MINUTES,
+        userId: user.id,
+      },
+    }),
+  ])
+
+  return c.json(apiResponse({ message: `A link is on its way to ${email}. Your address changes when you open it.` }))
+})
+
+// POST /api/auth/email-change/confirm — public: the token in the link is the credential.
+// It travels in the body, not the path, so it never reaches the request log.
+router.post('/email-change/confirm', zv('json', resetTokenSchema), async (c) => {
+  const db = c.env.DB
+  const tokenHash = await hashToken(c.req.valid('json').token)
+  const row = await db
+    .prepare(
+      `SELECT ec.id, ec.user_id, ec.new_email, ec.expires_at, ec.used_at, u.email, u.name, u.company_id
+         FROM email_changes ec JOIN users u ON u.id = ec.user_id
+        WHERE ec.token_hash = ?`,
+    )
+    .bind(tokenHash)
+    .first<{ id: string; user_id: string; new_email: string; expires_at: string; used_at: string | null; email: string; name: string; company_id: string }>()
+  if (!row) throw new AppError('This link is not valid. Ask for a new one from your account page.', 404)
+  if (row.used_at) throw new AppError('This link has already been used.', 410)
+  if (Date.parse(row.expires_at) <= Date.now()) throw new AppError('This link has expired. Ask for a new one from your account page.', 410)
+
+  // One transaction: the claim re-checks the link, and the address change and
+  // the notice depend on it. An address taken meanwhile fails the unique index
+  // and rolls all of it back, so the link still works once the address is free.
+  const now = new Date().toISOString()
+  const claim = nanoid()
+  const claimedBy = 'EXISTS (SELECT 1 FROM email_changes WHERE id = ? AND claim = ?)'
+  let claimed: D1Result
+  try {
+    ;[claimed] = await db.batch([
+      db.prepare('UPDATE email_changes SET used_at = ?, claim = ? WHERE id = ? AND used_at IS NULL AND expires_at > ?').bind(now, claim, row.id, now),
+      db.prepare(`UPDATE users SET email = ? WHERE id = ? AND ${claimedBy}`).bind(row.new_email, row.user_id, row.id, claim),
+      // queueEmailStatement() cannot be made conditional: the same row, by hand.
+      db.prepare(`INSERT INTO email_queue (id, company_id, recipient_email, email_type, template_data, scheduled_for, max_retries)
+                  SELECT ?, ?, ?, 'email_changed', ?, ?, 3 WHERE ${claimedBy}`)
+        .bind(nanoid(), row.company_id, row.email, JSON.stringify({ name: row.name, newEmail: row.new_email }), now, row.id, claim),
+    ])
+  } catch (err) {
+    if (String(err).includes('UNIQUE')) throw new AppError('That address now belongs to another Synthire account.', 409)
+    throw err
+  }
+  if ((claimed.meta?.changes ?? 0) === 0) throw new AppError('This link has already been used.', 410)
+
+  return c.json(apiResponse({ email: row.new_email }))
+})
+
 export default router

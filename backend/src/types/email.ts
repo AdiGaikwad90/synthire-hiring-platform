@@ -6,6 +6,8 @@ export type EmailType =
   | 'interview_reminder'
   | 'team_invite'
   | 'password_reset'
+  | 'email_change'
+  | 'email_changed'
 
 export interface MagicLinkTemplateData {
   interviewId: string
@@ -85,6 +87,8 @@ export type TemplateData =
   | InterviewReminderTemplateData
   | TeamInviteTemplateData
   | PasswordResetTemplateData
+  | EmailChangeTemplateData
+  | EmailChangedTemplateData
 
 /** SYN-003 — an invitation to join a company. `inviteUrl` carries the one-time token. */
 export interface TeamInviteTemplateData {
@@ -103,4 +107,20 @@ export interface PasswordResetTemplateData {
   resetUrl: string
   name: string
   expiresInMinutes: number
+}
+
+/** SYN-091 — sent to the NEW address; `confirmUrl` carries the one-time token. */
+export interface EmailChangeTemplateData {
+  /** Whose link this is, so a newer request can drop this email while it is unsent. */
+  userId: string
+  confirmUrl: string
+  name: string
+  newEmail: string
+  expiresInMinutes: number
+}
+
+/** SYN-091 — sent to the OLD address once the change is made. */
+export interface EmailChangedTemplateData {
+  name: string
+  newEmail: string
 }

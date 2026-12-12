@@ -19,13 +19,13 @@ export function parseSentryDsn(dsn: unknown): { endpoint: string; publicKey: str
 }
 
 /**
- * A URL without its secrets: the token of an invitation or password-reset link
+ * A URL without its secrets: the token of an invitation, password-reset or address-confirmation link
  * (in the page path and in the API path) becomes `:token`, and the query string
  * and fragment go (an unsubscribe token, `?from=`).
  */
 export function scrubUrl<T>(url: T): T {
   if (typeof url !== 'string') return url
-  return url.replace(/[?#].*$/s, '').replace(/\/(invite|reset-password|invitations)\/[^/]+/g, '/$1/:token') as T
+  return url.replace(/[?#].*$/s, '').replace(/\/(invite|reset-password|invitations|confirm-email)\/[^/]+/g, '/$1/:token') as T
 }
 
 const MAX_MESSAGE = 2000
