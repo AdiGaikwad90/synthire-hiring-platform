@@ -2726,8 +2726,10 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   $("priChips").addEventListener("click", (e) => {
     const b = e.target.closest(".chip"); if (!b) return;
     const p = b.dataset.p;
-    state.pri.has(p) && state.pri.size > 1 ? state.pri.delete(p) : state.pri.add(p);
+    // A click shows only that priority; a click on the one priority shown shows them all again.
+    state.pri = state.pri.size === 1 && state.pri.has(p) ? new Set(PRI) : new Set([p]);
     persist(); renderFilters(); renderList();
+    $("priChips").querySelector(`[data-p="${p}"]`).focus(); // the redraw replaced the focused button
   });
   $("statusSel").addEventListener("change", (e) => { state.status = e.target.value; persist(); renderList(); });
   $("areaSel").addEventListener("change", (e) => { state.area = e.target.value; persist(); renderList(); });
