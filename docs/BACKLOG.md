@@ -1127,6 +1127,8 @@ artifact page, which is no longer updated.
 - **Fix (2026-12-12):** Wording only; no behaviour changed. The job status text now says what the status does: "Only an active job counts as an open position. Resumes can still be uploaded to a paused or closed job." The dashboard says "Average days from resume upload to hire". A job's date is "Created" (job list, job page and its Candidates tab). The new-job form's last step is "Review & create" (it said "publish"). Importances are shown as plain 0–100 numbers, without "%", in the job form and on the job page, and the scoring card says what they are. "AI-powered candidate matching" is replaced by "Interview scheduling with emailed invitations" beside the sign-in and sign-up forms, and the invitation page shows no product lines (`AuthLayout` `points={false}`). "Applicants" was already gone (SYN-029).
 - **Tested:** `tests/labels.test.ts` refuses the retired wording in each file and requires `points={false}` on the invitation page; it failed first (9 tests). Live in Chrome: the dashboard, the job list, a job's Overview and Settings tabs, the new-job form's weights step (not submitted), the sign-in, sign-up and invitation pages show the new text.
 - **Limits:** A closed or paused job still takes uploads; the text now says so instead of the product refusing them.
+- **PR:** [#84](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/84)
+
 
 ### SYN-088 · A meeting link that starts with http:// is a dead link in emails
 **P3** · Email · Bug · Status: **Done** · Found 2026-11-30
