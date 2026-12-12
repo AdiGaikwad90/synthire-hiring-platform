@@ -310,7 +310,7 @@ deleting it** — this table must shrink, or it becomes the next stale doc.
 
 | Drift | Where | Fix |
 |---|---|---|
-| 6 raw `<button className="tsIconBtn">` (counted 2026-12-12), each with an `aria-label` — `tests/dialogs-and-controls.test.ts` fails on one without | `ui/modal.tsx`, `ScheduleModal`, `Candidates`, `TweaksPanel` | swap to `IconButton` (its `label` is required) |
+| 7 raw `<button className="tsIconBtn">` (counted 2026-12-12), each with an `aria-label` — `tests/dialogs-and-controls.test.ts` fails on one without | `ui/modal.tsx`, `ScheduleModal`, `Candidates`, `Sidebar`, `TweaksPanel` | swap to `IconButton` (its `label` is required) |
 
 Recently cleared: the resume viewer's zoom and download buttons are `IconButton` (SYN-100); the 7 icon buttons with **no** accessible name are now
 `IconButton`; all 11 inline `toLocaleDateString()` calls now use the shared

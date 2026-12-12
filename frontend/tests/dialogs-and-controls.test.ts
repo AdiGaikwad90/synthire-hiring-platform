@@ -46,13 +46,16 @@ describe('SYN-100 — dialogs and icon buttons for screen readers and keyboards'
   })
 
   it('every raw tsIconBtn button has an aria-label (IconButton requires one)', () => {
+    let count = 0
     const files = readdirSync(join(__dirname, '..', 'components'), { recursive: true, encoding: 'utf8' })
       .filter(f => f.endsWith('.tsx'))
     for (const f of files) {
-      for (const tag of read(join('components', f)).match(/<button className="tsIconBtn"[^\n]*/g) ?? []) {
-        expect(tag, `${f}: ${tag}`).toMatch(/aria-label=/)
-      }
+      // A whole opening tag, across lines; `=>` inside a handler does not end it.
+      const tags = (read(join('components', f)).match(/<button\b(?:=>|[^>])*>/g) ?? []).filter(t => t.includes('tsIconBtn'))
+      for (const tag of tags) expect(tag, `${f}: ${tag}`).toMatch(/aria-label=/)
+      count += tags.length
     }
+    expect(count, 'the scan finds the raw icon buttons (7 on 2026-12-12)').toBeGreaterThanOrEqual(7)
   })
 })
 

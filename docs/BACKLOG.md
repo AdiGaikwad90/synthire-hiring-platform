@@ -1305,7 +1305,7 @@ artifact page, which is no longer updated.
 - **Source:** found in a review of the app on 2026-12-12, during the P3 run.
 - **Fix (2026-12-12):** the shared `Modal` is now `role="dialog"` with `aria-modal="true"`, named by its title (`aria-labelledby`). It takes focus when it opens and gives focus back to the element that had it when it closes. The resume viewer's zoom and download buttons are now `IconButton`, named "Zoom out", "Zoom in" and "Download resume". Every dialog that uses `Modal` gets this, `ConfirmDialog` included.
 - **Tested:** `frontend/tests/dialogs-and-controls.test.ts`, 4 tests for this item (all failed before); one reads every component and fails on a raw `tsIconBtn` button with no `aria-label`. Live, local app in Chrome: the round confirmation is one `dialog` with `aria-modal="true"`, named by its title, with focus inside; after "Keep it", focus is back on the trash button that opened it. The "Add round" form is one `dialog` too, with focus inside. The buttons over a candidate's resume are named "Zoom out", "Zoom in" and "Download resume", and "Zoom in" moves the zoom from 100% to 110%.
-- **Limits:** focus is not trapped: Tab can still leave an open dialog for the page behind it. The account menu in the top bar is a separate item (SYN-104).
+- **Limits:** focus is not trapped: Tab can still leave an open dialog for the page behind it. After a round is deleted, focus goes back to its trash button, which the reloaded list then removes, so focus falls to the page. The account menu in the top bar is a separate item (SYN-104).
 
 ### SYN-101 · `/health` reports the current time as its uptime
 **P3** · API · Bug · Status: **Open** · Found 2026-12-12
