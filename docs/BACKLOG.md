@@ -131,7 +131,7 @@ artifact page, which is no longer updated.
 | SYN-079 | P3 | Done | Jobs | A job's education requirement cannot be cleared once it is set |
 | SYN-081 | P3 | Done | Settings | Settings shows a failed load of the interview rounds as "no rounds" |
 | SYN-084 | P3 | Done | Settings | A round's "Interviewer role" is never saved, and "Required" is not enforced |
-| SYN-086 | P3 | Open | Auth | Sign-up starts a session, then tells the user to sign in |
+| SYN-086 | P3 | Done | Auth | Sign-up starts a session, then tells the user to sign in |
 | SYN-087 | P3 | Open | UX | Job and dashboard wording describes applications and publishing the product does not have |
 | SYN-088 | P3 | Done | Email | A meeting link that starts with http:// is a dead link in emails |
 | SYN-089 | P3 | Done | Jobs | The job page forgets its tab on reload, and an unknown tab shows nothing |
@@ -1105,12 +1105,15 @@ artifact page, which is no longer updated.
 
 
 ### SYN-086 · Sign-up starts a session, then tells the user to sign in
-**P3** · Auth · Bug · Status: **Open** · Found 2026-11-30
+**P3** · Auth · Bug · Status: **Done** · Found 2026-11-30
 
 - **Problem:** After a successful sign-up the form removes the access token, says "Account created successfully! Please sign in." and goes to the sign-in page. The API had already started a session: the refresh cookie it set stays valid for 30 days, so reloading the sign-in page signs the user in without a password. The message is half true, the user types the password a second time for nothing, and a refresh token is left behind when they do not.
 - **Where:** `frontend/components/(auth)/SignupForm.tsx` (`removeToken()` after `signup()`).
 - **Done when:** sign-up either keeps the session and goes to the dashboard, or really ends it (signs out) before asking the user to sign in.
 - **Source:** found by the claim check of SYN-083.
+- **Fix (2026-12-12):** `SignupForm` keeps the session the API started and opens `postLoginPath(null)` (`/dashboard`), as `LoginForm` does. The `removeToken()` call, the "Please sign in." message and the trip to `/login` are gone.
+- **Tested:** New `frontend/tests/signup.test.ts` (failed first): the form must not call `removeToken(`, must not say "Please sign in", and must open `postLoginPath(`. Live in Chrome: a new account (`syn086-signup@synthire.test`, kept) landed on the dashboard signed in, with the access token and the `synthire_refresh` and `synthire_session` cookies; a reload stayed on the dashboard.
+
 
 ### SYN-087 · Job and dashboard wording describes applications and publishing the product does not have
 **P3** · UX · Misleading · Status: **Open** · Found 2026-11-30

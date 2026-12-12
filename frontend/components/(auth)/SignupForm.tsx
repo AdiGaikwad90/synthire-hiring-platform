@@ -4,9 +4,8 @@ import { useRouter } from "next/navigation";
 import { Icon } from "@/lib/icons";
 import { Button, Input } from "@/components/ui";
 import { useAuth, useForwardSignedIn } from "@/context/AuthContext";
-import { useToast } from "@/components/ui";
 import { ApiError } from "@/lib/api";
-import { removeToken } from "@/lib/auth";
+import { postLoginPath } from "@/lib/auth";
 
 /**
  * Signup form — wired to POST /api/auth/signup via AuthContext.
@@ -14,10 +13,8 @@ import { removeToken } from "@/lib/auth";
 export function SignupForm() {
   const router = useRouter();
   const { signup } = useAuth();
-  // Someone already signed in has no use for this form. (A fresh signup is not
-  // forwarded: submit() clears the token before the next render.)
+  // Someone already signed in has no use for this form.
   useForwardSignedIn(null);
-  const toast = useToast();
   const [email, setEmail] = React.useState("");
   const [name, setName] = React.useState("");
   const [password, setPassword] = React.useState("");
@@ -32,9 +29,8 @@ export function SignupForm() {
     setApiError(null);
     try {
       await signup(email, password, name, company);
-      removeToken();
-      toast({ message: "Account created successfully! Please sign in.", variant: "success" });
-      router.push("/login");
+      // The API has started a session (SYN-086): keep it and open the app, as sign-in does.
+      window.location.href = postLoginPath(null);
     } catch (err) {
       setApiError(err instanceof ApiError ? err.message : 'Signup failed');
     } finally {
