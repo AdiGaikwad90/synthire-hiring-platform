@@ -1068,6 +1068,7 @@ artifact page, which is no longer updated.
 - **Fix (2026-12-12):** One `@media (max-width: 760px)` block in `frontend/app/globals.css`: the hero is one column without the illustration, the headline is 38 px, the feature cards are one column (`.tsLanding-features .tsGrid-3` only — the grid class is shared), and the paddings are smaller.
 - **Tested:** New `frontend/tests/phone-layout.test.ts` (failed first) pins the block's main rules. Live in Chrome at 390 × 844: nothing is wider than the screen, the headline takes 4 lines (it took 6), the cards are one column, the illustration is hidden; at 1440 px the page is unchanged.
 - **Limits:** The signed-in app still has no phone layout; that was never in scope.
+- **PR:** [#85](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/85)
 
 
 ### SYN-079 · A job's education requirement cannot be cleared once it is set
@@ -1199,6 +1200,7 @@ artifact page, which is no longer updated.
 - **Source:** found in the live check of SYN-040. See also SYN-077 (the landing page on a phone).
 - **Fix (2026-12-12):** The same block puts `.tsLogin` in one column on a phone: a short header (logo, heading, subtitle, no product lines) above the form. The page scrolls itself, because `body` does not scroll. This covers every page built on `.tsLogin`: sign-in, sign-up, forgot password, reset password and the invitation.
 - **Tested:** `frontend/tests/phone-layout.test.ts` requires one column for `.tsLogin`. Live in Chrome at 390 × 844: on all five account pages nothing is wider than the screen; the sign-in button spans 20–370 px (it ran to 412 px); the sign-up button can be scrolled to; at 1440 px the two columns are unchanged.
+- **PR:** [#85](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/85)
 
 
 ### SYN-096 · Sentry groups backend errors by message, not by where they were thrown
