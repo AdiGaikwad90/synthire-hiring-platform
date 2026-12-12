@@ -1441,9 +1441,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Jobs",
    "type": "Gap",
-   "status": "open",
+   "status": "done",
    "found": "2026-11-30",
-   "updated": "2026-11-30",
+   "updated": "2026-12-12",
    "problem": "The API takes one of four values for a job's education requirement and has no way to say none is stated, so a saved requirement stays for ever.",
    "where": "`backend/src/types/api.ts` (`createJobSchema`), `frontend/components/(recruiter)/JobEditForm.tsx`",
    "done_when": "The edit form can set a job back to no stated requirement.",
@@ -1740,6 +1740,10 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-12T12:54:37.000Z",
+   "text": "SYN-079 done: a job's education requirement (and minimum years) can be cleared."
+  },
   {
    "at": "2026-12-12T12:48:57.000Z",
    "text": "SYN-089 done: the job page keeps its tab in the address."
