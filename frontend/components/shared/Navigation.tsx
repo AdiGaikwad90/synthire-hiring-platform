@@ -92,7 +92,6 @@ export function Navigation({ onSearchClick }: NavigationProps) {
             className="tsTopBar-user"
             aria-expanded={menuOpen}
             aria-controls={menuId}
-            style={{ cursor: "pointer", background: "none", border: "none", color: "inherit", font: "inherit" }}
             onClick={() => setMenuOpen(o => !o)}
           >
             <Avatar name={displayName} color="#6366F1" size={28} />
