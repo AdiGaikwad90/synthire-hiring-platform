@@ -1,4 +1,5 @@
 "use client";
+import { jobTabHref } from "@/lib/job-tab";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/lib/icons";
@@ -165,7 +166,7 @@ function CandidateDetail({ candidateId }: { candidateId?: string }) {
         onConfirm={() => deleteCandidate.mutate(actualId, {
           onSuccess: () => {
             toast({ message: `${c.name} was deleted.` });
-            router.push(apiCandidate.job_id ? `/jobs/${apiCandidate.job_id}?tab=candidates` : "/candidates");
+            router.push(apiCandidate.job_id ? jobTabHref(apiCandidate.job_id, 'candidates') : "/candidates");
           },
           onError: (err) => setDeleteError(apiErrorMessage(err, "The candidate could not be deleted.")),
         })}

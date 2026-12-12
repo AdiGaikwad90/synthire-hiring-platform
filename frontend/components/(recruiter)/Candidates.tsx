@@ -1,4 +1,5 @@
 "use client";
+import { jobTabHref } from "@/lib/job-tab";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/lib/icons";
@@ -115,7 +116,7 @@ function CandidatesGlobal() {
               search={search}
               stageFilter={stageFilter}
               onUpload={() => { setUploadJobId(job.id); setShowUpload(true); }}
-              onViewJob={() => router.push(`/jobs/${job.id}?tab=candidates`)}
+              onViewJob={() => router.push(jobTabHref(job.id, 'candidates'))}
             />
           ))}
         </div>

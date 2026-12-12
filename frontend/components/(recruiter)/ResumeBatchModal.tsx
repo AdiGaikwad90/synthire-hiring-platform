@@ -1,4 +1,5 @@
 "use client";
+import { jobTabHref } from "@/lib/job-tab";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/lib/icons";
@@ -113,7 +114,7 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
               <Button
                 variant="primary"
                 icon={<Icon.ArrowRight size={13} />}
-                onClick={() => { onClose(); router.push(`/jobs/${job}?tab=candidates`); }}
+                onClick={() => { onClose(); router.push(jobTabHref(job, 'candidates')); }}
               >
                 View candidates
               </Button>
