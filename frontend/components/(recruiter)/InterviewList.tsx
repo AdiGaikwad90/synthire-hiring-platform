@@ -25,7 +25,7 @@ export function InterviewList() {
   const [toDay, setToDay] = React.useState("");
   const range = localDaysRange(fromDay, toDay);
   // A first day after the last asks for nothing: the API would refuse it.
-  const interviews = useAllInterviews(range ?? {});
+  const interviews = useAllInterviews(range ?? {}, { enabled: range !== null });
   const items = range ? interviews.data?.items ?? [] : [];
   const filtered = Boolean(fromDay || toDay);
 
@@ -47,7 +47,7 @@ export function InterviewList() {
         </div>
 
         <div style={{ padding: "0 24px 12px" }}>
-          {!range && <div className="small" style={{ color: "var(--danger)", padding: "12px 0" }}>The first day is after the last day.</div>}
+          {!range && <div role="alert" className="small" style={{ color: "var(--danger)", padding: "12px 0" }}>The first day is after the last day.</div>}
           {range && interviews.isPending && <div className="small" style={{ color: "var(--muted)", padding: "12px 0" }}>Loading interviews…</div>}
           {range && interviews.isError && <ListLoadError what="the interviews" onRetry={() => interviews.refetch()} />}
           {range && interviews.data && items.length === 0 && (

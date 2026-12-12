@@ -46,6 +46,8 @@ describe("the recruiter's interview list (SYN-055)", () => {
     // Filtered by the API over the whole list, not over one page on hand.
     expect(source).toContain('useAllInterviews(')
     expect(source).toContain('localDaysRange(')
+    // A first day after the last asks the API nothing: it would answer 422.
+    expect(source).toContain('{ enabled: range !== null }')
   })
 })
 

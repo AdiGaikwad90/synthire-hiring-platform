@@ -17,9 +17,11 @@ export function useInterviews(params?: Record<string, string>) {
  * Every interview the user may see, not one page of 20 — for a screen that
  * sorts them into today / upcoming / overdue / past (SYN-072). `useInterviews()`
  * stays for a total. 100 is the largest page `GET /api/interviews` accepts.
+ * `enabled: false` sends nothing (a date range the API would refuse, SYN-055).
  */
-export function useAllInterviews(params?: Record<string, string>) {
+export function useAllInterviews(params?: Record<string, string>, { enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
+    enabled,
     queryKey: [...interviewKeys.list(params), 'all'] as const,
     queryFn: () => fetchAllPages((page) => interviewsApi.list({ ...params, page: String(page), limit: '100' })),
   })
