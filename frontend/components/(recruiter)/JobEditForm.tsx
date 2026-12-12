@@ -5,6 +5,7 @@ import { Icon } from "@/lib/icons";
 import { Card, Button, Input, Textarea, Select, useToast } from "@/components/ui";
 import { useJob, useUpdateJob } from "@/hooks/queries/useJobs";
 import { EMPLOYMENT_TYPES, EXPERIENCE_LEVELS, EDUCATION_REQUIREMENTS, JOB_STATUSES } from "@/lib/job-labels";
+import { jobUpdatePayload } from "@/lib/job-edit";
 
 
 export function JobEditForm({ jobId }: { jobId: string }) {
@@ -56,15 +57,8 @@ export function JobEditForm({ jobId }: { jobId: string }) {
   };
 
   const handleSave = () => {
-    const data: Record<string, any> = { ...form };
-    if (form.min_years_experience !== "" && form.min_years_experience !== null) {
-      data.min_years_experience = Number(form.min_years_experience);
-    } else {
-      delete data.min_years_experience;
-    }
-    if (!form.education_requirement) {
-      delete data.education_requirement;
-    }
+    // Every field is sent, so an emptied one is cleared, not kept (SYN-079).
+    const data = jobUpdatePayload(form);
     updateJob.mutate({ id: jobId, data }, {
       onSuccess: () => {
         toast({ message: "Job updated." });
@@ -119,9 +113,8 @@ export function JobEditForm({ jobId }: { jobId: string }) {
               label="Education requirement"
               value={form.education_requirement}
               onChange={e => set("education_requirement", e.target.value)}
-              // "No preference" only while the job has none: once one is saved the API has no way to
-              // clear it (it takes one of the four values), so the form does not offer what it cannot do.
-              options={job?.education_requirement ? [...EDUCATION_REQUIREMENTS] : [{ value: "", label: "No preference" }, ...EDUCATION_REQUIREMENTS]}
+              // "No preference" is sent as null, which clears a saved requirement (SYN-079).
+              options={[{ value: "", label: "No preference" }, ...EDUCATION_REQUIREMENTS]}
             />
             <Textarea label="Description" value={form.description} onChange={e => set("description", e.target.value)} rows={6} placeholder="Describe the role…" />
           </div>

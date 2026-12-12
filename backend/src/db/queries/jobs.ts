@@ -111,7 +111,7 @@ export type CreateJobData = {
   required_skills: string[]
   nice_to_have_skills: string[]
   min_years_experience: number
-  education_requirement?: string
+  education_requirement?: string | null
   scoring_dimensions: ScoringDimensions
   status?: string
   jd_url?: string | null

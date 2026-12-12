@@ -128,7 +128,7 @@ artifact page, which is no longer updated.
 | SYN-069 | P3 | Done | Jobs | The job page never shows its candidate count |
 | SYN-074 | P3 | Open | Settings | Interview round "Move up" / "Move down" do nothing; round messages claim success before the server answers |
 | SYN-077 | P3 | Open | Landing | The landing page does not fit a phone screen |
-| SYN-079 | P3 | Open | Jobs | A job's education requirement cannot be cleared once it is set |
+| SYN-079 | P3 | Done | Jobs | A job's education requirement cannot be cleared once it is set |
 | SYN-081 | P3 | Open | Settings | Settings shows a failed load of the interview rounds as "no rounds" |
 | SYN-084 | P3 | Open | Settings | A round's "Interviewer role" is never saved, and "Required" is not enforced |
 | SYN-086 | P3 | Open | Auth | Sign-up starts a session, then tells the user to sign in |
@@ -1063,12 +1063,15 @@ artifact page, which is no longer updated.
 
 
 ### SYN-079 · A job's education requirement cannot be cleared once it is set
-**P3** · Jobs · Gap · Status: **Open** · Found 2026-11-30
+**P3** · Jobs · Gap · Status: **Done** · Found 2026-11-30
 
 - **Problem:** A job saved with an education requirement keeps one for ever. The API takes one of four values for `education_requirement` and has no way to say "none stated": the edit form leaves the field out of the request when it is empty, so the old value stays. (The edit form no longer offers "No preference" on such a job, SYN-025; "None required" is the nearest choice.)
 - **Where:** `backend/src/types/api.ts` (`createJobSchema.education_requirement`, used by `updateJobSchema`), `frontend/components/(recruiter)/JobEditForm.tsx` (`handleSave`).
 - **Done when:** the edit form can set a job back to no stated requirement and the job page stops showing one.
 - **Source:** found by the claim check of SYN-025.
+- **Fix (2026-12-12):** `PATCH /api/jobs/:id` takes `education_requirement: null` to clear the requirement (`updateJobSchema` in `backend/src/types/api.ts`); a field left out stays as it is. The job edit form always offers "No preference" and builds its request with the new `jobUpdatePayload()` (`frontend/lib/job-edit.ts`), which sends every field: an empty requirement as `null`, an empty "Min. years experience" as 0. The minimum had the same fault (an empty field was left out); 0 already means "no minimum" (the column is `NOT NULL DEFAULT 0`), so it needed no new API value.
+- **Tested:** New `backend/tests/integration/routes/job-clear-fields.test.ts` (red first): null clears the requirement, 0 clears the minimum, GET shows the cleared requirement, a field left out is kept, unknown values (and a null minimum) answer 422 with nothing changed, and another company gets 404. New `frontend/tests/job-edit.test.ts` (red first) for `jobUpdatePayload()`. Backend lint, typecheck, 924 tests and coverage pass; frontend typecheck, lint and 657 tests pass. Live, local app in Chrome: on a test job with Bachelor's and 5 years, the edit form offered No preference; saving it with an empty minimum sent `education_requirement: null` and `min_years_experience: 0`, and the job page then showed neither; the job's values were put back afterwards.
+
 
 ### SYN-081 · Settings shows a failed load of the interview rounds as "no rounds"
 **P3** · Settings · Bug · Status: **Open** · Found 2026-11-30

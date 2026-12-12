@@ -131,6 +131,8 @@ export const createJobSchema = z.object({
 
 export const updateJobSchema = createJobSchema.partial().extend({
   status: z.enum(['active', 'paused', 'closed']).optional(),
+  // null clears it: "no education stated". Left out, it stays as it is (SYN-079).
+  education_requirement: z.enum(['none', 'bachelors', 'masters', 'phd']).nullable().optional(),
 })
 
 export const listJobsSchema = z.object({
