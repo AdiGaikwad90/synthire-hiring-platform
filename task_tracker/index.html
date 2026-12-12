@@ -1313,9 +1313,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Candidates",
    "type": "Bug",
-   "status": "open",
+   "status": "done",
    "found": "2026-10-25",
-   "updated": "2026-10-25",
+   "updated": "2026-12-12",
    "problem": "On the candidate page, the parsed-resume preview (used for Word files and when the PDF can't load) shows the AI's evaluation (\"Strong fit with 6 years… evidencing all required technologies\") under \"SUMMARY\", as if the candidate wrote it. Dana Cho's resume actually says \"Data engineer with 6 years building batch and streaming pipelines.\"",
    "where": "`ResumePreview` in `frontend/components/(recruiter)/CandidateDetail.tsx`; the parsed resume's own summary field.",
    "done_when": "the preview shows the resume's own summary (or none), and the AI's verdict appears only in the AI analysis areas.",
@@ -1740,6 +1740,10 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-12T12:43:04.000Z",
+   "text": "SYN-063 done: the parsed resume no longer shows the AI's verdict as the candidate's summary."
+  },
   {
    "at": "2026-12-12T12:37:58.000Z",
    "text": "SYN-065 done: the interviewer's Today tab and count use the viewer's local day."
