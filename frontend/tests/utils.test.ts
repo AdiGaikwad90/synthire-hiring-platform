@@ -456,8 +456,16 @@ describe('uniqueTexts', () => {
  * midnights `localDayRange()` gives the API.
  */
 describe('isLocalToday', () => {
-  // TZ is whatever the machine runs in; the assertions hold in any zone.
-  const now = new Date(2026, 9, 26, 0, 30)
+  // Pinned to a zone that is not UTC: in UTC the local day and the UTC day are
+  // the same, so a UTC version would pass on CI, which runs in UTC.
+  beforeAll(() => { vi.stubEnv('TZ', 'Asia/Kolkata') })
+  afterAll(() => { vi.unstubAllEnvs() })
+  let now: Date
+  beforeAll(() => { now = new Date(2026, 9, 26, 0, 30) })
+
+  it('runs in a zone that is not UTC', () => {
+    expect(new Date(2026, 9, 26).getTimezoneOffset()).not.toBe(0)
+  })
   it('happy path: a time earlier in the same local day is today', () => {
     expect(isLocalToday(new Date(2026, 9, 26, 0, 10).toISOString(), now)).toBe(true)
   })
