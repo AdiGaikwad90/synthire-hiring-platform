@@ -1585,9 +1585,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Email",
    "type": "Bug",
-   "status": "open",
+   "status": "done",
    "found": "2026-11-30",
-   "updated": "2026-11-30",
+   "updated": "2026-12-12",
    "problem": "The API stores an http:// meeting link, but the emails print links through a function that allows https only, so the link becomes \"#\" in every email while the app opens it.",
    "where": "`backend/src/types/api.ts` (`createInterviewSchema.video_link`), `backend/src/utils/html.ts` (`safeHref`)",
    "done_when": "The API refuses or upgrades an http:// meeting link, and the app and the emails agree.",
@@ -1740,6 +1740,10 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-12T12:33:40.000Z",
+   "text": "SYN-088 done: a meeting link must be https; the API refuses http:// with a reason."
+  },
   {
    "at": "2026-12-12T12:30:13.000Z",
    "text": "SYN-066 done: an interview less than 24 hours away gets no instant \"reminder\"."
