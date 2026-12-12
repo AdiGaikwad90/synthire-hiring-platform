@@ -1317,3 +1317,4 @@ The May 2026 audit listed 48 items. Each was checked against the code on
 | D5 | `/health` lacks Neuron usage and D1 latency | SYN-057 |
 | D6 | No Sentry | SYN-047 |
 | D7 | Activity feed not from audit data | SYN-013, SYN-056 |
+- **PR:** [#92](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/92)
