@@ -1351,7 +1351,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "The 24-hours-before reminder is queued for `scheduled_at − 24 h` even when that moment has already passed, so an interview booked for later today sends the confirmation and a \"reminder\" back to back.",
    "where": "`backend/src/routes/interviews.ts:173-212` (`reminderTime` is never compared with now).",
    "done_when": "no reminder is queued when the interview is under 24 h away (or a shorter, sensible lead time is used), covered by a test.",
-   "pr": "",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/75",
    "source": ""
   },
   {

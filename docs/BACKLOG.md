@@ -1010,6 +1010,7 @@ artifact page, which is no longer updated.
 - **Fix (2026-12-12):** `POST /api/interviews` (`backend/src/routes/interviews.ts`) queues the two `interview_reminder` emails only when their send time, 24 hours before the interview, is still in the future. An interview booked less than 24 hours away gets the invitation and no reminder. No shorter lead time was added: the invitation sent at that moment already gives the time.
 - **Tested:** Three new tests in `backend/tests/integration/routes/interview-scheduling.test.ts` (the first two red first): an interview 3 hours away queues no reminder to the candidate and none to the interviewer; one 24.5 hours away still queues it. Backend lint, typecheck, 918 tests and coverage pass. Live, local API: an interview scheduled 3 hours ahead queued only the candidate's invitation, with no reminder.
 - **Limits:** An interview booked just over 24 hours away still gets its reminder soon after the invitation (for one 24.5 hours away, 30 minutes later). That is the rule as written: the reminder goes out 24 hours before.
+- **PR:** [#75](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/75)
 
 
 ### SYN-068 · The API still accepts its access cookie as a login
