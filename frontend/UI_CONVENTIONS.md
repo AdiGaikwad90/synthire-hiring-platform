@@ -92,7 +92,7 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
     ├── candidate-display.ts  # a candidate row's state, display name and score — null until scored (pure, tested)
     ├── invitation.ts         # the schedule form's default message to the candidate + its length limit (pure, tested)
     ├── job-labels.ts         # names and option lists of a job's and an interview's stored values; normalizers for a parsed JD (pure, tested)
-    ├── rounds.ts             # roundPickerState(): what the schedule form's round step shows — ready, loading, error or empty (pure, tested)
+    ├── rounds.ts             # roundPickerState(): what the round step of the schedule form and Settings → Interview rounds shows — ready, loading, error or empty; moveRound(): the position writes for a move (pure, tested)
     ├── interview-notes.ts    # what is true of an interviewer's notes: notesHint(), notesAreUnsent() (pure, tested)
     ├── interviewer.ts        # interviewerLabel(): who an interview is assigned to (pure, tested)
     ├── meeting-link.ts       # meetingLink(), openMeeting() and the button's labels (pure, tested)

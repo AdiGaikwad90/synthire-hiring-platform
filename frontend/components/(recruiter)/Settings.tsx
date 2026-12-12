@@ -2,10 +2,13 @@
 import * as React from "react";
 import { joinPresent } from "@/lib/utils";
 import { Icon } from "@/lib/icons";
-import { Badge, Button, Input, Modal, Select, Textarea, Toggle, useToast } from "@/components/ui";
+import { Badge, Button, IconButton, Input, Modal, Textarea, Toggle, useToast } from "@/components/ui";
 import { useInterviewTypes, useCreateInterviewType, useUpdateInterviewType, useDeleteInterviewType } from "@/hooks/queries/useSettings";
 import { TeamSettings } from "./TeamSettings";
 import { EmailActivity } from "./EmailActivity";
+import { ListLoadError } from "@/components/shared/ListLoadError";
+import { apiErrorMessage } from "@/lib/api";
+import { moveRound, roundPickerState } from "@/lib/rounds";
 
 // Settings — Interview Rounds Configuration
 const { useState: useS_st } = React;
@@ -14,32 +17,47 @@ function Settings() {
   const toast = useToast();
 
   const [section, setSection] = useS_st("rounds");
-  const { data: rounds = [], isLoading: roundsLoading } = useInterviewTypes();
-  const { mutate: createType } = useCreateInterviewType();
-  const { mutate: updateType } = useUpdateInterviewType();
-  const { mutate: deleteType } = useDeleteInterviewType();
+  const roundsQuery = useInterviewTypes();
+  const rounds = roundsQuery.data ?? [];
+  // A failed load is an error with a retry, never "no rounds" (SYN-081).
+  const roundsState = roundPickerState({ isPending: roundsQuery.isPending, isError: roundsQuery.isError, rounds: roundsQuery.data });
+  const createType = useCreateInterviewType();
+  const updateType = useUpdateInterviewType();
+  const deleteType = useDeleteInterviewType();
+  const [moving, setMoving] = useS_st(false);
 
   const [editing, setEditing] = useS_st(null);
-  const [draft, setDraft] = useS_st({ name: "", duration: 30, interviewer: "Recruiter", purpose: "", required: false });
+  const [draft, setDraft] = useS_st({ name: "", duration: 30, purpose: "", required: false });
 
-  const openAdd = () => { setEditing("new"); setDraft({ name: "", duration: 30, interviewer: "Recruiter", purpose: "", required: false }); };
-  const openEdit = (r) => { setEditing(r.id); setDraft({ name: r.name, duration: r.duration_minutes, interviewer: "Recruiter", purpose: r.description ?? '', required: !!r.required }); };
+  const openAdd = () => { setEditing("new"); setDraft({ name: "", duration: 30, purpose: "", required: false }); };
+  const openEdit = (r) => { setEditing(r.id); setDraft({ name: r.name, duration: r.duration_minutes, purpose: r.description ?? '', required: !!r.required }); };
+  // Each message waits for the server's answer; a failure says so and keeps the dialog open (SYN-074).
+  const failed = (fallback: string) => (err: unknown) => toast({ message: apiErrorMessage(err, fallback), variant: "error" });
   const save = () => {
+    const data = { name: draft.name, duration_minutes: draft.duration, description: draft.purpose, required: draft.required };
+    const done = (message: string) => () => { toast({ message }); setEditing(null); };
     if (editing === "new") {
-      createType({ name: draft.name, duration_minutes: draft.duration, description: draft.purpose, required: draft.required, position: rounds.length });
-      toast({ message: "Interview round added." });
+      createType.mutate({ ...data, position: rounds.length }, { onSuccess: done("Interview round added."), onError: failed("Could not add the round.") });
     } else {
-      updateType({ id: editing, data: { name: draft.name, duration_minutes: draft.duration, description: draft.purpose, required: draft.required } });
-      toast({ message: "Round updated." });
+      updateType.mutate({ id: editing, data }, { onSuccess: done("Round updated."), onError: failed("Could not save the round.") });
     }
-    setEditing(null);
   };
   const remove = (id) => {
-    deleteType(id);
-    toast({ message: "Round removed.", variant: "error" });
+    deleteType.mutate(id, { onSuccess: () => toast({ message: "Round removed." }), onError: failed("Could not remove the round.") });
   };
-  const move = (id, dir) => {
-    // Local reordering not supported without backend — no-op for now
+  // Moves write the positions of the list as shown (SYN-074); the list is read again after each write.
+  const move = async (id, dir: -1 | 1) => {
+    const writes = moveRound(rounds, id, dir);
+    if (!writes.length) return;
+    setMoving(true);
+    try {
+      await Promise.all(writes.map(w => updateType.mutateAsync({ id: w.id, data: { position: w.position } })));
+    } catch (err) {
+      failed("Could not change the order.")(err);
+      roundsQuery.refetch();
+    } finally {
+      setMoving(false);
+    }
   };
 
   // A tab is here only when a page renders for it below. Profile, Email templates,
@@ -73,14 +91,16 @@ function Settings() {
                   <div className="h1">Interview rounds</div>
                   <div className="small" style={{ color: "var(--muted)" }}>Define the interview stages your team uses to evaluate candidates.</div>
                 </div>
-                <Button variant="primary" icon={<Icon.Plus size={14}/>} onClick={openAdd}>Add round</Button>
+                <Button variant="primary" icon={<Icon.Plus size={14}/>} onClick={openAdd} disabled={roundsState === "loading" || roundsState === "error"}>Add round</Button>
               </div>
 
               <div className="tsRounds">
-                {roundsLoading && <div style={{padding:16,color:'var(--muted)'}}>Loading rounds...</div>}
+                {roundsState === "loading" && <div style={{padding:16,color:'var(--muted)'}}>Loading rounds...</div>}
+                {roundsState === "error" && <ListLoadError what="the interview rounds" onRetry={() => roundsQuery.refetch()}/>}
+                {roundsState === "empty" && <div className="small" style={{padding:16,color:'var(--muted)'}}>No interview rounds yet.</div>}
                 {rounds.map((r, i) => (
                   <div key={r.id} className="tsRound">
-                    <div className="tsRound-num">{r.position + 1}</div>
+                    <div className="tsRound-num">{i + 1}</div>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 3 }}>
                         <span style={{ fontWeight: 500, fontSize: 14.5 }}>{r.name}</span>
@@ -89,16 +109,18 @@ function Settings() {
                       <div className="small" style={{ color: "var(--muted)" }}>{joinPresent([`${r.duration_minutes} min`, r.description])}</div>
                     </div>
                     <div className="tsRound-actions">
-                      <button className="tsIconBtn" onClick={() => move(r.id, -1)} disabled={i === 0} title="Move up"><Icon.ArrowUp size={13}/></button>
-                      <button className="tsIconBtn" onClick={() => move(r.id, 1)} disabled={i === rounds.length - 1} title="Move down"><Icon.ArrowDown size={13}/></button>
-                      <button className="tsIconBtn" onClick={() => openEdit(r)} title="Edit"><Icon.Pencil size={13}/></button>
-                      {!r.required && <button className="tsIconBtn" onClick={() => remove(r.id)} title="Delete" style={{ color: "var(--danger)" }}><Icon.Trash size={13}/></button>}
+                      <IconButton icon={<Icon.ArrowUp size={13}/>} label={`Move ${r.name} up`} title="Move up" onClick={() => move(r.id, -1)} disabled={moving || i === 0}/>
+                      <IconButton icon={<Icon.ArrowDown size={13}/>} label={`Move ${r.name} down`} title="Move down" onClick={() => move(r.id, 1)} disabled={moving || i === rounds.length - 1}/>
+                      <IconButton icon={<Icon.Pencil size={13}/>} label={`Edit ${r.name}`} title="Edit" onClick={() => openEdit(r)}/>
+                      {!r.required && <IconButton icon={<Icon.Trash size={13}/>} label={`Delete ${r.name}`} title="Delete" onClick={() => remove(r.id)} style={{ color: "var(--danger)" }}/>}
                     </div>
                   </div>
                 ))}
-                <button className="tsRound-add" onClick={openAdd}>
-                  <Icon.Plus size={14}/> Add interview round
-                </button>
+                {roundsState !== "loading" && roundsState !== "error" && (
+                  <button className="tsRound-add" onClick={openAdd}>
+                    <Icon.Plus size={14}/> Add interview round
+                  </button>
+                )}
               </div>
             </>
           )}
@@ -114,29 +136,21 @@ function Settings() {
           footer={
             <>
               <Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
-              <Button variant="primary" disabled={!draft.name} onClick={save}>Save round</Button>
+              <Button variant="primary" disabled={!draft.name || createType.isPending || updateType.isPending} onClick={save}>Save round</Button>
             </>
           }>
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             <Input label="Round name" value={draft.name} onChange={e => setDraft(d => ({ ...d, name: e.target.value }))}
               placeholder="E.g., Design Portfolio Review"/>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-              <Input label="Duration (min)" type="number" value={draft.duration} onChange={e => setDraft(d => ({ ...d, duration: +e.target.value }))}/>
-              <Select
-                label="Interviewer role"
-                value={draft.interviewer}
-                onChange={e => setDraft(d => ({ ...d, interviewer: e.target.value }))}
-                options={[
-                  "Recruiter","Junior Engineer","Senior Engineer","Team Lead","Manager","Director","CEO/Founder","Other"
-                ].map(r => ({ value: r, label: r }))}
-              />
-            </div>
+            {/* No role dropdown: the API has no such field, and the choice was lost on save (SYN-084). */}
+            <Input label="Duration (min)" type="number" value={draft.duration} onChange={e => setDraft(d => ({ ...d, duration: +e.target.value }))}/>
             <Textarea label="Purpose / description" value={draft.purpose} onChange={e => setDraft(d => ({ ...d, purpose: e.target.value }))}
               placeholder="What's the goal of this interview round?" rows={3}/>
             <div style={{ display: "flex", justifyContent: "space-between", padding: "12px 14px", background: "var(--surface-2)", borderRadius: 8 }}>
               <div>
                 <div style={{ fontSize: 13, fontWeight: 500 }}>Required round</div>
-                <div className="small" style={{ color: "var(--muted)" }}>Required rounds can’t be skipped for any candidate.</div>
+                {/* What the setting does — nothing enforces more (SYN-084). */}
+                <div className="small" style={{ color: "var(--muted)" }}>Marked “Required” when an interview is scheduled, and cannot be removed while on. An interview can still be scheduled without it.</div>
               </div>
               <Toggle checked={draft.required} onChange={v => setDraft(d => ({ ...d, required: v }))}/>
             </div>

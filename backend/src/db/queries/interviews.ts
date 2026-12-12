@@ -10,7 +10,7 @@ export async function listInterviewTypes(
   companyId: string
 ): Promise<InterviewTypeRow[]> {
   const rows = await db
-    .prepare('SELECT * FROM interview_types WHERE company_id = ? ORDER BY position ASC')
+    .prepare('SELECT * FROM interview_types WHERE company_id = ? ORDER BY position ASC, created_at ASC, id ASC')
     .bind(companyId)
     .all<InterviewTypeRow>()
   return rows.results ?? []
