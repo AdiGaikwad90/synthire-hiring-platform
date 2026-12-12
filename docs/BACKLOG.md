@@ -999,6 +999,8 @@ artifact page, which is no longer updated.
 - **Done when:** the preview shows the resume's own summary (or none), and the AI's verdict appears only in the AI analysis areas.
 - **Fix (2026-12-12):** The "Summary" block is removed from `ResumePreview` (`frontend/components/(recruiter)/CandidateDetail.tsx`). It printed `c.ai_analysis`, which the page sets to `parseAiAnalysis(ai_analysis).summary`: the AI's verdict. The parser keeps no summary of the resume's own (`parse-resume.ts` has no such field), so the parsed resume shows name, email, location, experience, education and skills only. The verdict stays in the AI analysis tab's "AI summary" card. No summary field was added to the parser: that needs a prompt change and a new parse of every resume.
 - **Tested:** `frontend/tests/resume-file.test.ts` (red first): the source of `ResumePreview` contains no `ai_analysis` and no "Summary". Frontend typecheck, lint and 653 tests pass. Live, local app in Chrome: Dana Cho's parsed resume (a Word file) has the headings Experience, Education and Technical skills, and no Summary; the AI analysis tab still shows the "AI summary" card.
+- **PR:** [#78](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/78)
+
 
 ### SYN-065 · Interviewer "Today" tab uses the UTC date
 **P3** · Interviews · Bug · Status: **Done** · Found 2026-10-26
