@@ -1333,6 +1333,8 @@ artifact page, which is no longer updated.
 - **Fix (2026-12-13):** "and N more →" under today's interviews opens `/interviews?from=<today>&to=<today>`, with today from the new `localDayKey()` (`@/lib/utils`: the viewer's day as `YYYY-MM-DD`). `InterviewList` starts its "From" and "To" fields from `?from=` and `?to=`; a value that is not a real day is dropped, so the fields and "Clear dates" agree.
 - **Tested:** `frontend/tests/utils.test.ts`, 7 new tests (all failed before): `localDayKey` padding, the local day at both ends of it (in `Asia/Kolkata`, so a UTC-date version fails also on CI), an invalid date; for 4 moments `localDaysRange(k, k)` equals the dashboard's `localDayRange(now)`; the link; the list reads the address and drops an unreal day. Live, local app in Chrome: the dashboard said "1 interview today"; `/interviews?from=2026-12-12&to=2026-12-12` filled both fields and listed 1 interview; "Clear dates" brought back all 18; an unreal day in the address showed empty fields, no "Clear dates" and all 18. The link itself was not clicked: it shows only above 5 interviews today, and the local data has 1.
 - **Limits:** "Clear dates" does not change the address, so a reload filters again. The fields read the address only when the page opens: the sidebar's "Interviews" link, or Back and Forward between two addresses of `/interviews`, change the address but keep the days.
+- **PR:** [#99](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/99)
+
 
 ### SYN-103 · The dashboard says "Welcome back" to a user who has just signed up
 **P3** · Dashboard · UX · Status: **Done** · Found 2026-12-12
