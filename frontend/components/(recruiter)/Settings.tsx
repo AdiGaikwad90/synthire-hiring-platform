@@ -7,6 +7,7 @@ import { useInterviewTypes, useCreateInterviewType, useUpdateInterviewType, useD
 import { TeamSettings } from "./TeamSettings";
 import { EmailActivity } from "./EmailActivity";
 import { ListLoadError } from "@/components/shared/ListLoadError";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { apiErrorMessage } from "@/lib/api";
 import { moveRound, roundPickerState } from "@/lib/rounds";
 
@@ -42,9 +43,10 @@ function Settings() {
       updateType.mutate({ id: editing, data }, { onSuccess: done("Round updated."), onError: failed("Could not save the round.") });
     }
   };
-  const remove = (id) => {
-    deleteType.mutate(id, { onSuccess: () => toast({ message: "Round removed." }), onError: failed("Could not remove the round.") });
-  };
+  // A round is deleted only after a confirmation (SYN-099); a refusal shows in the dialog.
+  const [deleting, setDeleting] = useS_st<{ id: string; name: string } | null>(null);
+  const [deleteError, setDeleteError] = useS_st<string | null>(null);
+  const askDelete = (r) => { setDeleteError(null); setDeleting({ id: r.id, name: r.name }); };
   // Moves write the positions of the list as shown (SYN-074); the list is read again after each write.
   const move = async (id, dir: -1 | 1) => {
     const writes = moveRound(rounds, id, dir);
@@ -112,7 +114,7 @@ function Settings() {
                       <IconButton icon={<Icon.ArrowUp size={13}/>} label={`Move ${r.name} up`} title="Move up" onClick={() => move(r.id, -1)} disabled={moving || i === 0}/>
                       <IconButton icon={<Icon.ArrowDown size={13}/>} label={`Move ${r.name} down`} title="Move down" onClick={() => move(r.id, 1)} disabled={moving || i === rounds.length - 1}/>
                       <IconButton icon={<Icon.Pencil size={13}/>} label={`Edit ${r.name}`} title="Edit" onClick={() => openEdit(r)}/>
-                      {!r.required && <IconButton icon={<Icon.Trash size={13}/>} label={`Delete ${r.name}`} title="Delete" onClick={() => remove(r.id)} style={{ color: "var(--danger)" }}/>}
+                      {!r.required && <IconButton icon={<Icon.Trash size={13}/>} label={`Delete ${r.name}`} title="Delete" onClick={() => askDelete(r)} style={{ color: "var(--danger)" }}/>}
                     </div>
                   </div>
                 ))}
@@ -157,6 +159,22 @@ function Settings() {
           </div>
         </Modal>
       )}
+
+      <ConfirmDialog
+        open={!!deleting}
+        title={`Delete the round "${deleting?.name ?? ""}"?`}
+        confirmLabel="Delete round"
+        cancelLabel="Keep it"
+        pending={deleteType.isPending}
+        error={deleteError}
+        onClose={() => setDeleting(null)}
+        onConfirm={() => deleteType.mutate(deleting!.id, {
+          onSuccess: () => { toast({ message: "Round removed." }); setDeleting(null); },
+          onError: (err) => setDeleteError(apiErrorMessage(err, "Could not remove the round.")),
+        })}
+      >
+        It is removed from the list of rounds. Interviews already scheduled in it keep their time and interviewer, but no longer name a round.
+      </ConfirmDialog>
     </div>
   );
 };

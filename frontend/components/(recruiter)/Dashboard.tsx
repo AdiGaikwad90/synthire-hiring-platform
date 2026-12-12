@@ -57,7 +57,8 @@ function Dashboard() {
     <div className="tsPage">
       <div className="tsPage-head">
         <div className="tsPage-headMain">
-          <div className="h1">{firstName ? `Welcome back, ${firstName}` : "Welcome back"}</div>
+          {/* No "back": nothing records an earlier visit, and a new account lands here first (SYN-103). */}
+          <div className="h1">{firstName ? `Welcome, ${firstName}` : "Welcome"}</div>
           <div className="small" style={{ color: "var(--muted)" }}>
             {today}
             {today && interviewsToday !== undefined && newCandidates !== undefined && (

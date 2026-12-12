@@ -185,9 +185,9 @@ function CandidateDetail({ candidateId }: { candidateId?: string }) {
               <span>{resumeFilename}</span>
             </div>
             <div className="tsZoom">
-              <button className="tsIconBtn" onClick={() => setZoom(z => Math.max(50, z - 10))}><Icon.ChevronDown size={14}/></button>
+              <button className="tsIconBtn" aria-label="Zoom out" title="Zoom out" onClick={() => setZoom(z => Math.max(50, z - 10))}><Icon.ChevronDown size={14}/></button>
               <span className="mono small" style={{ width: 40, textAlign: "center" }}>{zoom}%</span>
-              <button className="tsIconBtn" onClick={() => setZoom(z => Math.min(200, z + 10))}><Icon.ChevronUp size={14}/></button>
+              <button className="tsIconBtn" aria-label="Zoom in" title="Zoom in" onClick={() => setZoom(z => Math.min(200, z + 10))}><Icon.ChevronUp size={14}/></button>
               <button className="tsIconBtn" title="Download resume" onClick={() => downloadResume(actualId, resumeFilename)}><Icon.Download size={14}/></button>
             </div>
           </div>
