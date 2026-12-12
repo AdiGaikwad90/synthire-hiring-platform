@@ -96,6 +96,7 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
     ├── interview-notes.ts    # what is true of an interviewer's notes: notesHint(), notesAreUnsent() (pure, tested)
     ├── interviewer.ts        # interviewerLabel(): who an interview is assigned to (pure, tested)
     ├── meeting-link.ts       # meetingLink(), openMeeting() and the button's labels (pure, tested)
+    ├── job-tab.ts            # jobTab(), jobTabHref(): the job page's tab in the address (pure, tested)
     ├── jd-file.ts            # jdFile(): a job's attached JD file — type, viewable or not, file name (pure, tested)
     ├── resume-file.ts        # resumeFile(): a candidate's resume file — type, viewable or not, file name; downloadResume(); WORD_PREVIEW_NOTE
     ├── education.ts          # educationDisplay(): one education entry — degree with its field, school, year (pure, tested)

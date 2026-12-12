@@ -134,7 +134,7 @@ artifact page, which is no longer updated.
 | SYN-086 | P3 | Open | Auth | Sign-up starts a session, then tells the user to sign in |
 | SYN-087 | P3 | Open | UX | Job and dashboard wording describes applications and publishing the product does not have |
 | SYN-088 | P3 | Done | Email | A meeting link that starts with http:// is a dead link in emails |
-| SYN-089 | P3 | Open | Jobs | The job page forgets its tab on reload, and an unknown tab shows nothing |
+| SYN-089 | P3 | Done | Jobs | The job page forgets its tab on reload, and an unknown tab shows nothing |
 | SYN-090 | P3 | Done | Interviews | Sending feedback a second time for the same interview answers 500 |
 | SYN-091 | P3 | Open | Settings | A user cannot change their own name or email address |
 | SYN-092 | P3 | Done | API | Two joins take a name from another table without checking the company |
@@ -1117,12 +1117,15 @@ artifact page, which is no longer updated.
 
 
 ### SYN-089 · The job page forgets its tab on reload, and an unknown tab shows nothing
-**P3** · Jobs · Bug · Status: **Open** · Found 2026-11-30
+**P3** · Jobs · Bug · Status: **Done** · Found 2026-11-30
 
 - **Problem:** The job page reads `?tab=` once, when it first renders, and a click on a tab does not change the address. A reload goes back to the tab the address names (or to Overview); a link to `?tab=candidates` for the job already on screen changes the address and nothing else; and `?tab=anything-else` shows the tab bar with no content under it.
 - **Where:** `frontend/components/(recruiter)/Jobs.tsx` (`JobDetail`: `initialTab`, `useState`).
 - **Done when:** the tab comes from the address, a tab click writes it, and an unknown name shows the overview.
 - **Source:** found while fixing SYN-032 (a fix was written and taken out of that change: nothing there needs it).
+- **Fix (2026-12-12):** The job page (`JobDetail` in `frontend/components/(recruiter)/Jobs.tsx`) reads its tab from `?tab=` on every render and keeps no tab state. A tab click replaces the address (`router.replace`), so Back still leaves the page. New `frontend/lib/job-tab.ts`: `jobTab()` names the tab an address gives (an unknown name is the overview) and `jobTabHref()` builds the address (the overview is the bare job address).
+- **Tested:** `frontend/tests/job-tab.test.ts` (red first): known, missing, unknown and odd names, the addresses, an encoded id, and a source check that `JobDetail` reads the address and has no tab state. Frontend typecheck, lint and 658 tests pass. Live, local app in Chrome: a click on Candidates writes `?tab=candidates`; a reload keeps it; Back after two tab clicks goes to `/jobs`; `?tab=anything-else` shows the Overview tab.
+
 
 ### SYN-090 · Sending feedback a second time for the same interview answers 500
 **P3** · Interviews · Bug · Status: **Done** · Found 2026-11-30

@@ -12,6 +12,7 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { formatDate, joinPresent, plural, uniqueTexts } from "@/lib/utils";
 import { JOB_STATUSES, employmentTypeLabel, experienceLevelLabel, educationLabel, jobStatusLabel } from "@/lib/job-labels";
 import { ListLoadError } from "@/components/shared/ListLoadError";
+import { JOB_TABS, jobTab, jobTabHref, type JobTab } from "@/lib/job-tab";
 
 const { useState: useS_jobs, useEffect, useRef } = React;
 
@@ -197,8 +198,9 @@ function JobDetail({ jobId }: { jobId: string }) {
   const deleteJob = useDeleteJob();
   const [confirmDelete, setConfirmDelete] = useS_jobs(false);
   const [deleteError, setDeleteError] = useS_jobs<string | null>(null);
-  const initialTab = (searchParams.get('tab') as "overview" | "candidates" | "settings") ?? "overview";
-  const [tab, setTab] = useS_jobs<"overview" | "candidates" | "settings">(initialTab);
+  // The tab is the address's, so a reload, Back and a link keep it (SYN-089).
+  const tab = jobTab(searchParams.get('tab'));
+  const setTab = (t: JobTab) => router.replace(jobTabHref(jobId, t), { scroll: false });
   const [showUpload, setShowUpload] = useS_jobs(false);
 
   if (isLoading) return <div className="tsPage"><div style={{padding:32,color:'var(--muted)'}}>Loading...</div></div>;
@@ -264,7 +266,7 @@ function JobDetail({ jobId }: { jobId: string }) {
 
       {/* Tabs */}
       <div className="tsTabs" style={{ marginBottom: 20 }}>
-        {(["overview", "candidates", "settings"] as const).map(t => (
+        {JOB_TABS.map(t => (
           <button key={t} className={`tsTab ${tab === t ? "tsTab-active" : ""}`} onClick={() => setTab(t)}>
             {t.charAt(0).toUpperCase() + t.slice(1)}
             {t === "candidates" && (job.candidate_count ?? 0) > 0 && (

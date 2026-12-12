@@ -135,7 +135,7 @@ Both long-running backend calls return a job id at 202 and are polled from the c
 | `/dashboard` | `Dashboard` | `useAnalyticsSummary`, `useFunnel`, `useTimeToHire`, `useActivity`, `useInterviews({ from, to })` (today, from `localDayRange()`), `useCandidates` |
 | `/jobs` | `Jobs` | `useJobs()` |
 | `/jobs/new` | `JobForm` | `useCreateJob()` |
-| `/jobs/[jobId]` | `JobDetail` (tabs: Overview / Candidates / Settings; the Candidates tab renders `Candidates`) | `useJob()`; `useAllCandidates({ job_id })` on the Candidates tab |
+| `/jobs/[jobId]` | `JobDetail` (tabs: Overview / Candidates / Settings, kept in `?tab=` by `jobTab()` / `jobTabHref()` from `@/lib/job-tab` — a click replaces the address, an unknown name is the overview, SYN-089; the Candidates tab renders `Candidates`) | `useJob()`; `useAllCandidates({ job_id })` on the Candidates tab |
 | `/jobs/[jobId]/edit` | `JobEditForm` | `useJob()` + `useUpdateJob()` |
 | `/candidates` | `Candidates` | `useJobs()` + `useAllCandidates({ job_id })` per job |
 | `/candidates/[candidateId]` | `CandidateDetail` | `useCandidate(id)` (incl. `skill_matches`, `score_attribution`), `useJob(job_id)` |
