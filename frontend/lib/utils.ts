@@ -141,6 +141,20 @@ export function localDayRange(now: Date = new Date()): { from: string; to: strin
   return { from: start.toISOString(), to: end.toISOString() };
 }
 
+/** Whether a time falls on the viewer's calendar day — not the UTC date (SYN-065). */
+export function isLocalToday(d: Date | string | null | undefined, now: Date): boolean {
+  const date = toDate(d);
+  if (!date) return false;
+  const { from, to } = localDayRange(now);
+  return date.getTime() >= Date.parse(from) && date.getTime() < Date.parse(to);
+}
+
+/** "Good morning" / "Good afternoon" / "Good evening", by the hour of the viewer's clock. */
+export function greeting(now: Date): string {
+  const hour = now.getHours();
+  return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+}
+
 /**
  * "Just now", "5 min ago", "3 h ago", "2 days ago", then the date — for feeds,
  * where how long ago matters more than the clock time. A time more than a

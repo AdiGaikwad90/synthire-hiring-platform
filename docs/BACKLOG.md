@@ -120,9 +120,9 @@ artifact page, which is no longer updated.
 | SYN-056 | P3 | Open | Data | No audit log |
 | SYN-057 | P3 | Open | Ops | /health doesn't report AI budget or database latency |
 | SYN-061 | P3 | Done | Interviews | Interview room offers no download for Word resumes |
-| SYN-062 | P3 | Open | UX | Dates rendered on the server use UTC, causing a hydration error near midnight |
+| SYN-062 | P3 | Done | UX | Dates rendered on the server use UTC, causing a hydration error near midnight |
 | SYN-063 | P3 | Open | Candidates | Parsed resume preview shows the AI's verdict as the resume's summary |
-| SYN-065 | P3 | Open | Interviews | Interviewer "Today" tab uses the UTC date |
+| SYN-065 | P3 | Done | Interviews | Interviewer "Today" tab uses the UTC date |
 | SYN-066 | P3 | Done | Email | An interview less than 24 h away gets its "reminder" immediately |
 | SYN-068 | P3 | Open | Auth | The API still accepts its access cookie as a login |
 | SYN-069 | P3 | Open | Jobs | The job page never shows its candidate count |
@@ -981,11 +981,14 @@ artifact page, which is no longer updated.
 
 
 ### SYN-062 · Dates rendered on the server use UTC, causing a hydration error near midnight
-**P3** · UX · Bug · Status: **Open** · Found 2026-10-25
+**P3** · UX · Bug · Status: **Done** · Found 2026-10-25
 
 - **Problem:** The dashboard greeting date is rendered on the server in UTC and again in the browser's time zone. Around midnight they differ ("Sunday, October 25" vs "Monday, October 26" in Asia/Kolkata), React logs error #418 and re-renders. Verified on the Pages build on 2026-10-25.
 - **Where:** `frontend/components/(recruiter)/Dashboard.tsx:16` (`formatDateLong(new Date())` during render); check `InterviewerHome.tsx`'s greeting the same way.
 - **Done when:** time-of-day text is computed only in the browser (after mount), and no hydration error appears at any hour.
+- **Fix (2026-12-12):** New `frontend/hooks/useNow.ts`: the browser's clock, null on the server and until mount, then updated each minute. The dashboard renders its date from it (nothing before mount), so the server never renders a date. The interviews page (`InterviewerHome`) takes its greeting (`greeting(now)`, `@/lib/utils`), its date and its "today" from it, and shows its loading state until it is set.
+- **Tested:** `frontend/tests/utils.test.ts` (red first): `greeting()` at its hour boundaries, and a source check that the dashboard and the interviews page read `useNow()` and render no `formatDateLong(new Date())` or `new Date().getHours()`. Live, local app in Chrome with the browser zone set to `Pacific/Kiritimati` (a day ahead of UTC): `main` throws "Hydration failed because the server rendered text didn't match the client" on `/dashboard`; this branch logs no hydration error.
+
 
 ### SYN-063 · Parsed resume preview shows the AI's verdict as the resume's summary
 **P3** · Candidates · Bug · Status: **Open** · Found 2026-10-25
@@ -995,11 +998,14 @@ artifact page, which is no longer updated.
 - **Done when:** the preview shows the resume's own summary (or none), and the AI's verdict appears only in the AI analysis areas.
 
 ### SYN-065 · Interviewer "Today" tab uses the UTC date
-**P3** · Interviews · Bug · Status: **Open** · Found 2026-10-26
+**P3** · Interviews · Bug · Status: **Done** · Found 2026-10-26
 
 - **Problem:** The interviewer home decides which interviews are "today" by comparing `scheduled_at` with today's date in UTC, so for anyone not on UTC the Today tab and count are wrong for part of the day (in India, interviews between midnight and 5:30 AM local count as the previous day).
 - **Where:** `frontend/components/(interviewer)/InterviewerHome.tsx:25-26` (`new Date().toISOString().split('T')[0]` + `startsWith`).
 - **Done when:** "today" is the viewer's local calendar day, with a test around midnight.
+- **Fix (2026-12-12):** `isLocalToday(value, now)` (`frontend/lib/utils.ts`) tests a time against the viewer's calendar day, with the two local midnights of `localDayRange()`. The interviews page uses it for its Today tab and count, in place of the UTC date of `toISOString()`. The exception for the old line in `tests/utils.test.ts` is deleted.
+- **Tested:** `frontend/tests/utils.test.ts` (red first): `isLocalToday()` before and after local midnight, the last millisecond of the day before, the next midnight, a database timestamp without a zone, and invalid values. Live, local app in Chrome with the browser zone set to `America/Los_Angeles` and an interview at 03:00 UTC on Dec 13 (19:00 on Dec 12 local): `main`'s interviews page says "1 interview today" while its dashboard says 2; this branch says 2 on both.
+
 
 ### SYN-066 · An interview less than 24 h away gets its "reminder" immediately
 **P3** · Email · Bug · Status: **Done** · Found 2026-10-26

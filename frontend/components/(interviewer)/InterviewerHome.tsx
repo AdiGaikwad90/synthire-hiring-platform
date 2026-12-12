@@ -5,7 +5,8 @@ import { Icon } from "@/lib/icons";
 import { Card, Button, Badge, Avatar } from "@/components/ui";
 import { useAllInterviews } from "@/hooks/queries/useInterviews";
 import { useAuth } from "@/context/AuthContext";
-import { formatDate, formatDateLong, formatDateTime, formatTime, joinPresent, plural } from "@/lib/utils";
+import { formatDate, formatDateLong, formatDateTime, formatTime, greeting, isLocalToday, joinPresent, plural } from "@/lib/utils";
+import { useNow } from "@/hooks/useNow";
 import { interviewStatusLabel } from "@/lib/job-labels";
 import { meetingLink, openMeeting, MEETING_LINK_LABEL } from "@/lib/meeting-link";
 import { ListLoadError } from "@/components/shared/ListLoadError";
@@ -18,13 +19,12 @@ function Interviewer() {
   const { user } = useAuth();
   const [tab, setTab] = useS_iv("today");
   const firstName = user?.name?.trim().split(' ')[0] || 'there';
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  // The viewer's clock, after mount (SYN-062): the greeting, the date and "today" are theirs, not UTC (SYN-065).
+  const now = useNow();
 
   const { data: interviewsData, isError, refetch } = useAllInterviews();
   const allInterviews = interviewsData?.items ?? [];
-  const todayStr = new Date().toISOString().split('T')[0];
-  const todayInterviews = allInterviews.filter(iv => iv.scheduled_at.startsWith(todayStr));
+  const todayInterviews = now ? allInterviews.filter(iv => isLocalToday(iv.scheduled_at, now)) : [];
   const upcoming = allInterviews.filter(iv => iv.scheduled_at > new Date().toISOString() && iv.status === 'scheduled');
   const pendingFeedback = allInterviews.filter(iv => iv.status === 'scheduled' && iv.scheduled_at < new Date().toISOString());
   const past = allInterviews.filter(iv => iv.status === 'completed');
@@ -37,7 +37,7 @@ function Interviewer() {
   ];
 
   // No counts until the list is in: "0 interviews today" beside a failed load would be false.
-  if (!interviewsData) return (
+  if (!interviewsData || !now) return (
     <div className="tsIvr">
       <div className="tsIvr-head"><div><div className="h1">Your interviews</div></div></div>
       {isError
@@ -51,11 +51,11 @@ function Interviewer() {
       <div className="tsIvr-head">
         <div>
           <div className="h1">Your interviews</div>
-          <div className="small" style={{ color: "var(--muted)" }}>{greeting}, {firstName}. You have <b style={{ color: "var(--text)" }}>{plural(todayInterviews.length, "interview")}</b> today and <b style={{ color: "var(--text)" }}>{pendingFeedback.length}</b> awaiting feedback.</div>
+          <div className="small" style={{ color: "var(--muted)" }}>{greeting(now)}, {firstName}. You have <b style={{ color: "var(--text)" }}>{plural(todayInterviews.length, "interview")}</b> today and <b style={{ color: "var(--text)" }}>{pendingFeedback.length}</b> awaiting feedback.</div>
         </div>
         <div className="tsIvr-cal">
           <Icon.Calendar size={14}/>
-          <span>{formatDateLong(new Date())}</span>
+          <span>{formatDateLong(now)}</span>
         </div>
       </div>
 

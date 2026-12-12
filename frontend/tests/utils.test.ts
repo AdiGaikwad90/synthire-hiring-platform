@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT, sourceFiles } from './source-files'
-import { cn, initials, formatDate, formatDateLong, formatTime, formatDateTime, formatRelative, localDayRange, monthName, humanize, plural, joinPresent, uniqueTexts } from '@/lib/utils'
+import { cn, initials, formatDate, formatDateLong, formatTime, formatDateTime, formatRelative, localDayRange, isLocalToday, greeting, monthName, humanize, plural, joinPresent, uniqueTexts } from '@/lib/utils'
 
 /**
  * These formatters are the fix for 11 inline `toLocaleDateString()` calls in 4
@@ -308,7 +308,6 @@ describe('components format dates through @/lib/utils', () => {
 
   /** `file: the line, trimmed` → why it may stay. Each must still be there, so the list shrinks. */
   const EXCEPTIONS: Record<string, string> = {
-    "components/(interviewer)/InterviewerHome.tsx: const todayStr = new Date().toISOString().split('T')[0];": 'which interviews are "today" uses the UTC date — SYN-065',
   }
 
   const offenders = [...sourceFiles('components'), ...sourceFiles('app')].flatMap((file) =>
@@ -449,3 +448,58 @@ describe('uniqueTexts', () => {
   // Error contract: N/A — it never throws.
 })
 
+
+/**
+ * SYN-065 — the interviewer's "Today" compared `scheduled_at` with today's date
+ * in UTC, so in India an interview between midnight and 5:30 AM local counted
+ * as the day before. "Today" is the viewer's calendar day, the same two local
+ * midnights `localDayRange()` gives the API.
+ */
+describe('isLocalToday', () => {
+  // TZ is whatever the machine runs in; the assertions hold in any zone.
+  const now = new Date(2026, 9, 26, 0, 30)
+  it('happy path: a time earlier in the same local day is today', () => {
+    expect(isLocalToday(new Date(2026, 9, 26, 0, 10).toISOString(), now)).toBe(true)
+  })
+  it('positive variant: later the same day, and a database timestamp without a zone', () => {
+    expect(isLocalToday(new Date(2026, 9, 26, 23, 0).toISOString(), now)).toBe(true)
+    const sameInstant = new Date(2026, 9, 26, 9, 0).toISOString().replace('T', ' ').slice(0, 19)
+    expect(isLocalToday(sameInstant, now)).toBe(true)
+  })
+  it('boundaries: local midnight starts the day, the next midnight does not belong to it', () => {
+    expect(isLocalToday(new Date(2026, 9, 26, 0, 0).toISOString(), now)).toBe(true)
+    expect(isLocalToday(new Date(2026, 9, 25, 23, 59, 59, 999).toISOString(), now)).toBe(false)
+    expect(isLocalToday(new Date(2026, 9, 27, 0, 0).toISOString(), now)).toBe(false)
+  })
+  it('invalid and empty: not today', () => {
+    for (const v of ['', 'not a date', null, undefined]) expect(isLocalToday(v as any, now), String(v)).toBe(false)
+  })
+})
+
+describe('greeting', () => {
+  it('follows the hour of the viewer\'s clock', () => {
+    expect(greeting(new Date(2026, 9, 26, 0, 0))).toBe('Good morning')
+    expect(greeting(new Date(2026, 9, 26, 11, 59))).toBe('Good morning')
+    expect(greeting(new Date(2026, 9, 26, 12, 0))).toBe('Good afternoon')
+    expect(greeting(new Date(2026, 9, 26, 17, 59))).toBe('Good afternoon')
+    expect(greeting(new Date(2026, 9, 26, 18, 0))).toBe('Good evening')
+  })
+})
+
+/**
+ * SYN-062 — the dashboard's date was rendered on the server (UTC) and again in
+ * the browser; near midnight the two differed and React logged error #418.
+ * Clock text comes from `useNow()`, which is null until the page is mounted.
+ */
+describe('clock text is rendered in the browser only', () => {
+  const read = (path: string) => readFileSync(join(ROOT, path), 'utf8')
+  for (const path of ['components/(recruiter)/Dashboard.tsx', 'components/(interviewer)/InterviewerHome.tsx']) {
+    it(`${path} reads the clock through useNow()`, () => {
+      const source = read(path)
+      expect(source).toContain('useNow()')
+      expect(source).not.toContain('formatDateLong(new Date())')
+      expect(source).not.toContain("toISOString().split('T')[0]")
+      expect(source).not.toContain('new Date().getHours()')
+    })
+  }
+})

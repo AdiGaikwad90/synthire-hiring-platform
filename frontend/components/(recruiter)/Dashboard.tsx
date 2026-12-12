@@ -9,6 +9,7 @@ import { useCandidates } from "@/hooks/queries/useCandidates";
 import { candidateDisplay } from "@/lib/candidate-display";
 import { ResumeBatchModal } from "./ResumeBatchModal";
 import { formatDateLong, formatDateTime, formatRelative, formatTime, joinPresent, localDayRange, plural } from "@/lib/utils";
+import { useNow } from "@/hooks/useNow";
 import { useAuth } from "@/context/AuthContext";
 import { STRONG_SCORE, strongUnreviewedInsight, avgDaysToHire, stageBreakdown, monthLabel, type StageRow } from "@/lib/insights";
 import { stageEvent, stageLabel } from "@/lib/stages";
@@ -18,7 +19,9 @@ import { interviewStatusLabel } from "@/lib/job-labels";
 function Dashboard() {
   const router = useRouter();
   const [showUpload, setShowUpload] = React.useState(false);
-  const today = formatDateLong(new Date());
+  // The browser's date, after mount: the server's is UTC, and near midnight they differed (SYN-062).
+  const now = useNow();
+  const today = now ? formatDateLong(now) : "";
 
   const { data: summaryData } = useAnalyticsSummary();
   const { data: funnelData } = useFunnel();
@@ -57,7 +60,7 @@ function Dashboard() {
           <div className="h1">{firstName ? `Welcome back, ${firstName}` : "Welcome back"}</div>
           <div className="small" style={{ color: "var(--muted)" }}>
             {today}
-            {interviewsToday !== undefined && newCandidates !== undefined && (
+            {today && interviewsToday !== undefined && newCandidates !== undefined && (
               // The company's interviews today, not the viewer's own — so the sentence does not address the viewer (SYN-085).
               <> · <b style={{ color: "var(--text)" }}>{plural(interviewsToday, "interview")}</b> today and <b style={{ color: "var(--text)" }}>{plural(newCandidates, "new candidate")}</b> to review.</>
             )}

@@ -80,6 +80,7 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
 │   │                         #    ConfirmDialog (confirm an action that cannot be undone)
 │   ├── (auth)/ (recruiter)/ (interviewer)/    # screens, by role
 ├── hooks/queries/            # ← ALL data access. One file per domain.
+├── hooks/useNow.ts           # useNow(): the browser's clock, null until mounted — for any date, greeting or "today" in a page
 ├── context/AuthContext.tsx   # session only
 └── lib/
     ├── api.ts                # typed client — components never import this directly
