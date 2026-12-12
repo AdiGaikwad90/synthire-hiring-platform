@@ -51,7 +51,7 @@ export const signupRateLimit = createMiddleware<{ Bindings: Env }>(async (c, nex
   }
   const { success } = await c.env.SIGNUP_RATE_LIMITER.limit({ key: clientIp(c) })
   if (!success) {
-    c.header('Retry-After', '60')
+    c.header('Retry-After', '60') // the SIGNUP_RATE_LIMITER period in wrangler.toml
     throw new AppError('Too many sign-ups from this network. Try again in a minute.', 429)
   }
   await next()

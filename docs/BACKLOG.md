@@ -141,6 +141,7 @@ artifact page, which is no longer updated.
 | SYN-093 | P3 | Done | Auth | The sign-in and sign-up pages do not fit a phone screen |
 | SYN-096 | P3 | Open | Observability | Sentry groups backend errors by message, not by where they were thrown |
 | SYN-097 | P3 | Open | Observability | Ad blockers and network filters can stop browser errors from reaching Sentry |
+| SYN-098 | P2 | Open | Security | Auth calls through the app share one rate-limit bucket, so one caller can block sign-in or sign-up |
 
 ---
 
@@ -660,6 +661,14 @@ artifact page, which is no longer updated.
 - **Limits:** an error thrown while a page renders on the server reaches Sentry only through the browser's error page, with Next's generic message and a digest: `@cloudflare/next-on-pages` never calls Next's `onRequestError` (tried: the server error was only logged). The real message is in the Pages logs. Server events carry the stack as text, like the backend's (SYN-096). Ad blockers and some network filters block Sentry's address (SYN-097). Sentry still records a coarse location (country, city) from the IP address before it drops the address. Fetch breadcrumbs whose URL contains "auth" or "token" are shown as `[Filtered]` by Sentry's own data scrubber. Source maps reach Sentry only while the `SENTRY_AUTH_TOKEN` secret is set; without it a release has minified stack traces. Test errors thrown by hand have no frame from an application file, so Sentry groups them by the SDK's own frame: three such errors with different messages (one local, two in production) joined one issue, `SYNTHIRE-FRONTEND-1`. A resolved issue that came back sent no alert at first: the first production test error reopened `SYNTHIRE-FRONTEND-1` as regressed, and neither rule fired. Fixed 2026-12-09: "New production error" in both projects also triggers when a resolved issue comes back; a production test error that reopened `SYNTHIRE-FRONTEND-6` fired the rule 13 seconds later.
 - **PR:** [#66](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/66) — merged 2026-12-06 as `ded717f`, deployed.
 
+### SYN-098 · Auth calls through the app share one rate-limit bucket, so one caller can block sign-in or sign-up
+**P2** · Security · Availability · Status: **Open** · Found 2026-12-12
+
+- **Problem:** the app's auth forwarder (`/api/auth/*` on the frontend) calls the API from Cloudflare's address, not the user's, and passes no client IP. So every sign-in, sign-up, refresh, logout and invitation accept through the app falls in one rate-limit bucket per colo: 300 requests a minute for the request limit, and 10 a minute for sign-up (SYN-050). One caller who sends that many requests through the app, even malformed ones, blocks those calls for every user in that colo while it continues.
+- **Where:** `frontend/app/api/auth/[...path]/route.ts` (headers sent to the API), `backend/src/middleware/rate-limit.ts` (`clientIp()`).
+- **Done when:** the forwarder sends the client's IP (`CF-Connecting-IP` of the request it received) with a secret shared with the API only, the API keys both limits on that IP when the secret matches and on `CF-Connecting-IP` otherwise, and one caller's requests through the app no longer limit anyone else. This needs a new secret on the Worker and on the Pages project in each environment.
+- **Source:** the claims audit of SYN-050.
+
 ## P3
 
 ### SYN-024 · Buttons that do nothing
@@ -899,7 +908,7 @@ artifact page, which is no longer updated.
 - **Source:** production-readiness A9.
 - **Fix (2026-12-12):** A second native `[[ratelimits]]` binding, `SIGNUP_RATE_LIMITER` (10 a minute, period 60), declared in all three environments (namespace ids 1004–1006). `signupRateLimit` (`backend/src/middleware/rate-limit.ts`) runs before the sign-up validator, keyed on the caller's IP like the request limit; over it the API answers 429 "Too many sign-ups from this network. Try again in a minute." with `Retry-After: 60` and writes nothing. It follows `RATE_LIMIT_ENABLED`, and a missing binding logs a warning instead of failing.
 - **Tested:** New `backend/tests/integration/routes/signup-rate-limit.test.ts` (6 tests, failed first) with a stub binding: under the limit 201 and the key is the IP; over it 429 with `Retry-After` and no company written; a malformed body counts; the switch off and a missing binding let sign-up through; sign-in is not counted. Live (`wrangler dev` with the switch on): 10 malformed sign-ups answered 400, the 11th 429; sign-in still answered 401; through the app's forwarder the 11th attempt showed the message on the sign-up form.
-- **Limits:** Sign-ups through the app reach the API from Cloudflare's address, so they share one bucket per colo (10 a minute for everyone there). A per-user key would need the forwarder to pass the client's IP with a shared secret.
+- **Limits:** Sign-ups through the app reach the API from Cloudflare's address, so they share one bucket per colo (10 a minute for everyone there): one caller who sends 10 requests a minute through the app blocks sign-up in that colo while it continues. A per-user key needs the forwarder to pass the client's IP with a shared secret — SYN-098.
 
 
 ### SYN-051 · Resend webhook has no timestamp or replay check

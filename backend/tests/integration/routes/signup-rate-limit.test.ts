@@ -22,7 +22,8 @@ async function post(path: string, body: unknown, over: Partial<Env> = {}, ip = '
   const res = await worker.fetch(
     new Request(`https://test.local${path}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': ip },
+      // A caller-supplied X-Forwarded-For must not change the key: Cloudflare sets CF-Connecting-IP.
+      headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': ip, 'X-Forwarded-For': '198.51.100.99' },
       body: JSON.stringify(body),
     }),
     { ...env, RATE_LIMIT_ENABLED: 'true', ...over } as unknown as Env,
@@ -68,7 +69,7 @@ describe('POST /api/auth/signup — its own rate limit (SYN-050)', () => {
     expect(l.keys).toHaveLength(0)
   })
 
-  it('boundary: without the binding (an old config) sign-up still works', async () => {
+  it('positive variant: without the binding (an old config) sign-up still works', async () => {
     const res = await post('/api/auth/signup', signup(), { SIGNUP_RATE_LIMITER: undefined })
     expect(res.status).toBe(201)
   })
