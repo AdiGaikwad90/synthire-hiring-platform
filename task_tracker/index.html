@@ -1748,7 +1748,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "status": "done",
    "found": "2026-12-12",
    "updated": "2026-12-13",
-   "pr": "",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/101",
    "problem": "The app's auth forwarder calls the API from Cloudflare's address and passes no client IP, so all sign-ins, sign-ups and refreshes through the app share one rate-limit bucket per colo; one caller can use it up and block everyone there.",
    "where": "`frontend/app/api/auth/[...path]/route.ts`, `backend/src/middleware/rate-limit.ts`",
    "done_when": "The forwarder sends the client's IP with a secret shared with the API, the API keys its limits on that IP, and one caller's requests no longer limit anyone else.",
