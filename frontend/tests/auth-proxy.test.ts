@@ -184,6 +184,57 @@ describe('auth proxy — anything else is refused without calling the API', () =
 })
 
 /**
+ * SYN-098. Every forwarded call reached the API from Cloudflare's address, so
+ * all users shared one rate-limit bucket there and one caller could block
+ * sign-in or sign-up for everyone. The forwarder now sends the user's IP (its
+ * own CF-Connecting-IP, set by Cloudflare) with AUTH_FORWARD_SECRET; the API
+ * trusts the IP only with that key. The secret is a runtime value of the Pages
+ * project, never a NEXT_PUBLIC_ one.
+ */
+describe('auth proxy — the client IP for the API\'s rate limits (SYN-098)', () => {
+  afterEach(() => { vi.unstubAllEnvs() })
+
+  it('happy path: sends the IP Cloudflare saw and the shared key', async () => {
+    vi.stubEnv('AUTH_FORWARD_SECRET', 'k-123')
+    fetchMock.mockResolvedValueOnce(upstream({ success: true }))
+    await call(['login'], { headers: { 'CF-Connecting-IP': '198.51.100.7' } })
+    expect(sentHeaders().get('x-synthire-client-ip')).toBe('198.51.100.7')
+    expect(sentHeaders().get('x-synthire-forwarder-key')).toBe('k-123')
+  })
+
+  it('positive variant: an IPv6 address on sign-up is passed as it is', async () => {
+    vi.stubEnv('AUTH_FORWARD_SECRET', 'k-123')
+    fetchMock.mockResolvedValueOnce(upstream({ success: true }))
+    await call(['signup'], { headers: { 'CF-Connecting-IP': '2001:db8::7' } })
+    expect(sentHeaders().get('x-synthire-client-ip')).toBe('2001:db8::7')
+  })
+
+  it("hostile: the caller's own X-Synthire-* headers never pass — the IP is Cloudflare's", async () => {
+    vi.stubEnv('AUTH_FORWARD_SECRET', 'k-123')
+    fetchMock.mockResolvedValueOnce(upstream({ success: true }))
+    await call(['login'], { headers: { 'CF-Connecting-IP': '198.51.100.8', 'X-Synthire-Client-IP': '10.9.9.9', 'X-Synthire-Forwarder-Key': 'guess' } })
+    expect(sentHeaders().get('x-synthire-client-ip')).toBe('198.51.100.8')
+    expect(sentHeaders().get('x-synthire-forwarder-key')).toBe('k-123')
+  })
+
+  it('empty: without the secret, neither header is sent — not even the caller\'s', async () => {
+    vi.stubEnv('AUTH_FORWARD_SECRET', '')
+    fetchMock.mockResolvedValueOnce(upstream({ success: true }))
+    await call(['login'], { headers: { 'CF-Connecting-IP': '198.51.100.9', 'X-Synthire-Client-IP': '10.9.9.9', 'X-Synthire-Forwarder-Key': 'guess' } })
+    expect(sentHeaders().has('x-synthire-client-ip')).toBe(false)
+    expect(sentHeaders().has('x-synthire-forwarder-key')).toBe(false)
+  })
+
+  it('boundary: no CF-Connecting-IP (next dev) — nothing is sent, not the key alone', async () => {
+    vi.stubEnv('AUTH_FORWARD_SECRET', 'k-123')
+    fetchMock.mockResolvedValueOnce(upstream({ success: true }))
+    await call(['refresh'])
+    expect(sentHeaders().has('x-synthire-client-ip')).toBe(false)
+    expect(sentHeaders().has('x-synthire-forwarder-key')).toBe(false)
+  })
+})
+
+/**
  * SYN-031. Every public page asked the API "who am I?" on load, and for a
  * visitor with no session the answer — 401, then the refresh's 401 — was two
  * errors in the console of the sign-in page. Only this handler can see the

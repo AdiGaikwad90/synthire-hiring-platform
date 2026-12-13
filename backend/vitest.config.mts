@@ -48,6 +48,8 @@ export default defineConfig({
                 // No error is ever reported to a real Sentry project from a test:
                 // a test that wants the reporter on passes its own DSN and stubs fetch.
                 SENTRY_DSN: '',
+                // A test that wants the forwarded client IP passes its own (SYN-098).
+                AUTH_FORWARD_SECRET: '',
               },
             },
           }),

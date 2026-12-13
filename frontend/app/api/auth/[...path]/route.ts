@@ -16,9 +16,14 @@
  *    is what collided with the route gate;
  *  - no caller-supplied header is forwarded except Content-Type.
  *
- * Every forwarded call reaches the API from Cloudflare's address, so they
- * share one rate-limit bucket there. That is why /api/auth/me and all other
- * calls still go straight to the API (lib/api.ts).
+ * Every forwarded call reaches the API from Cloudflare's address. So that its
+ * rate limits still count per user, the forwarder sends the user's IP (the
+ * CF-Connecting-IP Cloudflare set on this request — never a header the caller
+ * sent) with AUTH_FORWARD_SECRET, a runtime secret of the Pages project that
+ * the API also holds; the API trusts the IP only with that key (SYN-098).
+ * Without the secret nothing is sent and all forwarded calls share one bucket.
+ * Only the calls that set the refresh cookie come through here; /api/auth/me
+ * and everything else go straight to the API.
  */
 import { reportServerError } from '@/lib/report-server'
 
@@ -41,6 +46,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ pat
   if (contentType) headers.set('Content-Type', contentType)
   const refresh = (request.headers.get('cookie') ?? '').match(/(?:^|;\s*)synthire_refresh=([^;]+)/)
   if (refresh) headers.set('Cookie', `${REFRESH_COOKIE}=${refresh[1]}`)
+  // The user's IP for the API's rate limits, with the key that makes it count (SYN-098).
+  // On Pages, next-on-pages backs process.env with the request's env, so this is the Pages secret.
+  const secret = process.env.AUTH_FORWARD_SECRET
+  const ip = request.headers.get('cf-connecting-ip')
+  if (secret && ip) {
+    headers.set('X-Synthire-Client-IP', ip)
+    headers.set('X-Synthire-Forwarder-Key', secret)
+  }
 
   let upstream: Response
   try {

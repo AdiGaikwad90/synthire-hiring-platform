@@ -141,7 +141,7 @@ artifact page, which is no longer updated.
 | SYN-093 | P3 | Done | Auth | The sign-in and sign-up pages do not fit a phone screen |
 | SYN-096 | P3 | Done | Observability | Sentry groups backend errors by message, not by where they were thrown |
 | SYN-097 | P3 | Done | Observability | Ad blockers and network filters can stop browser errors from reaching Sentry |
-| SYN-098 | P2 | Open | Security | Auth calls through the app share one rate-limit bucket, so one caller can block sign-in or sign-up |
+| SYN-098 | P2 | Done | Security | Auth calls through the app share one rate-limit bucket, so one caller can block sign-in or sign-up |
 | SYN-099 | P3 | Done | Settings | Deleting an interview round has no confirmation |
 | SYN-100 | P3 | Done | Accessibility | Dialogs are not announced as dialogs and do not take focus; the resume zoom buttons have no name |
 | SYN-101 | P3 | Done | API | `/health` reports the current time as its uptime |
@@ -668,12 +668,16 @@ artifact page, which is no longer updated.
 - **PR:** [#66](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/66) — merged 2026-12-06 as `ded717f`, deployed.
 
 ### SYN-098 · Auth calls through the app share one rate-limit bucket, so one caller can block sign-in or sign-up
-**P2** · Security · Availability · Status: **Open** · Found 2026-12-12
+**P2** · Security · Availability · Status: **Done** · Found 2026-12-12
 
 - **Problem:** the app's auth forwarder (`/api/auth/*` on the frontend) calls the API from Cloudflare's address, not the user's, and passes no client IP. So every sign-in, sign-up, refresh, logout and invitation accept through the app falls in one rate-limit bucket per colo: 300 requests a minute for the request limit, and 10 a minute for sign-up (SYN-050). One caller who sends that many requests through the app, even malformed ones, blocks those calls for every user in that colo while it continues.
 - **Where:** `frontend/app/api/auth/[...path]/route.ts` (headers sent to the API), `backend/src/middleware/rate-limit.ts` (`clientIp()`).
 - **Done when:** the forwarder sends the client's IP (`CF-Connecting-IP` of the request it received) with a secret shared with the API only, the API keys both limits on that IP when the secret matches and on `CF-Connecting-IP` otherwise, and one caller's requests through the app no longer limit anyone else. This needs a new secret on the Worker and on the Pages project in each environment.
 - **Source:** the claims audit of SYN-050.
+- **Fix (2026-12-13):** the auth forwarder now sends the user's address (`CF-Connecting-IP` of the request it received) to the API as `X-Synthire-Client-IP`, with `X-Synthire-Forwarder-Key` set to a new secret, `AUTH_FORWARD_SECRET`, that the Worker and the Pages project share. The API's `clientIp()` (`backend/src/middleware/rate-limit.ts`) uses that address for the request limit and the sign-up limit only when the key equals the secret (constant-time compare) and the value has the shape of an IPv4 or IPv6 address (a loose check that refuses lists, CIDRs, spaces and junk); in every other case it uses the caller's own address, as before. A caller who sends the headers without the key gains nothing. If either side lacks the secret, the forwarder sends nothing or the API ignores it, and all forwarded calls share one bucket again — so the secret can be set before the code ships. The forwarder reads the secret from `process.env`, which next-on-pages backs with the Pages runtime env.
+- **Tested:** `backend/tests/integration/routes/forwarded-client-ip.test.ts`, 8 tests (3 failed before the fix): the right key keys both limiters on the forwarded address, two addresses get two buckets, IPv6 and IPv4-mapped IPv6 are accepted; a wrong, shorter, longer, upper-case or spaced key, a missing key, 12 malformed addresses (a list, a CIDR, `256.1.1.1`, a leading zero, 1000 characters, `:::` …), an empty or missing secret and no headers all fall back to the caller's address. `frontend/tests/auth-proxy.test.ts`, 5 new tests (3 failed before): with the secret and `CF-Connecting-IP` both headers are sent; an IPv6 address is passed as it is; headers a caller sends itself are never forwarded (the forwarder builds new headers); without the secret or without `CF-Connecting-IP` neither header is sent. Live, local, rate limits switched on: through the forwarder, address A got 429 on its 11th sign-up attempt while address B still got through; sent straight to the API with a wrong key, two different forged addresses shared one bucket. Sign-in through the forwarder in Chrome kept its session across a reload.
+- **Limits:** users behind one address (an office or a mobile carrier NAT) still share a bucket. The limits are per colo, as before. IPv6 is keyed per address, not per /64, so a caller who rotates addresses within one /64 is not stopped (as for a direct API caller). To change the secret, set it on the Worker, then on Pages, then redeploy the frontend (a Pages secret applies only to new deployments); until that redeploy forwarded calls share one bucket again, and sign-in still works. Staging needs its own secret pair.
+
 
 ## P3
 
@@ -924,7 +928,7 @@ artifact page, which is no longer updated.
 - **Source:** production-readiness A9.
 - **Fix (2026-12-12):** A second native `[[ratelimits]]` binding, `SIGNUP_RATE_LIMITER` (10 a minute, period 60), declared in all three environments (namespace ids 1004–1006). `signupRateLimit` (`backend/src/middleware/rate-limit.ts`) runs before the sign-up validator, keyed on the caller's IP like the request limit; over it the API answers 429 "Too many sign-ups from this network. Try again in a minute." with `Retry-After: 60` and writes nothing. It follows `RATE_LIMIT_ENABLED`, and a missing binding logs a warning instead of failing.
 - **Tested:** New `backend/tests/integration/routes/signup-rate-limit.test.ts` (6 tests, failed first) with a stub binding: under the limit 201 and the key is the IP; over it 429 with `Retry-After` and no company written; a malformed body counts; the switch off and a missing binding let sign-up through; sign-in is not counted. Live (`wrangler dev` with the switch on): 10 malformed sign-ups answered 400, the 11th 429; sign-in still answered 401; through the app's forwarder the 11th attempt showed the message on the sign-up form.
-- **Limits:** Sign-ups through the app reach the API from Cloudflare's address, so they share one bucket per colo (10 a minute for everyone there): one caller who sends 10 requests a minute through the app blocks sign-up in that colo while it continues. A per-user key needs the forwarder to pass the client's IP with a shared secret — SYN-098.
+- **Limits:** until SYN-098 (done 2026-12-13), sign-ups through the app shared one bucket per colo (10 a minute for everyone there). They are now keyed on the user's address when `AUTH_FORWARD_SECRET` is set on both sides.
 - **PR:** [#86](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/86)
 
 

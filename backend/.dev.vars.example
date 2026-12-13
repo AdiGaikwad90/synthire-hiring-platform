@@ -43,3 +43,10 @@ RESEND_WEBHOOK_SECRET=
 # the Worker's log (Workers Logs in production). Leave empty locally.
 # Format: https://<public key>@<host>/<project id>
 SENTRY_DSN=
+
+# Auth forwarder key — optional. The frontend's /api/auth/* forwarder sends the
+# user's IP with this key; the API's rate limits use that IP only when the key
+# matches (SYN-098). Set the same value as AUTH_FORWARD_SECRET in
+# frontend/.env.local, or leave both empty. Rate limiting is off locally anyway.
+# Generate with: openssl rand -hex 32
+AUTH_FORWARD_SECRET=

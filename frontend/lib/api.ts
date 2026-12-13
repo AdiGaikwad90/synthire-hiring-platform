@@ -285,8 +285,8 @@ function expireSession(removeToken: () => void): never {
  * nothing navigates, and the request fails with an error that can be retried.
  *
  * A kept session must not hammer the refresh while it is down: every 401 from
- * a poller or a retry would ask again, and all clients share one rate-limit
- * bucket for it. After such a failure, requests fail at once for
+ * a poller or a retry would ask again, and the refresh is rate limited per
+ * address (by everyone together if AUTH_FORWARD_SECRET is missing, SYN-098). After such a failure, requests fail at once for
  * REFRESH_RETRY_AFTER_MS before the refresh is tried again.
  */
 async function renewSession(removeToken: () => void): Promise<void> {

@@ -1745,9 +1745,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P2",
    "area": "Security",
    "type": "Availability",
-   "status": "open",
+   "status": "done",
    "found": "2026-12-12",
-   "updated": "2026-12-12",
+   "updated": "2026-12-13",
    "pr": "",
    "problem": "The app's auth forwarder calls the API from Cloudflare's address and passes no client IP, so all sign-ins, sign-ups and refreshes through the app share one rate-limit bucket per colo; one caller can use it up and block everyone there.",
    "where": "`frontend/app/api/auth/[...path]/route.ts`, `backend/src/middleware/rate-limit.ts`",
@@ -1852,6 +1852,10 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-13T11:08:38.000Z",
+   "text": "SYN-098 done: the auth forwarder passes the user's IP to the API's rate limits with a shared secret"
+  },
   {
    "at": "2026-12-12T18:55:20.000Z",
    "text": "Top bar: the account menu works from the keyboard."

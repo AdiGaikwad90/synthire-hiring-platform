@@ -447,8 +447,8 @@ describe('cookie-based auth calls go to the app\'s own origin (SYN-007)', () => 
 describe('a 401 from a sign-in call is an answer, not an expired session (SYN-064)', () => {
   // apiFetch treated every 401 as "session expired": a wrong password fired a
   // pointless refresh and showed "Session expired" on the login form. With the
-  // refresh now forwarded through the app, that extra call also lands in the
-  // rate-limit bucket all forwarded calls share.
+  // refresh now forwarded through the app, that extra call also counts against
+  // the API's rate limit (one bucket for everyone if AUTH_FORWARD_SECRET is missing, SYN-098).
   it('surfaces the API\'s message for a wrong password and does not try to refresh', async () => {
     setPathname('/login')
     fetchMock.mockResolvedValueOnce(fail(401, 'Invalid email or password'))
@@ -699,7 +699,7 @@ describe('a refresh that fails without a refusal keeps the session (SYN-048)', (
   })
 
   // A kept session must not hammer the refresh while it is down: pollers and retries
-  // would each ask again, and every client shares one rate-limit bucket for it.
+  // would each ask again, against a rate limit (shared by every client without AUTH_FORWARD_SECRET, SYN-098).
   it('for 10 seconds after a failed refresh, further requests fail at once without asking again', async () => {
     setToken('stale')
     fetchMock.mockImplementation((url: string) =>

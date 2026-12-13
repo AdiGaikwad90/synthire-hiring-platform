@@ -18,6 +18,7 @@ export interface Env {
   RESEND_API_KEY: string
   RESEND_WEBHOOK_SECRET: string
   BREVO_API_KEY: string
+  AUTH_FORWARD_SECRET?: string // shared with the frontend's auth forwarder: its client-IP header counts only with this key (SYN-098); unset = ignored
 
   // ── Runtime vars (wrangler.toml [vars] — safe to commit, not secret) ───────
 

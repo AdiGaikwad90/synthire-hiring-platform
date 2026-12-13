@@ -27,8 +27,32 @@ const POLLING_EXEMPT: RegExp[] = [
 
 const ALWAYS_EXEMPT = new Set(['/api/email/resend-callback', '/health'])
 
-function clientIp(c: Context): string {
-  return c.req.header('CF-Connecting-IP') ?? c.req.header('X-Forwarded-For')?.split(',')[0].trim() ?? 'unknown'
+const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/
+// ponytail: a shape check, not a full RFC 4291 parser — enough to refuse junk as a bucket key.
+const IPV6 = /^(?=.*:)(?!.*:::)[0-9a-fA-F:]{2,39}$|^(?=.*:)(?!.*:::)[0-9a-fA-F:]{2,29}:(\d{1,3}\.){3}\d{1,3}$/
+
+/** Whether two strings are equal, in time that does not depend on where they differ. */
+function sameSecret(given: string, secret: string): boolean {
+  const enc = new TextEncoder()
+  const a = enc.encode(given), b = enc.encode(secret)
+  return a.byteLength === b.byteLength && crypto.subtle.timingSafeEqual(a, b)
+}
+
+/**
+ * The caller's IP, for the rate limits. Sign-in, sign-up, refresh, logout and
+ * accept-invite come through the frontend's auth forwarder, from Cloudflare's
+ * address — every user in one bucket per colo (SYN-098). The forwarder sends
+ * the user's IP in X-Synthire-Client-IP with AUTH_FORWARD_SECRET in
+ * X-Synthire-Forwarder-Key; that IP is used only when the key matches and the
+ * value is one IP address. Anyone else's header is ignored.
+ */
+function clientIp(c: Context<{ Bindings: Env }>): string {
+  const own = c.req.header('CF-Connecting-IP') ?? c.req.header('X-Forwarded-For')?.split(',')[0].trim() ?? 'unknown'
+  const secret = c.env.AUTH_FORWARD_SECRET
+  const forwarded = c.req.header('X-Synthire-Client-IP')
+  const key = c.req.header('X-Synthire-Forwarder-Key')
+  if (!secret || !forwarded || !key || !sameSecret(key, secret)) return own
+  return IPV4.test(forwarded) || IPV6.test(forwarded) ? forwarded : own
 }
 
 /**
@@ -37,11 +61,9 @@ function clientIp(c: Context): string {
  * request limit (300 a minute) let a script create accounts in bulk. Put it
  * before the validator, so malformed attempts count too.
  *
- * ponytail: sign-ups from the app come through the frontend's auth forwarder
- * and reach the API from Cloudflare's address, so they share one bucket per
- * colo; the limit is set for that (10 a minute). A caller of the API itself is
- * limited per IP. A per-user key needs the forwarder to pass the client IP
- * with a shared secret.
+ * Sign-ups from the app come through the frontend's auth forwarder; with
+ * AUTH_FORWARD_SECRET set on both sides they are keyed on the user's IP too
+ * (SYN-098, `clientIp()`).
  */
 export const signupRateLimit = createMiddleware<{ Bindings: Env }>(async (c, next) => {
   if (!isGuardrailEnabled(c.env.RATE_LIMIT_ENABLED)) return next()
