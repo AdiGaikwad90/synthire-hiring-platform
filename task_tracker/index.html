@@ -1860,7 +1860,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "status": "done",
    "found": "2026-12-14",
    "updated": "2026-12-14",
-   "pr": "",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/102",
    "problem": "The rate limits key on the caller's full IP address; a home or phone connection has a whole /64 of IPv6 addresses, so a script that changes address on every try never reaches the request or sign-up limit.",
    "where": "`backend/src/middleware/rate-limit.ts` (`clientIp()`)",
    "done_when": "IPv6 callers are keyed on their /64 on both paths (forwarded and direct), IPv4 on the address, IPv4-mapped addresses as IPv4, and a forwarded value that is not an IP address is refused by a real parse.",
