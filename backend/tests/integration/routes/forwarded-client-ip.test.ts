@@ -52,9 +52,47 @@ describe('the forwarded client IP — happy path (SYN-098)', () => {
     expect([a.signups[0], b.signups[0]]).toEqual(['198.51.100.21', '198.51.100.22'])
   })
 
-  it('positive variant: an IPv6 address is taken too', async () => {
-    expect((await signupVia(forwarded('2001:db8::1'))).signups).toEqual(['2001:db8::1'])
-    expect((await signupVia(forwarded('::ffff:192.0.2.1'))).signups).toEqual(['::ffff:192.0.2.1'])
+  it('positive variant: an IPv6 address is taken too, keyed on its /64 (SYN-105)', async () => {
+    expect((await signupVia(forwarded('2001:db8::1'))).signups).toEqual(['2001:db8:0:0::/64'])
+    expect((await signupVia(forwarded('::ffff:192.0.2.1'))).signups).toEqual(['192.0.2.1'])
+  })
+})
+
+/**
+ * SYN-105. One home or phone connection has a whole /64 of IPv6 addresses. A
+ * limit keyed on the full address let a caller change address on every try,
+ * so both limits now key IPv6 on its /64 — the forwarded address and a direct
+ * caller's own. This stub counts like the real binding: 10 per key.
+ */
+function countingLimiter(max = 10) {
+  const counts = new Map<string, number>()
+  return { limit: async ({ key }: { key: string }) => { counts.set(key, (counts.get(key) ?? 0) + 1); return { success: counts.get(key)! <= max } } } as never
+}
+
+describe('IPv6 callers are limited per /64 (SYN-105)', () => {
+  it('through the forwarder: 11 sign-ups from 11 addresses of one /64 — the 11th is refused', async () => {
+    const signups = countingLimiter()
+    const statuses: number[] = []
+    for (let i = 1; i <= 11; i++) statuses.push((await signupVia(forwarded(`2001:db8:a:b::${i.toString(16)}`), { SIGNUP_RATE_LIMITER: signups })).status)
+    expect(statuses.slice(0, 10).every((s) => s === 201)).toBe(true)
+    expect(statuses[10]).toBe(429)
+  })
+
+  it('a direct caller: its own IPv6 address is keyed on its /64 too', async () => {
+    const r = await signupVia({ 'CF-Connecting-IP': '2001:db8:c:d:1:2:3:4' })
+    expect(r.requests).toEqual(['2001:db8:c:d::/64'])
+    expect(r.signups).toEqual(['2001:db8:c:d::/64'])
+  })
+
+  it('positive variant: another /64 is another bucket', async () => {
+    const signups = countingLimiter(1)
+    expect((await signupVia(forwarded('2001:db8:a:b::1'), { SIGNUP_RATE_LIMITER: signups })).status).toBe(201)
+    expect((await signupVia(forwarded('2001:db8:a:c::1'), { SIGNUP_RATE_LIMITER: signups })).status).toBe(201)
+    expect((await signupVia(forwarded('2001:db8:a:b::2'), { SIGNUP_RATE_LIMITER: signups })).status).toBe(429)
+  })
+
+  it('boundary: a direct caller whose address cannot be read keeps it as the key, as before', async () => {
+    expect((await signupVia({ 'CF-Connecting-IP': 'garbage' })).signups).toEqual(['garbage'])
   })
 })
 
@@ -72,7 +110,7 @@ describe('the forwarded client IP — hostile and invalid input (SYN-098)', () =
   })
 
   it('invalid input: a value that is not one IP address is ignored, even with the right key', async () => {
-    for (const ip of ['not-an-ip', '', ' ', '198.51.100.1, 10.0.0.1', '256.1.1.1', '1.2.3', '1.2.3.4.5', '01.2.3.4', 'a'.repeat(1000), '2001:db8::zz', ':::', '1.2.3.4/32']) {
+    for (const ip of ['not-an-ip', '', ' ', '198.51.100.1, 10.0.0.1', '256.1.1.1', '1.2.3', '1.2.3.4.5', '01.2.3.4', 'a'.repeat(1000), '2001:db8::zz', ':::', '1.2.3.4/32', '1:2', '12345::', '1:2:3:4:5:6:7:8:9', '::ffff:999.1.1.1']) {
       // Leading and trailing spaces are not tested: Headers trims them (Fetch spec) before anyone reads the value.
       expect((await signupVia(forwarded(ip))).signups, `ip "${ip}"`).toEqual([EDGE])
     }

@@ -67,7 +67,7 @@ LLM_LIMITS_ENABLED = "true"
 # IP, so it is enabled there.
 RATE_LIMIT_ENABLED = "false"
 # Resumes ONE company may upload in a UTC day (SYN-046). Applies only where
-# RATE_LIMIT_ENABLED is "true"; the request limit itself is per IP address.
+# RATE_LIMIT_ENABLED is "true"; the request limit itself is per IP address (IPv6: per /64, SYN-105).
 UPLOADS_COMPANY_DAILY_LIMIT = "200"
 RATE_LIMIT_REQUESTS = "300"          # keep in sync with [[ratelimits]] simple.limit
 RATE_LIMIT_WINDOW_SECONDS = "60"     # keep in sync with [[ratelimits]] simple.period
@@ -147,8 +147,8 @@ name = "RATE_LIMITER"
 namespace_id = "1001"
 simple = { limit = 300, period = 60 }
 
-# Sign-ups per IP (SYN-050). Sign-ups from the app arrive from Cloudflare's address
-# (the frontend forwards them), so they share this bucket per colo.
+# Sign-ups per IP (SYN-050; IPv6 per /64, SYN-105). Sign-ups from the app are keyed
+# on the user's address the forwarder passes with AUTH_FORWARD_SECRET (SYN-098).
 [[ratelimits]]
 name = "SIGNUP_RATE_LIMITER"
 namespace_id = "1004"
@@ -213,7 +213,7 @@ LLM_LIMITS_ENABLED = "true"
 # middleware/rate-limit.ts, so batch uploads are unaffected.
 RATE_LIMIT_ENABLED = "true"
 # Resumes ONE company may upload in a UTC day (SYN-046). Applies only where
-# RATE_LIMIT_ENABLED is "true"; the request limit itself is per IP address.
+# RATE_LIMIT_ENABLED is "true"; the request limit itself is per IP address (IPv6: per /64, SYN-105).
 UPLOADS_COMPANY_DAILY_LIMIT = "200"
 RATE_LIMIT_REQUESTS = "300"          # keep in sync with [[ratelimits]] simple.limit
 RATE_LIMIT_WINDOW_SECONDS = "60"     # keep in sync with [[ratelimits]] simple.period
@@ -337,7 +337,7 @@ LLM_LIMITS_ENABLED = "true"
 # middleware/rate-limit.ts, so batch uploads are unaffected.
 RATE_LIMIT_ENABLED = "true"
 # Resumes ONE company may upload in a UTC day (SYN-046). Applies only where
-# RATE_LIMIT_ENABLED is "true"; the request limit itself is per IP address.
+# RATE_LIMIT_ENABLED is "true"; the request limit itself is per IP address (IPv6: per /64, SYN-105).
 UPLOADS_COMPANY_DAILY_LIMIT = "200"
 RATE_LIMIT_REQUESTS = "300"          # keep in sync with [[ratelimits]] simple.limit
 RATE_LIMIT_WINDOW_SECONDS = "60"     # keep in sync with [[ratelimits]] simple.period

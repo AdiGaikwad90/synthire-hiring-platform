@@ -28,8 +28,47 @@ const POLLING_EXEMPT: RegExp[] = [
 const ALWAYS_EXEMPT = new Set(['/api/email/resend-callback', '/health'])
 
 const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/
-// ponytail: a shape check, not a full RFC 4291 parser — enough to refuse junk as a bucket key.
-const IPV6 = /^(?=.*:)(?!.*:::)[0-9a-fA-F:]{2,39}$|^(?=.*:)(?!.*:::)[0-9a-fA-F:]{2,29}:(\d{1,3}\.){3}\d{1,3}$/
+const HEX_GROUP = /^[0-9a-fA-F]{1,4}$/
+
+/** The 8 groups of an IPv6 address (`::` and an IPv4 tail expanded), or null if it is not one. */
+function ipv6Groups(ip: string): number[] | null {
+  if (ip.length > 45) return null // the longest spelling
+  let text = ip
+  let tail: number[] = []
+  const v4 = /^(.*:)([^:]*\.[^:]*)$/.exec(ip)
+  if (v4) {
+    if (!IPV4.test(v4[2])) return null
+    const [a, b, c, d] = v4[2].split('.').map(Number)
+    tail = [(a << 8) | b, (c << 8) | d]
+    text = v4[1].endsWith('::') ? v4[1] : v4[1].slice(0, -1)
+  }
+  const halves = text.split('::')
+  if (halves.length > 2) return null
+  const groups = (part: string) => (part === '' ? [] : part.split(':').map((g) => (HEX_GROUP.test(g) ? parseInt(g, 16) : NaN)))
+  const head = groups(halves[0])
+  const rest = halves.length === 2 ? groups(halves[1]) : []
+  if ([...head, ...rest].some(Number.isNaN)) return null
+  const given = head.length + rest.length + tail.length
+  if (halves.length === 1) return given === 8 ? [...head, ...tail] : null
+  return given <= 7 ? [...head, ...Array<number>(8 - given).fill(0), ...rest, ...tail] : null // '::' is at least one group
+}
+
+/**
+ * The rate-limit bucket of an IP address, or null if `ip` is not one. IPv4 is
+ * keyed on the address. IPv6 is keyed on its /64 — the first 4 of 8 groups —
+ * because a home or phone connection gets a whole /64, and a caller could
+ * otherwise change address on every try (SYN-105). An IPv4-mapped address
+ * (::ffff:a.b.c.d) is an IPv4 user; an address in ::/64 (loopback,
+ * IPv4-compatible) is keyed whole, since that /64 is nobody's block.
+ */
+export function bucketKey(ip: string): string | null {
+  if (IPV4.test(ip)) return ip
+  const g = ipv6Groups(ip)
+  if (!g) return null
+  if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) return `${g[6] >> 8}.${g[6] & 255}.${g[7] >> 8}.${g[7] & 255}`
+  const hex = g.map((x) => x.toString(16))
+  return g.slice(0, 4).every((x) => x === 0) ? hex.join(':') : `${hex.slice(0, 4).join(':')}::/64`
+}
 
 /** Whether two strings are equal, in time that does not depend on where they differ. */
 function sameSecret(given: string, secret: string): boolean {
@@ -39,20 +78,23 @@ function sameSecret(given: string, secret: string): boolean {
 }
 
 /**
- * The caller's IP, for the rate limits. Sign-in, sign-up, refresh, logout and
- * accept-invite come through the frontend's auth forwarder, from Cloudflare's
- * address — every user in one bucket per colo (SYN-098). The forwarder sends
- * the user's IP in X-Synthire-Client-IP with AUTH_FORWARD_SECRET in
- * X-Synthire-Forwarder-Key; that IP is used only when the key matches and the
- * value is one IP address. Anyone else's header is ignored.
+ * The caller's rate-limit bucket (`bucketKey()`: IPv4 address, IPv6 /64).
+ * Sign-in, sign-up, refresh, logout and accept-invite come through the
+ * frontend's auth forwarder, from Cloudflare's address — every user in one
+ * bucket per colo (SYN-098). The forwarder sends the user's IP in
+ * X-Synthire-Client-IP with AUTH_FORWARD_SECRET in X-Synthire-Forwarder-Key;
+ * that IP is used only when the key matches and the value is one IP address.
+ * Anyone else's header is ignored. A caller's own address that cannot be read
+ * is used as it is.
  */
 function clientIp(c: Context<{ Bindings: Env }>): string {
-  const own = c.req.header('CF-Connecting-IP') ?? c.req.header('X-Forwarded-For')?.split(',')[0].trim() ?? 'unknown'
+  const raw = c.req.header('CF-Connecting-IP') ?? c.req.header('X-Forwarded-For')?.split(',')[0].trim() ?? 'unknown'
+  const own = bucketKey(raw) ?? raw
   const secret = c.env.AUTH_FORWARD_SECRET
   const forwarded = c.req.header('X-Synthire-Client-IP')
   const key = c.req.header('X-Synthire-Forwarder-Key')
   if (!secret || !forwarded || !key || !sameSecret(key, secret)) return own
-  return IPV4.test(forwarded) || IPV6.test(forwarded) ? forwarded : own
+  return bucketKey(forwarded) ?? own
 }
 
 /**

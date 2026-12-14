@@ -1849,9 +1849,29 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "where": "`frontend/components/shared/Navigation.tsx`",
    "done_when": "The trigger is a button with aria-haspopup and aria-expanded; the keyboard opens and closes it.",
    "source": "A review of the app during the P3 run"
+  },
+  {
+   "id": "SYN-105",
+   "num": 105,
+   "title": "IPv6 callers can change address on every try and get past the rate limits",
+   "priority": "P2",
+   "area": "Security",
+   "type": "Abuse",
+   "status": "done",
+   "found": "2026-12-14",
+   "updated": "2026-12-14",
+   "pr": "",
+   "problem": "The rate limits key on the caller's full IP address; a home or phone connection has a whole /64 of IPv6 addresses, so a script that changes address on every try never reaches the request or sign-up limit.",
+   "where": "`backend/src/middleware/rate-limit.ts` (`clientIp()`)",
+   "done_when": "IPv6 callers are keyed on their /64 on both paths (forwarded and direct), IPv4 on the address, IPv4-mapped addresses as IPv4, and a forwarded value that is not an IP address is refused by a real parse.",
+   "source": "The claims audit of SYN-098."
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-14T07:30:35.000Z",
+   "text": "SYN-105 done: both rate limits key IPv6 callers on their /64"
+  },
   {
    "at": "2026-12-13T11:08:38.000Z",
    "text": "SYN-098 done: the auth forwarder passes the user's IP to the API's rate limits with a shared secret"
