@@ -21,14 +21,16 @@ function limiter() {
   return { keys, binding: { limit: async ({ key }: { key: string }) => { keys.push(key); return { success: true } } } as never }
 }
 
-async function signupVia(headers: Record<string, string>, over: Partial<Env> = {}) {
+// `valid: false` sends an empty body: both limiters run before the validator, so the keys are the
+// same, and the sign-up's password hash (bcrypt, the slow part) is skipped in the loops below.
+async function signupVia(headers: Record<string, string>, over: Partial<Env> = {}, valid = true) {
   const requests = limiter(), signups = limiter()
   const ctx = createExecutionContext()
   const res = await worker.fetch(
     new Request('https://test.local/api/auth/signup', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': EDGE, ...headers },
-      body: JSON.stringify({ email: `${testId('fw')}@synthire.test`.toLowerCase(), password: 'correct-horse-9', name: 'Fw', company_name: 'Fw Co' }),
+      body: valid ? JSON.stringify({ email: `${testId('fw')}@synthire.test`.toLowerCase(), password: 'correct-horse-9', name: 'Fw', company_name: 'Fw Co' }) : '{}',
     }),
     { ...env, RATE_LIMIT_ENABLED: 'true', AUTH_FORWARD_SECRET: SECRET, RATE_LIMITER: requests.binding, SIGNUP_RATE_LIMITER: signups.binding, ...over } as unknown as Env,
     ctx,
@@ -73,8 +75,8 @@ describe('IPv6 callers are limited per /64 (SYN-105)', () => {
   it('through the forwarder: 11 sign-ups from 11 addresses of one /64 — the 11th is refused', async () => {
     const signups = countingLimiter()
     const statuses: number[] = []
-    for (let i = 1; i <= 11; i++) statuses.push((await signupVia(forwarded(`2001:db8:a:b::${i.toString(16)}`), { SIGNUP_RATE_LIMITER: signups })).status)
-    expect(statuses.slice(0, 10).every((s) => s === 201)).toBe(true)
+    for (let i = 1; i <= 11; i++) statuses.push((await signupVia(forwarded(`2001:db8:a:b::${i.toString(16)}`), { SIGNUP_RATE_LIMITER: signups }, false)).status)
+    expect(statuses.slice(0, 10).every((s) => s !== 429)).toBe(true)
     expect(statuses[10]).toBe(429)
   })
 
@@ -99,7 +101,7 @@ describe('IPv6 callers are limited per /64 (SYN-105)', () => {
 describe('the forwarded client IP — hostile and invalid input (SYN-098)', () => {
   it("hostile: an IP header with a wrong key is ignored — the caller's own address is used", async () => {
     for (const key of ['wrong', SECRET.slice(0, -1), `${SECRET}x`, SECRET.toUpperCase(), `${SECRET.slice(0, 8)} ${SECRET.slice(8)}`]) {
-      const r = await signupVia(forwarded('198.51.100.30', key))
+      const r = await signupVia(forwarded('198.51.100.30', key), {}, false)
       expect(r.signups, `key "${key}"`).toEqual([EDGE])
       expect(r.requests, `key "${key}"`).toEqual([EDGE])
     }
@@ -112,7 +114,7 @@ describe('the forwarded client IP — hostile and invalid input (SYN-098)', () =
   it('invalid input: a value that is not one IP address is ignored, even with the right key', async () => {
     for (const ip of ['not-an-ip', '', ' ', '198.51.100.1, 10.0.0.1', '256.1.1.1', '1.2.3', '1.2.3.4.5', '01.2.3.4', 'a'.repeat(1000), '2001:db8::zz', ':::', '1.2.3.4/32', '1:2', '12345::', '1:2:3:4:5:6:7:8:9', '::ffff:999.1.1.1']) {
       // Leading and trailing spaces are not tested: Headers trims them (Fetch spec) before anyone reads the value.
-      expect((await signupVia(forwarded(ip))).signups, `ip "${ip}"`).toEqual([EDGE])
+      expect((await signupVia(forwarded(ip), {}, false)).signups, `ip "${ip}"`).toEqual([EDGE])
     }
   })
 })
