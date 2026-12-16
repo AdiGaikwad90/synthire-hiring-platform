@@ -2316,8 +2316,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "Every file read does a KV put (the R2 read counter); at 900 KV writes a day the quota guard answers 503 to every API request for every company, so about 900 resume views a day take the app down.",
    "where": "`backend/src/services/storage/r2.ts` (`getFromR2()`), `backend/src/services/storage/r2-limits.ts` (`recordRead()`)",
    "done_when": "A file read spends no KV write; the Class B count moves to D1 or is dropped; a test pins it.",
-   "source": "The claims audit of SYN-107 (PR #104).",
-   "pr": ""
+   "source": "The claims audit of SYN-107 (PR #104)."
   }
  ],
  "changes": [

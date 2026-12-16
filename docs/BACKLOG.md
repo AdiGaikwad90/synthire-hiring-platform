@@ -374,7 +374,7 @@ artifact page, which is no longer updated.
 
 - **Problem:** `getFromR2()` calls `recordRead()`, a KV `put` on every file read, to count R2 Class B operations. The quota guard turns every `/api` request into a 503, for every company until 00:00 UTC, at 900 KV writes a day (`KV_MAX_WRITES_DAILY`), and it is on in production (`QUOTA_LIMITS_ENABLED = "true"`). So about 900 file views a day — the candidate page's viewer, the interview room, each "Download resume", a JD card — less every other KV write, take the whole app down. The guard that counter feeds (`R2_MAX_CLASS_B_OPS_MONTHLY`, 9,000,000) can never trip first: 900 writes a day allow at most about 27,000 reads a month. Since SYN-107 (`no-store`) a re-open within the hour counts too.
 - **Where:** `backend/src/services/storage/r2.ts` (`getFromR2()`), `backend/src/services/storage/r2-limits.ts` (`recordRead()`).
-- **Done when:** A file read spends no KV write. The Class B count is either kept where writes are not scarce (D1 `quota_usage`, as SYN-046 did for Neurons) or dropped; a test pins that a read writes nothing to KV.
+- **Done when:** A file read spends no KV write. The Class B count is either kept where writes are not scarce (in D1, for example `quota_usage`, as SYN-046 moved Neurons to D1 `ai_usage`) or dropped; a test pins that a read writes nothing to KV.
 - **Source:** The claims audit of SYN-107 (PR #104).
 
 ## P2
