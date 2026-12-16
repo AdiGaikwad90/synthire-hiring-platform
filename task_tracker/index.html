@@ -1889,7 +1889,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P2",
    "area": "Security",
    "type": "Hardening",
-   "status": "open",
+   "status": "done",
    "found": "2026-12-14",
    "updated": "2026-12-16",
    "problem": "The two file routes send `Cache-Control: private, max-age=3600` and vary only on `Origin`, so the browser keeps a file by its URL. After a recruiter opens a resume, the same browser profile gets the whole file back with no sign-in for an hour: after sign-out, for an interviewer who has no access to it, and after the candidate is deleted. The server's own checks are right (401, 403, 404 when the cache is bypassed).",
@@ -2304,6 +2304,13 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-16T11:40:00.000Z",
+   "text": "SYN-107 done: the resume and JD file routes tell the browser not to keep the file (`Cache-Control: private, no-store`).",
+   "ids": [
+    "SYN-107"
+   ]
+  },
   {
    "at": "2026-12-16T12:00:00.000Z",
    "text": "SYN-106 done: every uploaded file is checked before it is parsed; a resume upload refuses anything but one resume, the JD upload anything but a JD, and \"Add anyway\" sends a refused resume on. SYN-107 to SYN-134 logged from the 2026-12-14 end-to-end sweep.",

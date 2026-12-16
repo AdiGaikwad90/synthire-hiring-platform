@@ -150,7 +150,7 @@ artifact page, which is no longer updated.
 | SYN-104 | P3 | Done | Accessibility | The account menu in the top bar cannot be opened with the keyboard |
 | SYN-105 | P2 | Done | Security | IPv6 callers can change address on every try and get past the rate limits |
 | SYN-106 | P1 | Done | Upload | A question bank, a job description or several resumes in one file become a scored candidate |
-| SYN-107 | P2 | Open | Security | Resume and JD files stay readable from the browser cache for an hour, after sign-out too |
+| SYN-107 | P2 | Done | Security | Resume and JD files stay readable from the browser cache for an hour, after sign-out too |
 | SYN-108 | P1 | Open | Upload | A model call that never returns leaves a resume "Processing" |
 | SYN-109 | P1 | Open | Scheduling | One click on an untouched Schedule form books an interview and emails the candidate |
 | SYN-110 | P1 | Open | Interviews | An interview cannot be cancelled or moved, and its reminders still go out after feedback |
@@ -760,12 +760,15 @@ artifact page, which is no longer updated.
 - **PR:** [#102](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/102)
 
 ### SYN-107 · Resume and JD files stay readable from the browser cache for an hour, after sign-out too
-**P2** · Security · Hardening · Status: **Open** · Found 2026-12-14
+**P2** · Security · Hardening · Status: **Done** · Found 2026-12-14
 
 - **Problem:** The two file routes send `Cache-Control: private, max-age=3600` and vary only on `Origin`, so the browser keeps a file by its URL. After a recruiter opens a resume, the same browser profile gets the whole file back with no sign-in for an hour: after sign-out, for an interviewer who has no access to it, and after the candidate is deleted. The server's own checks are right (401, 403, 404 when the cache is bypassed).
 - **Where:** `backend/src/routes/candidates.ts` (`GET /:id/resume`), `backend/src/routes/jobs.ts` (`GET /:id/jd`).
 - **Done when:** Neither route lets a browser keep the file (`no-store`); a test pins the header on both.
 - **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-10.
+- **Fix (2026-12-16):** `GET /api/candidates/:id/resume` (`backend/src/routes/candidates.ts`) and `GET /api/jobs/:id/jd` (`backend/src/routes/jobs.ts`) now send `Cache-Control: private, no-store` instead of `private, max-age=3600`. The browser does not keep the file, so every request reaches the server and its sign-in, role and tenant checks. The in-app viewers are unchanged: they read the file through `apiFetchBlob()` into a `blob:` URL; opening a file again downloads it again.
+- **Tested:** `backend/tests/integration/routes/role-scoping.test.ts`, one new test: both routes answer 200 with `Cache-Control: private, no-store` (it failed before the fix, on `private, max-age=3600`). Live, local, in Chrome: a recruiter fetched a resume and a JD with the token (200, `private, no-store`), then fetched the same URLs with no token — 401 for both, also with `cache: 'force-cache'`. The candidate page still shows the resume in its viewer.
+- **Limits:** A copy already in a browser's cache from before this deploy stays there until its hour runs out. A file the user downloads with "Download resume" is the user's own copy, as before.
 
 ### SYN-111 · A double click creates two jobs, saves an edit twice, or rejects twice
 **P2** · UX · Bug · Status: **Open** · Found 2026-12-14
