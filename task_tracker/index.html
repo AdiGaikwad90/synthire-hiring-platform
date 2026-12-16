@@ -1943,7 +1943,8 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "No screen offers cancel or reschedule, and the API has neither: `PATCH /api/interviews/:id` changes only `status` (`scheduled` | `completed`) and `meeting_notes`, and nothing in the frontend calls it. The only way to remove an interview is to delete the candidate. Separately, feedback can be sent for an interview dated in the future, and the two 24-hour reminder emails stay `pending` and are sent for an interview that is already complete.",
    "where": "`backend/src/routes/interviews.ts`, `backend/src/types/api.ts` (`updateInterviewSchema`), `backend/src/db/queries/email.ts`, the interview screens.",
    "done_when": "A recruiter can cancel and reschedule an interview; the candidate and the interviewer are told; pending reminders of a cancelled or completed interview are not sent.",
-   "source": "The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-05, F-16."
+   "source": "The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-05, F-16.",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/107"
   },
   {
    "id": "SYN-111",
