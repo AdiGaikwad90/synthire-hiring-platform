@@ -1953,7 +1953,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P2",
    "area": "UX",
    "type": "Bug",
-   "status": "open",
+   "status": "done",
    "found": "2026-12-14",
    "updated": "2026-12-16",
    "problem": "\"Create job\" sent two `POST /api/jobs` on a double click and made two identical jobs; the existing data already holds three jobs of one title. \"Save changes\" sent two `PATCH`es, and \"Reject\" sends a second `PATCH` on a second click. The buttons disable only after React re-renders, so two quick clicks both get through.",
@@ -2321,9 +2321,38 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "where": "`backend/src/services/storage/r2.ts` (`getFromR2()`), `backend/src/services/storage/r2-limits.ts` (`recordRead()`)",
    "done_when": "A file read spends no KV write; the Class B count moves to D1 or is dropped; a test pins it.",
    "source": "The claims audit of SYN-107 (PR #104)."
+  },
+  {
+   "id": "SYN-136",
+   "num": 136,
+   "title": "The write buttons that SYN-111 does not cover are not guarded against a double click",
+   "priority": "P3",
+   "area": "UX",
+   "type": "Gap",
+   "status": "open",
+   "found": "2026-12-16",
+   "updated": "2026-12-16",
+   "problem": "SYN-111 guards nine write calls. The other controls that write (list stage buttons, Submit feedback, Generate questions, Withdraw, job status, account and password forms) have no ref guard and were not checked with a double click.",
+   "where": "`frontend/components/(recruiter)/Candidates.tsx`, `Jobs.tsx`, `TeamSettings.tsx` (`revoke`), `CandidateDetail.tsx` (`generateQs`), `frontend/components/(interviewer)/InterviewConduct.tsx`, `frontend/components/shared/Account.tsx`, `frontend/components/(auth)/ForgotPassword.tsx`, `ResetPassword.tsx`",
+   "done_when": "Each of these controls is checked with a double click at human speed (the second click about 150 ms after the first) against a fast API. Each one that sends twice is guarded as `frontend/UI_CONVENTIONS.md` §7 says and added to `tests/double-click.test.ts`, or the API is shown to ignore the repeat.",
+   "source": "The live check of SYN-111."
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-16T13:36:00.000Z",
+   "text": "SYN-111 done: Create job, Save changes, Reject, Shortlist, Schedule, Save round and the invitation buttons send one request on a double click.",
+   "ids": [
+    "SYN-111"
+   ]
+  },
+  {
+   "at": "2026-12-16T13:35:00.000Z",
+   "text": "SYN-136 logged: the write buttons that SYN-111 does not cover have no double-click guard and were not checked.",
+   "ids": [
+    "SYN-136"
+   ]
+  },
   {
    "at": "2026-12-16T13:25:00.000Z",
    "text": "SYN-112 done: the Min years and Education filters narrow the job's candidates from each resume; Industry and \"Must have led a team\" are removed.",

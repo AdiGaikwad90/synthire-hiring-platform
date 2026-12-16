@@ -154,7 +154,7 @@ artifact page, which is no longer updated.
 | SYN-108 | P1 | Done | Upload | A model call that never returns leaves a resume "Processing" |
 | SYN-109 | P1 | Done | Scheduling | One click on an untouched Schedule form books an interview and emails the candidate |
 | SYN-110 | P1 | Done | Interviews | An interview cannot be cancelled or moved, and its reminders still go out after feedback |
-| SYN-111 | P2 | Open | UX | A double click creates two jobs, saves an edit twice, or rejects twice |
+| SYN-111 | P2 | Done | UX | A double click creates two jobs, saves an edit twice, or rejects twice |
 | SYN-112 | P2 | Done | Candidates | Four candidate filters do nothing |
 | SYN-113 | P2 | Open | UX | Signed-in screens do not fit a phone; an interviewer cannot send feedback from one |
 | SYN-114 | P2 | Open | AI | The AI allowance counts a fixed 100 Neurons a parse; Workers AI reported 100–382 |
@@ -178,6 +178,7 @@ artifact page, which is no longer updated.
 | SYN-132 | P3 | Open | Accessibility | Signed-in screens have no headings or main landmark, and many controls have no name |
 | SYN-133 | P3 | Open | UX | Light theme text is below 4.5:1 contrast |
 | SYN-134 | P3 | Open | UX | Small wording and layout faults from the 2026-12-14 sweep |
+| SYN-136 | P3 | Open | UX | The write buttons that SYN-111 does not cover are not guarded against a double click |
 | SYN-135 | P1 | Open | Availability | Every resume or JD view spends one of the 900 daily KV writes; when they run out, every API request answers 503 |
 
 ---
@@ -792,12 +793,15 @@ artifact page, which is no longer updated.
 - **PR:** [#104](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/104)
 
 ### SYN-111 · A double click creates two jobs, saves an edit twice, or rejects twice
-**P2** · UX · Bug · Status: **Open** · Found 2026-12-14
+**P2** · UX · Bug · Status: **Done** · Found 2026-12-14
 
 - **Problem:** "Create job" sent two `POST /api/jobs` on a double click and made two identical jobs; the existing data already holds three jobs of one title. "Save changes" sent two `PATCH`es, and "Reject" sends a second `PATCH` on a second click. The buttons disable only after React re-renders, so two quick clicks both get through.
 - **Where:** `frontend/components/(recruiter)/JobForm.tsx`, `JobEditForm.tsx`, `CandidateDetail.tsx`, `ScheduleModal.tsx` (added by SYN-109: a double click on Schedule can send two `POST /api/interviews`).
 - **Done when:** Each of the four sends one request however fast it is clicked.
 - **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-06, F-27, F-20.
+- **Fix (2026-12-16):** Each of these buttons now keeps a ref that the click itself sets, and its handler returns when the ref is set: Create job (`JobForm.tsx`), Save changes (`JobEditForm.tsx`), Reject and Shortlist (`CandidateDetail.tsx`, now one handler, `moveTo()`), Schedule (`ScheduleModal.tsx`), Save round (`Settings.tsx`, add and edit), Send invitation and Send again (`TeamSettings.tsx`). Before, only the mutation's `isPending` disabled them, and that reaches the component a render after the click. The ref is cleared when the request fails. What happens on success depends on the control. Create job, Save changes and Schedule leave the ref set: the page moves away, or the dialog unmounts. Save round and the two invitation buttons release it with the new `releaseSoon()` (`frontend/lib/utils.ts`), 500 ms after the answer: the control is still on screen then, and a fast answer comes before the second click of a double click. Three buttons that already had a ref (Cancel interview and Move interview from SYN-110, Add anyway from SYN-106) cleared it at the answer; they now use `releaseSoon()` too. Reject and Shortlist stay on the page as well: `moveTo()` also returns when the stage asked for is the candidate's stage, or the stage it already asked for. `frontend/UI_CONVENTIONS.md` (§7, and the `utils.ts` line of §3) gives the rule. SYN-136 is logged for the write controls that this fix does not cover.
+- **Tested:** `frontend/tests/double-click.test.ts` (new, 17 tests). Components are Tier D (no DOM in the suite), so 15 tests read the source: before each of the nine write calls the handler returns when its ref is set and then sets it; the four controls that are still on screen after the answer release the ref with `releaseSoon()` and never clear it at once; `CandidateDetail` does not send a stage the candidate is in or is on the way to, and sends Reject and Shortlist through one handler. Two tests run `releaseSoon()` with fake timers: the guard is still set 1 ms before 500 ms and is clear at 500 ms. Against `main`, 14 of the 17 fail; the 3 that pass are the ref rows of the three buttons that already had a ref. Frontend typecheck, lint and 805 tests pass. Live, local, Chrome, 1440 px, counting the write requests the page sent, with a Playwright double click at two speeds: fast (each click a 20 ms press) and human (each click a 75 ms press; before the fix the two Send again requests left 159 ms apart). One request each, at both speeds, for Create job, Save changes, Reject, Shortlist, Schedule, Save round, Send invitation and Send again. One request at human speed for Move interview, Cancel interview and Add anyway. The live check found two faults in the first version, and each was fixed test-first: a fast double click on Shortlist sent two PATCHes (the local API answers in about 20 ms, so the ref was clear again at the second click), and a human-speed double click on Send again sent two invitations for the same reason. After the fixes, a second Shortlist on a shortlisted candidate sends nothing, and a single Send again a few seconds later still sends.
+- **Limits:** The test reads the source: it checks that each guard is there, not that a double click sends once. Only the live check shows that. `releaseSoon()` holds the ref for 500 ms after the answer, so in that time a click on another button that shares the ref does nothing and shows no message: a Send again in another row, or Send invitation, within 500 ms of the last answer. A double click slower than 500 ms on a control that stays on screen can still send twice, if the answer comes between the two clicks. A fast double click on Move interview, Cancel interview and Add anyway was not repeated after the change to `releaseSoon()` (SYN-110 checked the first two before it). Only the nine write calls in the test are guarded; SYN-136 lists the others.
 
 ### SYN-112 · Four candidate filters do nothing
 **P2** · Candidates · No-op · Status: **Done** · Found 2026-12-14
@@ -1672,6 +1676,13 @@ artifact page, which is no longer updated.
 - **Done when:** Each line is fixed or decided.
 - **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-35.
 
+### SYN-136 · The write buttons that SYN-111 does not cover are not guarded against a double click
+**P3** · UX · Gap · Status: **Open** · Found 2026-12-16
+
+- **Problem:** SYN-111 guards the nine write calls that `frontend/tests/double-click.test.ts` lists. Its live check showed when a double click still sends twice: the control is still on screen when the answer comes, and the answer comes before the second click (about 150 ms after the first), so `disabled={isPending}` is off again. The other controls that write have no ref guard and were not checked with a double click: Shortlist and Reject in the candidate lists (`Candidates.tsx`), Submit feedback and Generate questions (`InterviewConduct.tsx`, `CandidateDetail.tsx`), Withdraw (`TeamSettings.tsx`), the job status control and the job's Settings tab (`Jobs.tsx`), the name and sign-in address forms (`Account.tsx`), and the forgot-password and reset-password forms. For a stage button the API ignores a PATCH to the stage the candidate is in (SYN-013). It is not known which of the others send twice, or what the API does with the repeat.
+- **Where:** `frontend/components/(recruiter)/Candidates.tsx`, `Jobs.tsx`, `TeamSettings.tsx` (`revoke`), `CandidateDetail.tsx` (`generateQs`), `frontend/components/(interviewer)/InterviewConduct.tsx`, `frontend/components/shared/Account.tsx`, `frontend/components/(auth)/ForgotPassword.tsx`, `ResetPassword.tsx`
+- **Done when:** Each of these controls is checked with a double click at human speed (the second click about 150 ms after the first) against a fast API. Each one that sends twice is guarded as `frontend/UI_CONVENTIONS.md` §7 says and added to `tests/double-click.test.ts`, or the API is shown to ignore the repeat.
+- **Source:** The live check of SYN-111.
 
 ---
 
