@@ -375,7 +375,7 @@ function tellOfChange(
   const companyId = c.get('user').company_id
   c.executionCtx.waitUntil((async () => {
     try {
-      // First, so nothing of the old plan goes out: the invitation, the link, the reminders.
+      // First, so nothing of the old plan goes out: the invitation, the link, the reminders, an earlier "Interview moved".
       await skipUnsentInterviewEmails(db, before.id)
       const company = await db.prepare('SELECT name FROM companies WHERE id = ?').bind(companyId).first<{ name: string }>()
       const candidate = await getCandidate(db, before.candidate_id, companyId)
@@ -459,8 +459,6 @@ router.post('/:id/feedback', zv('json', submitFeedbackSchema), async (c) => {
 
   // Interviewers can only submit feedback for their own interviews
   requireOwnInterview(user, interview.interviewer_id)
-  // An interview that did not take place gets no feedback (SYN-110).
-  if (interview.status === 'cancelled') throw new AppError('This interview was cancelled.', 409)
 
   const feedback = await createFeedback(db, {
     interview_id: interviewId,

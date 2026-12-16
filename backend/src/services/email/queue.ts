@@ -22,7 +22,7 @@ const WITHOUT_CREDENTIAL =
 
 /**
  * An email that names an interview's time — the invitation, the interviewer's
- * link, the reminder a day ahead — can wait in the queue (a retry, a sending
+ * link, the reminder a day ahead, an earlier "Interview moved" — can wait in the queue (a retry, a sending
  * limit, a day). By then the interview may be cancelled, moved or over
  * (feedback sent). It goes out only while the interview is still scheduled at
  * the time it names (SYN-110) — checked here, when it is due, so every way an
