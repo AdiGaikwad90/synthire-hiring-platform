@@ -1921,7 +1921,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P1",
    "area": "Scheduling",
    "type": "Bug",
-   "status": "open",
+   "status": "done",
    "found": "2026-12-14",
    "updated": "2026-12-16",
    "problem": "The Schedule dialog fills in 2 PM today or tomorrow, and its button is enabled before anything is chosen. One click with nothing changed booked an interview for the next day with no interviewer, moved the candidate to Scheduled and queued \"Interview Confirmed\" to the candidate.",
@@ -2321,6 +2321,13 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-16T11:50:00.000Z",
+   "text": "SYN-109 done: the Schedule dialog opens with no day or hour picked, and Schedule stays disabled until both are.",
+   "ids": [
+    "SYN-109"
+   ]
+  },
   {
    "at": "2026-12-16T11:48:00.000Z",
    "text": "SYN-108 done: every Workers AI call has a 100 s time limit, so a model that hangs counts as failed and the next model runs; one queue delivery stays inside 15 minutes.",

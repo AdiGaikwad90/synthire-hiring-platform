@@ -152,7 +152,7 @@ artifact page, which is no longer updated.
 | SYN-106 | P1 | Done | Upload | A question bank, a job description or several resumes in one file become a scored candidate |
 | SYN-107 | P2 | Done | Security | Resume and JD files stay readable from the browser cache for an hour, after sign-out too |
 | SYN-108 | P1 | Done | Upload | A model call that never returns leaves a resume "Processing" |
-| SYN-109 | P1 | Open | Scheduling | One click on an untouched Schedule form books an interview and emails the candidate |
+| SYN-109 | P1 | Done | Scheduling | One click on an untouched Schedule form books an interview and emails the candidate |
 | SYN-110 | P1 | Open | Interviews | An interview cannot be cancelled or moved, and its reminders still go out after feedback |
 | SYN-111 | P2 | Open | UX | A double click creates two jobs, saves an edit twice, or rejects twice |
 | SYN-112 | P2 | Open | Candidates | Four candidate filters do nothing |
@@ -358,12 +358,15 @@ artifact page, which is no longer updated.
 - **PR:** [#105](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/105)
 
 ### SYN-109 · One click on an untouched Schedule form books an interview and emails the candidate
-**P1** · Scheduling · Bug · Status: **Open** · Found 2026-12-14
+**P1** · Scheduling · Bug · Status: **Done** · Found 2026-12-14
 
 - **Problem:** The Schedule dialog fills in 2 PM today or tomorrow, and its button is enabled before anything is chosen. One click with nothing changed booked an interview for the next day with no interviewer, moved the candidate to Scheduled and queued "Interview Confirmed" to the candidate.
 - **Where:** `frontend/components/(recruiter)/ScheduleModal.tsx` (default slot, lines ~43–57).
 - **Done when:** No day or time is chosen when the dialog opens, and Schedule stays disabled until the recruiter picks both.
 - **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-04.
+- **Fix (2026-12-16):** `frontend/components/(recruiter)/ScheduleModal.tsx` no longer fills in a slot (it used 2 PM today, or tomorrow once today's 2 PM had passed). The day and the hour start empty: the calendar shows the current month with no day marked, and the hour list shows "Hour". A new `pickedInstant()` in `frontend/lib/timezones.ts` gives the instant only once a day and an hour are both picked, read in the picked zone, and null before that or for a zone or a date that does not exist. Schedule is disabled while it is null, and the form says "Pick a day and an hour." A month change clears the picked day; the old code set it to the 1st. The minute keeps its `:00` default. `frontend/UI_CONVENTIONS.md` §6 (the time zones rule) states the rule.
+- **Tested:** `frontend/tests/timezones.test.ts`, 5 new tests for `pickedInstant()` (they failed before: the function did not exist): an instant once both are picked; null with no day; null with no hour; midnight and the 1st are real picks; null for an unknown zone and for 30 February. Frontend typecheck, lint and 764 tests pass. Live, local, in Chrome, with the POST held by the test and answered 422 so nothing was written: the dialog opened with no day, no hour, Schedule disabled and the hint shown, and a click sent nothing; a day alone kept it disabled; a day and 3 PM enabled it and showed "Interview: Thursday, December 17, 2026 at 3:00 PM GMT+5:30"; Next month cleared the day and disabled it again; 1 January at 3 PM sent `scheduled_at` `2027-01-01T09:30:00.000Z` with `Asia/Kolkata`.
+- **Limits:** The interviewer stays optional, as before: the form and the API accept an interview with no interviewer. The API still accepts any valid `POST /api/interviews`; this fix is in the form only. No automated test opens the dialog (components are Tier D): a default day or hour put back in `ScheduleModal.tsx` would pass every test, and only the live check finds it. A double click on Schedule can still send two requests; SYN-111 (open) is to fix that, and this PR adds Schedule to its scope.
 
 ### SYN-110 · An interview cannot be cancelled or moved, and its reminders still go out after feedback
 **P1** · Interviews · Gap · Status: **Open** · Found 2026-12-14
