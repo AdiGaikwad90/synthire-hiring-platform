@@ -5,7 +5,7 @@ import { Badge, Button, Card, Input, useToast } from "@/components/ui";
 import { useTeam, useInviteMember, useRevokeInvitation } from "@/hooks/queries/useTeam";
 import { ListLoadError } from "@/components/shared/ListLoadError";
 import { apiErrorMessage } from "@/lib/api";
-import { formatDate, formatRelative } from "@/lib/utils";
+import { formatDate, formatRelative, releaseSoon } from "@/lib/utils";
 
 const ROLE_LABEL: Record<string, string> = { recruiter: "Recruiter", interviewer: "Interviewer", admin: "Admin" };
 
@@ -22,6 +22,7 @@ export function TeamSettings() {
   const [error, setError] = React.useState<string | null>(null);
 
   // Set in the click itself: isPending arrives a render later, after a second click (SYN-111).
+  // "Send again" stays in its row, so the ref is released a moment after the answer.
   const sending = React.useRef(false);
   const send = (address: string, again = false) => {
     if (sending.current) return;
@@ -30,7 +31,7 @@ export function TeamSettings() {
     invite.mutate(address, {
       onSuccess: (inv) => { toast({ message: `${again ? "A new invitation" : "Invitation"} sent to ${inv.email}.` }); if (!again) setEmail(""); },
       onError: (err) => (again ? toast({ message: apiErrorMessage(err, "The invitation could not be sent."), variant: "error" }) : setError(apiErrorMessage(err, "The invitation could not be sent."))),
-      onSettled: () => { sending.current = false; },
+      onSettled: () => releaseSoon(sending),
     });
   };
 

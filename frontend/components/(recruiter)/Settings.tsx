@@ -1,6 +1,6 @@
 "use client";
 import * as React from "react";
-import { joinPresent } from "@/lib/utils";
+import { joinPresent, releaseSoon } from "@/lib/utils";
 import { Icon } from "@/lib/icons";
 import { Badge, Button, IconButton, Input, Modal, Textarea, Toggle, useToast } from "@/components/ui";
 import { useInterviewTypes, useCreateInterviewType, useUpdateInterviewType, useDeleteInterviewType } from "@/hooks/queries/useSettings";
@@ -39,7 +39,8 @@ function Settings() {
   const save = () => {
     const data = { name: draft.name, duration_minutes: draft.duration, description: draft.purpose, required: draft.required };
     const done = (message: string) => () => { toast({ message }); setEditing(null); };
-    const settled = () => { saving.current = false; };
+    // The dialog closes a render after the answer: a click in between must not save again.
+    const settled = () => releaseSoon(saving);
     if (saving.current) return;
     saving.current = true;
     if (editing === "new") {

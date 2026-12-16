@@ -5,6 +5,7 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { useCancelInterview, useRescheduleInterview } from "@/hooks/queries/useInterviews";
 import { apiErrorMessage, type ApiInterview } from "@/lib/api";
 import { formatInZone, fromLocalInput, resolveTimeZone, toLocalInput } from "@/lib/timezones";
+import { releaseSoon } from "@/lib/utils";
 
 /**
  * SYN-110 — a recruiter cancels or moves a scheduled interview. The API emails
@@ -39,7 +40,7 @@ export function InterviewChangeButtons({ interview }: { interview: ApiInterview 
         toast({ message: "Interview cancelled. The candidate and the interviewer are emailed." });
       },
       onError: (e) => setCancelError(apiErrorMessage(e, "The interview could not be cancelled.")),
-      onSettled: () => { sending.current = false; },
+      onSettled: () => releaseSoon(sending),
     });
   };
 
@@ -53,7 +54,7 @@ export function InterviewChangeButtons({ interview }: { interview: ApiInterview 
         toast({ message: "Interview moved. The candidate and the interviewer are emailed the new time." });
       },
       onError: (e) => setMoveError(apiErrorMessage(e, "The interview could not be moved.")),
-      onSettled: () => { sending.current = false; },
+      onSettled: () => releaseSoon(sending),
     });
   };
 

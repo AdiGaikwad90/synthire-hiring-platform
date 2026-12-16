@@ -1,6 +1,7 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { releaseSoon, DOUBLE_CLICK_MS } from '../lib/utils'
 
 /**
  * SYN-111. A double click on "Create job" made two jobs, and "Save changes"
@@ -47,7 +48,22 @@ describe('SYN-111 — a write button sends once, however fast it is clicked', ()
     const ref = guardBefore(src, call)
     expect(ref, `${call} in ${file} needs a ref checked and set right before it`).not.toBeNull()
     expect(src, `${file} must declare ${ref} as a ref`).toMatch(new RegExp(`const ${ref} = (React\\.)?useRef\\(false\\)`))
-    expect(src, `${file} must release ${ref} when the request fails`).toContain(`${ref}.current = false`)
+    const released = src.includes(`${ref}.current = false`) || src.includes(`releaseSoon(${ref})`)
+    expect(released, `${file} must release ${ref} when the request fails`).toBe(true)
+  })
+
+  it.each([
+    ['components/(recruiter)/TeamSettings.tsx', 'invite.mutate(', 'Send again stays in its row'],
+    ['components/(recruiter)/Settings.tsx', 'createType.mutate(', 'the dialog closes a render after the answer'],
+    ['components/(recruiter)/InterviewChangeButtons.tsx', 'cancel.mutate(', 'the buttons go a render after the answer'],
+  ])('%s: a control that is still on screen after the answer releases its ref a moment later (%s)', (file, call) => {
+    // Found live: "Send again" stays in its row, and locally the answer came in
+    // ~30 ms. A double click at human speed (the second click ~150 ms after the
+    // first) found the ref clear again and sent a second invitation email.
+    const src = read(file)
+    const ref = guardBefore(src, call)
+    expect(src, `${file} must release ${ref} with releaseSoon()`).toContain(`releaseSoon(${ref})`)
+    expect(src, `${file} must not clear ${ref} at once`).not.toContain(`${ref}.current = false`)
   })
 
   it('CandidateDetail does not send a stage the candidate is in, or is on the way to', () => {
@@ -64,5 +80,24 @@ describe('SYN-111 — a write button sends once, however fast it is clicked', ()
   it('CandidateDetail sends Reject and Shortlist through one guarded handler', () => {
     const src = read('components/(recruiter)/CandidateDetail.tsx')
     expect(src.split('updateStage(').length - 1, 'one call site for both buttons').toBe(1)
+  })
+})
+
+describe('releaseSoon — a guard stays set through the rest of a double click', () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  it('keeps the guard set until DOUBLE_CLICK_MS after the answer, then clears it', () => {
+    vi.useFakeTimers()
+    const guard = { current: true }
+    releaseSoon(guard)
+    expect(guard.current, 'at the answer').toBe(true)
+    vi.advanceTimersByTime(DOUBLE_CLICK_MS - 1)
+    expect(guard.current, 'one millisecond before the end').toBe(true)
+    vi.advanceTimersByTime(1)
+    expect(guard.current, 'at the end').toBe(false)
+  })
+
+  it('covers the longest double click a system allows by default (500 ms)', () => {
+    expect(DOUBLE_CLICK_MS).toBeGreaterThanOrEqual(500)
   })
 })

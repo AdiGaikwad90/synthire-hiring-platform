@@ -200,3 +200,16 @@ export function formatRelative(d: Date | string | null | undefined, now: Date = 
   const days = Math.floor(minutes / (24 * 60));
   return days < 7 ? `${days} day${days === 1 ? "" : "s"} ago` : formatDate(date);
 }
+
+/** As long as the longest double click a system allows by default. */
+export const DOUBLE_CLICK_MS = 500;
+
+/**
+ * Releases a click guard (a ref set in the click) a moment after the answer,
+ * not at once (SYN-111). For a control that is still on screen after the
+ * answer: the second click of a double click can come after a fast answer,
+ * and a guard cleared at the answer would let it send again.
+ */
+export function releaseSoon(guard: { current: boolean }): void {
+  setTimeout(() => { guard.current = false; }, DOUBLE_CLICK_MS);
+}
