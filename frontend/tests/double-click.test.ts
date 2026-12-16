@@ -16,15 +16,19 @@ import { join } from 'node:path'
  */
 const read = (p: string) => readFileSync(join(__dirname, '..', p), 'utf8')
 
-/** The 600 characters before `call` hold `if (<ref>.current) return` and then `<ref>.current = true`. */
+/**
+ * The 600 characters before `call` hold `if (… <ref>.current) return` and then
+ * `<ref>.current = true`. It takes the last such check, the one nearest the
+ * call: a guard of the handler above must not count for this one.
+ */
 function guardBefore(src: string, call: string): string | null {
   const at = src.indexOf(call)
   if (at < 0) return null
   const before = src.slice(Math.max(0, at - 600), at)
-  const check = before.match(/if \((\w+)\.current\) return;?/)
+  const check = [...before.matchAll(/if \((?:[^()]*\|\| )?(\w+)\.current\) return;?/g)].pop()
   if (!check) return null
   const ref = check[1]
-  return before.indexOf(`${ref}.current = true`) > before.indexOf(check[0]) ? ref : null
+  return before.indexOf(`${ref}.current = true`, check.index) > check.index ? ref : null
 }
 
 describe('SYN-111 — a write button sends once, however fast it is clicked', () => {
@@ -35,6 +39,9 @@ describe('SYN-111 — a write button sends once, however fast it is clicked', ()
     ['components/(recruiter)/ScheduleModal.tsx', 'scheduleInterview(', 'Schedule (an interview and its emails)'],
     ['components/(recruiter)/Settings.tsx', 'createType.mutate(', 'Add round'],
     ['components/(recruiter)/TeamSettings.tsx', 'invite.mutate(', 'Invite / re-invite (an email)'],
+    // Built guarded in SYN-110; listed so the guard is not dropped.
+    ['components/(recruiter)/InterviewChangeButtons.tsx', 'cancel.mutate(', 'Cancel interview (two emails)'],
+    ['components/(recruiter)/InterviewChangeButtons.tsx', 'reschedule.mutate(', 'Move interview (two emails)'],
   ])('%s: %s is guarded by a ref (%s)', (file, call) => {
     const src = read(file)
     const ref = guardBefore(src, call)
