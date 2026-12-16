@@ -94,6 +94,7 @@ export async function callWithFallback(
 
   for (const model of config.models) {
     console.info(`[llm] trying model=${model}`)
+    const started = Date.now()
     try {
       const maxTokens = MAX_TOKENS_BY_OPERATION[operation] || config.maxTokens
       const { content, finishReason } = await callWorkersAI(ai, model, {
@@ -124,7 +125,7 @@ export async function callWithFallback(
       if (validateFn(parsed)) {
         // Deduct Neurons only on success
         await deductNeurons(budget, operation)
-        console.info(`[llm] success model=${model}`)
+        console.info(`[llm] success model=${model} op=${operation} ms=${Date.now() - started}`)
         return parsed
       }
 
@@ -135,7 +136,7 @@ export async function callWithFallback(
       if (err instanceof AppError && err.statusCode === 503) throw err
 
       const message = err instanceof Error ? err.message : String(err)
-      console.error(`[llm] model=${model} error:`, message)
+      console.error(`[llm] model=${model} op=${operation} ms=${Date.now() - started} error:`, message)
       errors.push(`${model}: ${message}`)
     }
   }

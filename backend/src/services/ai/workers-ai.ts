@@ -21,6 +21,23 @@ export interface WorkersAIResult {
   finishReason?: string
 }
 
+/**
+ * How long any Workers AI call may take (SYN-108). One scoring call once never
+ * returned: the resume stayed "Processing" for 70 minutes and the fallback
+ * model was never tried. Measured 2026-12-16 on the 70B: a parse 5–18 s, the
+ * document check 0.5–7 s. A call this slow counts as that model failing.
+ */
+export const AI_CALL_TIMEOUT_MS = 120_000
+
+/** `work`, or a rejection naming `what` once AI_CALL_TIMEOUT_MS has passed. The late answer is ignored. */
+export function withTimeLimit<T>(work: Promise<T>, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${what} did not answer within ${AI_CALL_TIMEOUT_MS / 1000} s`)), AI_CALL_TIMEOUT_MS)
+  })
+  return Promise.race([work, late]).finally(() => clearTimeout(timer))
+}
+
 export async function callWorkersAI(
   ai: Ai,
   model: string,
@@ -32,7 +49,7 @@ export async function callWorkersAI(
     max_tokens: request.max_tokens ?? 2000,
   }
 
-  const result = (await (ai as any).run(model, payload)) as {
+  const result = (await withTimeLimit((ai as any).run(model, payload), `Workers AI model ${model}`)) as {
     response?: string | Record<string, unknown>
     finish_reason?: string
     choices?: { message?: { content?: string | null }; finish_reason?: string }[]

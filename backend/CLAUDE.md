@@ -118,6 +118,7 @@ no such table: quota_usage` warnings appear on every request:
 `npx wrangler d1 migrations apply synthire-prod --local`
 
 - Bad JSON, failed Zod validation, or any error → try next model. Exhausted → `AppError(503)`.
+- **Every Workers AI call has a time limit** (`AI_CALL_TIMEOUT_MS`, 120 s, `withTimeLimit()` in `services/ai/workers-ai.ts`), the chat models and the embedding alike. A call that has not answered by then fails with "Workers AI model … did not answer within 120 s": in the chain that is one more failed model, so the next one runs, and when all fail the queue retries. A scoring call once never returned, and the resume stayed "Processing" for 70 minutes with the fallback never tried (SYN-108). A late answer is ignored and not counted. The log line of each try gives its time: `[llm] success model=… op=… ms=…` (and `ms=` on an error) — read it before changing the limit.
 - **Token budgets are per-operation** (`MAX_TOKENS_BY_OPERATION` in `fallback.ts`):
   `LLM_CLASSIFY` 1000 (the answer is one word, but gpt-oss-120b reasons first and that counts too), `LLM_PARSE` 4000, `LLM_SCORE` 4000, `LLM_QUESTIONS` 1500. A single global
   `LLM_MAX_TOKENS` does not work — it was 800, which truncated resume JSON
