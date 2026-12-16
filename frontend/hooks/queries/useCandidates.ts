@@ -130,6 +130,18 @@ export function useDeleteCandidate() {
   })
 }
 
+/** "Add anyway": sends a refused upload on to processing; it leaves the failed list and shows as processing. */
+export function useAddAnyway() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => candidatesApi.addAnyway(id),
+    onSettled: (_data, _err, id) => {
+      qc.invalidateQueries({ queryKey: candidateKeys.detail(id) })
+      invalidateCandidateViews(qc)
+    },
+  })
+}
+
 export function useCandidate(id: string) {
   return useQuery({
     queryKey: candidateKeys.detail(id),

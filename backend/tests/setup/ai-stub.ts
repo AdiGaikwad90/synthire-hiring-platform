@@ -2,8 +2,8 @@ import type { Ai, VectorizeIndex } from '@cloudflare/workers-types'
 
 /**
  * Workers AI and Vectorize have no local simulator (TESTING.md §1), so queue
- * tests pass these in via { ...env, AI, VECTORIZE }. The AI stub tells a
- * scoring call from a parse call by the scoring prompt's opening line.
+ * tests pass these in via { ...env, AI, VECTORIZE }. The AI stub tells the
+ * document check, a scoring call and a parse call apart by their prompts.
  */
 
 export const STUB_PARSED_RESUME = {
@@ -31,8 +31,8 @@ export const STUB_SCORES = {
   skill_matches: [{ skill: 'Go', verdict: 'evidenced', evidence: 'Go services at Acme', via: null }],
 }
 
-export function stubAi(opts: { parse?: unknown; score?: unknown; failOn?: 'parse' | 'score' } = {}) {
-  const calls = { parse: 0, score: 0, embed: 0 }
+export function stubAi(opts: { kind?: unknown; parse?: unknown; score?: unknown; failOn?: 'classify' | 'parse' | 'score' } = {}) {
+  const calls = { classify: 0, parse: 0, score: 0, embed: 0 }
   const ai = {
     run: async (model: string, input: { messages?: { content: string }[] }) => {
       if (model.includes('bge')) {
@@ -40,6 +40,11 @@ export function stubAi(opts: { parse?: unknown; score?: unknown; failOn?: 'parse
         return { data: [Array.from({ length: 1024 }, () => 0.5)] }
       }
       const prompt = (input.messages ?? []).map((m) => m.content).join('\n')
+      if (prompt.includes('Classify this document')) {
+        calls.classify++
+        if (opts.failOn === 'classify') throw new Error('Workers AI 502 (stub)')
+        return { response: JSON.stringify(opts.kind ?? { type: 'resume' }) }
+      }
       if (prompt.includes('Score this candidate')) {
         calls.score++
         if (opts.failOn === 'score') throw new Error('Workers AI 502 (stub)')

@@ -229,7 +229,7 @@ describe('getNeuronUsage — boundaries', () => {
 
 describe('getNeuronUsage — exhausted', () => {
   it('costs one resume what the pipeline spends on it', () => {
-    expect(NEURONS_PER_RESUME).toBe(NEURON_COSTS.LLM_PARSE + 2 * NEURON_COSTS.EMBEDDING + NEURON_COSTS.LLM_SCORE)
+    expect(NEURONS_PER_RESUME).toBe(NEURON_COSTS.LLM_CLASSIFY + NEURON_COSTS.LLM_PARSE + 2 * NEURON_COSTS.EMBEDDING + NEURON_COSTS.LLM_SCORE)
   })
 
   it('is false while one more resume still fits, exactly up to the company allowance', async () => {
@@ -252,7 +252,7 @@ describe('getNeuronUsage — exhausted', () => {
     const fits = async (start: number) => {
       const b = budget({ [ME]: start })
       try {
-        for (const op of ['LLM_PARSE', 'EMBEDDING', 'EMBEDDING', 'LLM_SCORE'] as const) {
+        for (const op of ['LLM_CLASSIFY', 'LLM_PARSE', 'EMBEDDING', 'EMBEDDING', 'LLM_SCORE'] as const) {
           await checkNeuronBudget(b, op)
           await deductNeurons(b, op)
         }

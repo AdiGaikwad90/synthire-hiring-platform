@@ -3,7 +3,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/lib/icons";
 import { Button, Modal, useToast } from "@/components/ui";
-import { useDeleteCandidate } from "@/hooks/queries/useCandidates";
+import { useAddAnyway, useDeleteCandidate } from "@/hooks/queries/useCandidates";
 import { apiErrorMessage, type ApiFailedUpload } from "@/lib/api";
 import { FAILED_NAME } from "@/lib/candidate-display";
 import { formatDateTime } from "@/lib/utils";
@@ -17,10 +17,24 @@ export function FailedUploads({ uploads }: { uploads?: { items: ApiFailedUpload[
   const router = useRouter();
   const toast = useToast();
   const remove = useDeleteCandidate();
+  const add = useAddAnyway();
+  // A ref, not add.isPending: a double click lands before React re-renders.
+  const adding = React.useRef(false);
   const [confirming, setConfirming] = React.useState<ApiFailedUpload | null>(null);
 
   if (!uploads || uploads.items.length === 0) return null;
   const hidden = uploads.total - uploads.items.length;
+
+  // The document check can be wrong about a real resume; the recruiter has seen the file (SYN-106).
+  const addAnyway = (id: string) => {
+    if (adding.current) return;
+    adding.current = true;
+    add.mutate(id, {
+      onSuccess: () => toast({ message: "Sent for processing. It shows as a candidate once it is scored." }),
+      onError: (e) => toast({ message: `Could not add it: ${apiErrorMessage(e, "please try again")}`, variant: "error" }),
+      onSettled: () => { adding.current = false; },
+    });
+  };
 
   const confirmRemove = () => {
     if (!confirming) return;
@@ -51,6 +65,12 @@ export function FailedUploads({ uploads }: { uploads?: { items: ApiFailedUpload[
             {f.has_file && (
               <Button variant="ghost" size="sm" icon={<Icon.FileText size={12}/>} onClick={() => router.push(`/candidates/${f.id}`)}>
                 View file
+              </Button>
+            )}
+            {f.can_add_anyway && (
+              <Button variant="ghost" size="sm" icon={<Icon.Plus size={12}/>} title="Process this file as a resume"
+                loading={add.isPending && add.variables === f.id} disabled={add.isPending} onClick={() => addAnyway(f.id)}>
+                Add anyway
               </Button>
             )}
             <Button variant="ghost" size="sm" icon={<Icon.Trash size={12}/>} onClick={() => setConfirming(f)}>

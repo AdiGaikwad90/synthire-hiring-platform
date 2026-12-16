@@ -6,6 +6,7 @@ import { extractPdfText } from '../services/parsing/pdf'
 import { extractDocxText } from '../services/parsing/docx'
 import { hasReadableResumeText } from '../services/parsing/detector'
 import { buildResumeParseMessages, validateParsedResume, type ParsedResume } from '../services/ai/prompts/parse-resume'
+import { buildDocumentKindMessages, validateDocumentKind, RESUME_REFUSALS, type DocumentKind } from '../services/ai/prompts/document-kind'
 import { callWithFallback, buildLlmConfig } from '../services/ai/fallback'
 import { neuronBudgetFor } from '../db/queries/ai-usage'
 import { runScoringPipeline } from '../services/scoring/pipeline'
@@ -17,6 +18,8 @@ import { getJob } from '../db/queries/jobs'
  * Parse then score one uploaded resume. Safe to run more than once: a finished
  * or deleted candidate is a no-op, and a candidate that already has a parsed
  * resume goes straight to scoring so a retry does not pay for parsing again.
+ * Before the parse, a short model call checks the file is one person's resume
+ * (SYN-106); a recruiter's "Add anyway" skips it (`skipDocumentCheck`).
  * Throws PermanentProcessingError for failures no retry can fix; anything else
  * propagates so the queue can retry.
  */
@@ -32,6 +35,15 @@ export async function processResume(env: Env, msg: ProcessResumeMessage): Promis
   let parsed: ParsedResume | null = candidate.parsed_resume
   if (!parsed) {
     await setProcessingStatus(env.DB, msg.candidateId, 'parsing')
+    if (!msg.skipDocumentCheck) {
+      // A model outage or an unknown answer throws ModelsExhaustedError and
+      // retries: a file is refused only on a clear answer, never on a failure.
+      const { type } = await callWithFallback(
+        env.AI, neuronBudgetFor(env, msg.companyId),
+        buildDocumentKindMessages(resumeText), validateDocumentKind, 'LLM_CLASSIFY', buildLlmConfig(env),
+      ) as { type: DocumentKind }
+      if (type !== 'resume') throw new PermanentProcessingError(RESUME_REFUSALS[type])
+    }
     parsed = await callWithFallback(
       env.AI, neuronBudgetFor(env, msg.companyId),
       buildResumeParseMessages(resumeText), validateParsedResume, 'LLM_PARSE', buildLlmConfig(env),

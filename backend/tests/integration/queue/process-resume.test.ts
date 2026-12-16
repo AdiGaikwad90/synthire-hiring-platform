@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { env } from 'cloudflare:test'
 import { processResume } from '../../../src/queue/process-resume'
 import { PermanentProcessingError } from '../../../src/queue/failures'
-import { NeuronBudgetError } from '../../../src/services/budget/neurons'
+import { NeuronBudgetError, NEURON_COSTS } from '../../../src/services/budget/neurons'
+import { RESUME_REFUSALS } from '../../../src/services/ai/prompts/document-kind'
 import { createJob } from '../../../src/db/queries/jobs'
 import { updateCandidateParsed } from '../../../src/db/queries/candidates'
 import type { Env } from '../../../src/types/bindings'
@@ -41,7 +42,7 @@ describe('processResume — happy path', () => {
     await processResume(e, msg())
     expect(await row()).toMatchObject({ processing_status: 'complete', name: 'Jane Doe' })
     expect((await row())?.overall_score).toBeGreaterThan(0)
-    expect(calls).toMatchObject({ parse: 1, score: 1 })
+    expect(calls).toMatchObject({ classify: 1, parse: 1, score: 1 })
   })
 })
 
@@ -50,7 +51,7 @@ describe('processResume — idempotency', () => {
     await env.DB.prepare('UPDATE candidates SET processing_status = ? WHERE id = ?').bind(status, candidateId).run()
     const { env: e, calls } = withStubs()
     await processResume(e, msg())
-    expect(calls).toEqual({ parse: 0, score: 0, embed: 0 })
+    expect(calls).toEqual({ classify: 0, parse: 0, score: 0, embed: 0 })
     expect((await row())?.processing_status).toBe(status)
   })
 
@@ -67,8 +68,55 @@ describe('processResume — idempotency', () => {
     await env.DB.prepare(`UPDATE candidates SET processing_status = 'queued' WHERE id = ?`).bind(candidateId).run()
     const { env: e, calls } = withStubs()
     await processResume(e, msg())
-    expect(calls).toMatchObject({ parse: 0, score: 1 })
+    expect(calls).toMatchObject({ classify: 0, parse: 0, score: 1 })
     expect((await row())?.processing_status).toBe('complete')
+  })
+})
+
+describe('processResume — SYN-106: a file that is not one resume is refused before the parse', () => {
+  it.each([
+    ['other', RESUME_REFUSALS.other],
+    ['job_description', RESUME_REFUSALS.job_description],
+    ['multiple_resumes', RESUME_REFUSALS.multiple_resumes],
+  ] as const)('refuses a file the check calls "%s", with its fixed sentence and no parse, embedding or scoring', async (kind, sentence) => {
+    await putDocx()
+    const { env: e, calls } = withStubs(stubAi({ kind: { type: kind } }))
+    const err = await processResume(e, msg()).catch((x) => x)
+    expect(err).toBeInstanceOf(PermanentProcessingError)
+    expect(err.message).toBe(sentence)
+    expect(calls).toEqual({ classify: 1, parse: 0, score: 0, embed: 0 })
+  })
+
+  it('skips the check when a recruiter chose "Add anyway"', async () => {
+    await putDocx()
+    const { env: e, calls } = withStubs(stubAi({ kind: { type: 'other' } }))
+    await processResume(e, msg({ skipDocumentCheck: true }))
+    expect(calls).toMatchObject({ classify: 0, parse: 1, score: 1 })
+    expect((await row())?.processing_status).toBe('complete')
+  })
+
+  it('retries, never refuses, when the check models fail', async () => {
+    await putDocx()
+    const { env: e, calls } = withStubs(stubAi({ failOn: 'classify' }))
+    const err = await processResume(e, msg()).catch((x) => x)
+    expect(err).not.toBeInstanceOf(PermanentProcessingError)
+    expect(calls.parse).toBe(0)
+  })
+
+  it('retries, never refuses, when the check answers something unknown', async () => {
+    await putDocx()
+    const { env: e } = withStubs(stubAi({ kind: { type: 'maybe' } }))
+    const err = await processResume(e, msg()).catch((x) => x)
+    expect(err).not.toBeInstanceOf(PermanentProcessingError)
+  })
+
+  it('charges the check to the company', async () => {
+    await putDocx()
+    await setNeuronsUsedToday(env.DB, companyId, 0)
+    const { env: e } = withStubs(stubAi({ kind: { type: 'other' } }))
+    await processResume(e, msg()).catch(() => undefined)
+    const used = await env.DB.prepare('SELECT COALESCE(SUM(neurons), 0) AS n FROM ai_usage WHERE company_id = ?').bind(companyId).first<{ n: number }>()
+    expect(used?.n).toBe(NEURON_COSTS.LLM_CLASSIFY)
   })
 })
 
@@ -131,6 +179,7 @@ describe('processResume — F1 orphaned vector cleanup', () => {
       run: async (model: string, input: { messages?: { content: string }[] }) => {
         const prompt = (input.messages ?? []).map((m) => m.content).join('\n')
         if (model.includes('bge')) return { data: [Array.from({ length: 1024 }, () => 0.5)] }
+        if (prompt.includes('Classify this document')) return { response: '{"type":"resume"}' }
         if (prompt.includes('Score this candidate')) {
           // Simulate the candidate being deleted between parse and score (e.g. a concurrent DELETE).
           await env.DB.prepare('DELETE FROM candidates WHERE id = ?').bind(candidateId).run()

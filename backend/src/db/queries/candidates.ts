@@ -4,6 +4,7 @@ import type { CandidateRow } from '../../types/db'
 import { AppError, CANDIDATE_STAGES } from '../../types/api'
 import { auditCandidate } from './audit'
 import type { ParsedResume } from '../../services/ai/prompts/parse-resume'
+import { RESUME_REFUSALS, isResumeRefusal } from '../../services/ai/prompts/document-kind'
 import type { ScoringResult } from '../../services/scoring/pipeline'
 import type { ScoreAttribution } from '../../services/scoring/attribution'
 
@@ -264,6 +265,23 @@ export async function failCandidateIfActive(db: D1Database, id: string, reason: 
   return (res.meta.changes ?? 0) > 0
 }
 
+/**
+ * "Add anyway" (SYN-106): a refused upload with its file goes back to queued.
+ * False when the row is anything else — including a second press that lost.
+ */
+export async function requeueRefusedUpload(db: D1Database, id: string, companyId: string): Promise<boolean> {
+  const refusals = Object.values(RESUME_REFUSALS)
+  const res = await db
+    .prepare(
+      `UPDATE candidates SET processing_status = 'queued', processing_error = NULL, updated_at = ?
+        WHERE id = ? AND company_id = ? AND processing_status = 'error' AND resume_url IS NOT NULL
+          AND processing_error IN (${refusals.map(() => '?').join(', ')})`
+    )
+    .bind(new Date().toISOString(), id, companyId, ...refusals)
+    .run()
+  return (res.meta.changes ?? 0) > 0
+}
+
 // ── Fail interrupted processing ───────────────────────────────────────────────
 
 /** Longer than any real parse + score; a row older than this was abandoned. */
@@ -345,6 +363,8 @@ export interface FailedUpload {
   reason: string
   /** False when the file itself could not be stored, so there is nothing to open. */
   has_file: boolean
+  /** The document check refused it and its file is stored: "Add anyway" applies (SYN-106). */
+  can_add_anyway: boolean
   created_at: string
 }
 
@@ -474,6 +494,7 @@ export async function listCandidates(
         name: r.name,
         reason: r.processing_error?.trim() || 'Processing failed',
         has_file: Boolean(r.has_file),
+        can_add_anyway: Boolean(r.has_file) && isResumeRefusal(r.processing_error),
         created_at: r.created_at,
       })),
     },

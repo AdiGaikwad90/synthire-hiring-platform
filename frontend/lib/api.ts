@@ -82,6 +82,8 @@ export interface ApiFailedUpload {
   reason: string
   /** False when the file itself was never stored. */
   has_file: boolean
+  /** The document check refused it as not a resume, and its file is stored (SYN-106). */
+  can_add_anyway: boolean
   created_at: string
 }
 
@@ -583,6 +585,8 @@ export const candidatesApi = {
   update: (id: string, data: { status?: string }) =>
     apiFetch<ApiCandidate>(`/api/candidates/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
   delete: (id: string) => apiFetch<{ deleted: boolean }>(`/api/candidates/${id}`, { method: 'DELETE' }),
+  /** Processes a file the document check refused, without the check (SYN-106). 409 for anything else. */
+  addAnyway: (id: string) => apiFetch<{ candidateId: string }>(`/api/candidates/${id}/add-anyway`, { method: 'POST' }),
   /** Cached for 7 days per candidate; `regenerate` asks the model again and replaces the cached answer. */
   generateQuestions: (id: string, regenerate = false) =>
     apiFetch<GeneratedQuestions>(`/api/candidates/${id}/questions`, { method: 'POST', body: regenerate ? JSON.stringify({ regenerate: true }) : undefined }),

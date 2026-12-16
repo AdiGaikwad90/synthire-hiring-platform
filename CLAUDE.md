@@ -113,8 +113,10 @@ LLM calls go through Workers AI (not OpenRouter) with a two-model fallback chain
 
 | Used for | Primary | Fallback |
 |---|---|---|
-| Parsing, questions | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` | `@cf/openai/gpt-oss-120b` |
+| Document check, parsing, questions | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` | `@cf/openai/gpt-oss-120b` |
 | Candidate scoring | `@cf/openai/gpt-oss-120b` | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` |
+
+**Every uploaded file is checked before it is parsed (SYN-106).** One short call asks what the file is — one person's resume, several resumes, a job description, or something else. The resume upload stops anything but one resume, and the JD upload anything but a job description, before the parse and the scoring are paid for. A recruiter can send a refused resume on with "Add anyway" (`backend/CLAUDE.md` → Resume upload pipeline).
 
 **The fallback must be equal or stronger than the primary.** The chain exists for
 invalid-JSON and schema failures, and a weaker model is less likely to fix those.

@@ -20,6 +20,9 @@ describe('parseQueueMessage — positive variants', () => {
   it('accepts docx', () => {
     expect(parseQueueMessage({ ...PROCESS, fileType: 'docx' })?.type).toBe('process-resume')
   })
+  it('keeps the "Add anyway" flag that skips the document check (SYN-106)', () => {
+    expect(parseQueueMessage({ ...PROCESS, skipDocumentCheck: true })).toEqual({ ...PROCESS, skipDocumentCheck: true })
+  })
 })
 
 describe('parseQueueMessage — invalid input', () => {
@@ -28,6 +31,7 @@ describe('parseQueueMessage — invalid input', () => {
     ['missing candidateId', { ...PROCESS, candidateId: undefined }],
     ['empty candidateId', { ...PROCESS, candidateId: '' }],
     ['bad fileType', { ...PROCESS, fileType: 'exe' }],
+    ['a flag that is not a boolean', { ...PROCESS, skipDocumentCheck: 'yes' }],
     ['purge without resumeUrl key', { type: 'purge-candidate', candidateId: 'c1', companyId: 'co1' }],
     ['a string', 'process-resume'],
     ['null', null],

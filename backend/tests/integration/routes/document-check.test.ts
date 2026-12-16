@@ -1,0 +1,206 @@
+import { describe, it, expect, beforeEach } from 'vitest'
+import { env, SELF, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test'
+import worker from '../../../src/index'
+import { createJob } from '../../../src/db/queries/jobs'
+import { jdParseKvKey } from '../../../src/services/jd/attachment'
+import { RESUME_REFUSALS, JD_REFUSALS } from '../../../src/services/ai/prompts/document-kind'
+import type { Env } from '../../../src/types/bindings'
+import { seedCompanyAndRecruiter, makeJobData, insertCandidate, signTestToken, authHeader, setNeuronsUsedToday } from '../../setup/factories'
+
+/**
+ * SYN-106 at the routes: the JD upload refuses a file that is not a job
+ * description, both uploads name an empty file, and a recruiter can send a
+ * refused resume on anyway. Real D1, KV and R2; a stub AI (TESTING.md §1).
+ */
+
+let token: string
+let companyId: string
+let recruiterId: string
+let jobId: string
+
+beforeEach(async () => {
+  const s = await seedCompanyAndRecruiter(env.DB)
+  ;({ companyId, recruiterId } = s)
+  jobId = (await createJob(env.DB, makeJobData(companyId, recruiterId))).id
+  token = await signTestToken(env.JWT_SECRET, { sub: recruiterId, company_id: companyId, role: 'recruiter' })
+  await setNeuronsUsedToday(env.DB, companyId, 0)
+})
+
+const DOCX = new Uint8Array([0x50, 0x4b, 0x03, 0x04]) // the mammoth stub reads any DOCX as a one-line resume
+const JD = { title: 'Backend Engineer', required_skills: ['Go'] }
+
+/** A stub AI that answers the document check with `kind` and records which prompts it saw. */
+function ai(kind: string) {
+  const seen = { classify: 0, parse: 0 }
+  return {
+    seen,
+    AI: { run: async (_m: string, input: { messages?: { content: string }[] }) => {
+      const prompt = (input.messages ?? []).map((m) => m.content).join('\n')
+      if (prompt.includes('Classify this document')) { seen.classify++; return { response: JSON.stringify({ type: kind }) } }
+      seen.parse++
+      return { response: JSON.stringify(JD) }
+    } },
+  }
+}
+
+async function parseJd(bytes: Uint8Array, name: string, AI: unknown = ai('job_description').AI) {
+  const form = new FormData()
+  form.append('file', new File([bytes], name))
+  const ctx = createExecutionContext()
+  const res = await worker.fetch(
+    new Request('https://test.local/api/jobs/parse-jd', { method: 'POST', body: form, headers: authHeader(token) }),
+    { ...env, AI } as unknown as Env, ctx,
+  )
+  await waitOnExecutionContext(ctx)
+  return res
+}
+const jdRecord = async (res: Response) => {
+  const { parseId } = ((await res.json()) as { data: { parseId: string } }).data
+  return JSON.parse((await env.KV_CACHE.get(jdParseKvKey(parseId))) ?? '{}') as { status: string; error?: string; result?: unknown }
+}
+
+describe('POST /api/jobs/parse-jd — SYN-106 document check', () => {
+  it('parses a job description as before, after the check', async () => {
+    const stub = ai('job_description')
+    const record = await jdRecord(await parseJd(DOCX, 'jd.docx', stub.AI))
+    expect(record).toMatchObject({ status: 'done', result: { title: 'Backend Engineer' } })
+    expect(stub.seen).toEqual({ classify: 1, parse: 1 })
+  })
+
+  it.each([
+    ['resume', JD_REFUSALS.resume],
+    ['multiple_resumes', JD_REFUSALS.multiple_resumes],
+    ['other', JD_REFUSALS.other],
+  ])('ends with the fixed sentence for a "%s", and never pays for the parse', async (kind, sentence) => {
+    const stub = ai(kind)
+    const record = await jdRecord(await parseJd(DOCX, 'resume.docx', stub.AI))
+    expect(record).toMatchObject({ status: 'error', error: sentence })
+    expect(stub.seen).toEqual({ classify: 1, parse: 0 })
+  })
+
+  it('names an empty file (F-12)', async () => {
+    const res = await parseJd(new Uint8Array(), 'empty.pdf')
+    expect(res.status).toBe(400)
+    expect(((await res.json()) as { error: string }).error).toBe('The file is empty')
+  })
+
+  it('answers 422, not 500, for a file the extractor cannot read (F-15)', async () => {
+    const res = await parseJd(new TextEncoder().encode('%PDF-1.4 this is not really a pdf'), 'broken.pdf')
+    expect(res.status).toBe(422)
+    expect(((await res.json()) as { error: string }).error).toMatch(/could not be read/)
+  })
+})
+
+describe('POST /api/candidates/upload — F-12', () => {
+  it('names an empty file', async () => {
+    const form = new FormData()
+    form.append('jobId', jobId)
+    form.append('file', new File([new Uint8Array()], 'empty.pdf'))
+    const res = await SELF.fetch('https://test.local/api/candidates/upload', { method: 'POST', body: form, headers: authHeader(token) })
+    expect(res.status).toBe(400)
+    expect(((await res.json()) as { error: string }).error).toBe('The file is empty')
+  })
+})
+
+// ── Add anyway ───────────────────────────────────────────────────────────────
+
+/** A failed upload: refused by the document check unless `reason` says otherwise. */
+async function failedUpload(opts: { reason?: string; file?: boolean; company?: string; job?: string } = {}) {
+  const id = await insertCandidate(env.DB, opts.company ?? companyId, opts.job ?? jobId, 'Processing...')
+  await env.DB.prepare(`UPDATE candidates SET processing_status = 'error', processing_error = ?, resume_url = ? WHERE id = ?`)
+    .bind(opts.reason ?? RESUME_REFUSALS.other, opts.file === false ? null : `resumes/${companyId}/${jobId}/${id}.docx`, id).run()
+  return id
+}
+function queueSpy(fail = false) {
+  const sent: unknown[] = []
+  return { sent, queue: { send: async (m: unknown) => { if (fail) throw new Error('queue down'); sent.push(m) } } }
+}
+async function addAnyway(id: string, queue = queueSpy().queue, t = token) {
+  const ctx = createExecutionContext()
+  const res = await worker.fetch(
+    new Request(`https://test.local/api/candidates/${id}/add-anyway`, { method: 'POST', headers: authHeader(t) }),
+    { ...env, RESUME_QUEUE: queue } as unknown as Env, ctx,
+  )
+  await waitOnExecutionContext(ctx)
+  return res
+}
+const rowOf = (id: string) => env.DB.prepare('SELECT processing_status, processing_error FROM candidates WHERE id = ?')
+  .bind(id).first<{ processing_status: string; processing_error: string | null }>()
+
+describe('POST /api/candidates/:id/add-anyway', () => {
+  it('queues a refused upload again, with the document check skipped', async () => {
+    const id = await failedUpload()
+    const spy = queueSpy()
+    const res = await addAnyway(id, spy.queue)
+    expect(res.status).toBe(202)
+    expect(await rowOf(id)).toEqual({ processing_status: 'queued', processing_error: null })
+    expect(spy.sent).toEqual([{
+      type: 'process-resume', candidateId: id, companyId, jobId,
+      r2Key: `resumes/${companyId}/${jobId}/${id}.docx`, fileType: 'docx', skipDocumentCheck: true,
+    }])
+  })
+
+  it.each(Object.entries(RESUME_REFUSALS))('accepts every refusal (%s)', async (_kind, sentence) => {
+    expect((await addAnyway(await failedUpload({ reason: sentence }))).status).toBe(202)
+  })
+
+  it('refuses an upload that failed for another reason, and changes nothing', async () => {
+    const reason = 'The file could not be read — it may be corrupt or password-protected'
+    const id = await failedUpload({ reason })
+    const spy = queueSpy()
+    expect((await addAnyway(id, spy.queue)).status).toBe(409)
+    expect(await rowOf(id)).toEqual({ processing_status: 'error', processing_error: reason })
+    expect(spy.sent).toEqual([])
+  })
+
+  it('refuses a refused upload whose file was never stored', async () => {
+    expect((await addAnyway(await failedUpload({ file: false }))).status).toBe(409)
+  })
+
+  it('refuses a candidate that is not a failed upload', async () => {
+    const id = await insertCandidate(env.DB, companyId, jobId, 'Jane Doe')
+    expect((await addAnyway(id)).status).toBe(409)
+  })
+
+  it('answers 404 for another company\'s upload and for an unknown id', async () => {
+    const other = await seedCompanyAndRecruiter(env.DB)
+    const otherJob = (await createJob(env.DB, makeJobData(other.companyId, other.recruiterId))).id
+    const theirs = await failedUpload({ company: other.companyId, job: otherJob })
+    expect((await addAnyway(theirs)).status).toBe(404)
+    expect((await rowOf(theirs))?.processing_status).toBe('error')
+    expect((await addAnyway('no-such-id')).status).toBe(404)
+  })
+
+  it('answers 401 without a token', async () => {
+    const id = await failedUpload()
+    const res = await SELF.fetch(`https://test.local/api/candidates/${id}/add-anyway`, { method: 'POST' })
+    expect(res.status).toBe(401)
+  })
+
+  it('queues once when the button is pressed twice at the same time', async () => {
+    const id = await failedUpload()
+    const spy = queueSpy()
+    const statuses = (await Promise.all([addAnyway(id, spy.queue), addAnyway(id, spy.queue)])).map((r) => r.status).sort()
+    expect(statuses).toEqual([202, 409])
+    expect(spy.sent).toHaveLength(1)
+  })
+
+  it('puts the refusal back, so the button stays, when the queue cannot take the message', async () => {
+    const id = await failedUpload()
+    const res = await addAnyway(id, queueSpy(true).queue)
+    expect(res.status).toBe(503)
+    expect(await rowOf(id)).toEqual({ processing_status: 'error', processing_error: RESUME_REFUSALS.other })
+  })
+})
+
+describe('GET /api/candidates — failed uploads say whether "Add anyway" applies', () => {
+  it('is true only for a refused upload with its file', async () => {
+    const refused = await failedUpload()
+    const unreadable = await failedUpload({ reason: 'No readable text found in the resume' })
+    const noFile = await failedUpload({ file: false })
+    const res = await SELF.fetch(`https://test.local/api/candidates?job_id=${jobId}`, { headers: authHeader(token) })
+    const items = ((await res.json()) as { data: { failed_uploads: { items: { id: string; can_add_anyway: boolean }[] } } }).data.failed_uploads.items
+    const flag = (id: string) => items.find((f) => f.id === id)?.can_add_anyway
+    expect([flag(refused), flag(unreadable), flag(noFile)]).toEqual([true, false, false])
+  })
+})

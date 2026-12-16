@@ -24,6 +24,7 @@ import {
   updateCandidateStatus,
   deleteCandidate,
   setCandidateResumeUrl,
+  requeueRefusedUpload,
 } from '../db/queries/candidates'
 import { isGuardrailEnabled } from '../utils/env'
 import { listSkillMatches } from '../db/queries/skill-matches'
@@ -82,6 +83,9 @@ router.post('/upload', recruiterOnly, async (c) => {
 
   const buffer = await file.arrayBuffer()
 
+  if (buffer.byteLength === 0) {
+    return c.json({ success: false, error: 'The file is empty' }, 400)
+  }
   if (buffer.byteLength > maxUploadBytes) {
     return c.json(
       { success: false, error: `File exceeds maximum size of ${maxUploadBytes} bytes` },
@@ -345,6 +349,36 @@ router.post('/:id/questions', async (c) => {
   await c.env.KV_CACHE.put(cacheKey, JSON.stringify(entry), { expirationTtl: 604800 }) // 7 days
 
   return c.json(apiResponse({ questions: entry.questions, focus: entry.focus }))
+})
+
+// ── POST /:id/add-anyway — process a file the document check refused ─────────
+
+// The check (SYN-106) can be wrong about a real resume; the recruiter, who has
+// seen the file, decides. Only a refused upload with its stored file qualifies.
+router.post('/:id/add-anyway', recruiterOnly, async (c) => {
+  const user = c.get('user')
+  const id = c.req.param('id')
+  const candidate = await getCandidate(c.env.DB, id, user.company_id)
+  if (!candidate) return c.json({ success: false, error: 'Candidate not found' }, 404)
+
+  // One statement: of two presses at once, one queues and the other gets 409.
+  if (!candidate.resume_url || !(await requeueRefusedUpload(c.env.DB, id, user.company_id))) {
+    return c.json({ success: false, error: 'Only a file the document check refused can be added anyway' }, 409)
+  }
+
+  const message: ResumeQueueMessage = {
+    type: 'process-resume', candidateId: id, companyId: user.company_id, jobId: candidate.job_id,
+    r2Key: candidate.resume_url, fileType: candidate.resume_url.endsWith('.docx') ? 'docx' : 'pdf', skipDocumentCheck: true,
+  }
+  try {
+    await c.env.RESUME_QUEUE.send(message)
+  } catch (err) {
+    reportError(c.env, c.executionCtx, err, { where: 'fetch', method: 'POST', path: '/api/candidates/:id/add-anyway', companyId: user.company_id, extra: { doing: 'queueing a refused resume', candidateId: id } })
+    // The refusal goes back, so the file is listed with its button again.
+    await updateCandidateError(c.env.DB, id, candidate.processing_error ?? '')
+    return c.json({ success: false, error: 'Could not queue the resume for processing — please try again' }, 503)
+  }
+  return c.json(apiResponse({ candidateId: id }), 202)
 })
 
 // ── DELETE /:id — delete candidate + R2 ──────────────────────────────────────

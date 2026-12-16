@@ -30,6 +30,7 @@ import { uploadToR2, getFromR2, deleteFromR2 } from '../services/storage/r2'
 import { callWithFallback, buildLlmConfig } from '../services/ai/fallback'
 import { neuronBudgetFor } from '../db/queries/ai-usage'
 import type { WorkersAIRequest } from '../services/ai/workers-ai'
+import { buildDocumentKindMessages, validateDocumentKind, JD_REFUSALS, type DocumentKind } from '../services/ai/prompts/document-kind'
 import {
   JD_PARSE_TTL_SECONDS,
   jdParseKvKey,
@@ -168,6 +169,7 @@ router.post('/parse-jd', recruiterOnly, async (c) => {
 
   const buffer = await file.arrayBuffer()
 
+  if (buffer.byteLength === 0) throw new AppError('The file is empty', 400)
   if (buffer.byteLength > maxUploadBytes) {
     throw new AppError(`File exceeds maximum size of ${maxUploadBytes} bytes`, 400)
   }
@@ -176,10 +178,11 @@ router.post('/parse-jd', recruiterOnly, async (c) => {
   if (!fileType) throw new AppError('Only PDF and DOCX files are supported', 400)
 
   let jdText: string
-  if (fileType === 'pdf') {
-    jdText = await extractPdfText(buffer)
-  } else {
-    jdText = await extractDocxText(buffer)
+  try {
+    jdText = fileType === 'pdf' ? await extractPdfText(buffer) : await extractDocxText(buffer)
+  } catch {
+    // A ZIP named .docx passes the magic-byte check; the extractor then throws (F-15).
+    throw new AppError('The file could not be read — it may be corrupt or password-protected', 422)
   }
 
   if (!jdText.trim()) throw new AppError('Could not extract text from file', 422)
@@ -197,6 +200,19 @@ router.post('/parse-jd', recruiterOnly, async (c) => {
   c.executionCtx.waitUntil(
     (async () => {
       try {
+        const budget = neuronBudgetFor(env, user.company_id)
+        const llmConfig = buildLlmConfig(env)
+
+        // Is it a job description at all? A resume parsed as one becomes a job
+        // whose required skills are the applicant's own (SYN-106).
+        const { type } = await callWithFallback(
+          env.AI, budget, buildDocumentKindMessages(jdText), validateDocumentKind, 'LLM_CLASSIFY', llmConfig,
+        ) as { type: DocumentKind }
+        if (type !== 'job_description') {
+          await env.KV_CACHE.put(kvKey, JSON.stringify({ ...base, status: 'error', error: JD_REFUSALS[type] } satisfies JdParseRecord), { expirationTtl: JD_PARSE_TTL_SECONDS })
+          return
+        }
+
         // Store original file in R2
         try {
           await uploadToR2(env, base.pendingKey, buffer, getContentType(fileType))
@@ -204,13 +220,10 @@ router.post('/parse-jd', recruiterOnly, async (c) => {
           // Non-fatal
         }
 
-        const messages = buildJdParseMessages(jdText)
-        const llmConfig = buildLlmConfig(env)
-
         const raw = await callWithFallback(
           env.AI,
-          neuronBudgetFor(env, user.company_id),
-          messages,
+          budget,
+          buildJdParseMessages(jdText),
           validateParsedJd,
           'LLM_PARSE',
           llmConfig

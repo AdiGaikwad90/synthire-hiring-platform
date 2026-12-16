@@ -12,6 +12,7 @@ import {
 } from '../../setup/factories'
 import { createJob, updateJob } from '../../../src/db/queries/jobs'
 import { setCandidateResumeUrl } from '../../../src/db/queries/candidates'
+import { RESUME_REFUSALS } from '../../../src/services/ai/prompts/document-kind'
 import { createInterview, createInterviewType } from '../../../src/db/queries/interviews'
 import type { JWTPayload } from '../../../src/types/auth'
 
@@ -67,6 +68,7 @@ const ACCESS: Record<string, Access> = {
   'GET /api/candidates/:id/resume': 'assigned',
   'POST /api/candidates/:id/questions': 'assigned',
   'DELETE /api/candidates/:id': 'recruiter',
+  'POST /api/candidates/:id/add-anyway': 'recruiter',
 
   'GET /api/interviews': 'own',
   'POST /api/interviews': 'recruiter',
@@ -120,6 +122,7 @@ interface World {
   candidate: string         // has a resume file, a cached question set, an interview
   otherJob: string          // same company, nobody's interview
   otherCandidate: string    // same company, no resume, no interview
+  refused: string           // an upload the document check refused (SYN-106)
   foreignJob: string        // another company
   foreignCandidate: string
   interview: string
@@ -152,6 +155,10 @@ beforeEach(async () => {
   const otherJob = (await createJob(env.DB, makeJobData(co, recruiter, { title: 'Other job' }))).id
   const candidate = await insertCandidate(env.DB, co, job, 'Assigned Candidate')
   const otherCandidate = await insertCandidate(env.DB, co, otherJob, 'Other Candidate')
+  // An upload the document check refused (SYN-106), so "Add anyway" has something to act on.
+  const refused = await insertCandidate(env.DB, co, otherJob, 'Processing...')
+  await env.DB.prepare(`UPDATE candidates SET processing_status = 'error', processing_error = ?, resume_url = ? WHERE id = ?`)
+    .bind(RESUME_REFUSALS.other, `resumes/${co}/${otherJob}/${refused}.pdf`, refused).run()
 
   const resumeKey = `resumes/${co}/${job}/${candidate}.pdf`
   await env.RESUME_BUCKET.put(resumeKey, BLANK_PDF)
@@ -174,7 +181,7 @@ beforeEach(async () => {
   const foreignJob = (await createJob(env.DB, makeJobData(foreign.companyId, foreign.recruiterId))).id
   const foreignCandidate = await insertCandidate(env.DB, foreign.companyId, foreignJob)
 
-  w = { co, recruiter, admin, interviewer, bystander, job, candidate, otherJob, otherCandidate,
+  w = { co, recruiter, admin, interviewer, bystander, job, candidate, otherJob, otherCandidate, refused,
     foreignJob, foreignCandidate, interview, roundType, invitation }
 })
 
@@ -203,6 +210,7 @@ function recruiterOnlyRequest(route: string): [string, unknown?] {
     'GET /api/candidates': () => ['/api/candidates'],
     'PATCH /api/candidates/:id': () => [`/api/candidates/${w.candidate}`, { status: 'rejected' }],
     'DELETE /api/candidates/:id': () => [`/api/candidates/${w.otherCandidate}`],
+    'POST /api/candidates/:id/add-anyway': () => [`/api/candidates/${w.refused}/add-anyway`],
     'POST /api/interviews': () => ['/api/interviews', {
       candidate_id: w.otherCandidate, job_id: w.otherJob, interviewer_id: w.interviewer,
       scheduled_at: '2030-02-01T10:00:00.000Z',

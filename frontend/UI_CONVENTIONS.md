@@ -262,7 +262,8 @@ name and with no score, and screens that printed it showed a candidate called
 "Processing..." who scored 0% (SYN-008). It returns `state` (`processing` /
 `failed` / `ready`), the `name` to show and a `score` that is `null` until there
 is one. Failed uploads are not in candidate lists at all — they arrive as
-`failed_uploads` on the same response and are rendered by `FailedUploads`.
+`failed_uploads` on the same response and are rendered by `FailedUploads`,
+which offers "Add anyway" on a file the document check refused (`can_add_anyway`, SYN-106).
 
 **Show API validation messages with `apiErrorMessage(err, fallback)`** from
 `@/lib/api` — it surfaces the first field-level 422 message (e.g. "scheduled_at

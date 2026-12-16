@@ -149,6 +149,35 @@ artifact page, which is no longer updated.
 | SYN-103 | P3 | Done | Dashboard | The dashboard says "Welcome back" to a user who has just signed up |
 | SYN-104 | P3 | Done | Accessibility | The account menu in the top bar cannot be opened with the keyboard |
 | SYN-105 | P2 | Done | Security | IPv6 callers can change address on every try and get past the rate limits |
+| SYN-106 | P1 | Done | Upload | A question bank, a job description or several resumes in one file become a scored candidate |
+| SYN-107 | P2 | Open | Security | Resume and JD files stay readable from the browser cache for an hour, after sign-out too |
+| SYN-108 | P1 | Open | Upload | A model call that never returns leaves a resume "Processing" |
+| SYN-109 | P1 | Open | Scheduling | One click on an untouched Schedule form books an interview and emails the candidate |
+| SYN-110 | P1 | Open | Interviews | An interview cannot be cancelled or moved, and its reminders still go out after feedback |
+| SYN-111 | P2 | Open | UX | A double click creates two jobs, saves an edit twice, or rejects twice |
+| SYN-112 | P2 | Open | Candidates | Four candidate filters do nothing |
+| SYN-113 | P2 | Open | UX | Signed-in screens do not fit a phone; an interviewer cannot send feedback from one |
+| SYN-114 | P2 | Open | AI | The AI allowance counts a fixed 100 Neurons a parse; Workers AI reported 100–382 |
+| SYN-115 | P3 | Open | Upload | The upload dialog stops following files after 2 minutes and starts uploading the moment files are picked |
+| SYN-116 | P3 | Open | Upload | Failed uploads do not show the file's name |
+| SYN-117 | P3 | Open | Upload | The same resume uploaded twice becomes two candidates with no warning |
+| SYN-118 | P3 | Open | Interviews | The interview page after feedback shows empty ratings and live controls |
+| SYN-119 | P3 | Open | Interviews | Feedback notes longer than the form's 500 characters are accepted |
+| SYN-120 | P3 | Open | Navigation | The top-bar search does nothing for an interviewer and on /account |
+| SYN-121 | P3 | Open | Candidates | A candidate's Activity tab shows only "added" and "scored" |
+| SYN-122 | P3 | Open | Jobs | Deleting a job counts failed uploads as candidates |
+| SYN-123 | P3 | Open | Jobs | A job's scoring priorities cannot be edited after it is created |
+| SYN-124 | P3 | Open | Candidates | Candidate empty states do not fit a filter, and Back loses the filters |
+| SYN-125 | P3 | Open | Jobs | The jobs page search finds titles only |
+| SYN-126 | P3 | Open | Jobs | Create job accepts a title that is too long until the last step |
+| SYN-127 | P3 | Open | AI | An interview question's reason can contradict the skill verdicts |
+| SYN-128 | P3 | Open | Candidates | A failed upload's page uses candidate wording |
+| SYN-129 | P3 | Open | Auth | No password change on /account, and sign-up does not verify the address |
+| SYN-130 | P3 | Open | Settings | Withdrawing an invitation has no confirm step |
+| SYN-131 | P3 | Open | AI | Parsing and scoring do not tell the model today's date |
+| SYN-132 | P3 | Open | Accessibility | Signed-in screens have no headings or main landmark, and many controls have no name |
+| SYN-133 | P3 | Open | UX | Light theme text is below 4.5:1 contrast |
+| SYN-134 | P3 | Open | UX | Small wording and layout faults from the 2026-12-14 sweep |
 
 ---
 
@@ -302,6 +331,42 @@ artifact page, which is no longer updated.
 - **Tested:** the guard test failed on the old config (removed model name) and passes now. Live, local app with real Workers AI calls: a resume upload was parsed by the 70B on the first try and scored by gpt-oss-120b (64%); question generation and a JD parse each ran on the 70B on the first try; the log has no 5028. Before the change, a trial with gpt-oss-120b as the parsing model parsed a resume, a JD and generated questions correctly, so the new fallback can do the work.
 - **Limits:** the catalogue is not checked at run time — the test knows only the names in its list, so the next removal shows first as a failed primary in the log (the chain then runs on the fallback, as it did here). No alert or `/health` note was built. The neuron budget counts a fixed estimate per operation, not per model; not changed. If the 70B fails and gpt-oss-120b (a reasoning model) spends the 1500-token question budget on reasoning, question generation can end in a 503; seen in no trial, covered by no test. Production takes the new names with the next deploy; not checked there.
 - **PR:** [#23](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/23) — merged 2026-11-30 as `03eb51e`, deployed.
+
+### SYN-106 · A question bank, a job description or several resumes in one file become a scored candidate
+**P1** · Upload · Bug · Status: **Done** · Found 2026-12-14
+
+- **Problem:** Any PDF or DOCX with 50 or more characters of text was parsed and scored as one candidate: nothing asked whether the file was a resume, and the parse prompt takes the first line as the person's name. A recruiter's interview question bank became a candidate tile. In the 2026-12-14 sweep all 8 non-resumes became candidates at 16–75%, 256 Neurons each: a question bank, a job description, a cover letter, an invoice (its supplier address stored as the candidate's email), a certificate, an article, a slide deck, and three resumes in one PDF, which scored 75% on another person's experience. The JD upload "parsed" a resume (its skills became the job's required skills) and a question bank. Also, an empty file was refused as "Only PDF and DOCX files are supported", and a ZIP named `.docx` as a JD gave a 500.
+- **Where:** `backend/src/queue/process-resume.ts`, `backend/src/routes/jobs.ts` (`POST /parse-jd`), `backend/src/routes/candidates.ts` (upload).
+- **Done when:** A file that is not one person's resume is refused before the parse with a fixed sentence, at no parse or scoring cost; the JD upload refuses a file that is not a job description; a recruiter can send a refused resume on; an empty file and an unreadable JD get their own message.
+- **Source:** User report (2026-12-14): a question bank PDF uploaded with resumes became a candidate tile. Confirmed by the Fable 5.2 end-to-end sweep of 2026-12-14 (F-01, F-02, F-03, F-12, F-15).
+- **Fix (2026-12-16):** a document check runs before any parse (`backend/src/services/ai/prompts/document-kind.ts`). One call on the parse's models (`LLM_CLASSIFY`, 20 Neurons in the ledger, at most 1,000 tokens) asks whether the file is `resume`, `multiple_resumes`, `job_description` or `other`. It reads the first 12,000 and the last 4,000 characters, fenced as data (SYN-044), and leans to `resume` when unsure. In the resume queue anything but `resume` fails the upload with a fixed sentence ("This file looks like a job description, not a resume, so no candidate was added." and two more), so it is listed as a failed upload and no parse, embedding or scoring runs; a model outage or an unknown answer retries, never refuses. The JD upload ends with "This file looks like a resume, not a job description…" (or "does not look like a job description") and stores no file. A new recruiter route, `POST /api/candidates/:id/add-anyway`, sends a refused file on without the check (one statement, so two presses queue once); the failed-uploads list shows "Add anyway" for such files (`can_add_anyway`). An empty file now gets "The file is empty" on both uploads, and an unreadable JD a 422 "The file could not be read…". `NEURONS_PER_RESUME` includes the check.
+- **Tested:** `backend/tests/unit/services/ai/document-kind.test.ts` (new, 20 tests: the excerpt at and around its limit, the fence and data-only rule, the answer rule after the document, every answer accepted and 9 malformed ones refused, the refusal sentences); `tests/integration/queue/process-resume.test.ts` (each of the three refusals with its sentence and no parse, embedding or scoring; "Add anyway" skips the check; a model outage and an unknown answer retry; the check is charged); `tests/integration/routes/document-check.test.ts` (new, 19 tests: the JD check for all four answers, empty files on both uploads, the unreadable JD's 422, "Add anyway" — 202 with the flag, every refusal accepted, 409 for other failures, a missing file and a processed candidate, 404 for another company, 401, a double press queues once, a failed send puts the refusal back — and `can_add_anyway` in the list); `role-scoping.test.ts` (the new route is recruiter-only); message and budget unit tests. All failed before the fix. Live benchmark (2026-12-16, real Workers AI, 30 files: 16 resumes — English, Spanish, German, academic, a LinkedIn export, a student's, two-column text, with references, with a cover letter, with an injection — 3 files of several resumes, 2 JDs, 9 other documents): 30/30 on llama-3.3-70b twice and 30/30 on gpt-oss-120b; the check used about a fifth of the Neurons the parse used on the same resumes. Live in Chrome (local, real AI): of a question bank, a three-resume PDF, a JD and a Spanish resume uploaded together, only the resume became a candidate (72%); the three others were listed as failed uploads with their sentences and "Add anyway"; a double click on "Add anyway" sent one request and the file was parsed and scored with no check; the JD dialog refused a resume, an empty file and a ZIP named `.docx` with their messages and parsed a real JD.
+- **Limits:** the check is a model's answer: a real resume can still be refused ("Add anyway" exists for that), and a document can still get through. A file longer than 16,000 characters is read at its start and end only. A queue retry before the parse runs the check again. Candidates created from wrong files before this fix stay until someone deletes them.
+
+### SYN-108 · A model call that never returns leaves a resume "Processing"
+**P1** · Upload · Bug · Status: **Open** · Found 2026-12-14
+
+- **Problem:** One scoring call to Workers AI never returned. The resume stayed in `scoring` for 70 minutes with "Processing resume… This card updates on its own.", and the local queue processed nothing after it. No timeout guards a model call, so the fallback model is never tried. In production the every-minute stale sweep would mark the row failed after 10 minutes, not try again (not checked live).
+- **Where:** `backend/src/services/ai/fallback.ts` (`callWithFallback`), `backend/src/services/ai/workers-ai.ts`.
+- **Done when:** A model call that does not answer within a set time counts as that model failing: the fallback model runs, then the normal queue retries; the limit is set from measured call times.
+- **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-09.
+
+### SYN-109 · One click on an untouched Schedule form books an interview and emails the candidate
+**P1** · Scheduling · Bug · Status: **Open** · Found 2026-12-14
+
+- **Problem:** The Schedule dialog fills in 2 PM today or tomorrow, and its button is enabled before anything is chosen. One click with nothing changed booked an interview for the next day with no interviewer, moved the candidate to Scheduled and queued "Interview Confirmed" to the candidate.
+- **Where:** `frontend/components/(recruiter)/ScheduleModal.tsx` (default slot, lines ~43–57).
+- **Done when:** No day or time is chosen when the dialog opens, and Schedule stays disabled until the recruiter picks both.
+- **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-04.
+
+### SYN-110 · An interview cannot be cancelled or moved, and its reminders still go out after feedback
+**P1** · Interviews · Gap · Status: **Open** · Found 2026-12-14
+
+- **Problem:** No screen offers cancel or reschedule, and the API has neither: `PATCH /api/interviews/:id` changes only `status` (`scheduled` | `completed`) and `meeting_notes`, and nothing in the frontend calls it. The only way to remove an interview is to delete the candidate. Separately, feedback can be sent for an interview dated in the future, and the two 24-hour reminder emails stay `pending` and are sent for an interview that is already complete.
+- **Where:** `backend/src/routes/interviews.ts`, `backend/src/types/api.ts` (`updateInterviewSchema`), `backend/src/db/queries/email.ts`, the interview screens.
+- **Done when:** A recruiter can cancel and reschedule an interview; the candidate and the interviewer are told; pending reminders of a cancelled or completed interview are not sent.
+- **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-05, F-16.
+
 
 ## P2
 
@@ -692,6 +757,46 @@ artifact page, which is no longer updated.
 - **Tested:** `backend/tests/unit/middleware/rate-limit-key.test.ts`, 12 tests across the case matrix (all failed before: the function did not exist): the /64 key, IPv4, four spellings of one /64, `::` at the start, middle and end, two /64s, three spellings of an IPv4-mapped address, `::1` and IPv4-compatible addresses, an IPv4 tail after six groups, `::` and the longest spellings, 8 groups and `::` for one group; 23 malformed values and empty ones refused. `backend/tests/integration/routes/forwarded-client-ip.test.ts`, 4 new tests and 2 changed (5 failed before the fix): through the forwarder, 11 sign-ups from 11 addresses of one /64 — the 11th is 429; a direct caller's own IPv6 address keyed on its /64 for both limits; another /64 is another bucket; an unreadable own address is kept; IPv6 and IPv4-mapped forwarded values keyed as above; four more junk values refused. Live, local, rate limits switched on: through the forwarder and straight to the API, 11 addresses in one /64 got 429 on the 11th try, while another /64 and an IPv4 user still got through. Sign-in through the forwarder in Chrome kept its session across a reload.
 - **Limits:** devices on one network (a home, an office, a café Wi-Fi) share one /64 and so one bucket, as they already share one IPv4 address behind NAT. A caller with a larger block (a /56 or /48, common for home connections) can still use several /64s, at 10 sign-ups a minute each. The limits stay per colo.
 - **PR:** [#102](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/102)
+
+### SYN-107 · Resume and JD files stay readable from the browser cache for an hour, after sign-out too
+**P2** · Security · Hardening · Status: **Open** · Found 2026-12-14
+
+- **Problem:** The two file routes send `Cache-Control: private, max-age=3600` and vary only on `Origin`, so the browser keeps a file by its URL. After a recruiter opens a resume, the same browser profile gets the whole file back with no sign-in for an hour: after sign-out, for an interviewer who has no access to it, and after the candidate is deleted. The server's own checks are right (401, 403, 404 when the cache is bypassed).
+- **Where:** `backend/src/routes/candidates.ts` (`GET /:id/resume`), `backend/src/routes/jobs.ts` (`GET /:id/jd`).
+- **Done when:** Neither route lets a browser keep the file (`no-store`); a test pins the header on both.
+- **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-10.
+
+### SYN-111 · A double click creates two jobs, saves an edit twice, or rejects twice
+**P2** · UX · Bug · Status: **Open** · Found 2026-12-14
+
+- **Problem:** "Create job" sent two `POST /api/jobs` on a double click and made two identical jobs; the existing data already holds three jobs of one title. "Save changes" sent two `PATCH`es, and "Reject" sends a second `PATCH` on a second click. The buttons disable only after React re-renders, so two quick clicks both get through.
+- **Where:** `frontend/components/(recruiter)/JobForm.tsx`, `JobEditForm.tsx`, `CandidateDetail.tsx`.
+- **Done when:** Each of the three sends one request however fast it is clicked.
+- **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-06, F-27, F-20.
+
+### SYN-112 · Four candidate filters do nothing
+**P2** · Candidates · No-op · Status: **Open** · Found 2026-12-14
+
+- **Problem:** Min years, Industry, "Must have led a team" and Education change nothing in the list: the filter reads only the score sliders. "Min years ≥ 4" left 16 of 16 candidates.
+- **Where:** `frontend/components/(recruiter)/Candidates.tsx` (filter predicate ~282–309; controls ~509–524).
+- **Done when:** Each filter that is shown narrows the list from data the candidate has; a filter with no data behind it is removed.
+- **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-07.
+
+### SYN-113 · Signed-in screens do not fit a phone; an interviewer cannot send feedback from one
+**P2** · UX · Gap · Status: **Open** · Found 2026-12-14
+
+- **Problem:** At 390 px `html` and `body` hide horizontal overflow while the content is 598–819 px wide, so the right side cannot be reached. The sidebar keeps 248 of 390 px. An interviewer who opens the emailed link on a phone cannot reach "Complete feedback", "Join meeting" or "Sign out".
+- **Where:** `frontend/app/globals.css` (~2277), the app shell and sidebar.
+- **Done when:** Under about 768 px the sidebar is a drawer; the interviewer screens (home, interview page, feedback) fit a phone; recruiter screens can be used.
+- **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-08.
+
+### SYN-114 · The AI allowance counts a fixed 100 Neurons a parse; Workers AI reported 100–382
+**P2** · AI · Bug · Status: **Open** · Found 2026-12-14
+
+- **Problem:** `NEURON_COSTS` is a fixed estimate per call. For five resumes parsed on the 70B model, Workers AI itself reported 100–382 Neurons a parse (`usage.neurons` in its answer), against the 100 the ledger counts, so the daily limits can let real use run well past them. Scoring was not measured.
+- **Where:** `backend/src/services/budget/neurons.ts`, `backend/src/services/ai/workers-ai.ts`.
+- **Done when:** The ledger counts what Workers AI reports for each call (or an estimate measured against it), and the limits are checked against that.
+- **Source:** The SYN-106 live benchmark of 2026-12-16.
 
 
 ## P3
@@ -1377,6 +1482,166 @@ artifact page, which is no longer updated.
 - **Tested:** `frontend/tests/account-menu.test.ts`, 3 new tests (all failed before). Live, local app in Chrome as a recruiter: one Tab from the search box reached the trigger; Enter opened the menu (`aria-expanded` true, Account, Settings, Sign out); Tab moved to Account; Escape closed it with focus back on the trigger; Space opened it; a click opened it and a click outside closed it; the hover background is the one of `.tsTopBar-user:hover`.
 - **Limits:** arrow keys do not move between the items (Tab does). Tab out of the last item, or Shift+Tab back past the trigger, leaves the menu open. With the menu open, ⌘K opens the search and leaves the menu open. The button contains `<div>` elements (the shared `Avatar`, the name, the role): browsers show it correctly, but it is not valid HTML.
 - **PR:** [#100](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/100)
+
+### SYN-115 · The upload dialog stops following files after 2 minutes and starts uploading the moment files are picked
+**P3** · Upload · UX · Status: **Open** · Found 2026-12-14
+
+- **Problem:** After 2 minutes the dialog stops following the files, and the rest stay "Taking longer than usual"; locally a batch over about four files ends this way, and the tiles then count only the files that finished. Picking files starts the upload at once: there is no list to check, no way to take a file out, and size and type are checked only after the whole file is sent. A file under 1 KB shows "0 KB".
+- **Where:** `frontend/components/(recruiter)/ResumeBatchModal.tsx`, `frontend/lib/upload-status.ts`.
+- **Done when:** The dialog follows every file until it settles or says plainly that the rest continue in the background; files can be checked and removed before the upload; size and type are checked in the browser first.
+- **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-11, F-12.
+
+### SYN-116 · Failed uploads do not show the file's name
+**P3** · Upload · Gap · Status: **Open** · Found 2026-12-14
+
+- **Problem:** Failed-upload rows read "Upload failed · uploaded <time>" with no file name, so three of them cannot be told apart. The original name is kept nowhere: a stored file is renamed from the parsed name.
+- **Where:** `backend/src/routes/candidates.ts` (upload; the resume route builds the name from `candidate.name`), `frontend/components/(recruiter)/FailedUploads.tsx`.
+- **Done when:** The original file name is stored and shown on each failed upload.
+- **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-13.
+
+### SYN-117 · The same resume uploaded twice becomes two candidates with no warning
+**P3** · Upload · Gap · Status: **Open** · Found 2026-12-14
+
+- **Problem:** Uploading one PDF twice to one job made two candidates (87% and 88%), both in the dashboard's top candidates.
+- **Where:** `POST /api/candidates/upload`.
+- **Done when:** A second upload of the same file to the same job is refused or flagged.
+- **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-14.
+
+### SYN-118 · The interview page after feedback shows empty ratings and live controls
+**P3** · Interviews · Bug · Status: **Open** · Found 2026-12-14
+
+- **Problem:** After feedback is sent, a reload shows "–/5" for all four ratings although 4/3/5/4 were sent; the 20 stars stay clickable and do nothing; "Start timer" is still offered. Before feedback the timer cannot be paused or reset and a rating cannot be cleared.
+- **Where:** `frontend/components/(interviewer)/InterviewConduct.tsx`.
+- **Done when:** After feedback the page shows what was sent, read-only.
+- **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-17.
+
+### SYN-119 · Feedback notes longer than the form's 500 characters are accepted
+**P3** · Interviews · Bug · Status: **Open** · Found 2026-12-14
+
+- **Problem:** The form showed "700/500" with no error and sent all 700 characters; the API stored them. `submitFeedbackSchema` has no maximum on `notes`, `strengths` or `weaknesses`, and notes carried over from the interview page have no limit.
+- **Where:** `backend/src/types/api.ts` (`submitFeedbackSchema`), `InterviewConduct.tsx`.
+- **Done when:** One stated limit, enforced by the API and shown by the form.
+- **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-18.
+
+### SYN-120 · The top-bar search does nothing for an interviewer and on /account
+**P3** · Navigation · No-op · Status: **Open** · Found 2026-12-14
+
+- **Problem:** The search box takes focus, drops what is typed and opens nothing for an interviewer, and for a recruiter on `/account` and `/interviews/<id>`, which use the interviewer layout; ⌘K does nothing there either.
+- **Where:** `frontend/app/(recruiter)/layout.tsx` wires `CommandPalette`; the interviewer layout renders the same `Navigation` with no `onSearchClick`.
+- **Done when:** The box works where it is shown, or is not shown.
+- **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-19.
+
+### SYN-121 · A candidate's Activity tab shows only "added" and "scored"
+**P3** · Candidates · Gap · Status: **Open** · Found 2026-12-14
+
+- **Problem:** Stage changes, interviews and feedback are in `audit_log` but the tab builds its two lines from the candidate row only.
+- **Where:** `frontend/components/(recruiter)/CandidateDetail.tsx` (~660–676).
+- **Done when:** The tab shows the candidate's history from the audit log.
+- **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-21.
+
+### SYN-122 · Deleting a job counts failed uploads as candidates
+**P3** · Jobs · Bug · Status: **Open** · Found 2026-12-14
+
+- **Problem:** The refusal said "This job has 20 candidates" while its tab said 17; the 3 extra were failed uploads.
+- **Where:** `deleteJob()` / `DELETE /api/jobs/:id` message.
+- **Done when:** The message names candidates and failed uploads apart.
+- **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-22.
+
+### SYN-123 · A job's scoring priorities cannot be edited after it is created
+**P3** · Jobs · Gap · Status: **Open** · Found 2026-12-14
+
+- **Problem:** Step 4 of Create job says "You can edit any field afterwards", but the job's Settings tab shows the priorities read-only and the edit form has no scoring section.
+- **Where:** `frontend/components/(recruiter)/JobEditForm.tsx`, the job Settings tab.
+- **Done when:** The priorities can be edited, or the promise is removed.
+- **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-23.
+
+### SYN-124 · Candidate empty states do not fit a filter, and Back loses the filters
+**P3** · Candidates · UX · Status: **Open** · Found 2026-12-14
+
+- **Problem:** With a stage filter, jobs that have candidates show "No candidates yet — Upload resumes…" under a header that counts 17; a search shows an empty block for every job that does not match; filters are not in the URL.
+- **Where:** `frontend/components/(recruiter)/Candidates.tsx`.
+- **Done when:** Empty text matches the filter, and filters survive Back.
+- **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-24.
+
+### SYN-125 · The jobs page search finds titles only
+**P3** · Jobs · Bug · Status: **Open** · Found 2026-12-14
+
+- **Problem:** Searching "remote", "Data Platform" or "BENGALURU" found nothing although the table shows them as location and department; no match shows "No jobs found. Create your first job →".
+- **Where:** `frontend/components/(recruiter)/Jobs.tsx`.
+- **Done when:** The search matches what the table shows, and the empty text fits a search.
+- **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-25.
+
+### SYN-126 · Create job accepts a title that is too long until the last step
+**P3** · Jobs · Bug · Status: **Open** · Found 2026-12-14
+
+- **Problem:** A 308-character title passes steps 1–3; step 4 answers "Validation failed" with no field named, and the line stays after the title is fixed. "Go" and "go" are both accepted, a skill can be required and nice-to-have at once, and "Add at least one required skill" stays after one is added.
+- **Where:** `frontend/components/(recruiter)/JobForm.tsx`.
+- **Done when:** Each limit is checked on the step that has the field, with the API's message.
+- **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-26.
+
+### SYN-127 · An interview question's reason can contradict the skill verdicts
+**P3** · AI · Bug · Status: **Open** · Found 2026-12-14
+
+- **Problem:** A question's reason said "AWS … not evidenced" while the skills table said Evidenced; after Regenerate one reason read "The skill of AWS this probes".
+- **Where:** `backend/src/services/ai/prompts/generate-questions.ts`.
+- **Done when:** Reasons follow the stored verdicts.
+- **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-28.
+
+### SYN-128 · A failed upload's page uses candidate wording
+**P3** · Candidates · Misleading · Status: **Open** · Found 2026-12-14
+
+- **Problem:** Opening a failed `.xlsx` with "View file" shows the name "Upload failed", "Preview isn't available for Word files. Showing the parsed resume instead." (it is not Word and nothing was parsed), "Scoring failed…" and empty cards; its delete dialog says "Delete Upload failed?".
+- **Where:** `frontend/components/(recruiter)/CandidateDetail.tsx`.
+- **Done when:** A failed upload's page says what failed and offers only what applies.
+- **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-29.
+
+### SYN-129 · No password change on /account, and sign-up does not verify the address
+**P3** · Auth · Gap · Status: **Open** · Found 2026-12-14
+
+- **Problem:** `/account` has no way to change a password (only the signed-out reset link). Sign-up sends no email and the account is live at once, so an address can be registered by someone who does not own it; it also says "Email already registered", which forgot-password takes care not to reveal. The name is stored with the spaces typed around it.
+- **Where:** `/account`, `POST /api/auth/signup`.
+- **Done when:** A signed-in user can change the password; a new address is confirmed before use.
+- **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-30.
+
+### SYN-130 · Withdrawing an invitation has no confirm step
+**P3** · Settings · UX · Status: **Open** · Found 2026-12-14
+
+- **Problem:** "Withdraw" on a team invitation acts at once; every other delete asks first.
+- **Where:** `frontend/components/(recruiter)/TeamSettings.tsx`.
+- **Done when:** Withdraw asks first, like the other deletes.
+- **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-31.
+
+### SYN-131 · Parsing and scoring do not tell the model today's date
+**P3** · AI · Bug · Status: **Open** · Found 2026-12-14
+
+- **Problem:** No date reaches the parse or scoring prompts, so "Present" may be counted to a date the model assumes. One sample fits ("Aug 2020 – Present" scored as 4 years); one does not. Not proven.
+- **Where:** `backend/src/services/ai/prompts/score-candidate.ts`, `parse-resume.ts`.
+- **Done when:** A test shows whether years are counted to today; if not, the date is passed.
+- **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-32.
+
+### SYN-132 · Signed-in screens have no headings or main landmark, and many controls have no name
+**P3** · Accessibility · Gap · Status: **Open** · Found 2026-12-14
+
+- **Problem:** No `h1`–`h4` and no `main` on signed-in screens (only the job page); tabs are plain buttons; unnamed: the login show-password button, the view toggles, chip-remove buttons, range sliders, search boxes; stars give no dimension name; the palette has no `dialog` role; the login error is not an alert; focus falls to `body` when a dialog closes.
+- **Where:** App shell and the screens named.
+- **Done when:** Each screen has a heading and `main`; every control has a name and state.
+- **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-33.
+
+### SYN-133 · Light theme text is below 4.5:1 contrast
+**P3** · UX · Cosmetic · Status: **Open** · Found 2026-12-14
+
+- **Problem:** Score numbers, success, warning and primary badges, required-skill chips, "Strengths" and "Concerns" labels and the sidebar labels measure about 2.0–3.0:1 on the light theme; the dark theme's unrated stars are faint.
+- **Where:** Theme tokens in `frontend/app/globals.css`.
+- **Done when:** Text meets 4.5:1 on both themes.
+- **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-34.
+
+### SYN-134 · Small wording and layout faults from the 2026-12-14 sweep
+**P3** · UX · Cosmetic · Status: **Open** · Found 2026-12-14
+
+- **Problem:** Every page title is the same; the header's overall score is always green; long names wrap the header to four lines; "not found" pages are bare text and unknown URLs get the default 404; raw validator text ("Invalid url", "Number must be greater than or equal to 15"); times only 9 AM–6 PM; "No preference" and "None required" both offered; feedback labels differ between form and result; names keep the resume's capitals ("Hi PRIYA,"); the interviewer sees the salary range (check if intended); `model_used` is "workers-ai" and `parsing_quality` is null for every candidate.
+- **Where:** Various.
+- **Done when:** Each line is fixed or decided.
+- **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-35.
 
 
 ---

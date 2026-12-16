@@ -28,7 +28,7 @@ beforeEach(async () => {
 const api = (path: string, init: RequestInit = {}, t: string = token) =>
   SELF.fetch(`https://test.local${path}`, { ...init, headers: { ...authHeader(t), 'Content-Type': 'application/json' } })
 
-type FailedUpload = { id: string; job_id: string; name: string | null; reason: string; has_file: boolean; created_at: string }
+type FailedUpload = { id: string; job_id: string; name: string | null; reason: string; has_file: boolean; can_add_anyway: boolean; created_at: string }
 type ListData = {
   items: { id: string }[]
   pagination: { total: number }
@@ -57,7 +57,7 @@ describe('GET /api/candidates — failed uploads are listed apart from candidate
     expect(data.pagination.total).toBe(1)
     expect(data.failed_uploads.total).toBe(1)
     expect(data.failed_uploads.items).toEqual([
-      { id: bad, job_id: jobId, name: null, reason: 'No readable text found in the resume', has_file: true, created_at: expect.any(String) },
+      { id: bad, job_id: jobId, name: null, reason: 'No readable text found in the resume', has_file: true, can_add_anyway: false, created_at: expect.any(String) },
     ])
   })
 

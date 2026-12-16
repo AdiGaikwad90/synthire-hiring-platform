@@ -2,7 +2,7 @@ import { AppError } from '../../types/api'
 import type { Env } from '../../types/bindings'
 import { isGuardrailEnabled } from '../../utils/env'
 
-export type NeuronOperation = 'LLM_PARSE' | 'LLM_SCORE' | 'LLM_QUESTIONS' | 'EMBEDDING'
+export type NeuronOperation = 'LLM_CLASSIFY' | 'LLM_PARSE' | 'LLM_SCORE' | 'LLM_QUESTIONS' | 'EMBEDDING'
 
 /**
  * A daily Neuron limit is reached. A distinct type (still an AppError 503, so
@@ -58,15 +58,18 @@ export function buildNeuronLimitConfig(env: Env): NeuronLimitConfig {
 }
 
 export const NEURON_COSTS: Record<NeuronOperation, number> = {
+  // SYN-106, what is this file: measured at about 1/5 of a parse on the same
+  // resumes (Neurons reported by Workers AI, 70B, 2026-12-16).
+  LLM_CLASSIFY: 20,
   LLM_PARSE: 100,
   LLM_SCORE: 150,
   LLM_QUESTIONS: 80,
   EMBEDDING: 3,
 }
 
-/** What processing one resume spends: a parse, the resume's and the job's embedding, a scoring. */
+/** What processing one resume spends: the document check, a parse, the resume's and the job's embedding, a scoring. */
 export const NEURONS_PER_RESUME =
-  NEURON_COSTS.LLM_PARSE + 2 * NEURON_COSTS.EMBEDDING + NEURON_COSTS.LLM_SCORE
+  NEURON_COSTS.LLM_CLASSIFY + NEURON_COSTS.LLM_PARSE + 2 * NEURON_COSTS.EMBEDDING + NEURON_COSTS.LLM_SCORE
 
 const utcDay = (): string => new Date().toISOString().slice(0, 10)
 

@@ -11,6 +11,8 @@ const processResume = z.object({
   jobId: z.string().min(1),
   r2Key: z.string().min(1),
   fileType: z.enum(['pdf', 'docx']),
+  /** Set by "Add anyway": the recruiter overrode the document check (SYN-106). */
+  skipDocumentCheck: z.boolean().optional(),
 })
 
 const purgeCandidate = z.object({

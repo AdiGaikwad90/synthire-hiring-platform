@@ -20,6 +20,9 @@ export interface LlmConfig {
  * obvious truncation.
  */
 export const MAX_TOKENS_BY_OPERATION: Record<NeuronOperation, number> = {
+  // The answer is one word, but gpt-oss-120b (the fallback) reasons first and
+  // that counts against this budget too (SYN-106).
+  LLM_CLASSIFY: 1000,
   LLM_PARSE: 4000,
   LLM_SCORE: 4000, // dimension scores + up to 25 per-skill verdicts with evidence
   LLM_QUESTIONS: 1500,
