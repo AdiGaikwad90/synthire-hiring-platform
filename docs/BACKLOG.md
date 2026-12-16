@@ -178,6 +178,7 @@ artifact page, which is no longer updated.
 | SYN-132 | P3 | Open | Accessibility | Signed-in screens have no headings or main landmark, and many controls have no name |
 | SYN-133 | P3 | Open | UX | Light theme text is below 4.5:1 contrast |
 | SYN-134 | P3 | Open | UX | Small wording and layout faults from the 2026-12-14 sweep |
+| SYN-135 | P1 | Open | Availability | Every resume or JD view spends one of the 900 daily KV writes; when they run out, every API request answers 503 |
 
 ---
 
@@ -368,6 +369,13 @@ artifact page, which is no longer updated.
 - **Done when:** A recruiter can cancel and reschedule an interview; the candidate and the interviewer are told; pending reminders of a cancelled or completed interview are not sent.
 - **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-05, F-16.
 
+### SYN-135 · Every resume or JD view spends one of the 900 daily KV writes; when they run out, every API request answers 503
+**P1** · Availability · Bug · Status: **Open** · Found 2026-12-16
+
+- **Problem:** `getFromR2()` calls `recordRead()`, a KV `put` on every file read, to count R2 Class B operations. The quota guard turns every `/api` request into a 503, for every company until 00:00 UTC, at 900 KV writes a day (`KV_MAX_WRITES_DAILY`), and it is on in production (`QUOTA_LIMITS_ENABLED = "true"`). So about 900 file views a day — the candidate page's viewer, the interview room, each "Download resume", a JD card — less every other KV write, take the whole app down. The guard that counter feeds (`R2_MAX_CLASS_B_OPS_MONTHLY`, 9,000,000) can never trip first: 900 writes a day allow at most about 27,000 reads a month. Since SYN-107 (`no-store`) a re-open within the hour counts too.
+- **Where:** `backend/src/services/storage/r2.ts` (`getFromR2()`), `backend/src/services/storage/r2-limits.ts` (`recordRead()`).
+- **Done when:** A file read spends no KV write. The Class B count is either kept where writes are not scarce (D1 `quota_usage`, as SYN-046 did for Neurons) or dropped; a test pins that a read writes nothing to KV.
+- **Source:** The claims audit of SYN-107 (PR #104).
 
 ## P2
 
@@ -766,9 +774,10 @@ artifact page, which is no longer updated.
 - **Where:** `backend/src/routes/candidates.ts` (`GET /:id/resume`), `backend/src/routes/jobs.ts` (`GET /:id/jd`).
 - **Done when:** Neither route lets a browser keep the file (`no-store`); a test pins the header on both.
 - **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-10.
-- **Fix (2026-12-16):** `GET /api/candidates/:id/resume` (`backend/src/routes/candidates.ts`) and `GET /api/jobs/:id/jd` (`backend/src/routes/jobs.ts`) now send `Cache-Control: private, no-store` instead of `private, max-age=3600`. The browser does not keep the file, so every request reaches the server and its sign-in, role and tenant checks. The in-app viewers are unchanged: they read the file through `apiFetchBlob()` into a `blob:` URL; opening a file again downloads it again.
+- **Fix (2026-12-16):** `GET /api/candidates/:id/resume` (`backend/src/routes/candidates.ts`) and `GET /api/jobs/:id/jd` (`backend/src/routes/jobs.ts`) now send `Cache-Control: private, no-store` instead of `private, max-age=3600`. The browser does not keep the file, so every request reaches the server and its sign-in, role and tenant checks. The in-app viewers are unchanged: they read the file through `apiFetchBlob()` into a `blob:` URL. Each time the candidate page or the interview room opens a file, and on each "Download resume", the file is downloaded again. The job page's JD card keeps the copy it loaded while the card stays open.
 - **Tested:** `backend/tests/integration/routes/role-scoping.test.ts`, one new test: both routes answer 200 with `Cache-Control: private, no-store` (it failed before the fix, on `private, max-age=3600`). Live, local, in Chrome: a recruiter fetched a resume and a JD with the token (200, `private, no-store`), then fetched the same URLs with no token — 401 for both, also with `cache: 'force-cache'`. The candidate page still shows the resume in its viewer.
-- **Limits:** A copy already in a browser's cache from before this deploy stays there until its hour runs out. A file the user downloads with "Download resume" is the user's own copy, as before.
+- **Limits:** A copy already in a browser's cache from before this deploy stays there until its hour runs out. A file the user downloads with "Download resume" is the user's own copy, as before. Every file request now reaches the server, and each one spends one KV write (the R2 read counter, `recordRead()`): a re-open within the hour, which the browser used to answer from its cache, now counts against the 900-a-day KV write guard. SYN-135 logs the counter itself.
+- **PR:** [#104](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/104)
 
 ### SYN-111 · A double click creates two jobs, saves an edit twice, or rejects twice
 **P2** · UX · Bug · Status: **Open** · Found 2026-12-14
