@@ -84,8 +84,8 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
   const disabledDays = new Set<number>(
     viewingPastMonth ? days : viewingCurrentMonth ? days.filter((d) => d < todayInZone.day) : [],
   );
-  const picked = date != null && hour != null;
-  const isPast = picked && (!instant || instant.getTime() <= Date.now());
+  // No instant until a day and an hour are picked (SYN-109).
+  const isPast = !!instant && instant.getTime() <= Date.now();
   const zoneOptions = React.useMemo(() => timeZoneOptions(viewerZone), [viewerZone]);
 
   return (
@@ -251,7 +251,7 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1.4fr", gap: 8, marginTop: 12 }}>
             <Select
               value={hour == null ? '' : String(hour)}
-              onChange={e => setHour(e.target.value === '' ? null : +e.target.value)}
+              onChange={e => setHour(+e.target.value)}
               placeholder="Hour"
               aria-label="Hour"
               options={Array.from({ length: 10 }, (_, i) => i + 9).map(h => ({
@@ -275,7 +275,7 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
               options={zoneOptions}
             />
           </div>
-          {!picked ? (
+          {!instant ? (
             <div className="small" style={{ color: "var(--muted)", marginTop: 8 }}>
               Pick a day and an hour.
             </div>
@@ -283,7 +283,7 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
             <div className="small" role="alert" style={{ color: "var(--danger)", marginTop: 8 }}>
               That time has already passed{!sameZone(tz, viewerZone) ? ` in ${tz}` : ''}. Pick a later day or time.
             </div>
-          ) : instant && (
+          ) : (
             <div className="small" style={{ color: "var(--muted)", marginTop: 8, display: "grid", gap: 2 }}>
               <span>Interview: <b style={{ color: "var(--text-2)" }}>{formatInZone(instant, tz)}</b></span>
               {!sameZone(tz, viewerZone) && <span>Your time: {formatInZone(instant, viewerZone)}</span>}
