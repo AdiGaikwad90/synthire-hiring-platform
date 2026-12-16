@@ -182,6 +182,7 @@ artifact page, which is no longer updated.
 | SYN-136 | P3 | Open | UX | The write buttons that SYN-111 does not cover are not guarded against a double click |
 | SYN-137 | P2 | Open | Availability | One signed-in caller can spend the whole service's daily D1 read allowance; every company then gets 503 until 00:00 UTC |
 | SYN-138 | P2 | Open | Jobs | A double click on Continue at step 3 of Create job creates the job without the review step |
+| SYN-139 | P2 | Open | Upload | The upload dialog checks each file every 2 seconds; a batch of 10 files reaches the production request limit |
 
 ---
 
@@ -849,6 +850,14 @@ artifact page, which is no longer updated.
 - **Where:** `frontend/components/(recruiter)/JobForm.tsx` (the Continue / Create job button, `goNext`, `handleSubmit`)
 - **Done when:** A double click on Continue does not create the job: Create job answers only a click that started on Create job. A double click on Continue at steps 1 and 2 is checked too.
 - **Source:** The third audit of SYN-111 read it from the code; then checked live.
+
+### SYN-139 · The upload dialog checks each file every 2 seconds; a batch of 10 files reaches the production request limit
+**P2** · Upload · Gap · Status: **Open** · Found 2026-12-16
+
+- **Problem:** The upload dialog follows each uploaded file with its own request: `useUploadProgress()` makes one query for each file, and each one reads `GET /api/candidates/:id` every 2 seconds until the file settles or 2 minutes pass. A batch of 10 files is therefore about 300 requests a minute from one address, and the request limit in production is 300 in 60 seconds for each address, for every `/api` route. The page behind the dialog reads its lists too. Past the limit the API answers 429 "Rate limit exceeded", to the dialog and to every other screen that address has open. The dialog sets no limit on the number of files. Read from the code on 2026-12-16; not checked live: the limiter is off locally, and a check in production costs 10 real parses.
+- **Where:** `frontend/hooks/queries/useCandidates.ts` (`useUploadProgress()`), `frontend/lib/upload-status.ts` (`UPLOAD_POLL_MS`), `frontend/components/(recruiter)/ResumeBatchModal.tsx`, `backend/src/middleware/rate-limit.ts`
+- **Done when:** The requests that the dialog sends do not grow with the number of files (one read for the whole batch), and a batch of 30 files stays far below the request limit. Checked with the limiter on.
+- **Source:** Found while reading the code for SYN-115.
 
 ## P3
 

@@ -2367,32 +2367,54 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "where": "`frontend/components/(recruiter)/JobForm.tsx` (the Continue / Create job button, `goNext`, `handleSubmit`)",
    "done_when": "A double click on Continue does not create the job: Create job answers only a click that started on Create job. A double click on Continue at steps 1 and 2 is checked too.",
    "source": "The third audit of SYN-111 read it from the code; then checked live."
+  },
+  {
+   "id": "SYN-139",
+   "num": 139,
+   "title": "The upload dialog checks each file every 2 seconds; a batch of 10 files reaches the production request limit",
+   "priority": "P2",
+   "area": "Upload",
+   "type": "Gap",
+   "status": "open",
+   "found": "2026-12-16",
+   "updated": "2026-12-16",
+   "problem": "The upload dialog reads `GET /api/candidates/:id` for each file every 2 seconds. Ten files are about 300 requests a minute from one address, which is the production request limit. Read from the code, not checked live.",
+   "where": "`frontend/hooks/queries/useCandidates.ts` (`useUploadProgress()`), `frontend/lib/upload-status.ts` (`UPLOAD_POLL_MS`), `frontend/components/(recruiter)/ResumeBatchModal.tsx`, `backend/src/middleware/rate-limit.ts`",
+   "done_when": "The requests that the dialog sends do not grow with the number of files (one read for the whole batch), and a batch of 30 files stays far below the request limit. Checked with the limiter on.",
+   "source": "Found while reading the code for SYN-115."
   }
  ],
  "changes": [
   {
-   "at": "2026-12-16T18:05:00.000Z",
+   "at": "2026-12-16T15:17:00.000Z",
+   "text": "SYN-139 logged: the upload dialog checks each file every 2 seconds, so a batch of 10 files reaches the production request limit.",
+   "ids": [
+    "SYN-139"
+   ]
+  },
+  {
+   "at": "2026-12-16T15:05:00.000Z",
    "text": "SYN-111 done: Create job, Save changes, Reject, Shortlist, Schedule, Save round and the invitation buttons are guarded against a double click.",
    "ids": [
     "SYN-111"
    ]
   },
   {
-   "at": "2026-12-16T18:03:00.000Z",
+   "at": "2026-12-16T15:03:00.000Z",
    "text": "SYN-138 logged: a double click on Continue at step 3 of Create job creates the job without the review step.",
    "ids": [
     "SYN-138"
    ]
   },
   {
-   "at": "2026-12-16T18:02:00.000Z",
+   "at": "2026-12-16T15:02:00.000Z",
    "text": "SYN-137 logged: the D1 read allowance is service-wide, and one signed-in caller at the allowed request rate can spend it in about 80 minutes.",
    "ids": [
     "SYN-137"
    ]
   },
   {
-   "at": "2026-12-16T18:01:00.000Z",
+   "at": "2026-12-16T15:01:00.000Z",
    "text": "SYN-136 logged: the write buttons that SYN-111 does not cover have no double-click guard and were not checked.",
    "ids": [
     "SYN-136"
