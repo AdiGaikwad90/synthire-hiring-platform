@@ -26,7 +26,7 @@ import { advanceCandidateStage, getCandidate, requireProcessed } from '../db/que
 import { auditCandidate } from '../db/queries/audit'
 import { getJob } from '../db/queries/jobs'
 import { findUserById, findUserByEmailInCompany } from '../db/queries/users'
-import { queueEmail } from '../db/queries/email'
+import { queueEmail, skipUnsentInterviewEmails } from '../db/queries/email'
 import { processEmailQueue } from '../services/email/queue'
 import { authMiddleware } from '../middleware/auth'
 import { ensureInvited, inviteConflict } from '../services/team/invite'
@@ -345,6 +345,8 @@ router.patch(
     if (!interview) {
       throw new AppError('Interview not found', 404)
     }
+    // Nothing was written: the statement refuses a status change to a cancelled interview.
+    if (body.status !== undefined && interview.status === 'cancelled') throw new AppError('This interview was cancelled.', 409)
 
     return c.json(apiResponse(interview))
   }
@@ -375,9 +377,13 @@ function tellOfChange(
   const companyId = c.get('user').company_id
   c.executionCtx.waitUntil((async () => {
     try {
+      // First, so nothing of the old plan goes out: the invitation, the link, the reminders.
+      await skipUnsentInterviewEmails(db, before.id)
       const company = await db.prepare('SELECT name FROM companies WHERE id = ?').bind(companyId).first<{ name: string }>()
       const candidate = await getCandidate(db, before.candidate_id, companyId)
-      const interviewer = before.interviewer_id ? await findUserById(db, before.interviewer_id) : null
+      // A row from before SYN-071 can name another company's user: that user is told nothing.
+      const member = before.interviewer_id ? await findUserById(db, before.interviewer_id) : null
+      const interviewer = member?.company_id === companyId ? member : null
       const facts = {
         interviewId: before.id,
         candidateName: candidate?.name ?? before.candidate_name ?? 'the candidate',
@@ -392,7 +398,7 @@ function tellOfChange(
       const candidateEmail = before.candidate_email ?? candidate?.email ?? null
       const people: [string, 'candidate' | 'interviewer', string][] = []
       if (candidateEmail) people.push([candidateEmail, 'candidate', facts.candidateName])
-      const interviewerEmail = interviewer?.email ?? before.interviewer_email
+      const interviewerEmail = before.interviewer_id ? interviewer?.email : before.interviewer_email
       if (interviewerEmail) people.push([interviewerEmail, 'interviewer', interviewer?.name ?? 'there'])
       for (const [recipientEmail, recipientRole, recipientName] of people) {
         await queueEmail(db, {
@@ -416,7 +422,7 @@ router.post('/:id/cancel', recruiterOnly, async (c) => {
   const before = await scheduledInterview(c)
   const cancelled = await cancelInterview(c.env.DB, before.id, c.get('user').company_id)
   if (!cancelled) throw new AppError(STATE_CHANGED, 409)
-  tellOfChange(c, before, before, { type: 'interview_cancelled' })
+  tellOfChange(c, before, cancelled, { type: 'interview_cancelled' })
   return c.json(apiResponse(cancelled))
 })
 

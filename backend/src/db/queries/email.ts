@@ -35,6 +35,25 @@ export function queueEmailStatement(db: D1Database, opts: QueuedEmail) {
     )
 }
 
+/**
+ * The emails that name an interview's time (SYN-110). Each carries
+ * `interviewId` and `scheduledAt`; a cancel or a move makes them untrue.
+ */
+export const INTERVIEW_TIME_EMAILS: readonly string[] = ['interview_scheduled', 'magic_link', 'interview_reminder']
+export const STALE_INTERVIEW_EMAIL = 'The interview was cancelled, moved or has taken place — not sent'
+
+/** Skips the interview's unsent emails of that kind, so a cancel or a move leaves none of the old plan. */
+export async function skipUnsentInterviewEmails(db: D1Database, interviewId: string): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE email_queue SET status = 'skipped', last_error = ?
+        WHERE status = 'pending' AND email_type IN (${INTERVIEW_TIME_EMAILS.map(() => '?').join(', ')})
+          AND CASE WHEN json_valid(template_data) THEN json_extract(template_data, '$.interviewId') END = ?`,
+    )
+    .bind(STALE_INTERVIEW_EMAIL, ...INTERVIEW_TIME_EMAILS, interviewId)
+    .run()
+}
+
 export async function queueEmail(db: D1Database, opts: QueuedEmail): Promise<void> {
   await queueEmailStatement(db, opts).run()
 }

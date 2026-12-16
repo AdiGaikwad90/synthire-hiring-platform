@@ -137,7 +137,7 @@ function InterviewConduct({ interviewId }: { interviewId?: string }) {
         )}
 
         {/* SYN-110: a recruiter cancels or moves an interview that is still scheduled. */}
-        {user?.role !== 'interviewer' && interview.status === 'scheduled' && <InterviewChangeButtons interview={interview} />}
+        {user && user.role !== 'interviewer' && interview.status === 'scheduled' && <InterviewChangeButtons interview={interview} />}
 
         <Button
           variant="primary"

@@ -3,6 +3,7 @@ import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:
 import worker from '../../../src/index'
 import { createJob } from '../../../src/db/queries/jobs'
 import { processEmailQueue } from '../../../src/services/email/queue'
+import { createFeedback } from '../../../src/db/queries/interviews'
 import type { Env } from '../../../src/types/bindings'
 import { seedCompanyAndRecruiter, makeJobData, signTestToken, authHeader, insertCandidate, seedUser, insertQueuedEmail } from '../../setup/factories'
 
@@ -277,5 +278,103 @@ describe('GET /api/analytics/summary — a cancelled interview is not counted', 
     await call('POST', `/api/interviews/${gone}/cancel`)
     const res = await call('GET', '/api/analytics/summary')
     expect(((await res.json()) as { data: { total_interviews: number } }).data.total_interviews).toBe(1)
+  })
+})
+
+// ── Audit findings (SYN-110) ─────────────────────────────────────────────────
+
+const pending = (id: string) => env.DB.prepare(
+  `SELECT email_type, json_extract(template_data, '$.scheduledAt') AS at FROM email_queue
+    WHERE status = 'pending' AND json_extract(template_data, '$.interviewId') = ? ORDER BY email_type, at`,
+).bind(id).all<{ email_type: string; at: string }>().then((r) => r.results)
+
+describe('cancel and reschedule — the unsent emails of the old plan', () => {
+  it('a move and a move back leave the two reminders of the time that stands, not four', async () => {
+    // Before: the reminders of the first time were still pending and true again after the move back.
+    const id = await scheduled()
+    await call('POST', `/api/interviews/${id}/reschedule`, { scheduled_at: LATER })
+    await call('POST', `/api/interviews/${id}/reschedule`, { scheduled_at: FUTURE })
+    expect(await pending(id)).toEqual([
+      { email_type: 'interview_reminder', at: FUTURE },
+      { email_type: 'interview_reminder', at: FUTURE },
+    ])
+  })
+
+  it('a cancel leaves no email of the interview pending', async () => {
+    const id = await scheduled()
+    expect(await pending(id)).toHaveLength(2)
+    await call('POST', `/api/interviews/${id}/cancel`)
+    expect(await pending(id)).toEqual([])
+  })
+})
+
+describe('cancel and reschedule — an interviewer id of another company', () => {
+  // Rows from before SYN-071 can hold another company's user id: that user must not be told.
+  it('emails nobody outside the company on a cancel or a move', async () => {
+    const other = await seedCompanyAndRecruiter(env.DB)
+    const outsider = `${other.recruiterId}@test.local`
+    const moved = await scheduled()
+    const cancelled = await scheduled()
+    for (const id of [moved, cancelled]) {
+      await env.DB.prepare('UPDATE interviews SET interviewer_id = ?, interviewer_email = ? WHERE id = ?').bind(other.recruiterId, outsider, id).run()
+    }
+    await call('POST', `/api/interviews/${moved}/reschedule`, { scheduled_at: LATER })
+    await call('POST', `/api/interviews/${cancelled}/cancel`)
+    const toOutsider = await env.DB.prepare('SELECT email_type FROM email_queue WHERE recipient_email = ?').bind(outsider).all()
+    expect(toOutsider.results).toEqual([])
+    expect(await recipients(cancelled, 'interview_cancelled')).toEqual([INVITED(candidateId)])
+  })
+})
+
+describe('processEmailQueue — an invitation of an interview changed since', () => {
+  beforeEach(async () => { await env.DB.prepare('DELETE FROM email_queue').run() })
+
+  it.each(['interview_scheduled', 'magic_link'])('does not send a pending %s of a cancelled interview', async (type) => {
+    const id = await scheduled()
+    await env.DB.prepare('DELETE FROM email_queue').run()
+    const row = await insertQueuedEmail(env.DB, {
+      recipient_email: `${id}@acme.io`, email_type: type, company_id: companyId,
+      scheduled_for: new Date(Date.now() - 60_000).toISOString(),
+      template_data: JSON.stringify({
+        interviewId: id, interviewerName: 'Sam', candidateName: 'Dana Cho', companyName: 'Acme', jobTitle: 'Data Engineer',
+        scheduledAt: FUTURE, timeZone: 'UTC', durationMinutes: 45, frontendUrl: 'https://app.example.com',
+      }),
+    })
+    await env.DB.prepare(`UPDATE interviews SET status = 'cancelled' WHERE id = ?`).bind(id).run()
+    fetchSpy.mockClear()
+    await processEmailQueue(env as unknown as Env)
+    expect((await rowOf(row))?.status).toBe('skipped')
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+})
+
+describe('createFeedback — an interview cancelled meanwhile', () => {
+  // The route checks the status first; a cancel can land between that check and the write.
+  it('refuses (409), writes no feedback and leaves the interview cancelled', async () => {
+    const id = await scheduled()
+    await env.DB.prepare(`UPDATE interviews SET status = 'cancelled' WHERE id = ?`).bind(id).run()
+    await expect(createFeedback(env.DB, {
+      interview_id: id, interviewer_id: interviewerId, technical_score: 4, communication_score: 4,
+      problem_solving_score: 4, culture_score: 4, recommendation: 'yes',
+    })).rejects.toMatchObject({ statusCode: 409 })
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM interview_feedback WHERE interview_id = ?').bind(id).first<{ n: number }>()
+    expect(n?.n).toBe(0)
+    expect((await interview(id))?.status).toBe('cancelled')
+  })
+})
+
+describe('PATCH /api/interviews/:id — a cancelled interview', () => {
+  // The candidate and the interviewer were told it is cancelled: PATCH must not undo that in silence.
+  it.each(['scheduled', 'completed'])('refuses to set its status to %s (409), and it stays cancelled', async (status) => {
+    const id = await scheduled()
+    await call('POST', `/api/interviews/${id}/cancel`)
+    expect((await call('PATCH', `/api/interviews/${id}`, { status })).status).toBe(409)
+    expect((await interview(id))?.status).toBe('cancelled')
+  })
+
+  it('still saves its notes', async () => {
+    const id = await scheduled()
+    await call('POST', `/api/interviews/${id}/cancel`)
+    expect((await call('PATCH', `/api/interviews/${id}`, { meeting_notes: 'Moved to next month' })).status).toBe(200)
   })
 })

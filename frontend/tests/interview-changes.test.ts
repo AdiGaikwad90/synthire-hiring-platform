@@ -15,7 +15,8 @@ describe('SYN-110 — the interview page', () => {
   const page = read('components/(interviewer)/InterviewConduct.tsx')
 
   it('offers Reschedule and Cancel only to a recruiter or admin, on a scheduled interview', () => {
-    expect(page).toMatch(/user\?\.role !== 'interviewer' && interview\.status === 'scheduled' && <InterviewChangeButtons/)
+    // `user &&` first: while the user is loading, `user?.role !== 'interviewer'` is true.
+    expect(page).toMatch(/user && user\.role !== 'interviewer' && interview\.status === 'scheduled' && <InterviewChangeButtons/)
   })
 
   it('offers no timer and no meeting link on a cancelled interview', () => {

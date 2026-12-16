@@ -309,8 +309,10 @@ export async function updateInterview(
 
   params.push(id, companyId)
 
+  // A cancelled interview keeps its status: both people were told (SYN-110).
+  const keepCancelled = data.status !== undefined ? ` AND status != 'cancelled'` : ''
   await db
-    .prepare(`UPDATE interviews SET ${setClauses.join(', ')} WHERE id = ? AND company_id = ?`)
+    .prepare(`UPDATE interviews SET ${setClauses.join(', ')} WHERE id = ? AND company_id = ?${keepCancelled}`)
     .bind(...params)
     .run()
 
@@ -368,14 +370,19 @@ export async function createFeedback(
   const id = nanoid()
   const now = new Date().toISOString()
 
+  // One batch: the feedback only while the interview is not cancelled — a
+  // cancel can land after the route read the status (SYN-110) — and the
+  // interview marked completed only from scheduled.
+  let inserted: number
   try {
-    await db
+    const [insert] = await db.batch([db
       .prepare(
         `INSERT INTO interview_feedback (
           id, interview_id, interviewer_id, technical_score, communication_score,
           problem_solving_score, culture_score, strengths, weaknesses, notes,
           recommendation, ai_summary, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`
+        ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?
+           WHERE EXISTS (SELECT 1 FROM interviews WHERE id = ?2 AND status != 'cancelled')`
       )
       .bind(
         id,
@@ -390,8 +397,10 @@ export async function createFeedback(
         data.notes ?? null,
         data.recommendation,
         now
-      )
-      .run()
+      ),
+      db.prepare(`UPDATE interviews SET status = 'completed' WHERE id = ? AND status = 'scheduled'`).bind(data.interview_id),
+    ])
+    inserted = insert.meta.changes
   } catch (err) {
     // UNIQUE(interview_id, interviewer_id): one feedback per interview and person.
     // Nothing was written, so the interview and the candidate stay as they are (SYN-090).
@@ -400,12 +409,7 @@ export async function createFeedback(
     }
     throw err
   }
-
-  // Mark the interview as completed
-  await db
-    .prepare(`UPDATE interviews SET status = 'completed' WHERE id = ?`)
-    .bind(data.interview_id)
-    .run()
+  if (inserted === 0) throw new AppError('This interview was cancelled.', 409)
 
   const row = await db
     .prepare('SELECT * FROM interview_feedback WHERE id = ? LIMIT 1')

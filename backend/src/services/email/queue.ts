@@ -5,6 +5,7 @@ import { renderTemplate } from './templates'
 import { sendEmail, resolveEmailProviders } from './send'
 import { EmailSendError } from './http'
 import { reportError } from '../observability/report'
+import { INTERVIEW_TIME_EMAILS, STALE_INTERVIEW_EMAIL } from '../../db/queries/email'
 
 /** An email held back by a sending limit waits this long, at most this many times (24 h), before using retries. */
 const LIMIT_WAIT_MS = 60 * 60 * 1000
@@ -20,14 +21,14 @@ const WITHOUT_CREDENTIAL =
   "CASE WHEN email_type IN ('team_invite', 'password_reset', 'email_change') AND json_valid(template_data) THEN json_remove(template_data, '$.inviteUrl', '$.resetUrl', '$.confirmUrl') ELSE template_data END"
 
 /**
- * A reminder is queued a day ahead; by then its interview may be cancelled,
- * moved or already over (feedback sent). It goes out only while the interview
- * is still scheduled at the time the reminder names (SYN-110) — checked here,
- * when it is due, so every way an interview changes is covered, including
- * reminders queued before this check existed.
+ * An email that names an interview's time — the invitation, the interviewer's
+ * link, the reminder a day ahead — can wait in the queue (a retry, a sending
+ * limit, a day). By then the interview may be cancelled, moved or over
+ * (feedback sent). It goes out only while the interview is still scheduled at
+ * the time it names (SYN-110) — checked here, when it is due, so every way an
+ * interview changes is covered, including emails queued before this check.
  */
-const STALE_REMINDER = 'The interview was cancelled, moved or has taken place — not sent'
-async function reminderStillTrue(db: D1Database, data: Record<string, unknown>): Promise<boolean> {
+async function interviewStillAsSaid(db: D1Database, data: Record<string, unknown>): Promise<boolean> {
   const row = await db
     .prepare(`SELECT 1 AS ok FROM interviews WHERE id = ? AND status = 'scheduled' AND datetime(scheduled_at) = datetime(?)`)
     .bind(String(data.interviewId ?? ''), String(data.scheduledAt ?? ''))
@@ -95,8 +96,8 @@ export async function processEmailQueue(env: Env, ctx: Pick<ExecutionContext, 'w
           .bind(now, 'Corrupt template_data JSON', item.id).run()
         continue
       }
-      if (item.email_type === 'interview_reminder' && !(await reminderStillTrue(env.DB, templateData))) {
-        await env.DB.prepare("UPDATE email_queue SET last_error=?, status='skipped' WHERE id=?").bind(STALE_REMINDER, item.id).run()
+      if (INTERVIEW_TIME_EMAILS.includes(item.email_type) && !(await interviewStillAsSaid(env.DB, templateData))) {
+        await env.DB.prepare("UPDATE email_queue SET last_error=?, status='skipped' WHERE id=?").bind(STALE_INTERVIEW_EMAIL, item.id).run()
         continue
       }
       const { subject, html } = renderTemplate(item.email_type as EmailType, templateData as unknown as TemplateData)
