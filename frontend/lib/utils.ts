@@ -201,15 +201,20 @@ export function formatRelative(d: Date | string | null | undefined, now: Date = 
   return days < 7 ? `${days} day${days === 1 ? "" : "s"} ago` : formatDate(date);
 }
 
-/** As long as the longest double click a system allows by default. */
-const DOUBLE_CLICK_MS = 500;
-
 /**
- * Releases a click guard (a ref set in the click) 500 ms after a success,
- * not at once (SYN-111). For a control that is still on screen after the
- * answer: the second click of a double click can come after a fast answer,
+ * The callbacks of a write that runs behind a click guard (a ref set in the
+ * click), for a control that is still on screen after the answer (SYN-111).
+ * A failure clears the guard at once: a retry is not a double click. A success
+ * clears it 500 ms later, as long as the longest double click a system allows
+ * by default: the second click of a double click can come after a fast answer,
  * and a guard cleared at the answer would let it send again.
  */
-export function releaseSoon(guard: { current: boolean }): void {
-  setTimeout(() => { guard.current = false; }, DOUBLE_CLICK_MS);
+export function guardedBy<Data = unknown, Failure = unknown>(
+  guard: { current: boolean },
+  on: { onSuccess?: (data: Data) => void; onError?: (error: Failure) => void } = {},
+) {
+  return {
+    onSuccess: (data: Data) => { setTimeout(() => { guard.current = false; }, 500); on.onSuccess?.(data); },
+    onError: (error: Failure) => { guard.current = false; on.onError?.(error); },
+  };
 }

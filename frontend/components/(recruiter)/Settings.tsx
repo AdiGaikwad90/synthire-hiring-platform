@@ -1,6 +1,6 @@
 "use client";
 import * as React from "react";
-import { joinPresent, releaseSoon } from "@/lib/utils";
+import { guardedBy, joinPresent } from "@/lib/utils";
 import { Icon } from "@/lib/icons";
 import { Badge, Button, IconButton, Input, Modal, Textarea, Toggle, useToast } from "@/components/ui";
 import { useInterviewTypes, useCreateInterviewType, useUpdateInterviewType, useDeleteInterviewType } from "@/hooks/queries/useSettings";
@@ -41,16 +41,14 @@ function Settings() {
   const saving = React.useRef(false);
   const save = () => {
     const data = { name: draft.name, duration_minutes: draft.duration, description: draft.purpose, required: draft.required };
-    // The dialog closes a render after the answer: a click in between must not save again.
-    const done = (message: string) => () => { releaseSoon(saving); toast({ message }); setEditing(null); };
-    // Not saved: the button works again at once.
-    const notSaved = (fallback: string) => (err: unknown) => { saving.current = false; failed(fallback)(err); };
+    const done = (message: string) => () => { toast({ message }); setEditing(null); };
     if (saving.current) return;
     saving.current = true;
+    // The dialog closes a render after the answer: guardedBy() holds the ref through it.
     if (editing === "new") {
-      createType.mutate({ ...data, position: rounds.length }, { onSuccess: done("Interview round added."), onError: notSaved("Could not add the round.") });
+      createType.mutate({ ...data, position: rounds.length }, guardedBy(saving, { onSuccess: done("Interview round added."), onError: failed("Could not add the round.") }));
     } else {
-      updateType.mutate({ id: editing, data }, { onSuccess: done("Round updated."), onError: notSaved("Could not save the round.") });
+      updateType.mutate({ id: editing, data }, guardedBy(saving, { onSuccess: done("Round updated."), onError: failed("Could not save the round.") }));
     }
   };
   // A round is deleted only after a confirmation (SYN-099); a refusal shows in the dialog.

@@ -5,7 +5,7 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { useCancelInterview, useRescheduleInterview } from "@/hooks/queries/useInterviews";
 import { apiErrorMessage, type ApiInterview } from "@/lib/api";
 import { formatInZone, fromLocalInput, resolveTimeZone, toLocalInput } from "@/lib/timezones";
-import { releaseSoon } from "@/lib/utils";
+import { guardedBy } from "@/lib/utils";
 
 /**
  * SYN-110 — a recruiter cancels or moves a scheduled interview. The API emails
@@ -34,28 +34,26 @@ export function InterviewChangeButtons({ interview }: { interview: ApiInterview 
     if (sending.current) return;
     sending.current = true;
     setCancelError(null);
-    cancel.mutate(undefined, {
+    cancel.mutate(undefined, guardedBy(sending, {
       onSuccess: () => {
-        releaseSoon(sending);
         setConfirming(false);
         toast({ message: "Interview cancelled. The candidate and the interviewer are emailed." });
       },
-      onError: (e) => { sending.current = false; setCancelError(apiErrorMessage(e, "The interview could not be cancelled.")); },
-    });
+      onError: (e) => setCancelError(apiErrorMessage(e, "The interview could not be cancelled.")),
+    }));
   };
 
   const doMove = () => {
     if (!instant || past || unchanged || sending.current) return;
     sending.current = true;
     setMoveError(null);
-    reschedule.mutate({ scheduled_at: instant.toISOString() }, {
+    reschedule.mutate({ scheduled_at: instant.toISOString() }, guardedBy(sending, {
       onSuccess: () => {
-        releaseSoon(sending);
         setMoving(false);
         toast({ message: "Interview moved. The candidate and the interviewer are emailed the new time." });
       },
-      onError: (e) => { sending.current = false; setMoveError(apiErrorMessage(e, "The interview could not be moved.")); },
-    });
+      onError: (e) => setMoveError(apiErrorMessage(e, "The interview could not be moved.")),
+    }));
   };
 
   return (

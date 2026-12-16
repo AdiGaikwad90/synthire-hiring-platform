@@ -11,7 +11,7 @@ import { ScheduleModal } from "./ScheduleModal";
 import { ActivityRow } from "./Dashboard";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/components/ui";
-import { formatDate, joinPresent, plural, releaseSoon, uniqueTexts } from "@/lib/utils";
+import { formatDate, joinPresent, guardedBy, plural, uniqueTexts } from "@/lib/utils";
 import { apiErrorMessage, apiFetchBlob, aiFailure } from "@/lib/api";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { candidateDisplay } from "@/lib/candidate-display";
@@ -39,13 +39,12 @@ function CandidateDetail({ candidateId }: { candidateId?: string }) {
   // the second click of a double click can come after a fast answer.
   const moving = React.useRef(false);
   const moveTo = (status: 'rejected' | 'shortlisted', done: string) => {
-    // Already in that stage: not a move.
-    if (apiCandidate?.status === status || moving.current) return;
+    if (moving.current) return;
     moving.current = true;
-    updateStage({ id: actualId, status }, {
-      onSuccess: () => { releaseSoon(moving); toast({ message: done, variant: status === 'rejected' ? 'info' : undefined }); },
-      onError: () => { moving.current = false; toast({ message: 'Failed to update status', variant: 'error' }); },
-    });
+    updateStage({ id: actualId, status }, guardedBy(moving, {
+      onSuccess: () => toast({ message: done, variant: status === 'rejected' ? 'info' : undefined }),
+      onError: () => toast({ message: 'Failed to update status', variant: 'error' }),
+    }));
   };
 
   const [tab, setTab] = useS_cd("overview");
