@@ -1937,7 +1937,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P1",
    "area": "Interviews",
    "type": "Gap",
-   "status": "open",
+   "status": "done",
    "found": "2026-12-14",
    "updated": "2026-12-16",
    "problem": "No screen offers cancel or reschedule, and the API has neither: `PATCH /api/interviews/:id` changes only `status` (`scheduled` | `completed`) and `meeting_notes`, and nothing in the frontend calls it. The only way to remove an interview is to delete the candidate. Separately, feedback can be sent for an interview dated in the future, and the two 24-hour reminder emails stay `pending` and are sent for an interview that is already complete.",
@@ -2322,6 +2322,13 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-16T12:04:08.000Z",
+   "text": "SYN-110 done: a recruiter can cancel or reschedule an interview, the candidate and the interviewer are emailed, and a reminder goes out only while its interview is still scheduled at that time.",
+   "ids": [
+    "SYN-110"
+   ]
+  },
   {
    "at": "2026-12-16T11:57:44.000Z",
    "text": "SYN-109 done: the Schedule dialog opens with no day or hour picked, and Schedule stays disabled until both are.",
