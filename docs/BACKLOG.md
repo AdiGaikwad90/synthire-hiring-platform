@@ -790,8 +790,8 @@ artifact page, which is no longer updated.
 **P2** · UX · Bug · Status: **Open** · Found 2026-12-14
 
 - **Problem:** "Create job" sent two `POST /api/jobs` on a double click and made two identical jobs; the existing data already holds three jobs of one title. "Save changes" sent two `PATCH`es, and "Reject" sends a second `PATCH` on a second click. The buttons disable only after React re-renders, so two quick clicks both get through.
-- **Where:** `frontend/components/(recruiter)/JobForm.tsx`, `JobEditForm.tsx`, `CandidateDetail.tsx`.
-- **Done when:** Each of the three sends one request however fast it is clicked.
+- **Where:** `frontend/components/(recruiter)/JobForm.tsx`, `JobEditForm.tsx`, `CandidateDetail.tsx`, `ScheduleModal.tsx` (added by SYN-109: a double click on Schedule can send two `POST /api/interviews`).
+- **Done when:** Each of the four sends one request however fast it is clicked.
 - **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-06, F-27, F-20.
 
 ### SYN-112 · Four candidate filters do nothing

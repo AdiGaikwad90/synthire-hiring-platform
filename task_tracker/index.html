@@ -1955,8 +1955,8 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "found": "2026-12-14",
    "updated": "2026-12-16",
    "problem": "\"Create job\" sent two `POST /api/jobs` on a double click and made two identical jobs; the existing data already holds three jobs of one title. \"Save changes\" sent two `PATCH`es, and \"Reject\" sends a second `PATCH` on a second click. The buttons disable only after React re-renders, so two quick clicks both get through.",
-   "where": "`frontend/components/(recruiter)/JobForm.tsx`, `JobEditForm.tsx`, `CandidateDetail.tsx`.",
-   "done_when": "Each of the three sends one request however fast it is clicked.",
+   "where": "`frontend/components/(recruiter)/JobForm.tsx`, `JobEditForm.tsx`, `CandidateDetail.tsx`, `ScheduleModal.tsx` (added by SYN-109: a double click on Schedule can send two `POST /api/interviews`).",
+   "done_when": "Each of the four sends one request however fast it is clicked.",
    "source": "The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-06, F-27, F-20."
   },
   {
@@ -2322,7 +2322,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
  ],
  "changes": [
   {
-   "at": "2026-12-16T11:50:00.000Z",
+   "at": "2026-12-16T11:57:44.000Z",
    "text": "SYN-109 done: the Schedule dialog opens with no day or hour picked, and Schedule stays disabled until both are.",
    "ids": [
     "SYN-109"
