@@ -36,12 +36,20 @@ function CandidateDetail({ candidateId }: { candidateId?: string }) {
   const toast = useToast();
   // Set in the click itself: isPending arrives a render later, after a second click (SYN-111).
   const moving = React.useRef(false);
+  // The stage this page last asked for. These buttons stay on the page, so the second
+  // click of a double click can land after a fast answer has cleared `moving`.
+  const asked = React.useRef<string | null>(null);
+  // The stage changed (here or elsewhere): what was asked for no longer says anything.
+  React.useEffect(() => { asked.current = null; }, [apiCandidate?.status]);
   const moveTo = (status: 'rejected' | 'shortlisted', done: string) => {
+    // Already there, or on its way: not a move.
+    if (asked.current === status || apiCandidate?.status === status) return;
     if (moving.current) return;
     moving.current = true;
+    asked.current = status;
     updateStage({ id: actualId, status }, {
       onSuccess: () => toast({ message: done, variant: status === 'rejected' ? 'info' : undefined }),
-      onError: () => toast({ message: 'Failed to update status', variant: 'error' }),
+      onError: () => { asked.current = null; toast({ message: 'Failed to update status', variant: 'error' }); },
       onSettled: () => { moving.current = false; },
     });
   };
