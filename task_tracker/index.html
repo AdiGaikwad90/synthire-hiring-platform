@@ -2332,22 +2332,22 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "status": "open",
    "found": "2026-12-16",
    "updated": "2026-12-16",
-   "problem": "SYN-111 guards nine write calls. The other controls that write (list stage buttons, the pipeline board, Submit feedback, Generate questions, Withdraw, job status, the delete buttons, the round order arrows, account and signed-out forms) have no ref guard and were not checked with a double click.",
-   "where": "`frontend/components/(recruiter)/Candidates.tsx`, `PipelineKanban.tsx`, `Jobs.tsx`, `TeamSettings.tsx` (`revoke`), `CandidateDetail.tsx` (`generateQs`, `deleteCandidate`), `Settings.tsx` (`deleteType`, `move()`), `FailedUploads.tsx` (`remove`), `frontend/components/(interviewer)/InterviewConduct.tsx`, `frontend/components/shared/Account.tsx`, `frontend/components/(auth)/ForgotPassword.tsx`, `ResetPassword.tsx`, `LoginForm.tsx`, `SignupForm.tsx`, `AcceptInvite.tsx`",
+   "problem": "SYN-111 guards ten write calls. The other controls that write (list stage buttons, the pipeline board, Submit feedback, Generate questions, Withdraw, job status, the delete buttons, the round order arrows, account and signed-out forms) have no ref guard and were not checked with a double click. Known from the code: a double click on Confirm my new address shows an error after the change worked.",
+   "where": "`frontend/components/(recruiter)/Candidates.tsx`, `PipelineKanban.tsx`, `Jobs.tsx`, `TeamSettings.tsx` (`revoke`), `CandidateDetail.tsx` (`generateQs`, `deleteCandidate`), `Settings.tsx` (`deleteType`, `move()`), `FailedUploads.tsx` (`remove`), `frontend/components/(interviewer)/InterviewConduct.tsx`, `frontend/components/shared/Account.tsx`, `frontend/components/(auth)/ForgotPassword.tsx`, `ResetPassword.tsx`, `LoginForm.tsx`, `SignupForm.tsx`, `AcceptInvite.tsx`, `ConfirmEmail.tsx`",
    "done_when": "Each of these controls is checked with a double click at human speed (the second click about 150 ms after the first) against a fast API. Each one that sends twice is guarded as `frontend/UI_CONVENTIONS.md` §7 says and added to `tests/double-click.test.ts`, or the API is shown to ignore the repeat.",
    "source": "The live check and the audit of SYN-111."
   }
  ],
  "changes": [
   {
-   "at": "2026-12-16T14:40:00.000Z",
+   "at": "2026-12-16T16:20:00.000Z",
    "text": "SYN-111 done: Create job, Save changes, Reject, Shortlist, Schedule, Save round and the invitation buttons send one request on a double click.",
    "ids": [
     "SYN-111"
    ]
   },
   {
-   "at": "2026-12-16T14:39:00.000Z",
+   "at": "2026-12-16T16:19:00.000Z",
    "text": "SYN-136 logged: the write buttons that SYN-111 does not cover have no double-click guard and were not checked.",
    "ids": [
     "SYN-136"

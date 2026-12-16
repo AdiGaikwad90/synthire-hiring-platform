@@ -87,7 +87,7 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
     ├── api.ts                # typed client — components never import this directly
     ├── auth.ts               # token storage, the route-gate cookie (role only), postLoginPath() (tested)
     ├── types.ts              # domain types
-    ├── utils.ts              # cn(), initials(), the date formatters (formatDate … formatRelative), monthName(), humanize(), plural(), joinPresent(), uniqueTexts(), localDayRange(), localDaysRange(), localDayKey(), releaseSoon() (a click guard released 500 ms after a success)
+    ├── utils.ts              # cn(), initials(), the date formatters (formatDate … formatRelative), monthName(), humanize(), plural(), joinPresent(), uniqueTexts(), localDayRange(), localDaysRange(), localDayKey(), guardedBy() (the callbacks of a write behind a click guard: the guard is freed at once on a failure, 500 ms after a success)
     ├── scoring.ts            # skill-verdict + score-breakdown view models (pure, tested); parseAiAnalysis() reads the stored AI analysis; questionFocusLabel() names the gaps generated questions target
     ├── stages.ts             # the candidate stages, their names, filter options and badge tone, and the activity feed's wording (pure, tested)
     ├── sources.ts            # CANDIDATE_SOURCES (where a candidate came from, chosen at upload) and sourceLabel() — in step with the API's list (pure, tested)
@@ -302,26 +302,27 @@ failure must never put a panel back in its empty state with no message
   It is also false again as soon as the answer comes.
   Keep a `React.useRef(false)` with the component's other hooks. In the
   handler, after the handler's own validation and right before the mutation,
-  return when the ref is set, then set it. On a failure clear it at once
-  (`ref.current = false` in `onError` or the `catch`): a retry is not a double
-  click. What to do on success depends on the control:
+  return when the ref is set, then set it. What releases the ref depends on
+  the control:
   - The page moves away, or the component that holds the ref unmounts (Create
-    job, Save changes, Schedule): leave the ref set.
+    job, Save changes, Schedule): clear the ref when the request fails
+    (`ref.current = false` in `onError` or the `catch`), and leave it set
+    after a success.
   - The control is still on screen after the answer, even for one render
     ("Send again" in its row, a row that goes when its list is loaded again, a
     dialog closed by the component that holds the ref — Save round, Cancel and
-    Move interview — and Shortlist / Reject): release the ref with
-    `releaseSoon(ref)` from `lib/utils.ts`, in `onSuccess`. It clears the ref
-    500 ms later. A fast answer comes before the second click of a double
-    click; a ref cleared at the answer lets that click send again. For those
-    500 ms every button that shares the ref does nothing.
-  - The button sets a value and stays (Shortlist, Reject): also return when
-    that value is the current one.
+    Move interview — and Shortlist / Reject): give the mutation its callbacks
+    through `guardedBy(ref, { onSuccess, onError })` from `lib/utils.ts`, and
+    do not release the ref by hand. A failure clears the ref at once: a retry
+    is not a double click. A success clears it 500 ms later: a fast answer
+    comes before the second click of a double click, and a ref cleared at the
+    answer lets that click send again. For those 500 ms every button that
+    shares the ref does nothing.
 
   A second `mutate()` on one `useMutation` result drops the callbacks given to
-  the call before it. So a mutation whose per-call `onSuccess` / `onError`
-  release a ref does not share its `useMutation` call with another control
-  (`reorderType` beside `updateType` in `Settings.tsx`).
+  the call before it. So a mutation whose callbacks release a ref is called
+  only behind that ref. A control outside that ref gets its own `useMutation`
+  call (`reorderType` beside `updateType` in `Settings.tsx`).
 
   `tests/double-click.test.ts` lists the guarded buttons, so add a new one
   there.
