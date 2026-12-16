@@ -310,13 +310,16 @@ export async function updateInterview(
   params.push(id, companyId)
 
   // A cancelled interview keeps its status: both people were told (SYN-110).
+  // The statement decides, so a cancel that lands after it cannot turn a write into a refusal.
   const keepCancelled = data.status !== undefined ? ` AND status != 'cancelled'` : ''
-  await db
+  const res = await db
     .prepare(`UPDATE interviews SET ${setClauses.join(', ')} WHERE id = ? AND company_id = ?${keepCancelled}`)
     .bind(...params)
     .run()
 
-  return getInterview(db, id, companyId)
+  const row = await getInterview(db, id, companyId)
+  if (keepCancelled && res.meta.changes === 0 && row?.status === 'cancelled') throw new AppError('This interview was cancelled.', 409)
+  return row
 }
 
 /**

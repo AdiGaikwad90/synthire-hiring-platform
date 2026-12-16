@@ -345,8 +345,6 @@ router.patch(
     if (!interview) {
       throw new AppError('Interview not found', 404)
     }
-    // Nothing was written: the statement refuses a status change to a cancelled interview.
-    if (body.status !== undefined && interview.status === 'cancelled') throw new AppError('This interview was cancelled.', 409)
 
     return c.json(apiResponse(interview))
   }

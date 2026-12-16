@@ -96,7 +96,7 @@ export async function processEmailQueue(env: Env, ctx: Pick<ExecutionContext, 'w
           .bind(now, 'Corrupt template_data JSON', item.id).run()
         continue
       }
-      if (INTERVIEW_TIME_EMAILS.includes(item.email_type) && !(await interviewStillAsSaid(env.DB, templateData))) {
+      if (INTERVIEW_TIME_EMAILS.includes(item.email_type as EmailType) && !(await interviewStillAsSaid(env.DB, templateData))) {
         await env.DB.prepare("UPDATE email_queue SET last_error=?, status='skipped' WHERE id=?").bind(STALE_INTERVIEW_EMAIL, item.id).run()
         continue
       }

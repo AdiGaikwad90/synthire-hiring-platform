@@ -300,6 +300,18 @@ describe('cancel and reschedule — the unsent emails of the old plan', () => {
     ])
   })
 
+  it('a cancel skips an "Interview moved" email still waiting from an earlier move', async () => {
+    // The provider failed or was at its limit when the interview was moved: the email waits for a retry.
+    const id = await scheduled()
+    const waiting = await insertQueuedEmail(env.DB, {
+      recipient_email: `${id}@acme.io`, email_type: 'interview_rescheduled', company_id: companyId,
+      scheduled_for: new Date(Date.now() + 60 * 60_000).toISOString(),
+      template_data: JSON.stringify({ interviewId: id, scheduledAt: FUTURE, previousScheduledAt: LATER }),
+    })
+    await call('POST', `/api/interviews/${id}/cancel`)
+    expect((await rowOf(waiting))?.status).toBe('skipped')
+  })
+
   it('a cancel leaves no email of the interview pending', async () => {
     const id = await scheduled()
     expect(await pending(id)).toHaveLength(2)
@@ -329,7 +341,7 @@ describe('cancel and reschedule — an interviewer id of another company', () =>
 describe('processEmailQueue — an invitation of an interview changed since', () => {
   beforeEach(async () => { await env.DB.prepare('DELETE FROM email_queue').run() })
 
-  it.each(['interview_scheduled', 'magic_link'])('does not send a pending %s of a cancelled interview', async (type) => {
+  it.each(['interview_scheduled', 'magic_link', 'interview_rescheduled'])('does not send a pending %s of a cancelled interview', async (type) => {
     const id = await scheduled()
     await env.DB.prepare('DELETE FROM email_queue').run()
     const row = await insertQueuedEmail(env.DB, {

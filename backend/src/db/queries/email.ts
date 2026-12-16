@@ -36,10 +36,11 @@ export function queueEmailStatement(db: D1Database, opts: QueuedEmail) {
 }
 
 /**
- * The emails that name an interview's time (SYN-110). Each carries
- * `interviewId` and `scheduledAt`; a cancel or a move makes them untrue.
+ * The emails that name an interview's time (SYN-110): the invitation, the
+ * interviewer's link, the reminder and an earlier "Interview moved". Each
+ * carries `interviewId` and `scheduledAt`; a cancel or a move makes them untrue.
  */
-export const INTERVIEW_TIME_EMAILS: readonly string[] = ['interview_scheduled', 'magic_link', 'interview_reminder']
+export const INTERVIEW_TIME_EMAILS: readonly EmailType[] = ['interview_scheduled', 'magic_link', 'interview_reminder', 'interview_rescheduled']
 export const STALE_INTERVIEW_EMAIL = 'The interview was cancelled, moved or has taken place — not sent'
 
 /** Skips the interview's unsent emails of that kind, so a cancel or a move leaves none of the old plan. */
