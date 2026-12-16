@@ -11,15 +11,19 @@ const MONTHS: Record<string, number> = {
   aug: 7, ago: 7, sep: 8, oct: 9, okt: 9, nov: 10, dec: 11, dic: 11, dez: 11,
 }
 const MONTH_NAME = new RegExp(`\\b(${Object.keys(MONTHS).join('|')})[a-z]*\\b`)
-const ONGOING = /\b(present|presently|current|currently|now|today|ongoing|till date|to date|actualidad|actualmente|actual|a la fecha|en curso|presente|hoy|heute|aktuell|derzeit|jetzt|laufend)\b/
+const ONGOING = /\b(present|presently|current|currently|now|today|ongoing|till date|to date|actualidad|actualmente|actual|la fecha|en curso|presente|hoy|heute|aktuell|derzeit|jetzt|laufend)\b/
 
 /**
  * A date of a job as a month count (year × 12 + month). A year alone is read
  * as January. `now` is given for an end date only: there a word for "now" is
  * this month. A start date that holds one ("2019 – Present") is read by its year.
+ * A full date is read day first: the number next to the year is the month.
  * ponytail: a month name it does not know (French "juin", Portuguese
  * "setembro") is read as January of its year; a job whose end then comes
  * before its start is skipped. Add the names to MONTHS when such resumes come in.
+ * ponytail: a US date, month first, is misread: "06/15/2019" is read as
+ * January 2019 and "01/12/2021" as December 2021. Nothing in a resume says
+ * which order a date is in.
  */
 function monthIndex(value: unknown, now: number | null): number | null {
   if (typeof value !== 'string') return null
@@ -68,15 +72,18 @@ export type DegreeLevel = 'high_school' | 'bachelors' | 'masters' | 'phd'
 
 /**
  * Highest first. Before matching, dots are removed and a lone "b" or "m" joins
- * the letters that make a degree with it, so "Ph.D." is "phd", "M.A." is "ma"
- * and "B. Tech" is "btech".
- * "me" and "be" count only where they lead the text: after another degree
- * "ME" is a major ("BS in ME"), and "be" is also a word ("to be awarded").
+ * one of the endings in TAILS, so "Ph.D." is "phd", "M.A." is "ma", "B. Tech"
+ * is "btech" and "M. B. A." is "mba".
+ * "me" and "be" count only where they lead the text: elsewhere "ME" is
+ * usually a major ("BS in ME"), and "be" is also a word ("to be awarded").
+ * One more place counts: an "me" joined to a "be" by "/", "+", "&" or "-"
+ * ("B.E./M.E.") is the second degree of two.
  */
+const TAILS = /\b([bm]) +(?=(?:tech|sc|com|eng|phil|a|s|e|b ?a|ca|fa|sw|ph|bbs)\b)/g
 const LEVELS: [DegreeLevel, RegExp][] = [
   ['phd', /\b(ph ?d|doctor|doctorate|doctorado|d ?phil|md|dr|jd(?! edwards)|pharmd)\b/],
-  ['masters', /^me\b|\b(m[aá]ster|masters|ms|msc|ma|mba|meng|mtech|mphil|mca|mcom|ll ?m|mfa|mph|msw|maestr[ií]a)\b/],
-  ['bachelors', /^be\b|\b(bachelor|bachelors|bs|bsc|ba|beng|btech|bca|bba|bcom|ll ?b|bfa|mbbs|licenciatura|licenciad[oa]|grado(?! (?:medio|superior))|ingenier[oa]|ingenier[ií]a)\b/],
+  ['masters', /^\W*me\b|\bbe ?[/+&-] ?me\b|\b(m[aá]ster|masters|ms|msc|ma|mba|meng|mtech|mphil|mca|mcom|ll ?m|mfa|mph|msw|maestr[ií]a)\b/],
+  ['bachelors', /^\W*be\b|\b(bachelor|bachelors|bs|bsc|ba|beng|btech|bca|bba|bcom|ll ?b|bfa|mbbs|licenciatura|licenciad[oa]|grado(?! (?:medio|superior))|ingenier[oa]|ingenier[ií]a)\b/],
   ['high_school', /\b(high school|secondary|ged|a[- ]levels?|abitur|associate|diploma|bachillerato|grado (?:medio|superior))\b/],
 ]
 
@@ -90,7 +97,7 @@ export function highestDegree(education: unknown): DegreeLevel | null {
   for (const entry of education) {
     const degree = ((entry ?? {}) as Record<string, unknown>).degree
     if (typeof degree !== 'string') continue
-    const s = degree.toLowerCase().replace(/\./g, '').replace(/\b([bm]) +(?=(?:tech|sc|com|eng|phil|a|s|e|ba|ca|fa)\b)/g, '$1').trim()
+    const s = degree.toLowerCase().replace(/\./g, '').replace(TAILS, '$1').trim()
     const i = LEVELS.findIndex(([, re]) => re.test(s))
     if (i >= 0 && i < best) best = i
   }

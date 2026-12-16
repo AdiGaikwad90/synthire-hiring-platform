@@ -497,7 +497,7 @@ function CandidateFilters({ filters, setFilters }: any) {
 
       <FilterGroup title="Experience">
         <FilterSlider label="Min years" value={filters.minYears} onChange={v => setFilters((f: any) => ({ ...f, minYears: v }))} max={20} unit=" yr"/>
-        {filters.minYears > 0 && <div className="tsField-hint">From the job dates in each resume. A resume without dates is left out.</div>}
+        {filters.minYears > 0 && <div className="tsField-hint">From the job dates in each resume. A resume with no readable job dates is left out.</div>}
       </FilterGroup>
 
       <FilterGroup title="Education">
@@ -506,7 +506,7 @@ function CandidateFilters({ filters, setFilters }: any) {
           value={filters.minDegree}
           onChange={e => setFilters((f: any) => ({ ...f, minDegree: e.target.value }))}
           options={[{ value: "", label: "Any degree" }, ...DEGREE_LEVELS.map(d => ({ value: d.value, label: d.value === "phd" ? d.label : `${d.label} or higher` }))]}
-          hint={filters.minDegree ? "A resume that names no degree is left out." : undefined}
+          hint={filters.minDegree ? "A resume with no recognised degree is left out." : undefined}
         />
       </FilterGroup>
     </aside>
