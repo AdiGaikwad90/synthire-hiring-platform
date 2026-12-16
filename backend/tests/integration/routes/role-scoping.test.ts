@@ -337,6 +337,19 @@ describe('interviewer — candidate and job reads (happy path)', () => {
     }
   })
 
+  // SYN-107. `private, max-age=3600` let the browser keep a file by its URL:
+  // after sign-out, for an interviewer with no access, and after the candidate
+  // was deleted, the same browser got the whole file back with no token for an
+  // hour. The server's own checks never ran — the request never reached it.
+  it('tells the browser not to keep either file (SYN-107)', async () => {
+    const token = await tokenFor(w.interviewer, 'interviewer')
+    for (const path of [`/api/candidates/${w.candidate}/resume`, `/api/jobs/${w.job}/jd`]) {
+      const res = await call('GET', path, token)
+      expect(res.status, path).toBe(200)
+      expect(res.headers.get('Cache-Control'), path).toBe('private, no-store')
+    }
+  })
+
   it('still lists only their own interviews and reads their own feedback route', async () => {
     const token = await tokenFor(w.interviewer, 'interviewer')
     const list = await call('GET', '/api/interviews', token)

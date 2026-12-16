@@ -291,7 +291,9 @@ router.get('/:id/jd', async (c) => {
       // Served inline for the viewers; never sniffed or run as a page (SYN-052).
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': 'sandbox',
-      'Cache-Control': 'private, max-age=3600',
+      // Never kept by the browser: a cached copy is served with no token —
+      // after sign-out, and to a user the server would refuse (SYN-107).
+      'Cache-Control': 'private, no-store',
       'Access-Control-Allow-Origin': corsOrigin,
       'Vary': 'Origin',
     },
