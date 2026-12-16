@@ -1,14 +1,15 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { NO_FILTERS, passesFilters, type CandidateFilterValues } from '@/lib/candidate-filters'
+import { DEGREE_LEVELS, NO_FILTERS, anyFilterSet, passesFilters, type CandidateFilterValues } from '@/lib/candidate-filters'
 import type { ApiCandidateSummary } from '@/lib/api'
 
 /**
  * SYN-112. Min years, Industry, "Must have led a team" and Education changed
  * nothing: the filter read only the score sliders. Min years and Education now
- * read the facts the list API derives from each resume; the other two had no
- * data behind them and are gone.
+ * read the facts the list API derives from each resume. The other two are gone:
+ * no stored field names an industry, and for leadership there is only the
+ * model's 0–100 `leadership` sub-score against the job, not a yes or no.
  */
 
 const cand = (over: Partial<ApiCandidateSummary> = {}) => ({
@@ -79,5 +80,35 @@ describe('the filter panel (source)', () => {
 
   it('filters the list with passesFilters', () => {
     expect(page).toMatch(/rawCandidates\.filter\(c => passesFilters\(c, filters\)\)/)
+  })
+})
+
+describe('anyFilterSet', () => {
+  it('is false at the defaults and true once any one filter moves', () => {
+    expect(anyFilterSet(NO_FILTERS)).toBe(false)
+    expect(anyFilterSet({ ...NO_FILTERS })).toBe(false)
+    for (const over of [{ minOverall: 1 }, { minSkills: 1 }, { minExp: 1 }, { minEdu: 1 }, { minAch: 1 }, { minYears: 1 }, { minDegree: 'phd' as const }]) {
+      expect(anyFilterSet(f(over)), JSON.stringify(over)).toBe(true)
+    }
+  })
+})
+
+describe('the candidates panel — a filter that leaves nobody', () => {
+  const panel = readFileSync(join(__dirname, '../components/(recruiter)/Candidates.tsx'), 'utf8')
+
+  it('says that no candidate matches and offers to clear, not "No candidates yet — upload resumes"', () => {
+    // A PhD filter on a job with 19 candidates showed the empty state of a job with none.
+    expect(panel).toMatch(/anyFilterSet\(filters\)\s*\?/)
+    expect(panel).toContain('No candidate matches these filters')
+  })
+})
+
+describe('DEGREE_LEVELS — the same levels as the API', () => {
+  it('holds every level `highestDegree()` can give, so none falls out of the filter', () => {
+    const api = readFileSync(join(__dirname, '../../backend/src/utils/resume-facts.ts'), 'utf8')
+    const union = api.match(/export type DegreeLevel = ([^\n]+)/)?.[1] ?? ''
+    const levels = [...union.matchAll(/'([a-z_]+)'/g)].map((m) => m[1])
+    expect(levels.length).toBeGreaterThan(0)
+    expect([...DEGREE_LEVELS.map((d) => d.value)].sort()).toEqual([...levels].sort())
   })
 })

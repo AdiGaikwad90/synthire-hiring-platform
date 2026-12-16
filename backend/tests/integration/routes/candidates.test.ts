@@ -270,7 +270,7 @@ describe('GET /api/candidates — paging through the whole list (SYN-070)', () =
     await env.DB.prepare(
       `UPDATE candidates SET professional_experience = ?, education_details = ? WHERE id = ?`,
     ).bind(
-      JSON.stringify([{ company: 'X', role: 'Dev', from: 'Jan 2015', to: 'Jan 2019' }, { company: 'Y', role: 'Lead', from: 'Mar 2019', to: 'Mar 2021' }]),
+      JSON.stringify([{ company: 'X', role: 'Dev', from: 'Jan 2015', to: 'Dec 2018' }, { company: 'Y', role: 'Lead', from: 'Mar 2019', to: 'Feb 2021' }]),
       JSON.stringify([{ school: 'U', degree: 'B.Sc.', field: 'CS', year: '2014' }, { school: 'V', degree: 'M.S.', field: 'CS', year: '2016' }]),
       candidateId,
     ).run()

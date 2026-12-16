@@ -11,18 +11,19 @@ const MONTHS: Record<string, number> = {
   aug: 7, ago: 7, sep: 8, oct: 9, okt: 9, nov: 10, dec: 11, dic: 11, dez: 11,
 }
 const MONTH_NAME = new RegExp(`\\b(${Object.keys(MONTHS).join('|')})[a-z]*\\b`)
-const ONGOING = /\b(present|current|currently|now|today|ongoing|actualidad|actual|presente|hoy|heute|aktuell|derzeit|jetzt)\b/
+const ONGOING = /\b(present|presently|current|currently|now|today|ongoing|till date|to date|actualidad|actual|presente|hoy|heute|aktuell|derzeit|jetzt)\b/
 
 /**
  * A date of a job as a month count (year × 12 + month). A year alone is read
- * as January, so "2016 – 2019" is three years.
+ * as January. `now` is given for an end date only: there a word for "now" is
+ * this month. A start date that holds one ("2019 – Present") is read by its year.
  * ponytail: a month name in any other language falls back to January of its
  * year; add its names to MONTHS when such resumes come in.
  */
-function monthIndex(value: unknown, now: number): number | null {
+function monthIndex(value: unknown, now: number | null): number | null {
   if (typeof value !== 'string') return null
   const s = value.toLowerCase()
-  if (ONGOING.test(s)) return now
+  if (now !== null && ONGOING.test(s)) return now
   const year = s.match(/\b(19|20)\d{2}\b/)
   if (!year) return null
   const named = s.match(MONTH_NAME)
@@ -32,18 +33,22 @@ function monthIndex(value: unknown, now: number): number | null {
   return Number(year[0]) * 12 + month
 }
 
-/** Years worked, to one decimal: the jobs' spans with overlaps counted once. */
+/**
+ * Years worked, to one decimal: the jobs' spans with overlaps counted once.
+ * Both end months count, as on a resume: "Jan 2019 – Dec 2022" is four years,
+ * and a job that follows the month after joins the one before it.
+ */
 export function yearsOfExperience(experience: unknown, at: Date): number | null {
   if (!Array.isArray(experience)) return null
   const now = at.getUTCFullYear() * 12 + at.getUTCMonth()
   const spans: [number, number][] = []
   for (const job of experience) {
     const j = (job ?? {}) as Record<string, unknown>
-    const from = monthIndex(j.from, now)
+    const from = monthIndex(j.from, null)
     const to = monthIndex(j.to, now)
     if (from === null || to === null || from > now) continue
     const end = Math.min(to, now)
-    if (end >= from) spans.push([from, end])
+    if (end >= from) spans.push([from, end + 1])
   }
   if (spans.length === 0) return null
   spans.sort((a, b) => a[0] - b[0])
@@ -60,11 +65,14 @@ export function yearsOfExperience(experience: unknown, at: Date): number | null 
 
 export type DegreeLevel = 'high_school' | 'bachelors' | 'masters' | 'phd'
 
-/** Highest first. Dots are removed before matching, so "Ph.D." is "phd" and "M.A." is "ma". */
+/**
+ * Highest first. Before matching, dots are removed and a lone "b" or "m" joins
+ * the word after it, so "Ph.D." is "phd", "M.A." is "ma" and "B. Tech" is "btech".
+ */
 const LEVELS: [DegreeLevel, RegExp][] = [
-  ['phd', /\b(phd|doctor|doctorate|doctorado|dphil|md|dr)\b/],
-  ['masters', /\b(m[aá]ster|masters|ms|msc|ma|mba|meng|mtech|mphil|mca|mcom|llm|mfa)\b/],
-  ['bachelors', /\b(bachelor|bachelors|bs|bsc|ba|be|beng|btech|bca|bba|bcom|llb|bfa|licenciatura|grado)\b/],
+  ['phd', /\b(phd|doctor|doctorate|doctorado|dphil|md|dr|jd|pharmd)\b/],
+  ['masters', /\b(m[aá]ster|masters|ms|msc|ma|me|mba|meng|mtech|mphil|mca|mcom|llm|mfa|mph|msw|maestr[ií]a)\b/],
+  ['bachelors', /\b(bachelor|bachelors|bs|bsc|ba|be|beng|btech|bca|bba|bcom|llb|bfa|mbbs|licenciatura|grado|ingenier[oa]|ingenier[ií]a)\b/],
   ['high_school', /\b(high school|secondary|ged|a[- ]levels?|abitur|associate|diploma|bachillerato)\b/],
 ]
 
@@ -78,7 +86,7 @@ export function highestDegree(education: unknown): DegreeLevel | null {
   for (const entry of education) {
     const degree = ((entry ?? {}) as Record<string, unknown>).degree
     if (typeof degree !== 'string') continue
-    const s = degree.toLowerCase().replace(/\./g, '')
+    const s = degree.toLowerCase().replace(/\./g, '').replace(/\b([bm]) +(?=[a-z])/g, '$1')
     const i = LEVELS.findIndex(([, re]) => re.test(s))
     if (i >= 0 && i < best) best = i
   }

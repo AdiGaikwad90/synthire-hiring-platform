@@ -19,6 +19,10 @@ export interface CandidateFilterValues {
 
 export const NO_FILTERS: CandidateFilterValues = { minOverall: 0, minSkills: 0, minExp: 0, minEdu: 0, minAch: 0, minYears: 0, minDegree: '' }
 
+/** True once any filter is off its default: then an empty list means "none match", not "none uploaded". */
+export const anyFilterSet = (f: CandidateFilterValues): boolean =>
+  (Object.keys(NO_FILTERS) as (keyof CandidateFilterValues)[]).some((k) => f[k] !== NO_FILTERS[k])
+
 const rank = (level: string | null | undefined) => DEGREE_LEVELS.findIndex((d) => d.value === level)
 
 /**

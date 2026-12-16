@@ -16,7 +16,7 @@ import { formatDate, plural, uniqueTexts } from "@/lib/utils";
 import { STAGE_FILTER_OPTIONS, stageLabel, stageTone } from "@/lib/stages";
 import { parseAiAnalysis } from "@/lib/scoring";
 import { employmentTypeLabel, experienceLevelLabel, jobStatusLabel } from "@/lib/job-labels";
-import { DEGREE_LEVELS, NO_FILTERS, passesFilters, type CandidateFilterValues } from "@/lib/candidate-filters";
+import { DEGREE_LEVELS, NO_FILTERS, anyFilterSet, passesFilters, type CandidateFilterValues } from "@/lib/candidate-filters";
 
 const { useState: useS_c } = React;
 
@@ -406,7 +406,15 @@ function CandidatesScoped({ jobId, hideUpload }: { jobId: string; hideUpload?: b
 
             <FailedUploads uploads={candidateData?.failed_uploads}/>
 
-            {!candidatesLoading && !candidatesError && candidates.length === 0 && (
+            {/* With a filter set, an empty list is "none match", not "none uploaded" (SYN-112). */}
+            {!candidatesLoading && !candidatesError && candidates.length === 0 && (anyFilterSet(filters) ? (
+              <div style={{ padding: "48px 0", textAlign: "center", color: "var(--muted)" }}>
+                <Icon.Users size={32} style={{ marginBottom: 12 }}/>
+                <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 6 }}>No candidate matches these filters</div>
+                <div className="small" style={{ marginBottom: 16 }}>Loosen a filter, or clear them all to see every candidate of this job.</div>
+                <Button variant="secondary" size="sm" onClick={() => setFilters(NO_FILTERS)}>Clear filters</Button>
+              </div>
+            ) : (
               <div style={{ padding: "48px 0", textAlign: "center", color: "var(--muted)" }}>
                 <Icon.Users size={32} style={{ marginBottom: 12 }}/>
                 <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 6 }}>No candidates yet</div>
@@ -417,7 +425,7 @@ function CandidatesScoped({ jobId, hideUpload }: { jobId: string; hideUpload?: b
                   </Button>
                 )}
               </div>
-            )}
+            ))}
 
             <div className={view === "grid" ? "tsCands-grid" : "tsCands-listView"}>
               {candidates.map((c, i) => {
@@ -546,7 +554,7 @@ function CandidateCard({ c, idx, onView, onProfile, onShortlist, onReject }: any
               </Badge>
             )}
           </div>
-          {/* A list row carries no years of experience, and the job is this page's own heading; the location is what is left to show. */}
+          {/* The job is this page's own heading; the location is what is left to show. */}
           {c.location && <div className="small" style={{ color: "var(--muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.location}</div>}
         </div>
         {scored ? (
