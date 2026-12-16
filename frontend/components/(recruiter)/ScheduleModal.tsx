@@ -10,7 +10,7 @@ import { apiErrorMessage } from "@/lib/api";
 import { monthName } from "@/lib/utils";
 import { roundPickerState } from "@/lib/rounds";
 import Link from "next/link";
-import { browserTimeZone, formatInZone, preferredZone, sameZone, timeZoneOptions, wallTimeIn, zonedTimeToUtc } from "@/lib/timezones";
+import { browserTimeZone, formatInZone, pickedInstant, preferredZone, sameZone, timeZoneOptions, wallTimeIn } from "@/lib/timezones";
 import { candidateDisplay, UNKNOWN_CANDIDATE } from "@/lib/candidate-display";
 import { INVITATION_MESSAGE_MAX, standardInvitationMessage } from "@/lib/invitation";
 
@@ -40,20 +40,15 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
   // Default to the viewer's own zone — it used to be hard-coded to Pacific.
   // preferredZone: Chrome reports India as "Asia/Calcutta"; match the listed "Asia/Kolkata".
   const viewerZone = React.useMemo(() => preferredZone(browserTimeZone()), []);
-  // Default slot: 2 PM today, or tomorrow if today's 2 PM has already gone by,
-  // so the form never opens on a time it would refuse.
-  const defaultDay = React.useMemo(() => {
-    const now = new Date();
-    const today = wallTimeIn(now, viewerZone);
-    const todayAt2 = zonedTimeToUtc({ ...today, hour: 14, minute: 0 }, viewerZone);
-    return todayAt2.getTime() > now.getTime() ? today : wallTimeIn(new Date(now.getTime() + 24 * 60 * 60 * 1000), viewerZone);
-  }, [viewerZone]);
+  // No day and no hour are chosen when the form opens: a filled-in 2 PM let one
+  // untouched click book an interview and email the candidate (SYN-109).
+  const openedOn = React.useMemo(() => wallTimeIn(new Date(), viewerZone), [viewerZone]);
   const [round, setRound] = React.useState('');
   const [interviewerEmail, setInterviewerEmail] = React.useState('');
-  const [calYear, setCalYear] = React.useState(defaultDay.year);
-  const [calMonth, setCalMonth] = React.useState(defaultDay.month); // 1-based
-  const [date, setDate] = React.useState(defaultDay.day);
-  const [hour, setHour] = React.useState(14);
+  const [calYear, setCalYear] = React.useState(openedOn.year);
+  const [calMonth, setCalMonth] = React.useState(openedOn.month); // 1-based
+  const [date, setDate] = React.useState<number | null>(null);
+  const [hour, setHour] = React.useState<number | null>(null);
   const [minute, setMinute] = React.useState(0);
   const [tz, setTz] = React.useState(viewerZone);
   const [link, setLink] = React.useState("");
@@ -76,10 +71,10 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
 
   // SYN-002: the picked wall time is read IN THE PICKED ZONE. It used to be
   // `new Date(y, m, d, h, mi)`, i.e. the browser's zone, with the picker ignored.
-  const instant = React.useMemo(() => {
-    try { return zonedTimeToUtc({ year: calYear, month: calMonth, day: date, hour, minute }, tz); }
-    catch { return null; }
-  }, [calYear, calMonth, date, hour, minute, tz]);
+  const instant = React.useMemo(
+    () => pickedInstant({ year: calYear, month: calMonth, day: date, hour, minute }, tz),
+    [calYear, calMonth, date, hour, minute, tz],
+  );
   // SYN-027: no past days, and no time today that has already gone by — judged
   // in the picked zone, where "today" may differ from the viewer's.
   const todayInZone = wallTimeIn(new Date(), tz);
@@ -89,7 +84,8 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
   const disabledDays = new Set<number>(
     viewingPastMonth ? days : viewingCurrentMonth ? days.filter((d) => d < todayInZone.day) : [],
   );
-  const isPast = !instant || instant.getTime() <= Date.now();
+  const picked = date != null && hour != null;
+  const isPast = picked && (!instant || instant.getTime() <= Date.now());
   const zoneOptions = React.useMemo(() => timeZoneOptions(viewerZone), [viewerZone]);
 
   return (
@@ -106,7 +102,7 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
           <Button
             variant="primary"
             icon={<Icon.Send size={13} />}
-            disabled={isPast || scheduling}
+            disabled={!instant || isPast || scheduling}
             onClick={() => {
               // Re-check at click time: the form may have sat open past the slot.
               if (!instant || instant.getTime() <= Date.now()) {
@@ -221,14 +217,14 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
             <div className="tsCal-head">
               <button className="tsIconBtn" aria-label="Previous month" disabled={viewingPastMonth || viewingCurrentMonth} onClick={() => {
                 if (calMonth === 1) { setCalYear(y => y - 1); setCalMonth(12); } else { setCalMonth(m => m - 1); }
-                setDate(1);
+                setDate(null);
               }}><Icon.ChevronLeft size={14} /></button>
               <div style={{ fontSize: 13, fontWeight: 500 }}>
                 {monthName(calMonth)} {calYear}
               </div>
               <button className="tsIconBtn" aria-label="Next month" onClick={() => {
                 if (calMonth === 12) { setCalYear(y => y + 1); setCalMonth(1); } else { setCalMonth(m => m + 1); }
-                setDate(1);
+                setDate(null);
               }}><Icon.ChevronRight size={14} /></button>
             </div>
             <div className="tsCal-dow">
@@ -254,8 +250,10 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1.4fr", gap: 8, marginTop: 12 }}>
             <Select
-              value={String(hour)}
-              onChange={e => setHour(+e.target.value)}
+              value={hour == null ? '' : String(hour)}
+              onChange={e => setHour(e.target.value === '' ? null : +e.target.value)}
+              placeholder="Hour"
+              aria-label="Hour"
               options={Array.from({ length: 10 }, (_, i) => i + 9).map(h => ({
                 value: String(h),
                 label: `${h % 12 || 12}${h >= 12 ? ' PM' : ' AM'}`,
@@ -264,6 +262,7 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
             <Select
               value={String(minute)}
               onChange={e => setMinute(+e.target.value)}
+              aria-label="Minute"
               options={[0, 15, 30, 45].map(m => ({
                 value: String(m),
                 label: `:${String(m).padStart(2, '0')}`,
@@ -276,7 +275,11 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
               options={zoneOptions}
             />
           </div>
-          {isPast ? (
+          {!picked ? (
+            <div className="small" style={{ color: "var(--muted)", marginTop: 8 }}>
+              Pick a day and an hour.
+            </div>
+          ) : isPast ? (
             <div className="small" role="alert" style={{ color: "var(--danger)", marginTop: 8 }}>
               That time has already passed{!sameZone(tz, viewerZone) ? ` in ${tz}` : ''}. Pick a later day or time.
             </div>

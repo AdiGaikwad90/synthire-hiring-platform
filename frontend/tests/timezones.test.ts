@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   zonedTimeToUtc,
+  pickedInstant,
   wallTimeIn,
   formatInZone,
   timeZoneOptions,
@@ -140,5 +141,36 @@ describe('sameZone', () => {
   it('compares zones by identity, not spelling', () => {
     expect(sameZone('Asia/Calcutta', 'Asia/Kolkata')).toBe(true)
     expect(sameZone('Asia/Kolkata', 'Asia/Singapore')).toBe(false)
+  })
+})
+
+/**
+ * SYN-109. The Schedule dialog opened on 2 PM with a day already chosen, and
+ * its button was enabled: one click with nothing changed booked an interview
+ * and queued "Interview Confirmed" to the candidate. The form now names no
+ * time until a day and an hour are picked.
+ */
+describe('pickedInstant', () => {
+  const pick = { year: 2026, month: 10, day: 28 as number | null, hour: 14 as number | null, minute: 30 }
+
+  it('gives the instant once a day and an hour are picked (happy path)', () => {
+    expect(pickedInstant(pick, 'Asia/Kolkata')?.toISOString()).toBe('2026-10-28T09:00:00.000Z')
+  })
+
+  it('gives nothing before a day is picked', () => {
+    expect(pickedInstant({ ...pick, day: null }, 'Asia/Kolkata')).toBeNull()
+  })
+
+  it('gives nothing before an hour is picked', () => {
+    expect(pickedInstant({ ...pick, hour: null }, 'Asia/Kolkata')).toBeNull()
+  })
+
+  it('takes midnight and the first day as real picks, not as "nothing" (boundary)', () => {
+    expect(pickedInstant({ ...pick, day: 1, hour: 0, minute: 0 }, 'UTC')?.toISOString()).toBe('2026-10-01T00:00:00.000Z')
+  })
+
+  it('gives nothing for a zone or a date that does not exist (invalid input)', () => {
+    expect(pickedInstant(pick, 'Mars/Olympus')).toBeNull()
+    expect(pickedInstant({ ...pick, month: 2, day: 30 }, 'UTC')).toBeNull()
   })
 })

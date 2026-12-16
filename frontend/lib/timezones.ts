@@ -156,3 +156,17 @@ export function timeZoneOptions(viewerZone: string, now: Date = new Date()): { v
   }
   return options
 }
+
+/**
+ * The instant a schedule form's picks name, read in `timeZone` — or null until
+ * a day and an hour are both picked, and for a zone or date that does not
+ * exist. The form opens with neither, so it cannot be sent untouched (SYN-109).
+ */
+export function pickedInstant(
+  pick: { year: number; month: number; day: number | null; hour: number | null; minute: number },
+  timeZone: string,
+): Date | null {
+  if (pick.day == null || pick.hour == null) return null
+  try { return zonedTimeToUtc({ year: pick.year, month: pick.month, day: pick.day, hour: pick.hour, minute: pick.minute }, timeZone) }
+  catch { return null }
+}

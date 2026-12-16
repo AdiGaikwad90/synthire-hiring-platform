@@ -233,7 +233,11 @@ an instant with `new Date(y, m, d, h, mi)` — that reads the numbers in the
 *browser's* zone, which is how "2 PM Pacific" from an IST browser was saved as
 2 PM IST (SYN-002). Use `zonedTimeToUtc(wallTime, zone)`, and compare zones with
 `sameZone()` (browsers report aliases: Chrome says `Asia/Calcutta` for
-`Asia/Kolkata`).
+`Asia/Kolkata`). **A form that sends something opens with no time chosen:** the
+schedule form reads its picks with `pickedInstant()`, which is null until a day
+and an hour are both picked, and "Schedule" stays disabled until then. It used
+to open on 2 PM with a day chosen, so one untouched click booked an interview
+and emailed the candidate (SYN-109).
 
 **A preview of an email shows only what will be sent.** In the schedule form the
 recruiter edits one thing, the message (`standardInvitationMessage()` and
