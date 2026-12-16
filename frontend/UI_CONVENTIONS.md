@@ -87,7 +87,7 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
     ├── api.ts                # typed client — components never import this directly
     ├── auth.ts               # token storage, the route-gate cookie (role only), postLoginPath() (tested)
     ├── types.ts              # domain types
-    ├── utils.ts              # cn(), initials(), the date formatters (formatDate … formatRelative), monthName(), humanize(), plural(), joinPresent(), uniqueTexts(), localDayRange(), localDaysRange(), localDayKey()
+    ├── utils.ts              # cn(), initials(), the date formatters (formatDate … formatRelative), monthName(), humanize(), plural(), joinPresent(), uniqueTexts(), localDayRange(), localDaysRange(), localDayKey(), releaseSoon() (a click guard released 500 ms after the answer)
     ├── scoring.ts            # skill-verdict + score-breakdown view models (pure, tested); parseAiAnalysis() reads the stored AI analysis; questionFocusLabel() names the gaps generated questions target
     ├── stages.ts             # the candidate stages, their names, filter options and badge tone, and the activity feed's wording (pure, tested)
     ├── sources.ts            # CANDIDATE_SOURCES (where a candidate came from, chosen at upload) and sourceLabel() — in step with the API's list (pure, tested)
@@ -301,9 +301,22 @@ failure must never put a panel back in its empty state with no message
   component only after a re-render, and a fast second click gets there first.
   Keep a `React.useRef(false)` with the component's other hooks. In the
   handler, return when it is set, then set it before calling the mutation.
-  Clear it on error. Clear it on success too, unless the screen then moves
-  away or closes. `tests/double-click.test.ts` lists the guarded buttons, so
-  add a new one there.
+  Clear it on error. What to do on success depends on the control:
+  - The page moves away or the dialog unmounts (Create job, Save changes,
+    Schedule): leave the ref set.
+  - The control is still on screen after the answer, even for one render
+    ("Send again" in its row, a row that goes when its list is loaded again,
+    a dialog that the parent closes): release the
+    ref with `releaseSoon(ref)` from `lib/utils.ts`, in `onSettled`. It clears
+    the ref 500 ms after the answer. A fast answer comes before the second
+    click of a double click; a ref cleared at the answer lets that click send
+    again.
+  - The button sets a value and stays (Shortlist, Reject): also return when
+    that value is the current one or the one already asked for (`asked` in
+    `CandidateDetail.tsx`).
+
+  `tests/double-click.test.ts` lists the guarded buttons, so add a new one
+  there.
 
 ---
 

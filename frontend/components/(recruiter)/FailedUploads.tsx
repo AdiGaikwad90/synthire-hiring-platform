@@ -6,7 +6,7 @@ import { Button, Modal, useToast } from "@/components/ui";
 import { useAddAnyway, useDeleteCandidate } from "@/hooks/queries/useCandidates";
 import { apiErrorMessage, type ApiFailedUpload } from "@/lib/api";
 import { FAILED_NAME } from "@/lib/candidate-display";
-import { formatDateTime } from "@/lib/utils";
+import { formatDateTime, releaseSoon } from "@/lib/utils";
 
 /**
  * Resumes whose processing failed, shown apart from the candidates: why each
@@ -32,7 +32,8 @@ export function FailedUploads({ uploads }: { uploads?: { items: ApiFailedUpload[
     add.mutate(id, {
       onSuccess: () => toast({ message: "Sent for processing. It now shows with the job's candidates." }),
       onError: (e) => toast({ message: `Could not add it: ${apiErrorMessage(e, "please try again")}`, variant: "error" }),
-      onSettled: () => { adding.current = false; },
+      // The row stays until the list is loaded again: release the ref after that (SYN-111).
+      onSettled: () => releaseSoon(adding),
     });
   };
 

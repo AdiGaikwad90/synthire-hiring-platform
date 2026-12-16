@@ -43,6 +43,8 @@ describe('SYN-111 — a write button sends once, however fast it is clicked', ()
     // Built guarded in SYN-110; listed so the guard is not dropped.
     ['components/(recruiter)/InterviewChangeButtons.tsx', 'cancel.mutate(', 'Cancel interview (two emails)'],
     ['components/(recruiter)/InterviewChangeButtons.tsx', 'reschedule.mutate(', 'Move interview (two emails)'],
+    // Built guarded in SYN-106; listed so the guard is not dropped.
+    ['components/(recruiter)/FailedUploads.tsx', 'add.mutate(', 'Add anyway (a resume is parsed and scored)'],
   ])('%s: %s is guarded by a ref (%s)', (file, call) => {
     const src = read(file)
     const ref = guardBefore(src, call)
@@ -56,6 +58,7 @@ describe('SYN-111 — a write button sends once, however fast it is clicked', ()
     ['components/(recruiter)/TeamSettings.tsx', 'invite.mutate(', 'Send again stays in its row'],
     ['components/(recruiter)/Settings.tsx', 'createType.mutate(', 'the dialog closes a render after the answer'],
     ['components/(recruiter)/InterviewChangeButtons.tsx', 'cancel.mutate(', 'the buttons go a render after the answer'],
+    ['components/(recruiter)/FailedUploads.tsx', 'add.mutate(', 'the row goes when the list is loaded again'],
   ])('%s: a control that is still on screen after the answer releases its ref a moment later (%s)', (file, call) => {
     // Found live: "Send again" stays in its row, and locally the answer came in
     // ~30 ms. A double click at human speed (the second click ~150 ms after the
