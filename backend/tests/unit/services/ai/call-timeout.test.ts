@@ -5,6 +5,7 @@ import { callWithFallback } from '../../../../src/services/ai/fallback'
 import { generateEmbedding } from '../../../../src/services/embeddings/generator'
 import { ModelsExhaustedError } from '../../../../src/types/api'
 import type { NeuronBudget } from '../../../../src/services/budget/neurons'
+import { STALE_PROCESSING_MINUTES } from '../../../../src/db/queries/candidates'
 
 /**
  * SYN-108. A scoring call to Workers AI never returned: the resume stayed
@@ -68,6 +69,17 @@ describe('callWorkersAI — time limit', () => {
 
   it('leaves the limit well above a real call (parse 5–18 s, measured 2026-12-16)', () => {
     expect(AI_CALL_TIMEOUT_MS).toBeGreaterThanOrEqual(60_000)
+  })
+
+  // The worst case of one queue delivery is 8 calls in a row that each run out
+  // the limit: the check, the parse and the score on 2 models each, and 2
+  // embeddings (the resume and the job). It must end inside the consumer's
+  // 15-minute wall clock, or the runtime kills it before the handler can put the
+  // row back. Each stage holds 4 of them (check + parse; 2 embeddings + score),
+  // and must end inside the stale sweep, or the cron marks a running row failed.
+  it("keeps the worst case inside the queue's 15 minutes and each stage inside the stale sweep (upper bound)", () => {
+    expect(8 * AI_CALL_TIMEOUT_MS).toBeLessThan(15 * 60_000)
+    expect(4 * AI_CALL_TIMEOUT_MS).toBeLessThan(STALE_PROCESSING_MINUTES * 60_000)
   })
 })
 

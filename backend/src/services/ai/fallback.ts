@@ -116,7 +116,7 @@ export async function callWithFallback(
           : 'output was not parseable JSON'
         errors.push(`${model}: ${detail}`)
         console.warn(
-          `[llm] model=${model} ${detail}; head=${JSON.stringify(content.slice(0, 160))}` +
+          `[llm] model=${model} op=${operation} ms=${Date.now() - started} ${detail}; head=${JSON.stringify(content.slice(0, 160))}` +
             ` tail=${JSON.stringify(content.slice(-80))}`,
         )
         continue
@@ -130,7 +130,7 @@ export async function callWithFallback(
       }
 
       errors.push(`${model}: response failed schema validation`)
-      console.warn(`[llm] model=${model} failed schema validation, trying next`)
+      console.warn(`[llm] model=${model} op=${operation} ms=${Date.now() - started} failed schema validation, trying next`)
     } catch (err) {
       // Re-throw budget errors immediately — do not try next model
       if (err instanceof AppError && err.statusCode === 503) throw err

@@ -24,10 +24,13 @@ export interface WorkersAIResult {
 /**
  * How long any Workers AI call may take (SYN-108). One scoring call once never
  * returned: the resume stayed "Processing" for 70 minutes and the fallback
- * model was never tried. Measured 2026-12-16 on the 70B: a parse 5–18 s, the
- * document check 0.5–7 s. A call this slow counts as that model failing.
+ * model was never tried. Measured 2026-12-16: the document check 0.5–7 s and a
+ * parse 5–18 s on llama-3.3-70b, a score 19.9 s on gpt-oss-120b. A call this
+ * slow counts as that model failing. The ceiling: 8 such calls in a row (one
+ * queue delivery at worst) must end inside the consumer's 15 minutes — 120 s
+ * did not — and 4 (one stage) inside the 10-minute stale sweep.
  */
-export const AI_CALL_TIMEOUT_MS = 120_000
+export const AI_CALL_TIMEOUT_MS = 100_000
 
 /** `work`, or a rejection naming `what` once AI_CALL_TIMEOUT_MS has passed. The late answer is ignored. */
 export function withTimeLimit<T>(work: Promise<T>, what: string): Promise<T> {
