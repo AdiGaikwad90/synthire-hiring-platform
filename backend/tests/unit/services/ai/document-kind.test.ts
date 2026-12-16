@@ -110,6 +110,17 @@ describe('refusal sentences', () => {
     expect(JD_REFUSALS.other).toMatch(/does not look like a job description/)
   })
 
+  // The stored sentence is the key "Add anyway" matches (requeueRefusedUpload, isResumeRefusal):
+  // editing one takes the button off every upload refused before the edit. Change it on purpose,
+  // and move the stored rows with it.
+  it('keeps the resume refusal sentences word for word', () => {
+    expect(RESUME_REFUSALS).toEqual({
+      job_description: 'This file looks like a job description, not a resume, so no candidate was added.',
+      multiple_resumes: "This file seems to hold more than one person's resume. Upload each resume as its own file.",
+      other: 'This file does not look like a resume, so no candidate was added.',
+    })
+  })
+
   it('isResumeRefusal knows the refusal sentences and nothing else', () => {
     for (const sentence of Object.values(RESUME_REFUSALS)) expect(isResumeRefusal(sentence), sentence).toBe(true)
     for (const other of ['The file could not be read — it may be corrupt or password-protected', '', null, JD_REFUSALS.other]) {

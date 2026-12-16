@@ -1994,9 +1994,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "area": "AI",
    "type": "Bug",
    "status": "open",
-   "found": "2026-12-14",
+   "found": "2026-12-16",
    "updated": "2026-12-16",
-   "problem": "`NEURON_COSTS` is a fixed estimate per call. For five resumes parsed on the 70B model, Workers AI itself reported 100–382 Neurons a parse (`usage.neurons` in its answer), against the 100 the ledger counts, so the daily limits can let real use run well past them. Scoring was not measured.",
+   "problem": "`NEURON_COSTS` is a fixed estimate per call. For five resumes parsed on the 70B model, Workers AI itself reported 100–382 Neurons a parse (`usage.neurons` in its answer), against the 100 the ledger counts, so the daily limits can let real use run well past them. The document check (SYN-106) is the same: 20–94 reported, 20 counted. Scoring was not measured.",
    "where": "`backend/src/services/budget/neurons.ts`, `backend/src/services/ai/workers-ai.ts`.",
    "done_when": "The ledger counts what Workers AI reports for each call (or an estimate measured against it), and the limits are checked against that.",
    "source": "The SYN-106 live benchmark of 2026-12-16."

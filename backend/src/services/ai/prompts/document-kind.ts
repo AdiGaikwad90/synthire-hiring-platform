@@ -58,7 +58,11 @@ export function validateDocumentKind(data: unknown): data is { type: DocumentKin
   return (DOCUMENT_KINDS as readonly unknown[]).includes((data as { type?: unknown } | null)?.type)
 }
 
-/** Fixed text, never the model's: what a resume upload says when the file is something else. */
+/**
+ * Fixed text, never the model's: what a resume upload says when the file is something else.
+ * The stored sentence is also the key "Add anyway" matches: editing one takes the button off
+ * every upload refused before the edit, unless the stored rows are moved with it.
+ */
 export const RESUME_REFUSALS: Record<Exclude<DocumentKind, 'resume'>, string> = {
   job_description: 'This file looks like a job description, not a resume, so no candidate was added.',
   multiple_resumes: "This file seems to hold more than one person's resume. Upload each resume as its own file.",
