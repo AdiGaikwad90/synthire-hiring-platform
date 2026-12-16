@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { releaseSoon, DOUBLE_CLICK_MS } from '../lib/utils'
+import { releaseSoon } from '../lib/utils'
 
 /**
  * SYN-111. A double click on "Create job" made two jobs, and "Save changes"
@@ -11,21 +11,25 @@ import { releaseSoon, DOUBLE_CLICK_MS } from '../lib/utils'
  * is set in the click itself, so the second click sees it at once.
  *
  * These are `.tsx` components (Tier D, no DOM in this suite), so the test reads
- * the source, like dialogs-and-controls.test.ts: before each call that writes,
- * the handler must return when its ref is set, then set it. The real double
- * clicks were checked in Chrome.
+ * the source, like dialogs-and-controls.test.ts: just before each call that
+ * writes, a check must return when a ref is set, and then the ref is set. It
+ * cannot see more than that: not that the check comes after the handler's own
+ * validation, and not on which path the ref is cleared. The real double clicks
+ * were checked in Chrome.
  */
 const read = (p: string) => readFileSync(join(__dirname, '..', p), 'utf8')
 
 /**
- * The 600 characters before `call` hold `if (… <ref>.current) return` and then
- * `<ref>.current = true`. It takes the last such check, the one nearest the
- * call: a guard of the handler above must not count for this one.
+ * The text before `call` — at most 600 characters, and never further back than
+ * the write call above it — holds `if (… <ref>.current) return` and then
+ * `<ref>.current = true`. So the guard of the handler above does not count
+ * for this one.
  */
 function guardBefore(src: string, call: string): string | null {
   const at = src.indexOf(call)
   if (at < 0) return null
-  const before = src.slice(Math.max(0, at - 600), at)
+  const above = Math.max(src.lastIndexOf('.mutate(', at - 1), src.lastIndexOf('.mutateAsync(', at - 1))
+  const before = src.slice(Math.max(0, at - 600, above + 1), at)
   const check = [...before.matchAll(/if \((?:[^()]*\|\| )?(\w+)\.current\) return;?/g)].pop()
   if (!check) return null
   const ref = check[1]
@@ -50,8 +54,7 @@ describe('SYN-111 — a write button sends once, however fast it is clicked', ()
     const ref = guardBefore(src, call)
     expect(ref, `${call} in ${file} needs a ref checked and set right before it`).not.toBeNull()
     expect(src, `${file} must declare ${ref} as a ref`).toMatch(new RegExp(`const ${ref} = (React\\.)?useRef\\(false\\)`))
-    const released = src.includes(`${ref}.current = false`) || src.includes(`releaseSoon(${ref})`)
-    expect(released, `${file} must release ${ref} when the request fails`).toBe(true)
+    expect(src, `${file} must clear ${ref} somewhere (when the request fails)`).toContain(`${ref}.current = false`)
   })
 
   it.each([
@@ -59,25 +62,39 @@ describe('SYN-111 — a write button sends once, however fast it is clicked', ()
     ['components/(recruiter)/Settings.tsx', 'createType.mutate(', 'the dialog closes a render after the answer'],
     ['components/(recruiter)/InterviewChangeButtons.tsx', 'cancel.mutate(', 'the buttons go a render after the answer'],
     ['components/(recruiter)/FailedUploads.tsx', 'add.mutate(', 'the row goes when the list is loaded again'],
-  ])('%s: a control that is still on screen after the answer releases its ref a moment later (%s)', (file, call) => {
+    ['components/(recruiter)/CandidateDetail.tsx', 'updateStage(', 'Reject and Shortlist stay on the page'],
+  ])('%s: a control that is still on screen after the answer keeps its ref for a moment after a success (%s)', (file, call) => {
     // Found live: "Send again" stays in its row, and locally the answer came in
     // ~30 ms. A double click at human speed (the second click ~150 ms after the
     // first) found the ref clear again and sent a second invitation email.
     const src = read(file)
     const ref = guardBefore(src, call)
-    expect(src, `${file} must release ${ref} with releaseSoon()`).toContain(`releaseSoon(${ref})`)
-    expect(src, `${file} must not clear ${ref} at once`).not.toContain(`${ref}.current = false`)
+    expect(src, `${file} must release ${ref} with releaseSoon() after a success`).toContain(`releaseSoon(${ref})`)
+    const lines = src.split('\n')
+    // After a failure the button must work again at once: a retry is not a double click.
+    const slowOnFailure = lines.filter((l) => /onError|onSettled/.test(l) && l.includes(`releaseSoon(${ref})`))
+    expect(slowOnFailure, `${file} must not hold ${ref} after a failure`).toEqual([])
+    const clearedOnSuccess = lines.filter((l) => /onSuccess|onSettled/.test(l) && l.includes(`${ref}.current = false`))
+    expect(clearedOnSuccess, `${file} must not clear ${ref} at once after a success`).toEqual([])
   })
 
-  it('CandidateDetail does not send a stage the candidate is in, or is on the way to', () => {
+  it('Settings changes the round order with its own mutation', () => {
+    // A second mutate() on one useMutation observer drops the callbacks of the
+    // call before it. With one observer for Save round and for the order arrows,
+    // an arrow clicked while a save was in flight left the Save round ref set
+    // for the rest of the visit: every later Save round did nothing.
+    const src = read('components/(recruiter)/Settings.tsx')
+    expect(src).toContain('reorderType.mutateAsync(')
+    expect(src).not.toContain('updateType.mutateAsync(')
+  })
+
+  it('CandidateDetail does not send the stage the candidate is in', () => {
     // Found live: the buttons stay on the page, and locally the first PATCH was
     // answered in ~20 ms. `moving` was clear again when the second click of a
-    // double click landed, so it sent a second PATCH.
+    // double click landed, so it sent a second PATCH. The ref now stays set for
+    // a moment after the answer (above); by then the page has the new stage.
     const src = read('components/(recruiter)/CandidateDetail.tsx')
-    expect(src).toMatch(/if \(asked\.current === status \|\| apiCandidate\?\.status === status\) return/)
-    expect(src).toContain('asked.current = status')
-    // A stage changed somewhere else (an interview scheduled) must not leave the button dead.
-    expect(src).toMatch(/useEffect\(\(\) => \{ asked\.current = null;? \}, \[apiCandidate\?\.status\]\)/)
+    expect(src).toMatch(/if \(apiCandidate\?\.status === status \|\| moving\.current\) return/)
   })
 
   it('CandidateDetail sends Reject and Shortlist through one guarded handler', () => {
@@ -89,18 +106,15 @@ describe('SYN-111 — a write button sends once, however fast it is clicked', ()
 describe('releaseSoon — a guard stays set through the rest of a double click', () => {
   afterEach(() => { vi.useRealTimers() })
 
-  it('keeps the guard set until DOUBLE_CLICK_MS after the answer, then clears it', () => {
+  it('keeps the guard set for 500 ms after the answer, then clears it', () => {
+    // 500 ms is the longest double click a system allows by default.
     vi.useFakeTimers()
     const guard = { current: true }
     releaseSoon(guard)
     expect(guard.current, 'at the answer').toBe(true)
-    vi.advanceTimersByTime(DOUBLE_CLICK_MS - 1)
+    vi.advanceTimersByTime(499)
     expect(guard.current, 'one millisecond before the end').toBe(true)
     vi.advanceTimersByTime(1)
     expect(guard.current, 'at the end').toBe(false)
-  })
-
-  it('covers the longest double click a system allows by default (500 ms)', () => {
-    expect(DOUBLE_CLICK_MS).toBeGreaterThanOrEqual(500)
   })
 })

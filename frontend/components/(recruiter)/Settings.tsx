@@ -24,6 +24,9 @@ function Settings() {
   const roundsState = roundPickerState({ isPending: roundsQuery.isPending, isError: roundsQuery.isError, rounds: roundsQuery.data });
   const createType = useCreateInterviewType();
   const updateType = useUpdateInterviewType();
+  // Its own mutation: a second mutate() on one observer drops the callbacks of the call before it,
+  // and Save round needs its own to release its ref (SYN-111).
+  const reorderType = useUpdateInterviewType();
   const deleteType = useDeleteInterviewType();
   const [moving, setMoving] = useS_st(false);
 
@@ -38,15 +41,16 @@ function Settings() {
   const saving = React.useRef(false);
   const save = () => {
     const data = { name: draft.name, duration_minutes: draft.duration, description: draft.purpose, required: draft.required };
-    const done = (message: string) => () => { toast({ message }); setEditing(null); };
     // The dialog closes a render after the answer: a click in between must not save again.
-    const settled = () => releaseSoon(saving);
+    const done = (message: string) => () => { releaseSoon(saving); toast({ message }); setEditing(null); };
+    // Not saved: the button works again at once.
+    const notSaved = (fallback: string) => (err: unknown) => { saving.current = false; failed(fallback)(err); };
     if (saving.current) return;
     saving.current = true;
     if (editing === "new") {
-      createType.mutate({ ...data, position: rounds.length }, { onSuccess: done("Interview round added."), onError: failed("Could not add the round."), onSettled: settled });
+      createType.mutate({ ...data, position: rounds.length }, { onSuccess: done("Interview round added."), onError: notSaved("Could not add the round.") });
     } else {
-      updateType.mutate({ id: editing, data }, { onSuccess: done("Round updated."), onError: failed("Could not save the round."), onSettled: settled });
+      updateType.mutate({ id: editing, data }, { onSuccess: done("Round updated."), onError: notSaved("Could not save the round.") });
     }
   };
   // A round is deleted only after a confirmation (SYN-099); a refusal shows in the dialog.
@@ -59,7 +63,7 @@ function Settings() {
     if (!writes.length) return;
     setMoving(true);
     try {
-      await Promise.all(writes.map(w => updateType.mutateAsync({ id: w.id, data: { position: w.position } })));
+      await Promise.all(writes.map(w => reorderType.mutateAsync({ id: w.id, data: { position: w.position } })));
     } catch (err) {
       failed("Could not change the order.")(err);
       roundsQuery.refetch();

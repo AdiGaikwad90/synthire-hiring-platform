@@ -11,7 +11,7 @@ import { ScheduleModal } from "./ScheduleModal";
 import { ActivityRow } from "./Dashboard";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/components/ui";
-import { formatDate, joinPresent, plural, uniqueTexts } from "@/lib/utils";
+import { formatDate, joinPresent, plural, releaseSoon, uniqueTexts } from "@/lib/utils";
 import { apiErrorMessage, apiFetchBlob, aiFailure } from "@/lib/api";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { candidateDisplay } from "@/lib/candidate-display";
@@ -35,22 +35,16 @@ function CandidateDetail({ candidateId }: { candidateId?: string }) {
   const { data: appliedJob } = useJob(apiCandidate?.job_id ?? '');
   const toast = useToast();
   // Set in the click itself: isPending arrives a render later, after a second click (SYN-111).
+  // These buttons stay on the page, so after a success the ref is released a moment later:
+  // the second click of a double click can come after a fast answer.
   const moving = React.useRef(false);
-  // The stage this page last asked for. These buttons stay on the page, so the second
-  // click of a double click can land after a fast answer has cleared `moving`.
-  const asked = React.useRef<string | null>(null);
-  // The stage changed (here or elsewhere): what was asked for no longer says anything.
-  React.useEffect(() => { asked.current = null; }, [apiCandidate?.status]);
   const moveTo = (status: 'rejected' | 'shortlisted', done: string) => {
-    // Already there, or on its way: not a move.
-    if (asked.current === status || apiCandidate?.status === status) return;
-    if (moving.current) return;
+    // Already in that stage: not a move.
+    if (apiCandidate?.status === status || moving.current) return;
     moving.current = true;
-    asked.current = status;
     updateStage({ id: actualId, status }, {
-      onSuccess: () => toast({ message: done, variant: status === 'rejected' ? 'info' : undefined }),
-      onError: () => { asked.current = null; toast({ message: 'Failed to update status', variant: 'error' }); },
-      onSettled: () => { moving.current = false; },
+      onSuccess: () => { releaseSoon(moving); toast({ message: done, variant: status === 'rejected' ? 'info' : undefined }); },
+      onError: () => { moving.current = false; toast({ message: 'Failed to update status', variant: 'error' }); },
     });
   };
 

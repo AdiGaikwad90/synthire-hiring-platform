@@ -36,11 +36,11 @@ export function InterviewChangeButtons({ interview }: { interview: ApiInterview 
     setCancelError(null);
     cancel.mutate(undefined, {
       onSuccess: () => {
+        releaseSoon(sending);
         setConfirming(false);
         toast({ message: "Interview cancelled. The candidate and the interviewer are emailed." });
       },
-      onError: (e) => setCancelError(apiErrorMessage(e, "The interview could not be cancelled.")),
-      onSettled: () => releaseSoon(sending),
+      onError: (e) => { sending.current = false; setCancelError(apiErrorMessage(e, "The interview could not be cancelled.")); },
     });
   };
 
@@ -50,11 +50,11 @@ export function InterviewChangeButtons({ interview }: { interview: ApiInterview 
     setMoveError(null);
     reschedule.mutate({ scheduled_at: instant.toISOString() }, {
       onSuccess: () => {
+        releaseSoon(sending);
         setMoving(false);
         toast({ message: "Interview moved. The candidate and the interviewer are emailed the new time." });
       },
-      onError: (e) => setMoveError(apiErrorMessage(e, "The interview could not be moved.")),
-      onSettled: () => releaseSoon(sending),
+      onError: (e) => { sending.current = false; setMoveError(apiErrorMessage(e, "The interview could not be moved.")); },
     });
   };
 

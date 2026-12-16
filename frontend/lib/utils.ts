@@ -202,10 +202,10 @@ export function formatRelative(d: Date | string | null | undefined, now: Date = 
 }
 
 /** As long as the longest double click a system allows by default. */
-export const DOUBLE_CLICK_MS = 500;
+const DOUBLE_CLICK_MS = 500;
 
 /**
- * Releases a click guard (a ref set in the click) a moment after the answer,
+ * Releases a click guard (a ref set in the click) 500 ms after a success,
  * not at once (SYN-111). For a control that is still on screen after the
  * answer: the second click of a double click can come after a fast answer,
  * and a guard cleared at the answer would let it send again.

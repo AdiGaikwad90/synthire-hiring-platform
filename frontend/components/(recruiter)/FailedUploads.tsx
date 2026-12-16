@@ -30,10 +30,9 @@ export function FailedUploads({ uploads }: { uploads?: { items: ApiFailedUpload[
     if (adding.current) return;
     adding.current = true;
     add.mutate(id, {
-      onSuccess: () => toast({ message: "Sent for processing. It now shows with the job's candidates." }),
-      onError: (e) => toast({ message: `Could not add it: ${apiErrorMessage(e, "please try again")}`, variant: "error" }),
       // The row stays until the list is loaded again: release the ref after that (SYN-111).
-      onSettled: () => releaseSoon(adding),
+      onSuccess: () => { releaseSoon(adding); toast({ message: "Sent for processing. It now shows with the job's candidates." }); },
+      onError: (e) => { adding.current = false; toast({ message: `Could not add it: ${apiErrorMessage(e, "please try again")}`, variant: "error" }); },
     });
   };
 

@@ -22,16 +22,19 @@ export function TeamSettings() {
   const [error, setError] = React.useState<string | null>(null);
 
   // Set in the click itself: isPending arrives a render later, after a second click (SYN-111).
-  // "Send again" stays in its row, so the ref is released a moment after the answer.
+  // "Send again" stays in its row, so after a success the ref is released a moment later.
   const sending = React.useRef(false);
   const send = (address: string, again = false) => {
     if (sending.current) return;
     sending.current = true;
     setError(null);
     invite.mutate(address, {
-      onSuccess: (inv) => { toast({ message: `${again ? "A new invitation" : "Invitation"} sent to ${inv.email}.` }); if (!again) setEmail(""); },
-      onError: (err) => (again ? toast({ message: apiErrorMessage(err, "The invitation could not be sent."), variant: "error" }) : setError(apiErrorMessage(err, "The invitation could not be sent."))),
-      onSettled: () => releaseSoon(sending),
+      onSuccess: (inv) => { releaseSoon(sending); toast({ message: `${again ? "A new invitation" : "Invitation"} sent to ${inv.email}.` }); if (!again) setEmail(""); },
+      onError: (err) => {
+        sending.current = false;
+        if (again) toast({ message: apiErrorMessage(err, "The invitation could not be sent."), variant: "error" });
+        else setError(apiErrorMessage(err, "The invitation could not be sent."));
+      },
     });
   };
 
