@@ -3,7 +3,7 @@ import { jobTabHref } from "@/lib/job-tab";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/lib/icons";
-import { Modal, Button, Card, Badge, Avatar, ScoreRing, ScoreBar, ScorePill, StagePill, Slider, Toggle, Checkbox, SearchInput, AIPill, Select, useToast } from "@/components/ui";
+import { Modal, Button, Card, Badge, Avatar, ScoreRing, ScoreBar, ScorePill, StagePill, Slider, SearchInput, AIPill, Select, useToast } from "@/components/ui";
 import { useAllCandidates, useCandidate, useUpdateCandidateStage } from "@/hooks/queries/useCandidates";
 import { useJob, useJobs } from "@/hooks/queries/useJobs";
 import { useParams } from "next/navigation";
@@ -16,6 +16,7 @@ import { formatDate, plural, uniqueTexts } from "@/lib/utils";
 import { STAGE_FILTER_OPTIONS, stageLabel, stageTone } from "@/lib/stages";
 import { parseAiAnalysis } from "@/lib/scoring";
 import { employmentTypeLabel, experienceLevelLabel, jobStatusLabel } from "@/lib/job-labels";
+import { DEGREE_LEVELS, NO_FILTERS, passesFilters, type CandidateFilterValues } from "@/lib/candidate-filters";
 
 const { useState: useS_c } = React;
 
@@ -276,14 +277,7 @@ function CandidatesScoped({ jobId, hideUpload }: { jobId: string; hideUpload?: b
   const router = useRouter();
   const { data: job } = useJob(jobId);
   const [view, setView] = useS_c("grid");
-  const [filters, setFilters] = useS_c({
-    minOverall: 0, minSkills: 0, minExp: 0, minEdu: 0, minAch: 0,
-    required: [] as string[], nice: [] as string[],
-    minYears: 0,
-    industries: { Tech: false, Finance: false, Healthcare: false, Consumer: false },
-    leadership: false,
-    degrees: { hs: false, bachelor: false, master: false, phd: false },
-  });
+  const [filters, setFilters] = useS_c<CandidateFilterValues>(NO_FILTERS);
   const [detailCand, setDetailCand] = useS_c<any>(null);
   const [showUpload, setShowUpload] = useS_c(false);
   const [sortBy, setSortBy] = useS_c("overall");
@@ -299,14 +293,8 @@ function CandidatesScoped({ jobId, hideUpload }: { jobId: string; hideUpload?: b
   const { data: candidateData, isPending: candidatesLoading, isError: candidatesError, refetch: reloadCandidates } = useAllCandidates(candidateParams);
   const rawCandidates = candidateData?.items ?? [];
 
-  // Client-side filter by individual dimension scores
-  const filtered = rawCandidates.filter(c => {
-    if (filters.minSkills > 0 && (c.skills_score ?? 0) < filters.minSkills) return false;
-    if (filters.minExp > 0 && (c.experience_score ?? 0) < filters.minExp) return false;
-    if (filters.minEdu > 0 && (c.education_score ?? 0) < filters.minEdu) return false;
-    if (filters.minAch > 0 && (c.achievements_score ?? 0) < filters.minAch) return false;
-    return true;
-  });
+  // Scores, years and degree; the overall score is filtered by the API (SYN-112).
+  const filtered = rawCandidates.filter(c => passesFilters(c, filters));
 
   // Client-side sort
   const candidates = [...filtered].sort((a, b) => {
@@ -488,13 +476,7 @@ function CandidateFilters({ filters, setFilters }: any) {
     <aside className="tsFilters">
       <div className="tsFilters-head">
         <div className="h4" style={{ fontWeight: 500, fontSize: 13 }}>Filters</div>
-        <button className="tsBtn tsBtn-ghost tsBtn-sm" onClick={() => setFilters({
-          minOverall: 0, minSkills: 0, minExp: 0, minEdu: 0, minAch: 0,
-          required: [], nice: [], minYears: 0,
-          industries: { Tech: false, Finance: false, Healthcare: false, Consumer: false },
-          leadership: false,
-          degrees: { hs: false, bachelor: false, master: false, phd: false },
-        })}>Clear</button>
+        <button className="tsBtn tsBtn-ghost tsBtn-sm" onClick={() => setFilters(NO_FILTERS)}>Clear</button>
       </div>
 
       <FilterGroup title="Scores">
@@ -507,23 +489,17 @@ function CandidateFilters({ filters, setFilters }: any) {
 
       <FilterGroup title="Experience">
         <FilterSlider label="Min years" value={filters.minYears} onChange={v => setFilters((f: any) => ({ ...f, minYears: v }))} max={20} unit=" yr"/>
-        <div className="tiny" style={{ marginTop: 10, marginBottom: 6 }}>Industry</div>
-        <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-          {Object.keys(filters.industries).map(k => (
-            <Checkbox key={k} checked={filters.industries[k]} onChange={v => setFilters((f: any) => ({ ...f, industries: { ...f.industries, [k]: v } }))} label={k}/>
-          ))}
-        </div>
-        <div style={{ marginTop: 12 }}>
-          <Toggle checked={filters.leadership} onChange={v => setFilters((f: any) => ({ ...f, leadership: v }))} label="Must have led a team" size="sm"/>
-        </div>
+        {filters.minYears > 0 && <div className="tiny" style={{ color: "var(--muted)" }}>From the job dates in each resume. A resume without dates is left out.</div>}
       </FilterGroup>
 
       <FilterGroup title="Education">
-        <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-          {[{ id: "hs", l: "High school" }, { id: "bachelor", l: "Bachelor's" }, { id: "master", l: "Master's" }, { id: "phd", l: "PhD" }].map(d => (
-            <Checkbox key={d.id} checked={filters.degrees[d.id]} onChange={v => setFilters((f: any) => ({ ...f, degrees: { ...f.degrees, [d.id]: v } }))} label={d.l}/>
-          ))}
-        </div>
+        <Select
+          aria-label="Minimum degree"
+          value={filters.minDegree}
+          onChange={e => setFilters((f: any) => ({ ...f, minDegree: e.target.value }))}
+          options={[{ value: "", label: "Any degree" }, ...DEGREE_LEVELS.map(d => ({ value: d.value, label: d.value === "phd" ? d.label : `${d.label} or higher` }))]}
+          hint={filters.minDegree ? "A resume that names no degree is left out." : undefined}
+        />
       </FilterGroup>
     </aside>
   );

@@ -266,6 +266,24 @@ describe('GET /api/candidates — paging through the whole list (SYN-070)', () =
     expect(detail.score_attribution).toEqual(ATTRIBUTION)
   })
 
+  it('positive variants: a list row carries the years worked and the highest degree, read from the resume (SYN-112)', async () => {
+    await env.DB.prepare(
+      `UPDATE candidates SET professional_experience = ?, education_details = ? WHERE id = ?`,
+    ).bind(
+      JSON.stringify([{ company: 'X', role: 'Dev', from: 'Jan 2015', to: 'Jan 2019' }, { company: 'Y', role: 'Lead', from: 'Mar 2019', to: 'Mar 2021' }]),
+      JSON.stringify([{ school: 'U', degree: 'B.Sc.', field: 'CS', year: '2014' }, { school: 'V', degree: 'M.S.', field: 'CS', year: '2016' }]),
+      candidateId,
+    ).run()
+    const row = (await page(`?job_id=${jobId}`)).body.data.items[0]
+    expect(row).toMatchObject({ years_experience: 6, highest_degree: 'masters' })
+  })
+
+  it('empty: a list row of a resume with no dates and no degree says null, not 0', async () => {
+    await env.DB.prepare(`UPDATE candidates SET professional_experience = '[]', education_details = '{not json' WHERE id = ?`).bind(candidateId).run()
+    const row = (await page(`?job_id=${jobId}`)).body.data.items[0]
+    expect(row).toMatchObject({ years_experience: null, highest_degree: null })
+  })
+
   it('invalid input: a list row with unreadable stored skills lists no skills instead of failing', async () => {
     await env.DB.prepare("UPDATE candidates SET technical_skills = '{not json' WHERE id = ?").bind(candidateId).run()
     const { status, body } = await page(`?job_id=${jobId}`)

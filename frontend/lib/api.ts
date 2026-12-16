@@ -1,3 +1,4 @@
+import type { DegreeLevel } from './candidate-filters'
 import type { StoredUser } from './auth'
 
 export interface PaginatedData<T> {
@@ -66,7 +67,12 @@ export interface ApiCandidate {
  * load whole lists, so a list row has to stay light (SYN-070).
  */
 export type ApiCandidateSummary = Omit<ApiCandidate,
-  'professional_experience' | 'education_details' | 'certifications' | 'achievements' | 'ai_analysis' | 'skill_matches' | 'score_attribution'>
+  'professional_experience' | 'education_details' | 'certifications' | 'achievements' | 'ai_analysis' | 'skill_matches' | 'score_attribution'> & {
+  /** Years worked, read from the resume's job dates; null when it gives none (SYN-112). */
+  years_experience: number | null
+  /** The highest degree the resume names; null when none can be read (SYN-112). */
+  highest_degree: DegreeLevel | null
+}
 
 /** Interview questions, with the gaps they are aimed at (empty lists when the candidate has no skill check). */
 export interface GeneratedQuestions {

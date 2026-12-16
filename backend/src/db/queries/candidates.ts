@@ -7,6 +7,7 @@ import type { ParsedResume } from '../../services/ai/prompts/parse-resume'
 import { RESUME_REFUSALS, isResumeRefusal } from '../../services/ai/prompts/document-kind'
 import type { ScoringResult } from '../../services/scoring/pipeline'
 import type { ScoreAttribution } from '../../services/scoring/attribution'
+import { yearsOfExperience, highestDegree, type DegreeLevel } from '../../utils/resume-facts'
 
 // ── Deserialization helper ────────────────────────────────────────────────────
 
@@ -384,6 +385,9 @@ export type CandidateSummary = Omit<Pick<CandidateRow, (typeof LIST_COLUMNS)[num
   technical_skills: string[]
   /** The title of the row's job: the same person can be a candidate for two (SYN-035). */
   job_title: string | null
+  /** Read from the parsed resume for the list's filters (SYN-112); null when it gives none. */
+  years_experience: number | null
+  highest_degree: DegreeLevel | null
 }
 
 /**
@@ -458,16 +462,24 @@ export async function listCandidates(
     .prepare(
       // `id` last: rows that tie on score and time must keep one order, or two
       // pages of the same list could repeat a row or skip one (SYN-070).
-      `SELECT ${LIST_COLUMNS.join(', ')}, ${JOB_TITLE} FROM candidates WHERE ${where}
+      // The two resume columns are read only to derive the filters' facts; the row does not carry them.
+      `SELECT ${LIST_COLUMNS.join(', ')}, ${JOB_TITLE}, professional_experience, education_details FROM candidates WHERE ${where}
         ORDER BY overall_score DESC, created_at DESC, id LIMIT ? OFFSET ?`
     )
     .bind(...params, limit, offset)
-    .all<Pick<CandidateRow, (typeof LIST_COLUMNS)[number]> & { job_title: string | null }>()
+    .all<Pick<CandidateRow, (typeof LIST_COLUMNS)[number] | 'professional_experience' | 'education_details'> & { job_title: string | null }>()
 
-  const items = (rows.results ?? []).map((row) => {
+  const json = (text: string): unknown => { try { return JSON.parse(text) } catch { return null } }
+  const now = new Date()
+  const items = (rows.results ?? []).map(({ professional_experience, education_details, ...row }) => {
     let technical_skills: string[] = []
     try { technical_skills = JSON.parse(row.technical_skills) } catch { technical_skills = [] }
-    return { ...row, technical_skills }
+    return {
+      ...row,
+      technical_skills,
+      years_experience: yearsOfExperience(json(professional_experience), now),
+      highest_degree: highestDegree(json(education_details)),
+    }
   })
 
   // The name column holds a placeholder until the resume has been read.
