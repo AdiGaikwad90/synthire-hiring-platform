@@ -63,11 +63,15 @@ describe('SYN-111 — a write button sends once, however fast it is clicked', ()
     ['components/(recruiter)/JobForm.tsx', 'creating', 'the page moves to the new job'],
     ['components/(recruiter)/JobEditForm.tsx', 'saving', 'the page moves to the job'],
     ['components/(recruiter)/ScheduleModal.tsx', 'sending', 'the dialog unmounts'],
-  ])('%s: %s stays set after a success and is cleared after a failure (%s)', (file, ref) => {
+  ])('%s: %s is cleared only when the request fails (%s)', (file, ref) => {
     const src = read(file)
     // Releasing it after a success would let a click during a slow navigation write again.
     expect(src, `${file} must not release ${ref} after a success`).not.toContain(`guardedBy(${ref}`)
-    expect(src.split(`${ref}.current = false`).length - 1, `${file} clears ${ref} once, when the request fails`).toBe(1)
+    // One clear, and it opens the catch block or the onError callback: not a
+    // finally, an onSettled or an onSuccess.
+    expect(src.split(`${ref}.current = false`).length - 1, `${file} clears ${ref} in one place`).toBe(1)
+    expect(src, `${file} must clear ${ref} first thing on the failure path`)
+      .toMatch(new RegExp(`(?:catch \\([^)]*\\)|onError: \\([^)]*\\) =>) \\{\\s*${ref}\\.current = false`))
   })
 
   it.each([
@@ -88,6 +92,8 @@ describe('SYN-111 — a write button sends once, however fast it is clicked', ()
     expect(src, `${call} in ${file} must pass guardedBy(${ref}, …) as its callbacks`)
       .toMatch(new RegExp(`${escape(call)}[^;]*?guardedBy\\(${ref},`))
     expect(src, `${file} must leave the release of ${ref} to guardedBy()`).not.toContain(`${ref}.current = false`)
+    // A second caller of the same mutation, outside the ref, would drop these callbacks.
+    expect(src.split(call).length - 1, `${file} calls ${call} in one place`).toBe(1)
   })
 
   it('Settings.tsx saves an edited round behind the same guard as a new one', () => {
@@ -108,10 +114,6 @@ describe('SYN-111 — a write button sends once, however fast it is clicked', ()
     expect(src).not.toContain('updateType.mutateAsync(')
   })
 
-  it('CandidateDetail sends Reject and Shortlist through one guarded handler', () => {
-    const src = read('components/(recruiter)/CandidateDetail.tsx')
-    expect(src.split('updateStage(').length - 1, 'one call site for both buttons').toBe(1)
-  })
 })
 
 describe('guardedBy — the callbacks of a write behind a click guard', () => {

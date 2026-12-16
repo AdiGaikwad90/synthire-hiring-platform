@@ -297,9 +297,10 @@ failure must never put a panel back in its empty state with no message
 - Props interfaces are named `<Component>Props` and exported when a caller may
   need them.
 - **A button that writes (creates, changes or emails) sends once (SYN-111).**
-  `disabled={mutation.isPending}` is not enough: `isPending` reaches the
-  component only after a re-render, and a fast second click gets there first.
-  It is also false again as soon as the answer comes.
+  `disabled={mutation.isPending}` is not enough. `isPending` reaches the
+  component only after a re-render, so a second click inside that gap gets
+  through. It is also false again as soon as the answer comes: after a fast
+  answer, the second click of a double click finds the button working again.
   Keep a `React.useRef(false)` with the component's other hooks. In the
   handler, after the handler's own validation and right before the mutation,
   return when the ref is set, then set it. What releases the ref depends on
