@@ -92,7 +92,7 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
     ├── stages.ts             # the candidate stages, their names, filter options and badge tone, and the activity feed's wording (pure, tested)
     ├── sources.ts            # CANDIDATE_SOURCES (where a candidate came from, chosen at upload) and sourceLabel() — in step with the API's list (pure, tested)
     ├── candidate-display.ts  # a candidate row's state, display name and score — null until scored (pure, tested)
-    ├── candidate-filters.ts  # the job's candidate filters: NO_FILTERS, passesFilters() (scores, min years, minimum degree — no data is not a pass), anyFilterSet() (an empty list is then "none match"), DEGREE_LEVELS (pure, tested)
+    ├── candidate-filters.ts  # the job's candidate filters: NO_FILTERS, passesFilters() (the four score sliders, min years, minimum degree — no data is not a pass; the overall score goes to the API as `min_score`), anyFilterSet() (an empty list is then "none match"), DEGREE_LEVELS (pure, tested)
     ├── invitation.ts         # the schedule form's default message to the candidate + its length limit (pure, tested)
     ├── job-labels.ts         # names and option lists of a job's and an interview's stored values; normalizers for a parsed JD (pure, tested)
     ├── rounds.ts             # roundPickerState(): what the round step of the schedule form and Settings → Interview rounds shows — ready, loading, error or empty; moveRound(): the position writes for a move (pure, tested)

@@ -472,11 +472,9 @@ export async function listCandidates(
   const json = (text: string): unknown => { try { return JSON.parse(text) } catch { return null } }
   const now = new Date()
   const items = (rows.results ?? []).map(({ professional_experience, education_details, ...row }) => {
-    let technical_skills: string[] = []
-    try { technical_skills = JSON.parse(row.technical_skills) } catch { technical_skills = [] }
     return {
       ...row,
-      technical_skills,
+      technical_skills: (json(row.technical_skills) as string[] | null) ?? [],
       years_experience: yearsOfExperience(json(professional_experience), now),
       highest_degree: highestDegree(json(education_details)),
     }

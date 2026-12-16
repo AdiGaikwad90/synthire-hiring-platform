@@ -17,6 +17,7 @@ const cand = (over: Partial<ApiCandidateSummary> = {}) => ({
   years_experience: 5, highest_degree: 'bachelors', ...over,
 }) as ApiCandidateSummary
 const f = (over: Partial<CandidateFilterValues>) => ({ ...NO_FILTERS, ...over })
+const panel = readFileSync(join(__dirname, '../components/(recruiter)/Candidates.tsx'), 'utf8')
 
 describe('passesFilters — happy path', () => {
   it('keeps everyone with no filter set, data or not', () => {
@@ -70,16 +71,15 @@ describe('passesFilters — invalid input', () => {
 // Error contract: N/A — a pure predicate; it never throws.
 
 describe('the filter panel (source)', () => {
-  const page = readFileSync(join(__dirname, '..', 'components/(recruiter)/Candidates.tsx'), 'utf8')
 
   it('offers no filter that has no data behind it', () => {
     for (const gone of ['Industry', 'Must have led a team', 'leadership', 'industries']) {
-      expect(page, `"${gone}" filtered nothing`).not.toContain(gone)
+      expect(panel, `"${gone}" filtered nothing`).not.toContain(gone)
     }
   })
 
   it('filters the list with passesFilters', () => {
-    expect(page).toMatch(/rawCandidates\.filter\(c => passesFilters\(c, filters\)\)/)
+    expect(panel).toMatch(/rawCandidates\.filter\(c => passesFilters\(c, filters\)\)/)
   })
 })
 
@@ -94,7 +94,6 @@ describe('anyFilterSet', () => {
 })
 
 describe('the candidates panel — a filter that leaves nobody', () => {
-  const panel = readFileSync(join(__dirname, '../components/(recruiter)/Candidates.tsx'), 'utf8')
 
   it('says that no candidate matches and offers to clear, not "No candidates yet — upload resumes"', () => {
     // A PhD filter on a job with 19 candidates showed the empty state of a job with none.

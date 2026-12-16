@@ -20,7 +20,7 @@ describe('yearsOfExperience — happy path', () => {
   })
 
   it('counts a current job up to now', () => {
-    for (const to of ['Present', 'current', 'Now', 'Today', 'ongoing', 'Till date', 'to date', 'Presently']) {
+    for (const to of ['Present', 'current', 'Now', 'Today', 'ongoing', 'Till date', 'to date', 'Presently', 'Actualmente', 'a la fecha', 'en curso', 'laufend']) {
       expect(yearsOfExperience([job('Dec 2024', to)], NOW), to).toBe(2.1)
     }
   })
@@ -65,6 +65,10 @@ describe('yearsOfExperience — positive variants', () => {
   it('pins a limit: a month name in a language it does not know is read as January', () => {
     // French "juin 2019 – août 2021" is 27 months; read as January to January it is 25.
     expect(yearsOfExperience([job('juin 2019', 'août 2021')], NOW)).toBe(2.1)
+    // A name that starts like a known one is read: French "mars" and "septembre".
+    expect(yearsOfExperience([job('mars 2019', 'septembre 2019')], NOW)).toBe(0.6)
+    // Portuguese "março" is read as March and "setembro" as January: the end is before the start, so the job is skipped.
+    expect(yearsOfExperience([job('março 2019', 'setembro 2019')], NOW)).toBeNull()
   })
 })
 
@@ -114,10 +118,10 @@ describe('highestDegree — happy path', () => {
 
 describe('highestDegree — positive variants', () => {
   it.each([
-    ['Ph.D.', 'phd'], ['Doctor of Philosophy', 'phd'], ['Doctorate in Physics', 'phd'], ['DPhil', 'phd'], ['MD', 'phd'], ['Doctorado', 'phd'], ['Dr. rer. nat.', 'phd'], ['JD', 'phd'], ['PharmD', 'phd'],
-    ['Master of Science', 'masters'], ["Master's", 'masters'], ['MBA', 'masters'], ['M.Tech', 'masters'], ['MSc', 'masters'], ['M.A.', 'masters'], ['M.Eng', 'masters'], ['Máster en Datos', 'masters'], ['MPhil', 'masters'], ['M. Tech', 'masters'], ['M Sc', 'masters'], ['M.E.', 'masters'], ['ME', 'masters'], ['MPH', 'masters'], ['MSW', 'masters'], ['Maestría en Finanzas', 'masters'],
-    ['Bachelor of Engineering', 'bachelors'], ["Bachelor's degree", 'bachelors'], ['B.Tech', 'bachelors'], ['BS', 'bachelors'], ['B.A.', 'bachelors'], ['B.E.', 'bachelors'], ['BCom', 'bachelors'], ['Licenciatura en Economía', 'bachelors'], ['Grado en Ingeniería Informática', 'bachelors'], ['LLB', 'bachelors'], ['B. Tech', 'bachelors'], ['B Tech', 'bachelors'], ['B Sc', 'bachelors'], ['MBBS', 'bachelors'], ['Ingeniero Industrial', 'bachelors'], ['Ingeniería en Sistemas', 'bachelors'], ['Ingenieria de Software', 'bachelors'],
-    ['High School Diploma', 'high_school'], ['Secondary School Certificate', 'high_school'], ['GED', 'high_school'], ['A-Levels', 'high_school'], ['Abitur', 'high_school'], ['Associate Degree', 'high_school'], ['Diploma in Mechanical Engineering', 'high_school'], ['Bachillerato', 'high_school'],
+    ['Ph.D.', 'phd'], ['Doctor of Philosophy', 'phd'], ['Doctorate in Physics', 'phd'], ['DPhil', 'phd'], ['MD', 'phd'], ['Doctorado', 'phd'], ['Dr. rer. nat.', 'phd'], ['JD', 'phd'], ['PharmD', 'phd'], ['Ph. D.', 'phd'], ['Ph D', 'phd'], ['D. Phil.', 'phd'],
+    ['Master of Science', 'masters'], ["Master's", 'masters'], ['MBA', 'masters'], ['M.Tech', 'masters'], ['MSc', 'masters'], ['M.A.', 'masters'], ['M.Eng', 'masters'], ['Máster en Datos', 'masters'], ['MPhil', 'masters'], ['M. Tech', 'masters'], ['M Sc', 'masters'], ['M.E.', 'masters'], ['ME', 'masters'], ['MPH', 'masters'], ['MSW', 'masters'], ['Maestría en Finanzas', 'masters'], ['ME (Computer Science)', 'masters'], ['M.E. in CSE', 'masters'], ['M E', 'masters'], ['LL. M. in Tax Law', 'masters'],
+    ['Bachelor of Engineering', 'bachelors'], ["Bachelor's degree", 'bachelors'], ['B.Tech', 'bachelors'], ['BS', 'bachelors'], ['B.A.', 'bachelors'], ['B.E.', 'bachelors'], ['BCom', 'bachelors'], ['Licenciatura en Economía', 'bachelors'], ['Grado en Ingeniería Informática', 'bachelors'], ['LLB', 'bachelors'], ['B. Tech', 'bachelors'], ['B Tech', 'bachelors'], ['B Sc', 'bachelors'], ['MBBS', 'bachelors'], ['Ingeniero Industrial', 'bachelors'], ['Ingeniería en Sistemas', 'bachelors'], ['Ingenieria de Software', 'bachelors'], ['B. E. in Civil', 'bachelors'], ['LL. B.', 'bachelors'], ['Licenciado en Derecho', 'bachelors'], ['Licenciada en Química', 'bachelors'],
+    ['High School Diploma', 'high_school'], ['Secondary School Certificate', 'high_school'], ['GED', 'high_school'], ['A-Levels', 'high_school'], ['Abitur', 'high_school'], ['Associate Degree', 'high_school'], ['Diploma in Mechanical Engineering', 'high_school'], ['Bachillerato', 'high_school'], ['Ciclo Formativo de Grado Superior', 'high_school'], ['Técnico de Grado Medio en Sistemas', 'high_school'],
   ])('reads "%s" as %s', (degree, level) => {
     expect(highestDegree([edu(degree)])).toBe(level)
   })
@@ -129,6 +133,16 @@ describe('highestDegree — boundaries', () => {
     expect(highestDegree([edu('Medicine course'), edu('Basic training'), edu('Mass Communication certificate')])).toBeNull()
     // A lone "B" or "M" joins the next word ("B Tech"); that must not make a degree of these.
     expect(highestDegree([edu('Pre-Med track'), edu('Plan B certificate'), edu('Vitamin M study')])).toBeNull()
+    // "JD Edwards" is a product, not a Juris Doctor.
+    expect(highestDegree([edu('JD Edwards certificate')])).toBeNull()
+  })
+
+  it('reads "ME" and "BE" as a degree only where they lead the text: after another degree they are a major or a word', () => {
+    // "ME" is mechanical engineering here. Read as a master's, a bachelor passed "Master's or higher".
+    for (const d of ['BS in ME', 'B.Tech (ME)', 'BTech, ME', 'B.E. Mechanical (ME)']) expect(highestDegree([edu(d)]), d).toBe('bachelors')
+    expect(highestDegree([edu('Diploma in ME')])).toBe('high_school')
+    // "be" is also an English word.
+    expect(highestDegree([edu('High School Diploma (to be awarded)')])).toBe('high_school')
   })
 
   it('pins a limit: a product or a title that reads like a degree counts as one', () => {
