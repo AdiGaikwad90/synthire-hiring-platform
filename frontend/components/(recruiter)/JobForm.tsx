@@ -133,6 +133,8 @@ function JobForm() {
   const router = useRouter();
   const toast = useToast();
   const createJob = useCreateJob();
+  // Set in the click itself: isPending arrives a render later, after a second click (SYN-111).
+  const creating = React.useRef(false);
 
   const [step, setStep] = React.useState(1);
   const [form, setForm] = React.useState<FormState>(INITIAL_STATE);
@@ -222,7 +224,10 @@ function JobForm() {
       jd_parse_id: form.jd_parse_id ?? undefined,
     };
 
+    if (creating.current) return;
+    creating.current = true;
     try {
+      // Stays set on success: the page moves to the new job.
       const job = await createJob.mutateAsync(payload);
       if (job.jd_attached === false) {
         toast({ message: "Job created, but the uploaded JD expired before it could be attached.", variant: "info" });
@@ -231,6 +236,7 @@ function JobForm() {
       }
       router.push(`/jobs/${job.id}`);
     } catch (err) {
+      creating.current = false;
       setSubmitError(err instanceof ApiError ? err.message : "Failed to create job");
     }
   };

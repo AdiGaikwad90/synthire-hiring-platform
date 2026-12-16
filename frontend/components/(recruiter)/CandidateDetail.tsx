@@ -34,6 +34,17 @@ function CandidateDetail({ candidateId }: { candidateId?: string }) {
   const { user } = useAuth();
   const { data: appliedJob } = useJob(apiCandidate?.job_id ?? '');
   const toast = useToast();
+  // Set in the click itself: isPending arrives a render later, after a second click (SYN-111).
+  const moving = React.useRef(false);
+  const moveTo = (status: 'rejected' | 'shortlisted', done: string) => {
+    if (moving.current) return;
+    moving.current = true;
+    updateStage({ id: actualId, status }, {
+      onSuccess: () => toast({ message: done, variant: status === 'rejected' ? 'info' : undefined }),
+      onError: () => toast({ message: 'Failed to update status', variant: 'error' }),
+      onSettled: () => { moving.current = false; },
+    });
+  };
 
   const [tab, setTab] = useS_cd("overview");
   const [zoom, setZoom] = useS_cd(100);
@@ -137,14 +148,8 @@ function CandidateDetail({ candidateId }: { candidateId?: string }) {
           <div className="tsCD-divider"/>
           {user?.role === 'recruiter' && shown.state === 'ready' && (
             <>
-              <Button variant="ghost" icon={<Icon.X size={14}/>} onClick={() => updateStage({ id: actualId, status: 'rejected' }, {
-                onSuccess: () => toast({ message: 'Candidate rejected', variant: 'info' }),
-                onError: () => toast({ message: 'Failed to update status', variant: 'error' }),
-              })}>Reject</Button>
-              <Button variant="secondary" icon={<Icon.Check size={14} stroke={3}/>} onClick={() => updateStage({ id: actualId, status: 'shortlisted' }, {
-                onSuccess: () => toast({ message: 'Candidate shortlisted' }),
-                onError: () => toast({ message: 'Failed to update status', variant: 'error' }),
-              })}>Shortlist</Button>
+              <Button variant="ghost" icon={<Icon.X size={14}/>} onClick={() => moveTo('rejected', 'Candidate rejected')}>Reject</Button>
+              <Button variant="secondary" icon={<Icon.Check size={14} stroke={3}/>} onClick={() => moveTo('shortlisted', 'Candidate shortlisted')}>Shortlist</Button>
               <Button variant="primary" icon={<Icon.Calendar size={14}/>} onClick={() => setShowSchedule(true)}>Schedule interview</Button>
             </>
           )}

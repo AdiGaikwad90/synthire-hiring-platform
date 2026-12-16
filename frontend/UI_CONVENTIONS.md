@@ -296,6 +296,14 @@ failure must never put a panel back in its empty state with no message
   new code properly.
 - Props interfaces are named `<Component>Props` and exported when a caller may
   need them.
+- **A button that creates something or sends an email sends once (SYN-111).**
+  `disabled={mutation.isPending}` is not enough: `isPending` reaches the
+  component only after a re-render, and a fast second click gets there first.
+  Keep a `React.useRef(false)` with the component's other hooks. In the
+  handler, return when it is set, then set it before calling the mutation.
+  Clear it on error. Clear it on success too, unless the screen then moves
+  away or closes. `tests/double-click.test.ts` lists the guarded buttons, so
+  add a new one there.
 
 ---
 

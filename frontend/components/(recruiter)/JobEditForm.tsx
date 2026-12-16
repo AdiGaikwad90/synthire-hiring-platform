@@ -13,6 +13,8 @@ export function JobEditForm({ jobId }: { jobId: string }) {
   const toast = useToast();
   const { data: job, isLoading } = useJob(jobId);
   const updateJob = useUpdateJob();
+  // Set in the click itself: isPending arrives a render later, after a second click (SYN-111).
+  const saving = React.useRef(false);
 
   const [form, setForm] = React.useState<any>(null);
   const [skillInput, setSkillInput] = React.useState("");
@@ -59,12 +61,14 @@ export function JobEditForm({ jobId }: { jobId: string }) {
   const handleSave = () => {
     // Every field is sent, so an emptied one is cleared, not kept (SYN-079).
     const data = jobUpdatePayload(form);
+    if (saving.current) return;
+    saving.current = true;
     updateJob.mutate({ id: jobId, data }, {
       onSuccess: () => {
         toast({ message: "Job updated." });
         router.push(`/jobs/${jobId}`);
       },
-      onError: () => toast({ message: "Failed to update job.", variant: "error" }),
+      onError: () => { saving.current = false; toast({ message: "Failed to update job.", variant: "error" }); },
     });
   };
 

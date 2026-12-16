@@ -21,11 +21,16 @@ export function TeamSettings() {
   const [email, setEmail] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
 
+  // Set in the click itself: isPending arrives a render later, after a second click (SYN-111).
+  const sending = React.useRef(false);
   const send = (address: string, again = false) => {
+    if (sending.current) return;
+    sending.current = true;
     setError(null);
     invite.mutate(address, {
       onSuccess: (inv) => { toast({ message: `${again ? "A new invitation" : "Invitation"} sent to ${inv.email}.` }); if (!again) setEmail(""); },
       onError: (err) => (again ? toast({ message: apiErrorMessage(err, "The invitation could not be sent."), variant: "error" }) : setError(apiErrorMessage(err, "The invitation could not be sent."))),
+      onSettled: () => { sending.current = false; },
     });
   };
 

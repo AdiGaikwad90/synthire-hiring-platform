@@ -34,13 +34,18 @@ function Settings() {
   const openEdit = (r) => { setEditing(r.id); setDraft({ name: r.name, duration: r.duration_minutes, purpose: r.description ?? '', required: !!r.required }); };
   // Each message waits for the server's answer; a failure says so and keeps the dialog open (SYN-074).
   const failed = (fallback: string) => (err: unknown) => toast({ message: apiErrorMessage(err, fallback), variant: "error" });
+  // Set in the click itself: isPending arrives a render later, after a second click (SYN-111).
+  const saving = React.useRef(false);
   const save = () => {
     const data = { name: draft.name, duration_minutes: draft.duration, description: draft.purpose, required: draft.required };
     const done = (message: string) => () => { toast({ message }); setEditing(null); };
+    const settled = () => { saving.current = false; };
+    if (saving.current) return;
+    saving.current = true;
     if (editing === "new") {
-      createType.mutate({ ...data, position: rounds.length }, { onSuccess: done("Interview round added."), onError: failed("Could not add the round.") });
+      createType.mutate({ ...data, position: rounds.length }, { onSuccess: done("Interview round added."), onError: failed("Could not add the round."), onSettled: settled });
     } else {
-      updateType.mutate({ id: editing, data }, { onSuccess: done("Round updated."), onError: failed("Could not save the round.") });
+      updateType.mutate({ id: editing, data }, { onSuccess: done("Round updated."), onError: failed("Could not save the round."), onSettled: settled });
     }
   };
   // A round is deleted only after a confirmation (SYN-099); a refusal shows in the dialog.

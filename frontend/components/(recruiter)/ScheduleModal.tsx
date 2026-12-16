@@ -27,6 +27,8 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
   const interviewTypes = roundsQuery.data ?? [];
   const rounds = roundPickerState({ isPending: roundsQuery.isPending, isError: roundsQuery.isError, rounds: roundsQuery.data });
   const { mutate: scheduleInterview, isPending: scheduling } = useScheduleInterview();
+  // Set in the click itself: isPending arrives a render later, after a second click (SYN-111).
+  const sending = React.useRef(false);
 
   const actualCandidateId = candidateId ?? c?.id ?? '';
   const actualJobId = jobId ?? c?.job_id ?? '';
@@ -109,6 +111,8 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
                 toast({ message: 'That time has already passed — pick a later one.', variant: 'error' });
                 return;
               }
+              if (sending.current) return;
+              sending.current = true;
               scheduleInterview({
                 candidate_id: actualCandidateId,
                 job_id: actualJobId,
@@ -127,6 +131,7 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
                   onClose();
                 },
                 onError: (err) => {
+                  sending.current = false;
                   toast({ message: apiErrorMessage(err, 'Failed to schedule interview'), variant: 'error' });
                 },
               });
