@@ -99,6 +99,9 @@ export interface InterviewRow {
   meeting_notes: string | null
   /** IANA zone it was scheduled in (0010); null for older interviews → emails use UTC. */
   timezone: string | null
+  /** The address the candidate was invited at (0021); null for older interviews → the candidate's own. */
+  candidate_email: string | null
+  /** `scheduled`, `completed` (feedback sent) or `cancelled` (SYN-110). */
   status: string
   email_sent_at: string | null
   reminder_sent_at: string | null

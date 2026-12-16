@@ -600,6 +600,10 @@ export const interviewsApi = {
   create: (data: unknown) => apiFetch<ApiInterview>('/api/interviews', { method: 'POST', body: JSON.stringify(data) }),
   update: (id: string, data: unknown) =>
     apiFetch<ApiInterview>(`/api/interviews/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  // SYN-110: recruiter only; both people are emailed.
+  cancel: (id: string) => apiFetch<ApiInterview>(`/api/interviews/${id}/cancel`, { method: 'POST' }),
+  reschedule: (id: string, data: { scheduled_at: string; timezone?: string; duration_minutes?: number }) =>
+    apiFetch<ApiInterview>(`/api/interviews/${id}/reschedule`, { method: 'POST', body: JSON.stringify(data) }),
   submitFeedback: (id: string, data: unknown) =>
     apiFetch<unknown>(`/api/interviews/${id}/feedback`, { method: 'POST', body: JSON.stringify(data) }),
   getFeedback: (id: string) =>

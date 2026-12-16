@@ -70,7 +70,8 @@ export async function getAnalyticsSummary(
     activeJobsResult,
   ] = await db.batch([
     db.prepare(`SELECT COUNT(*) as count FROM candidates WHERE company_id=? AND ${NOT_A_FAILED_UPLOAD}`).bind(companyId),
-    db.prepare('SELECT COUNT(*) as count FROM interviews WHERE company_id=?').bind(companyId),
+    // A cancelled interview did not happen (SYN-110).
+    db.prepare("SELECT COUNT(*) as count FROM interviews WHERE company_id=? AND status <> 'cancelled'").bind(companyId),
     db
       .prepare(`SELECT COUNT(*) as count FROM candidates WHERE company_id=? AND status='hired' AND ${NOT_A_FAILED_UPLOAD}`)
       .bind(companyId),

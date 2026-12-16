@@ -74,6 +74,8 @@ const ACCESS: Record<string, Access> = {
   'POST /api/interviews': 'recruiter',
   'GET /api/interviews/:id': 'own',
   'PATCH /api/interviews/:id': 'recruiter',
+  'POST /api/interviews/:id/cancel': 'recruiter',
+  'POST /api/interviews/:id/reschedule': 'recruiter',
   'GET /api/interviews/:id/feedback': 'own',
   'POST /api/interviews/:id/feedback': 'own',
 
@@ -216,6 +218,9 @@ function recruiterOnlyRequest(route: string): [string, unknown?] {
       scheduled_at: '2030-02-01T10:00:00.000Z',
     }],
     'PATCH /api/interviews/:id': () => [`/api/interviews/${w.interview}`, { status: 'completed' }],
+    // The interviewer's own interview: running it does not let them cancel or move it (SYN-110).
+    'POST /api/interviews/:id/cancel': () => [`/api/interviews/${w.interview}/cancel`],
+    'POST /api/interviews/:id/reschedule': () => [`/api/interviews/${w.interview}/reschedule`, { scheduled_at: '2030-03-01T10:00:00.000Z' }],
     'GET /api/interview-types': () => ['/api/interview-types'],
     'POST /api/interview-types': () => ['/api/interview-types', { name: 'Planted round' }],
     'PATCH /api/interview-types/:id': () => [`/api/interview-types/${w.roundType}`, { name: 'Hijacked' }],
@@ -290,6 +295,7 @@ describe('interviewer — recruiter-only routes (error contract)', () => {
       ['PATCH', `/api/jobs/${w.job}`, { title: '' }],
       ['POST', '/api/interviews', {}],
       ['PATCH', `/api/interviews/${w.interview}`, { status: 42 }],
+      ['POST', `/api/interviews/${w.interview}/reschedule`, {}],
       ['POST', '/api/interview-types', {}],
       ['GET', '/api/candidates?limit=-5', undefined],
     ]

@@ -29,6 +29,8 @@ export async function shouldSendEmail(
     case 'resume_uploaded':
       return Boolean(prefs.resume_notifications)
     case 'interview_scheduled':
+    case 'interview_cancelled':
+    case 'interview_rescheduled':
     case 'magic_link':
       return Boolean(prefs.interview_notifications)
     case 'feedback_reminder':

@@ -19,6 +19,7 @@ import { meetingLink, openMeeting, MEETING_LINK_LABEL, NO_MEETING_LINK_LABEL } f
 import { questionFocusLabel } from "@/lib/scoring";
 import { ratingAveragePercent } from "@/lib/insights";
 import { apiFetchBlob, aiFailure, ApiError } from "@/lib/api";
+import { InterviewChangeButtons } from "@/components/(recruiter)/InterviewChangeButtons";
 
 const { useState: useS_ic, useEffect: useE_ic, useRef: useR_ic } = React;
 
@@ -93,7 +94,7 @@ function InterviewConduct({ interviewId }: { interviewId?: string }) {
         <div style={{ flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <span className="h3" style={{ fontWeight: 600 }}>{c.name}</span>
-            <Badge variant={interview.status === 'scheduled' ? 'warning' : interview.status === 'completed' ? 'success' : 'neutral'} dot>
+            <Badge variant={interview.status === 'scheduled' ? 'warning' : interview.status === 'completed' ? 'success' : interview.status === 'cancelled' ? 'danger' : 'neutral'} dot>
               {interviewStatusLabel(interview.status)}
             </Badge>
           </div>
@@ -102,41 +103,49 @@ function InterviewConduct({ interviewId }: { interviewId?: string }) {
           </div>
         </div>
 
-        {/* Timer */}
-        <div className="tsConduct-timer" style={{ position: "relative" }}>
-          {timerStarted ? (
-            <>
-              <span className="tsConduct-timer-dot" style={{ background: overTime ? "var(--danger)" : "var(--success)" }}/>
-              <span className="tsConduct-timer-time" style={{ color: overTime ? "var(--danger)" : undefined }}>
-                {mm}:{ss}
-              </span>
-              <span className="small" style={{ color: "var(--muted)" }}>/ {durMM}:00</span>
-            </>
-          ) : (
-            <Button variant="secondary" size="sm" icon={<Icon.Play size={12}/>} onClick={() => setTimerStarted(true)}>
-              Start timer
-            </Button>
-          )}
-        </div>
+        {/* A cancelled interview has no meeting to time or join (SYN-110). */}
+        {interview.status !== 'cancelled' && (
+          <>
+            {/* Timer */}
+            <div className="tsConduct-timer" style={{ position: "relative" }}>
+              {timerStarted ? (
+                <>
+                  <span className="tsConduct-timer-dot" style={{ background: overTime ? "var(--danger)" : "var(--success)" }}/>
+                  <span className="tsConduct-timer-time" style={{ color: overTime ? "var(--danger)" : undefined }}>
+                    {mm}:{ss}
+                  </span>
+                  <span className="small" style={{ color: "var(--muted)" }}>/ {durMM}:00</span>
+                </>
+              ) : (
+                <Button variant="secondary" size="sm" icon={<Icon.Play size={12}/>} onClick={() => setTimerStarted(true)}>
+                  Start timer
+                </Button>
+              )}
+            </div>
 
-        {/* Named for what it does: the link can be for any provider (SYN-030). */}
-        {meetingLink(interview.video_link) ? (
-          <Button variant="secondary" icon={<Icon.Video size={14}/>} onClick={() => openMeeting(interview.video_link)}>
-            {MEETING_LINK_LABEL}
-          </Button>
-        ) : (
-          <Button variant="secondary" icon={<Icon.Video size={14}/>} disabled title="No meeting link was added when this interview was scheduled">
-            {NO_MEETING_LINK_LABEL}
-          </Button>
+            {/* Named for what it does: the link can be for any provider (SYN-030). */}
+            {meetingLink(interview.video_link) ? (
+              <Button variant="secondary" icon={<Icon.Video size={14}/>} onClick={() => openMeeting(interview.video_link)}>
+                {MEETING_LINK_LABEL}
+              </Button>
+            ) : (
+              <Button variant="secondary" icon={<Icon.Video size={14}/>} disabled title="No meeting link was added when this interview was scheduled">
+                {NO_MEETING_LINK_LABEL}
+              </Button>
+            )}
+          </>
         )}
+
+        {/* SYN-110: a recruiter cancels or moves an interview that is still scheduled. */}
+        {user?.role !== 'interviewer' && interview.status === 'scheduled' && <InterviewChangeButtons interview={interview} />}
 
         <Button
           variant="primary"
           icon={<Icon.Check size={14} stroke={3}/>}
           onClick={() => setFeedbackOpen(true)}
-          disabled={interview.status === 'completed'}
+          disabled={interview.status !== 'scheduled'}
         >
-          {interview.status === 'completed' ? 'Feedback submitted' : 'Complete feedback'}
+          {interview.status === 'completed' ? 'Feedback submitted' : interview.status === 'cancelled' ? 'Interview cancelled' : 'Complete feedback'}
         </Button>
       </div>
 

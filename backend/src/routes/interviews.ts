@@ -6,6 +6,7 @@ import { recruiterOnly, requireOwnInterview } from '../middleware/authorize'
 import {
   createInterviewSchema,
   updateInterviewSchema,
+  rescheduleInterviewSchema,
   submitFeedbackSchema,
   apiResponse,
   paginatedResponse,
@@ -16,6 +17,8 @@ import {
   listInterviews,
   getInterview,
   updateInterview,
+  cancelInterview,
+  rescheduleInterview,
   createFeedback,
   getFeedback,
 } from '../db/queries/interviews'
@@ -66,6 +69,35 @@ async function followInPipeline(
     await db.batch([auditCandidate(db, event, ids), ...advanceCandidateStage(db, candidateId, companyId, to, ids.actorId)])
   } catch (err) {
     reportError(c.env, c.executionCtx, err, { where: 'fetch', method: 'POST', path: c.req.path, companyId, extra: { doing: `recording "${event}" and moving the candidate to "${to}"`, candidateId } })
+  }
+}
+
+/**
+ * The two 24-hour reminders, while that moment is still ahead. For an
+ * interview under 24 h away the queue would send them at once, right after the
+ * email that already gives the time (SYN-066). The queue checks each one again
+ * when it is due, so a reminder of an interview cancelled or moved since is
+ * not sent (SYN-110).
+ */
+async function queueReminders(
+  db: D1Database,
+  companyId: string,
+  facts: { interviewId: string; candidateName: string; companyName: string; jobTitle: string; scheduledAt: string; timeZone: string | null; durationMinutes: number; videoLink?: string; frontendUrl: string },
+  to: { interviewer?: { email: string; name: string } | null; candidateEmail?: string | null },
+): Promise<void> {
+  const reminderTime = new Date(new Date(facts.scheduledAt).getTime() - 24 * 60 * 60 * 1000)
+  if (reminderTime.getTime() <= Date.now()) return
+  const people: [string, 'interviewer' | 'candidate', string][] = []
+  if (to.interviewer) people.push([to.interviewer.email, 'interviewer', to.interviewer.name])
+  if (to.candidateEmail) people.push([to.candidateEmail, 'candidate', facts.candidateName])
+  for (const [recipientEmail, recipientRole, recipientName] of people) {
+    await queueEmail(db, {
+      companyId,
+      recipientEmail,
+      emailType: 'interview_reminder',
+      templateData: { ...facts, recipientRole, recipientName },
+      scheduledFor: reminderTime,
+    })
   }
 }
 
@@ -199,6 +231,7 @@ router.post('/', recruiterOnly, zv('json', createInterviewSchema), async (c) => 
   const interview = await createInterview(db, {
     candidate_id: body.candidate_id,
     job_id: body.job_id,
+    candidate_email: body.candidate_email_override || candidate.email || undefined,
     interviewer_id: interviewerId ?? null,
     interviewer_email: interviewerId ? undefined : resolvedInterviewerEmail,
     interview_type_id: body.interview_type_id,
@@ -267,55 +300,12 @@ router.post('/', recruiterOnly, zv('json', createInterviewSchema), async (c) => 
         })
       }
 
-      // 3. 24h-before reminders — only while that moment is still ahead. For an
-      // interview under 24 h away the queue would send it at once, right after
-      // the invitation that already gives the time (SYN-066).
-      const reminderTime = new Date(new Date(scheduledAt).getTime() - 24 * 60 * 60 * 1000)
-      const remind = reminderTime.getTime() > Date.now()
+      // 3. 24h-before reminders.
+      await queueReminders(db, user.company_id, {
+        interviewId: interview.id, candidateName, companyName, jobTitle, scheduledAt, timeZone, durationMinutes,
+        videoLink: videoLink ?? undefined, frontendUrl,
+      }, { interviewer, candidateEmail })
 
-      if (remind && interviewer) {
-        await queueEmail(db, {
-          companyId: user.company_id,
-          recipientEmail: interviewer.email,
-          emailType: 'interview_reminder',
-          templateData: {
-            interviewId: interview.id,
-            recipientRole: 'interviewer',
-            recipientName: interviewer.name,
-            candidateName,
-            companyName,
-            jobTitle,
-            scheduledAt,
-            timeZone,
-            durationMinutes,
-            videoLink: videoLink ?? undefined,
-            frontendUrl,
-          },
-          scheduledFor: reminderTime,
-        })
-      }
-
-      if (remind && candidateEmail) {
-        await queueEmail(db, {
-          companyId: user.company_id,
-          recipientEmail: candidateEmail,
-          emailType: 'interview_reminder',
-          templateData: {
-            interviewId: interview.id,
-            recipientRole: 'candidate',
-            recipientName: candidateName,
-            candidateName,
-            companyName,
-            jobTitle,
-            scheduledAt,
-            timeZone,
-            durationMinutes,
-            videoLink: videoLink ?? undefined,
-            frontendUrl,
-          },
-          scheduledFor: reminderTime,
-        })
-      }
       // Process the queue immediately so emails send right away
       // (cron runs every minute but this ensures instant delivery)
       await processEmailQueue(c.env, c.executionCtx)
@@ -360,6 +350,86 @@ router.patch(
   }
 )
 
+/**
+ * SYN-110 — cancel or move a scheduled interview. Both are recruiter-only, act
+ * only on a `scheduled` interview (409 otherwise), and tell the candidate (at
+ * the address the invitation went to) and the interviewer (the team member, or
+ * the address still invited). The candidate's stage is left as it is.
+ */
+async function scheduledInterview(c: Context<{ Bindings: Env }>) {
+  const interview = await getInterview(c.env.DB, c.req.param('id') ?? '', c.get('user').company_id)
+  if (!interview) throw new AppError('Interview not found', 404)
+  if (interview.status !== 'scheduled') throw new AppError(`This interview is ${interview.status === 'cancelled' ? 'cancelled' : 'over'} and cannot be changed.`, 409)
+  return interview
+}
+const STATE_CHANGED = 'This interview was changed by someone else. Reload it and try again.'
+
+/** Queues the change's emails after the response, then sends what is due. */
+function tellOfChange(
+  c: Context<{ Bindings: Env }>,
+  before: Awaited<ReturnType<typeof scheduledInterview>>,
+  after: { scheduled_at: string; timezone: string | null; duration_minutes: number },
+  change: { type: 'interview_cancelled' } | { type: 'interview_rescheduled'; previousScheduledAt: string },
+): void {
+  const db = c.env.DB
+  const companyId = c.get('user').company_id
+  c.executionCtx.waitUntil((async () => {
+    try {
+      const company = await db.prepare('SELECT name FROM companies WHERE id = ?').bind(companyId).first<{ name: string }>()
+      const candidate = await getCandidate(db, before.candidate_id, companyId)
+      const interviewer = before.interviewer_id ? await findUserById(db, before.interviewer_id) : null
+      const facts = {
+        interviewId: before.id,
+        candidateName: candidate?.name ?? before.candidate_name ?? 'the candidate',
+        companyName: company?.name ?? 'Synthire',
+        jobTitle: before.job_title ?? 'the role',
+        scheduledAt: after.scheduled_at,
+        timeZone: after.timezone,
+        durationMinutes: after.duration_minutes,
+        videoLink: before.video_link ?? undefined,
+        frontendUrl: c.env.FRONTEND_ORIGIN,
+      }
+      const candidateEmail = before.candidate_email ?? candidate?.email ?? null
+      const people: [string, 'candidate' | 'interviewer', string][] = []
+      if (candidateEmail) people.push([candidateEmail, 'candidate', facts.candidateName])
+      const interviewerEmail = interviewer?.email ?? before.interviewer_email
+      if (interviewerEmail) people.push([interviewerEmail, 'interviewer', interviewer?.name ?? 'there'])
+      for (const [recipientEmail, recipientRole, recipientName] of people) {
+        await queueEmail(db, {
+          companyId, recipientEmail, emailType: change.type,
+          templateData: { ...facts, ...('previousScheduledAt' in change ? { previousScheduledAt: change.previousScheduledAt } : {}), recipientRole, recipientName },
+        })
+      }
+      if (change.type === 'interview_rescheduled') {
+        await queueReminders(db, companyId, facts, { interviewer: interviewer ? { email: interviewer.email, name: interviewer.name } : null, candidateEmail })
+      }
+      await processEmailQueue(c.env, c.executionCtx)
+    } catch (err) {
+      // After the response: the change is saved, its emails may not be.
+      reportError(c.env, c.executionCtx, err, { where: 'fetch', method: 'POST', path: c.req.path, companyId, extra: { doing: `queueing the "${change.type}" emails`, interviewId: before.id } })
+    }
+  })())
+}
+
+// POST /api/interviews/:id/cancel
+router.post('/:id/cancel', recruiterOnly, async (c) => {
+  const before = await scheduledInterview(c)
+  const cancelled = await cancelInterview(c.env.DB, before.id, c.get('user').company_id)
+  if (!cancelled) throw new AppError(STATE_CHANGED, 409)
+  tellOfChange(c, before, before, { type: 'interview_cancelled' })
+  return c.json(apiResponse(cancelled))
+})
+
+// POST /api/interviews/:id/reschedule
+router.post('/:id/reschedule', recruiterOnly, zv('json', rescheduleInterviewSchema), async (c) => {
+  const body = c.req.valid('json')
+  const before = await scheduledInterview(c)
+  const moved = await rescheduleInterview(c.env.DB, before.id, c.get('user').company_id, before.scheduled_at, body)
+  if (!moved) throw new AppError(STATE_CHANGED, 409)
+  tellOfChange(c, before, moved, { type: 'interview_rescheduled', previousScheduledAt: before.scheduled_at })
+  return c.json(apiResponse(moved))
+})
+
 // GET /api/interviews/:id/feedback — get submitted feedback for an interview
 router.get('/:id/feedback', async (c) => {
   const user = c.get('user')
@@ -385,6 +455,8 @@ router.post('/:id/feedback', zv('json', submitFeedbackSchema), async (c) => {
 
   // Interviewers can only submit feedback for their own interviews
   requireOwnInterview(user, interview.interviewer_id)
+  // An interview that did not take place gets no feedback (SYN-110).
+  if (interview.status === 'cancelled') throw new AppError('This interview was cancelled.', 409)
 
   const feedback = await createFeedback(db, {
     interview_id: interviewId,

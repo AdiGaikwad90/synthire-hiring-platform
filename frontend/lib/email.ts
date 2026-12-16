@@ -7,6 +7,8 @@ import { humanize } from './utils'
 const TYPE_LABELS: Record<string, string> = {
   interview_scheduled: 'Interview invitation',
   interview_reminder: 'Interview reminder',
+  interview_cancelled: 'Interview cancelled',
+  interview_rescheduled: 'Interview moved',
   feedback_reminder: 'Feedback reminder',
   resume_uploaded: 'Resume processed',
   magic_link: 'Interview assignment',

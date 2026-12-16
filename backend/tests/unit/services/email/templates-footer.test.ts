@@ -25,6 +25,10 @@ const EMAILS: [name: string, type: EmailType, data: TemplateData][] = [
   ['feedback reminder', 'feedback_reminder', { ...base, interviewId: 'int_1', interviewerName: 'Priya Raman', candidateName: 'Dana Cho', jobTitle: 'Data Engineer' }],
   ['interview reminder to the interviewer', 'interview_reminder', { ...interview, companyName: 'Acme', recipientRole: 'interviewer', recipientName: 'Priya Raman' }],
   ['interview reminder to the candidate', 'interview_reminder', { ...interview, companyName: 'Acme', recipientRole: 'candidate', recipientName: 'Dana Cho' }],
+  ['interview cancelled, to the candidate', 'interview_cancelled', { ...interview, companyName: 'Acme', recipientRole: 'candidate', recipientName: 'Dana Cho' }],
+  ['interview cancelled, to the interviewer', 'interview_cancelled', { ...interview, companyName: 'Acme', recipientRole: 'interviewer', recipientName: 'Priya Raman' }],
+  ['interview moved, to the candidate', 'interview_rescheduled', { ...interview, companyName: 'Acme', recipientRole: 'candidate', recipientName: 'Dana Cho', previousScheduledAt: '2030-06-10T21:00:00.000Z' }],
+  ['interview moved, to the interviewer', 'interview_rescheduled', { ...interview, companyName: 'Acme', recipientRole: 'interviewer', recipientName: 'Priya Raman', previousScheduledAt: '2030-06-10T21:00:00.000Z' }],
   ['team invitation', 'team_invite', { invitationId: 'inv_1', inviteUrl: 'https://app.example.com/invite/t', companyName: 'Acme', inviterName: 'Sam Lee', expiresInDays: 7 }],
   ['password reset', 'password_reset', { resetUrl: 'https://app.example.com/reset-password/t', name: 'Sam Lee', expiresInMinutes: 60 }],
   ['address confirmation', 'email_change', { userId: 'u_1', confirmUrl: 'https://app.example.com/confirm-email/t', name: 'Sam Lee', newEmail: 'sam@new.example.com', expiresInMinutes: 60 }],
@@ -49,7 +53,7 @@ describe('email footers — no year to go out of date (SYN-038)', () => {
     // comparison fails until it has an entry in EMAILS.
     const types: Record<EmailType, true> = {
       magic_link: true, resume_uploaded: true, interview_scheduled: true, feedback_reminder: true,
-      interview_reminder: true, team_invite: true, password_reset: true, email_change: true, email_changed: true,
+      interview_reminder: true, interview_cancelled: true, interview_rescheduled: true, team_invite: true, password_reset: true, email_change: true, email_changed: true,
     }
     expect(new Set(EMAILS.map(([, type]) => type))).toEqual(new Set(Object.keys(types)))
   })

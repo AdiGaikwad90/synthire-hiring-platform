@@ -52,6 +52,26 @@ export function useScheduleInterview() {
   })
 }
 
+/**
+ * Cancel or move an interview (SYN-110). The lists, the counts and the
+ * interview itself are read again; the candidate's stage does not change.
+ */
+export function useCancelInterview(interviewId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => interviewsApi.cancel(interviewId),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: interviewKeys.all }); qc.invalidateQueries({ queryKey: ['analytics'] }) },
+  })
+}
+
+export function useRescheduleInterview(interviewId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (data: { scheduled_at: string; timezone?: string; duration_minutes?: number }) => interviewsApi.reschedule(interviewId, data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: interviewKeys.all }),
+  })
+}
+
 export function useInterviewFeedback(interviewId: string) {
   return useQuery({
     queryKey: ['interviews', interviewId, 'feedback'],

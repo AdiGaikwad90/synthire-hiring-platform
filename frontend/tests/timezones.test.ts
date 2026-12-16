@@ -9,6 +9,8 @@ import {
   resolveTimeZone,
   preferredZone,
   sameZone,
+  toLocalInput,
+  fromLocalInput,
 } from '@/lib/timezones'
 
 /**
@@ -172,5 +174,32 @@ describe('pickedInstant', () => {
   it('gives nothing for a zone or a date that does not exist (invalid input)', () => {
     expect(pickedInstant(pick, 'Mars/Olympus')).toBeNull()
     expect(pickedInstant({ ...pick, month: 2, day: 30 }, 'UTC')).toBeNull()
+  })
+})
+
+// SYN-110: the reschedule field is a native datetime-local input, which knows no
+// zone. Its value is the wall time in the interview's own zone, both ways.
+describe('toLocalInput / fromLocalInput — the reschedule field', () => {
+  it('shows an instant as the wall time in the zone', () => {
+    expect(toLocalInput(new Date('2030-06-12T21:00:00.000Z'), 'America/Los_Angeles')).toBe('2030-06-12T14:00')
+    expect(toLocalInput(new Date('2030-06-12T21:05:00.000Z'), 'Asia/Kolkata')).toBe('2030-06-13T02:35')
+  })
+
+  it('reads the wall time back as the instant in that zone', () => {
+    expect(fromLocalInput('2030-06-12T14:00', 'America/Los_Angeles')?.toISOString()).toBe('2030-06-12T21:00:00.000Z')
+    expect(fromLocalInput('2030-01-15T09:30', 'Europe/London')?.toISOString()).toBe('2030-01-15T09:30:00.000Z')
+  })
+
+  it('round-trips', () => {
+    const at = new Date('2031-03-04T05:06:00.000Z')
+    expect(fromLocalInput(toLocalInput(at, 'Australia/Sydney'), 'Australia/Sydney')?.toISOString()).toBe(at.toISOString())
+  })
+
+  it.each(['', '2030-06-12', 'not a date', '2030-13-01T10:00', '2030-02-30T10:00'])('is null for "%s"', (v) => {
+    expect(fromLocalInput(v, 'UTC')).toBeNull()
+  })
+
+  it('is null for a zone that does not exist', () => {
+    expect(fromLocalInput('2030-06-12T14:00', 'Mars/Olympus')).toBeNull()
   })
 })

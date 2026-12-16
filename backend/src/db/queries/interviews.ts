@@ -125,6 +125,8 @@ export async function createInterview(
     video_link?: string
     meeting_notes?: string
     timezone?: string
+    /** Where the candidate's invitation goes, so later changes reach the same inbox (SYN-110). */
+    candidate_email?: string
   }
 ): Promise<InterviewRow> {
   const id = nanoid()
@@ -134,9 +136,9 @@ export async function createInterview(
     .prepare(
       `INSERT INTO interviews (
         id, candidate_id, job_id, company_id, interviewer_id, interviewer_email, interview_type_id,
-        scheduled_at, duration_minutes, video_link, meeting_notes, timezone, status,
+        scheduled_at, duration_minutes, video_link, meeting_notes, timezone, candidate_email, status,
         email_sent_at, reminder_sent_at, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', NULL, NULL, ?)`
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', NULL, NULL, ?)`
     )
     .bind(
       id,
@@ -151,6 +153,7 @@ export async function createInterview(
       data.video_link ?? null,
       data.meeting_notes ?? null,
       data.timezone ?? null,
+      data.candidate_email ?? null,
       now
     )
     .run()
@@ -205,6 +208,10 @@ export async function listInterviews(
   if (status) {
     conditions.push('i.status = ?')
     params.push(status)
+  } else {
+    // A cancelled interview is off the calendar: every count and list leaves it
+    // out unless it is asked for by name (SYN-110).
+    conditions.push("i.status <> 'cancelled'")
   }
 
   // datetime() on both sides: stored times are ISO strings with or without
@@ -308,6 +315,37 @@ export async function updateInterview(
     .run()
 
   return getInterview(db, id, companyId)
+}
+
+/**
+ * Cancels a scheduled interview, or moves it (SYN-110). One statement each,
+ * and only from the state the caller read — still `scheduled`, still at
+ * `from` — so of two requests at once one changes it and the other gets null.
+ * Null also for another company's interview.
+ */
+export async function cancelInterview(db: D1Database, id: string, companyId: string): Promise<InterviewRow | null> {
+  return db
+    .prepare(`UPDATE interviews SET status = 'cancelled' WHERE id = ? AND company_id = ? AND status = 'scheduled' RETURNING *`)
+    .bind(id, companyId)
+    .first<InterviewRow>()
+}
+
+export async function rescheduleInterview(
+  db: D1Database,
+  id: string,
+  companyId: string,
+  from: string,
+  to: { scheduled_at: string; timezone?: string; duration_minutes?: number },
+): Promise<InterviewRow | null> {
+  return db
+    .prepare(
+      `UPDATE interviews
+          SET scheduled_at = ?, timezone = COALESCE(?, timezone), duration_minutes = COALESCE(?, duration_minutes)
+        WHERE id = ? AND company_id = ? AND status = 'scheduled' AND scheduled_at = ?
+       RETURNING *`,
+    )
+    .bind(to.scheduled_at, to.timezone ?? null, to.duration_minutes ?? null, id, companyId, from)
+    .first<InterviewRow>()
 }
 
 // ── Interview Feedback ────────────────────────────────────────────────────────

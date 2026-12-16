@@ -92,6 +92,26 @@ export function zonedTimeToUtc(wall: WallTime, timeZone: string): Date {
   return new Date(asUtc - before)
 }
 
+const pad = (n: number) => String(n).padStart(2, '0')
+
+/** An instant as the value of an `<input type="datetime-local">` showing `timeZone`'s wall time (SYN-110). */
+export function toLocalInput(instant: Date, timeZone: string): string {
+  const w = wallTimeIn(instant, timeZone)
+  return `${w.year}-${pad(w.month)}-${pad(w.day)}T${pad(w.hour)}:${pad(w.minute)}`
+}
+
+/** The instant a datetime-local value names in `timeZone`; null for an empty, partial or impossible value. */
+export function fromLocalInput(value: string, timeZone: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value)
+  if (!m) return null
+  const [year, month, day, hour, minute] = m.slice(1).map(Number)
+  try {
+    return zonedTimeToUtc({ year, month, day, hour, minute }, timeZone)
+  } catch {
+    return null
+  }
+}
+
 /**
  * "Wednesday, October 28, 2026 at 2:00 PM PDT". Keep the options in step with
  * formatInterviewTime() in backend/src/utils/dates.ts so the form's email

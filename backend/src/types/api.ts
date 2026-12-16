@@ -218,6 +218,12 @@ export const createInterviewSchema = z.object({
   }).transform((v) => v.trim() || undefined).optional(),
 })
 
+// SYN-110: a new time for a scheduled interview. The zone and the length stay
+// as they are unless sent; the time follows the same rules as a new interview.
+export const rescheduleInterviewSchema = createInterviewSchema.pick({ scheduled_at: true, timezone: true }).extend({
+  duration_minutes: z.number().int().min(15).max(480).optional(),
+})
+
 export const submitFeedbackSchema = z.object({
   technical_score: z.number().int().min(1).max(5),
   communication_score: z.number().int().min(1).max(5),

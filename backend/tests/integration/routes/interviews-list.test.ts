@@ -183,3 +183,23 @@ describe('GET /api/interviews?from=&to= — time range (SYN-010)', () => {
     expect(await idsOf(range, otherToken)).toEqual([])
   })
 })
+
+// SYN-110: a cancelled interview is off the calendar. Every screen counts what
+// this list returns (the dashboard's "Interviews today", the sidebar), so the
+// list leaves cancelled ones out unless they are asked for by name.
+describe('GET /api/interviews — cancelled interviews (SYN-110)', () => {
+  it('leaves them out of the list and its total', async () => {
+    const [kept, cancelled] = await seed(2)
+    await env.DB.prepare(`UPDATE interviews SET status = 'cancelled' WHERE id = ?`).bind(cancelled).run()
+    const { body } = await list()
+    expect(body.data.items.map((i) => i.id)).toEqual([kept])
+    expect(body.data.pagination.total).toBe(1)
+  })
+
+  it('returns them when asked for with status=cancelled', async () => {
+    const [, cancelled] = await seed(2)
+    await env.DB.prepare(`UPDATE interviews SET status = 'cancelled' WHERE id = ?`).bind(cancelled).run()
+    const { body } = await list('?status=cancelled')
+    expect(body.data.items.map((i) => i.id)).toEqual([cancelled])
+  })
+})

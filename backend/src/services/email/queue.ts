@@ -19,6 +19,22 @@ const MAX_LIMIT_DEFERRALS = 24
 const WITHOUT_CREDENTIAL =
   "CASE WHEN email_type IN ('team_invite', 'password_reset', 'email_change') AND json_valid(template_data) THEN json_remove(template_data, '$.inviteUrl', '$.resetUrl', '$.confirmUrl') ELSE template_data END"
 
+/**
+ * A reminder is queued a day ahead; by then its interview may be cancelled,
+ * moved or already over (feedback sent). It goes out only while the interview
+ * is still scheduled at the time the reminder names (SYN-110) — checked here,
+ * when it is due, so every way an interview changes is covered, including
+ * reminders queued before this check existed.
+ */
+const STALE_REMINDER = 'The interview was cancelled, moved or has taken place — not sent'
+async function reminderStillTrue(db: D1Database, data: Record<string, unknown>): Promise<boolean> {
+  const row = await db
+    .prepare(`SELECT 1 AS ok FROM interviews WHERE id = ? AND status = 'scheduled' AND datetime(scheduled_at) = datetime(?)`)
+    .bind(String(data.interviewId ?? ''), String(data.scheduledAt ?? ''))
+    .first<{ ok: number }>()
+  return row !== null
+}
+
 /** `ctx` keeps the Worker alive for the report of a run of failures; without one the report is started and not awaited. */
 export async function processEmailQueue(env: Env, ctx: Pick<ExecutionContext, 'waitUntil'> | null = null): Promise<void> {
   // Before claiming anything: a mistyped provider must stop the drain loudly
@@ -77,6 +93,10 @@ export async function processEmailQueue(env: Env, ctx: Pick<ExecutionContext, 'w
         reportError(env, ctx, new Error('A queued email has template data that is not JSON'), { where: 'scheduled', extra: { task: 'processEmailQueue', emailId: item.id, emailType: item.email_type } })
         await env.DB.prepare("UPDATE email_queue SET failed_at=?, last_error=?, status='failed' WHERE id=?")
           .bind(now, 'Corrupt template_data JSON', item.id).run()
+        continue
+      }
+      if (item.email_type === 'interview_reminder' && !(await reminderStillTrue(env.DB, templateData))) {
+        await env.DB.prepare("UPDATE email_queue SET last_error=?, status='skipped' WHERE id=?").bind(STALE_REMINDER, item.id).run()
         continue
       }
       const { subject, html } = renderTemplate(item.email_type as EmailType, templateData as unknown as TemplateData)

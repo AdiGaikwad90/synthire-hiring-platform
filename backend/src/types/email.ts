@@ -4,6 +4,8 @@ export type EmailType =
   | 'interview_scheduled'
   | 'feedback_reminder'
   | 'interview_reminder'
+  | 'interview_cancelled'
+  | 'interview_rescheduled'
   | 'team_invite'
   | 'password_reset'
   | 'email_change'
@@ -85,10 +87,33 @@ export type TemplateData =
   | InterviewScheduledTemplateData
   | FeedbackReminderTemplateData
   | InterviewReminderTemplateData
+  | InterviewCancelledTemplateData
+  | InterviewRescheduledTemplateData
   | TeamInviteTemplateData
   | PasswordResetTemplateData
   | EmailChangeTemplateData
   | EmailChangedTemplateData
+
+/** SYN-110 — a cancelled interview, told to the candidate and to the interviewer. */
+export interface InterviewCancelledTemplateData {
+  interviewId: string
+  recipientRole: 'candidate' | 'interviewer'
+  recipientName: string
+  candidateName: string
+  companyName: string
+  jobTitle: string
+  /** The time that no longer stands. */
+  scheduledAt: string
+  timeZone?: string | null
+  frontendUrl: string
+}
+
+/** SYN-110 — an interview moved to a new time; `scheduledAt` is the new one. */
+export interface InterviewRescheduledTemplateData extends InterviewCancelledTemplateData {
+  previousScheduledAt: string
+  durationMinutes: number
+  videoLink?: string
+}
 
 /** SYN-003 — an invitation to join a company. `inviteUrl` carries the one-time token. */
 export interface TeamInviteTemplateData {
