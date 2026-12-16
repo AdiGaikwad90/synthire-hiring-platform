@@ -1905,7 +1905,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P1",
    "area": "Upload",
    "type": "Bug",
-   "status": "open",
+   "status": "done",
    "found": "2026-12-14",
    "updated": "2026-12-16",
    "problem": "One scoring call to Workers AI never returned. The resume stayed in `scoring` for 70 minutes with \"Processing resume… This card updates on its own.\", and the local queue processed nothing after it. No timeout guards a model call, so the fallback model is never tried. In production the every-minute stale sweep would mark the row failed after 10 minutes, not try again (not checked live).",
@@ -2320,6 +2320,13 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-16T12:05:00.000Z",
+   "text": "SYN-108 done: every Workers AI call has a 100 s time limit, so a model that hangs counts as failed and the next model runs; one queue delivery stays inside 15 minutes.",
+   "ids": [
+    "SYN-108"
+   ]
+  },
   {
    "at": "2026-12-16T11:38:00.000Z",
    "text": "SYN-107 done: the resume and JD file routes tell the browser not to keep the file (`Cache-Control: private, no-store`). SYN-135 logged: every file view spends a KV write, and the 900-a-day KV guard then stops the whole API.",
