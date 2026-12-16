@@ -32,6 +32,13 @@ describe('yearsOfExperience — positive variants', () => {
     expect(yearsOfExperience([job('2016', '2019')], NOW)).toBe(3)
   })
 
+  it('reads Spanish and German month names and words for "now" (the resumes it gets include both)', () => {
+    expect(yearsOfExperience([job('Abr 2021', 'Actualidad'), job('Sep 2018', 'Mar 2021')], NOW)).toBe(8.2)
+    expect(yearsOfExperience([job('Ene 2020', 'Dic 2020')], NOW)).toBe(0.9)
+    expect(yearsOfExperience([job('Okt 2019', 'heute')], NOW)).toBe(7.2)
+    expect(yearsOfExperience([job('Mär 2020', 'Dez 2020'), job('Mai 2024', 'aktuell')], NOW)).toBe(3.3)
+  })
+
   it('counts overlapping jobs once', () => {
     expect(yearsOfExperience([job('Jan 2018', 'Jan 2022'), job('Jan 2020', 'Jan 2021')], NOW)).toBe(4)
     expect(yearsOfExperience([job('Jan 2020', 'Jan 2022'), job('Jan 2018', 'Jan 2021')], NOW)).toBe(4)
@@ -90,7 +97,7 @@ describe('highestDegree — positive variants', () => {
   it.each([
     ['Ph.D.', 'phd'], ['Doctor of Philosophy', 'phd'], ['Doctorate in Physics', 'phd'], ['DPhil', 'phd'], ['MD', 'phd'], ['Doctorado', 'phd'], ['Dr. rer. nat.', 'phd'],
     ['Master of Science', 'masters'], ["Master's", 'masters'], ['MBA', 'masters'], ['M.Tech', 'masters'], ['MSc', 'masters'], ['M.A.', 'masters'], ['M.Eng', 'masters'], ['Máster en Datos', 'masters'], ['MPhil', 'masters'],
-    ['Bachelor of Engineering', 'bachelors'], ["Bachelor's degree", 'bachelors'], ['B.Tech', 'bachelors'], ['BS', 'bachelors'], ['B.A.', 'bachelors'], ['B.E.', 'bachelors'], ['BCom', 'bachelors'], ['Licenciatura en Economía', 'bachelors'], ['LLB', 'bachelors'],
+    ['Bachelor of Engineering', 'bachelors'], ["Bachelor's degree", 'bachelors'], ['B.Tech', 'bachelors'], ['BS', 'bachelors'], ['B.A.', 'bachelors'], ['B.E.', 'bachelors'], ['BCom', 'bachelors'], ['Licenciatura en Economía', 'bachelors'], ['Grado en Ingeniería Informática', 'bachelors'], ['LLB', 'bachelors'],
     ['High School Diploma', 'high_school'], ['Secondary School Certificate', 'high_school'], ['GED', 'high_school'], ['A-Levels', 'high_school'], ['Abitur', 'high_school'], ['Associate Degree', 'high_school'], ['Diploma in Mechanical Engineering', 'high_school'],
   ])('reads "%s" as %s', (degree, level) => {
     expect(highestDegree([edu(degree)])).toBe(level)

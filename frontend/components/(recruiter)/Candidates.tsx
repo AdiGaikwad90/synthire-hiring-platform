@@ -489,7 +489,7 @@ function CandidateFilters({ filters, setFilters }: any) {
 
       <FilterGroup title="Experience">
         <FilterSlider label="Min years" value={filters.minYears} onChange={v => setFilters((f: any) => ({ ...f, minYears: v }))} max={20} unit=" yr"/>
-        {filters.minYears > 0 && <div className="tiny" style={{ color: "var(--muted)" }}>From the job dates in each resume. A resume without dates is left out.</div>}
+        {filters.minYears > 0 && <div className="tsField-hint">From the job dates in each resume. A resume without dates is left out.</div>}
       </FilterGroup>
 
       <FilterGroup title="Education">
