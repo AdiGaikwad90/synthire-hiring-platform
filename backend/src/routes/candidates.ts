@@ -375,7 +375,9 @@ router.post('/:id/add-anyway', recruiterOnly, async (c) => {
   } catch (err) {
     reportError(c.env, c.executionCtx, err, { where: 'fetch', method: 'POST', path: '/api/candidates/:id/add-anyway', companyId: user.company_id, extra: { doing: 'queueing a refused resume', candidateId: id } })
     // The refusal goes back, so the file is listed with its button again.
-    await updateCandidateError(c.env.DB, id, candidate.processing_error ?? '')
+    await updateCandidateError(c.env.DB, id, candidate.processing_error ?? '').catch((e) =>
+      console.error('[add-anyway] could not put the refusal back', { candidateId: id, err: e instanceof Error ? e.message : String(e) })
+    )
     return c.json({ success: false, error: 'Could not queue the resume for processing — please try again' }, 503)
   }
   return c.json(apiResponse({ candidateId: id }), 202)

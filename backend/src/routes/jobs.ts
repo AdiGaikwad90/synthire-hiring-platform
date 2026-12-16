@@ -206,7 +206,7 @@ router.post('/parse-jd', recruiterOnly, async (c) => {
         // Is it a job description at all? A resume parsed as one becomes a job
         // whose required skills are the applicant's own (SYN-106).
         const { type } = await callWithFallback(
-          env.AI, budget, buildDocumentKindMessages(jdText), validateDocumentKind, 'LLM_CLASSIFY', llmConfig,
+          env.AI, budget, buildDocumentKindMessages(jdText, 'job_description'), validateDocumentKind, 'LLM_CLASSIFY', llmConfig,
         ) as { type: DocumentKind }
         if (type !== 'job_description') {
           await env.KV_CACHE.put(kvKey, JSON.stringify({ ...base, status: 'error', error: JD_REFUSALS[type] } satisfies JdParseRecord), { expirationTtl: JD_PARSE_TTL_SECONDS })

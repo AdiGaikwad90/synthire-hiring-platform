@@ -30,7 +30,7 @@ export function FailedUploads({ uploads }: { uploads?: { items: ApiFailedUpload[
     if (adding.current) return;
     adding.current = true;
     add.mutate(id, {
-      onSuccess: () => toast({ message: "Sent for processing. It shows as a candidate once it is scored." }),
+      onSuccess: () => toast({ message: "Sent for processing. It now shows with the job's candidates." }),
       onError: (e) => toast({ message: `Could not add it: ${apiErrorMessage(e, "please try again")}`, variant: "error" }),
       onSettled: () => { adding.current = false; },
     });

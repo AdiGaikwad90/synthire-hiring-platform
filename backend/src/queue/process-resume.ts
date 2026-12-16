@@ -40,7 +40,7 @@ export async function processResume(env: Env, msg: ProcessResumeMessage): Promis
       // retries: a file is refused only on a clear answer, never on a failure.
       const { type } = await callWithFallback(
         env.AI, neuronBudgetFor(env, msg.companyId),
-        buildDocumentKindMessages(resumeText), validateDocumentKind, 'LLM_CLASSIFY', buildLlmConfig(env),
+        buildDocumentKindMessages(resumeText, 'resume'), validateDocumentKind, 'LLM_CLASSIFY', buildLlmConfig(env),
       ) as { type: DocumentKind }
       if (type !== 'resume') throw new PermanentProcessingError(RESUME_REFUSALS[type])
     }

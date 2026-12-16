@@ -42,7 +42,7 @@ describe('documentExcerpt', () => {
 })
 
 describe('buildDocumentKindMessages', () => {
-  const [system, user] = buildDocumentKindMessages('Jane Doe\nSenior Go engineer', 'n0nce')
+  const [system, user] = buildDocumentKindMessages('Jane Doe\nSenior Go engineer', 'resume', 'n0nce')
   const tag = 'document-n0nce'
 
   it('fences the document as data, with the data-only rule naming its tag', () => {
@@ -65,12 +65,20 @@ describe('buildDocumentKindMessages', () => {
   })
 
   it('sends only the excerpt of a long document', () => {
-    const [, longUser] = buildDocumentKindMessages('H'.repeat(EXCERPT_HEAD_CHARS) + 'MIDDLE'.repeat(2000) + 'T'.repeat(EXCERPT_TAIL_CHARS))
+    const [, longUser] = buildDocumentKindMessages('H'.repeat(EXCERPT_HEAD_CHARS) + 'MIDDLE'.repeat(2000) + 'T'.repeat(EXCERPT_TAIL_CHARS), 'resume')
     expect(longUser.content).not.toContain('MIDDLE')
   })
 
   it('leans towards "resume" when unsure', () => {
     expect(user.content).toMatch(/unsure, answer "resume"/)
+  })
+
+  // The JD upload refuses anything that is not a JD, and has no "Add anyway":
+  // there the lean must be towards the kind it expects, or an unusual JD is turned away.
+  it('leans towards the expected kind: "job_description" for the JD upload', () => {
+    const [, jdUser] = buildDocumentKindMessages('Backend Engineer\nWe are hiring', 'job_description')
+    expect(jdUser.content).toMatch(/unsure, answer "job_description"/)
+    expect(jdUser.content).not.toMatch(/unsure, answer "resume"/)
   })
 })
 

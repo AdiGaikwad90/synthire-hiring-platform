@@ -105,9 +105,17 @@ describe('processResume — SYN-106: a file that is not one resume is refused be
 
   it('retries, never refuses, when the check answers something unknown', async () => {
     await putDocx()
-    const { env: e } = withStubs(stubAi({ kind: { type: 'maybe' } }))
+    const { env: e, calls } = withStubs(stubAi({ kind: { type: 'maybe' } }))
     const err = await processResume(e, msg()).catch((x) => x)
     expect(err).not.toBeInstanceOf(PermanentProcessingError)
+    expect(calls.parse).toBe(0)
+  })
+
+  it('asks the check to lean towards "resume" when unsure', async () => {
+    await putDocx()
+    const stub = stubAi()
+    await processResume(withStubs(stub).env, msg())
+    expect(stub.classifyPrompts[0]).toMatch(/unsure, answer "resume"/)
   })
 
   it('charges the check to the company', async () => {

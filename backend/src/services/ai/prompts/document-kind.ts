@@ -20,8 +20,13 @@ export function documentExcerpt(text: string): string {
   return `${text.slice(0, EXCERPT_HEAD_CHARS)}\n[… ${left} characters left out …]\n${text.slice(-EXCERPT_TAIL_CHARS)}`
 }
 
-/** `nonce` is for tests; in use the block's tag is random on every call. */
-export function buildDocumentKindMessages(text: string, nonce?: string): WorkersAIRequest['messages'] {
+/**
+ * `expected` is what the upload asked for: when unsure the model answers that,
+ * because turning away the right file costs more than letting another through.
+ * `nonce` is for tests; in use the block's tag is random on every call.
+ */
+export function buildDocumentKindMessages(text: string, expected: 'resume' | 'job_description', nonce?: string): WorkersAIRequest['messages'] {
+  const what = expected === 'resume' ? 'resume' : 'job description'
   const doc = fence('document', documentExcerpt(text), nonce)
   return [
     {
@@ -38,7 +43,7 @@ export function buildDocumentKindMessages(text: string, nonce?: string): Workers
 - "job_description": a job posting, job advert or role description written by an employer: the role, its duties, and what it asks of applicants.
 - "other": anything else, for example interview questions, a question bank, an interview guide or scorecard, a cover letter on its own, a certificate, an invoice, an article, slides, a report or a form.
 
-When you are unsure, answer "resume": turning away a real resume costs more than letting another document through.
+When you are unsure, answer "${expected}": turning away a real ${what} costs more than letting another document through.
 A long document is shortened: its start and its end are shown.
 
 Document:

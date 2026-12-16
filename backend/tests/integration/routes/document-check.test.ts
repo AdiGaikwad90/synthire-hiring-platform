@@ -5,6 +5,7 @@ import { createJob } from '../../../src/db/queries/jobs'
 import { jdParseKvKey } from '../../../src/services/jd/attachment'
 import { RESUME_REFUSALS, JD_REFUSALS } from '../../../src/services/ai/prompts/document-kind'
 import type { Env } from '../../../src/types/bindings'
+import { stubAi } from '../../setup/ai-stub'
 import { seedCompanyAndRecruiter, makeJobData, insertCandidate, signTestToken, authHeader, setNeuronsUsedToday } from '../../setup/factories'
 
 /**
@@ -29,21 +30,9 @@ beforeEach(async () => {
 const DOCX = new Uint8Array([0x50, 0x4b, 0x03, 0x04]) // the mammoth stub reads any DOCX as a one-line resume
 const JD = { title: 'Backend Engineer', required_skills: ['Go'] }
 
-/** A stub AI that answers the document check with `kind` and records which prompts it saw. */
-function ai(kind: string) {
-  const seen = { classify: 0, parse: 0 }
-  return {
-    seen,
-    AI: { run: async (_m: string, input: { messages?: { content: string }[] }) => {
-      const prompt = (input.messages ?? []).map((m) => m.content).join('\n')
-      if (prompt.includes('Classify this document')) { seen.classify++; return { response: JSON.stringify({ type: kind }) } }
-      seen.parse++
-      return { response: JSON.stringify(JD) }
-    } },
-  }
-}
+const ai = (kind: string) => stubAi({ kind: { type: kind }, parse: JD })
 
-async function parseJd(bytes: Uint8Array, name: string, AI: unknown = ai('job_description').AI) {
+async function parseJd(bytes: Uint8Array, name: string, AI: unknown = ai('job_description').ai) {
   const form = new FormData()
   form.append('file', new File([bytes], name))
   const ctx = createExecutionContext()
@@ -62,9 +51,15 @@ const jdRecord = async (res: Response) => {
 describe('POST /api/jobs/parse-jd — SYN-106 document check', () => {
   it('parses a job description as before, after the check', async () => {
     const stub = ai('job_description')
-    const record = await jdRecord(await parseJd(DOCX, 'jd.docx', stub.AI))
+    const record = await jdRecord(await parseJd(DOCX, 'jd.docx', stub.ai))
     expect(record).toMatchObject({ status: 'done', result: { title: 'Backend Engineer' } })
-    expect(stub.seen).toEqual({ classify: 1, parse: 1 })
+    expect(stub.calls).toMatchObject({ classify: 1, parse: 1 })
+  })
+
+  it('asks the check to lean towards "job_description" when unsure: a refused JD has no "Add anyway"', async () => {
+    const stub = ai('job_description')
+    await parseJd(DOCX, 'jd.docx', stub.ai)
+    expect(stub.classifyPrompts[0]).toMatch(/unsure, answer "job_description"/)
   })
 
   it.each([
@@ -73,9 +68,9 @@ describe('POST /api/jobs/parse-jd — SYN-106 document check', () => {
     ['other', JD_REFUSALS.other],
   ])('ends with the fixed sentence for a "%s", and never pays for the parse', async (kind, sentence) => {
     const stub = ai(kind)
-    const record = await jdRecord(await parseJd(DOCX, 'resume.docx', stub.AI))
+    const record = await jdRecord(await parseJd(DOCX, 'resume.docx', stub.ai))
     expect(record).toMatchObject({ status: 'error', error: sentence })
-    expect(stub.seen).toEqual({ classify: 1, parse: 0 })
+    expect(stub.calls).toMatchObject({ classify: 1, parse: 0 })
   })
 
   it('names an empty file (F-12)', async () => {
@@ -115,11 +110,11 @@ function queueSpy(fail = false) {
   const sent: unknown[] = []
   return { sent, queue: { send: async (m: unknown) => { if (fail) throw new Error('queue down'); sent.push(m) } } }
 }
-async function addAnyway(id: string, queue = queueSpy().queue, t = token) {
+async function addAnyway(id: string, queue = queueSpy().queue, t = token, DB: D1Database = env.DB) {
   const ctx = createExecutionContext()
   const res = await worker.fetch(
     new Request(`https://test.local/api/candidates/${id}/add-anyway`, { method: 'POST', headers: authHeader(t) }),
-    { ...env, RESUME_QUEUE: queue } as unknown as Env, ctx,
+    { ...env, DB, RESUME_QUEUE: queue } as unknown as Env, ctx,
   )
   await waitOnExecutionContext(ctx)
   return res
@@ -190,6 +185,22 @@ describe('POST /api/candidates/:id/add-anyway', () => {
     const res = await addAnyway(id, queueSpy(true).queue)
     expect(res.status).toBe(503)
     expect(await rowOf(id)).toEqual({ processing_status: 'error', processing_error: RESUME_REFUSALS.other })
+  })
+
+  it('still answers 503, not 500, when putting the refusal back fails too', async () => {
+    const id = await failedUpload()
+    // The real D1, except that the write that puts the refusal back fails.
+    const DB = new Proxy(env.DB, {
+      get(target, prop) {
+        if (prop === 'prepare') return (sql: string) => {
+          if (/SET\s+processing_status = 'error'/.test(sql)) throw new Error('D1 unavailable (test)')
+          return target.prepare(sql)
+        }
+        const value = Reflect.get(target, prop)
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
+    expect((await addAnyway(id, queueSpy(true).queue, token, DB)).status).toBe(503)
   })
 })
 

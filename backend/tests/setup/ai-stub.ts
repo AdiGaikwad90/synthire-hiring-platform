@@ -33,6 +33,7 @@ export const STUB_SCORES = {
 
 export function stubAi(opts: { kind?: unknown; parse?: unknown; score?: unknown; failOn?: 'classify' | 'parse' | 'score' } = {}) {
   const calls = { classify: 0, parse: 0, score: 0, embed: 0 }
+  const classifyPrompts: string[] = []
   const ai = {
     run: async (model: string, input: { messages?: { content: string }[] }) => {
       if (model.includes('bge')) {
@@ -42,6 +43,7 @@ export function stubAi(opts: { kind?: unknown; parse?: unknown; score?: unknown;
       const prompt = (input.messages ?? []).map((m) => m.content).join('\n')
       if (prompt.includes('Classify this document')) {
         calls.classify++
+        classifyPrompts.push(prompt)
         if (opts.failOn === 'classify') throw new Error('Workers AI 502 (stub)')
         return { response: JSON.stringify(opts.kind ?? { type: 'resume' }) }
       }
@@ -55,7 +57,7 @@ export function stubAi(opts: { kind?: unknown; parse?: unknown; score?: unknown;
       return { response: JSON.stringify(opts.parse ?? STUB_PARSED_RESUME) }
     },
   } as unknown as Ai
-  return { ai, calls }
+  return { ai, calls, classifyPrompts }
 }
 
 export function stubVectorize() {
