@@ -2021,7 +2021,8 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "After 2 minutes the dialog stops following the files, and the rest stay \"Taking longer than usual\"; locally a batch over about four files ends this way, and the tiles then count only the files that finished. Picking files starts the upload at once: there is no list to check, no way to take a file out, and size and type are checked only after the whole file is sent. A file under 1 KB shows \"0 KB\".",
    "where": "`frontend/components/(recruiter)/ResumeBatchModal.tsx`, `frontend/lib/upload-status.ts`.",
    "done_when": "The dialog follows every file until it settles or says plainly that the rest continue in the background; files can be checked and removed before the upload; size and type are checked in the browser first.",
-   "source": "The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-11, F-12."
+   "source": "The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-11, F-12.",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/112"
   },
   {
    "id": "SYN-116",
@@ -2383,7 +2384,8 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "The upload dialog read `GET /api/candidates/:id` for each file every 2 seconds. The first text of this item named the request limit as the cost; that was wrong, because the route is exempt from the limiter. The real cost is D1 rows: one such request read 438 counted rows on the local test company (85 candidates), and the service answers 503 for every company at 4,500,000 rows a day. On `main` a batch of 3 files sent 60 such requests in 46 seconds.",
    "where": "`frontend/hooks/queries/useCandidates.ts` (`useUploadProgress()`), `frontend/lib/upload-status.ts` (`UPLOAD_POLL_MS`), `frontend/components/(recruiter)/ResumeBatchModal.tsx`, `backend/src/middleware/rate-limit.ts`",
    "done_when": "The requests that the dialog sends do not grow with the number of files (one read for the whole batch), and a batch of 30 files stays far below the request limit. Checked with the limiter on.",
-   "source": "Found while reading the code for SYN-115."
+   "source": "Found while reading the code for SYN-115.",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/112"
   },
   {
    "id": "SYN-140",
