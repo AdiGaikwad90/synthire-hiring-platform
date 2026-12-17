@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { uploadedFileName, FILE_NAME_MAX } from '../../../src/utils/file-name'
 
 /**
@@ -49,12 +51,103 @@ describe('uploadedFileName — boundaries', () => {
     expect(uploadedFileName('b'.repeat(5000))).toHaveLength(FILE_NAME_MAX)
   })
 
-  // The limit counts characters, not code units: a cut in the middle of an
-  // emoji would store half a character.
-  it('does not cut an emoji in two', () => {
+  // The limit counts code points, not code units: a cut in the middle of a
+  // surrogate pair would store half a character, which is not text.
+  it('does not cut a character of two code units in two', () => {
     const name = uploadedFileName('📄'.repeat(FILE_NAME_MAX + 5))!
     expect([...name]).toHaveLength(FILE_NAME_MAX)
     expect(name).toBe('📄'.repeat(FILE_NAME_MAX))
+  })
+  // The white space goes after the cut: a name must not end with a space that the cut left.
+  it('does not end with a space when the cut falls after one', () => {
+    expect(uploadedFileName(`${'a'.repeat(FILE_NAME_MAX - 1)} b.pdf`)).toBe('a'.repeat(FILE_NAME_MAX - 1))
+  })
+
+  // A limitation, written down and not wanted: the cut counts code points, so an
+  // emoji made of several (a flag is two) can lose its last part at the limit.
+  it('can cut a flag in two at the limit', () => {
+    const flag = String.fromCodePoint(0x1f1ee, 0x1f1f3)
+    expect(uploadedFileName(`${'a'.repeat(FILE_NAME_MAX - 1)}${flag}`)).toBe(`${'a'.repeat(FILE_NAME_MAX - 1)}${String.fromCodePoint(0x1f1ee)}`)
+  })
+})
+
+/**
+ * What is stored is what is seen. Each range of the rule is tested at its two
+ * ends, and with the character just outside it: a range that is one character
+ * short lets a direction mark through, and one that is too wide eats a letter.
+ * The characters are written as numbers: most of them cannot be seen in a file.
+ */
+describe('uploadedFileName — the characters that are not drawn', () => {
+  const ch = (cp: number) => String.fromCodePoint(cp)
+  const hex = (cp: number) => `U+${cp.toString(16).toUpperCase().padStart(4, '0')}`
+
+  it('drops the first and the last character of each range', () => {
+    const gone = [
+      0x0000, 0x0008, 0x000e, 0x001f, // the C0 controls on each side of the tab and the line breaks
+      0x007f, 0x0080, 0x0085, 0x009b, 0x009f, // DEL and the C1 controls
+      0x00ad, // soft hyphen
+      0x034f, // combining grapheme joiner
+      0x061c, // Arabic letter mark: it turns the direction of text
+      0x115f, 0x1160, 0x3164, 0xffa0, // fillers: letters that draw nothing
+      0x180b, 0x180e, // Mongolian selectors and separator
+      0x200b, 0x200c, 0x200d, 0x200e, 0x200f, // no width, the two joiners, the direction marks
+      0x202a, 0x202c, 0x202e, // embeddings and overrides
+      0x2060, 0x2064, 0x2066, 0x2069, 0x206a, 0x206f, // word joiner, unseen operators, isolates, old format marks
+      0xfe00, 0xfe0f, // variation selectors
+      0xfeff, // byte order mark
+      0xfff9, 0xfffb, // interlinear annotation marks
+      0xe0001, 0xe0020, 0xe007f, 0xe0100, 0xe01ef, // tags and more variation selectors
+    ]
+    for (const cp of gone) expect(uploadedFileName(`c${ch(cp)}v.pdf`), hex(cp)).toBe('cv.pdf')
+  })
+
+  it('keeps the character just outside each range', () => {
+    const kept = [0x0021, 0x007e, 0x00a1, 0x00ac, 0x00ae, 0x034e, 0x0350, 0x061b, 0x061e, 0x2010, 0x2070, 0xfe10, 0xfffc, 0xfffd, 0x1f4c4]
+    for (const cp of kept) expect(uploadedFileName(`c${ch(cp)}v.pdf`), hex(cp)).toBe(`c${ch(cp)}v.pdf`)
+  })
+
+  it('makes each kind of white space one space', () => {
+    for (const cp of [0x0009, 0x000a, 0x000b, 0x000c, 0x000d, 0x0020, 0x00a0, 0x2028, 0x2029, 0x202f, 0x3000]) {
+      expect(uploadedFileName(`c${ch(cp)}v.pdf`), hex(cp)).toBe('c v.pdf')
+    }
+  })
+
+  // A name of nothing but such characters would be stored and drawn 0 px wide.
+  it('is null for a name of nothing but characters that are not drawn', () => {
+    for (const cp of [0x00ad, 0x061c, 0x3164, 0xffa0, 0xfe0f, 0x200d, 0xe0063]) expect(uploadedFileName(ch(cp)), hex(cp)).toBeNull()
+    expect(uploadedFileName(` ${ch(0x3164)}${ch(0x200b)}\t${ch(0xe0063)} `)).toBeNull()
+  })
+
+  // A limitation, written down and not wanted: the two joiners and the emoji
+  // selector are not drawn, so they go too. An emoji made with a joiner becomes
+  // its parts, and a Persian or Indic name loses the mark that keeps two letters
+  // apart or together. The name can still be read.
+  it('takes the joiners out of an emoji and out of a word', () => {
+    expect(uploadedFileName(`${ch(0x1f469)}${ch(0x200d)}${ch(0x1f4bb)}.pdf`)).toBe(`${ch(0x1f469)}${ch(0x1f4bb)}.pdf`)
+    expect(uploadedFileName(`${ch(0x2764)}${ch(0xfe0f)}.pdf`)).toBe(`${ch(0x2764)}.pdf`)
+    expect(uploadedFileName(`${ch(0x0645)}${ch(0x06cc)}${ch(0x200c)}${ch(0x062e)}.pdf`)).toBe(`${ch(0x0645)}${ch(0x06cc)}${ch(0x062e)}.pdf`)
+  })
+})
+
+/**
+ * The name comes from the request. The upload route gives it to
+ * uploadedFileName() and to nothing else: not to a log line, an error report,
+ * the storage key or the candidate's name. Read from the source: a log line
+ * has no other test.
+ */
+describe('uploadedFileName — where the upload route uses the name', () => {
+  // .href: the Workers `URL` type is not the `node:url` one that fileURLToPath declares.
+  const route = readFileSync(fileURLToPath(new URL('../../../src/routes/candidates.ts', import.meta.url).href), 'utf8')
+
+  it('reads the name of the file in one place, and cleans it there', () => {
+    expect(route.match(/file\.name/g)).toHaveLength(1)
+    expect(route.match(/uploadedFileName\(/g)).toHaveLength(1)
+    expect(route).toContain('file_name: uploadedFileName(file.name),')
+  })
+
+  it('reads the stored name in one place: the answer of GET /:id', () => {
+    expect(route.match(/\.file_name/g)).toHaveLength(1)
+    expect(route).toContain("const file_name = payload.role === 'interviewer' ? null : candidate.file_name")
   })
 })
 

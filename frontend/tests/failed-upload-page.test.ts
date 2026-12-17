@@ -170,6 +170,27 @@ describe('SYN-116 — a failed upload shows the name its file had', () => {
     for (const label of ['View file', 'Add anyway', 'Remove']) expect(inGroup, label).toContain(label)
   })
 
+  // The name is drawn once in a row, as the row's label: not as a tooltip, and not in place of the time.
+  it('the list draws the name once, beside the time of the upload', () => {
+    expect(list.match(/failedUploadLabel\(/g)).toHaveLength(1)
+    expect(list).toContain('<span className="small" style={{ color: "var(--muted)", fontWeight: 400 }}> · uploaded {formatDateTime(f.created_at)}</span>')
+    expect(list).not.toMatch(/file_name|title=\{/)
+  })
+
+  // A name of 200 characters with no space must fold. Nothing in the list or on the page may keep it on one line or cut it.
+  it('nothing keeps a long name on one line or hides the part that does not fit', () => {
+    for (const [what, src] of [['the list', list], ['the page', view]] as const) {
+      expect(src, what).not.toMatch(/nowrap|textOverflow|ellipsis|overflow: "hidden"|overflowX|lineClamp/)
+    }
+  })
+
+  // The frame's title is for a screen reader: it says what the frame is, in the app's own words.
+  it('the page draws the name in one place, and the frame keeps its own title', () => {
+    expect(view.match(/page\.fileName/g)).toHaveLength(2)
+    expect(view).toContain('<iframe src={fileUrl} title="The uploaded file"')
+    expect(view).not.toContain('file_name')
+  })
+
   it('the page shows the name under "The uploaded file", only when there is one, and lets it wrap', () => {
     // The heading and the name are one plain block beside the Download button: no style of its own that could cut or hide the name.
     expect(view).toMatch(/justifyContent: "space-between", gap: 12 \}\}>\s+<div>\s+<div className="h3">The uploaded file<\/div>\s+\{page\.fileName && \(\s+<div className="small" style=\{\{ color: "var\(--muted\)", overflowWrap: "anywhere" \}\}>\{page\.fileName\}<\/div>\s+\)\}\s+<\/div>\s+\{page\.file && \(/)

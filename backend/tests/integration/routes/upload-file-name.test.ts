@@ -72,6 +72,8 @@ describe('the name of an uploaded file — happy path', () => {
   it('is stored with the upload, and given with the failed upload and on its page', async () => {
     const { id } = await upload('Asha Rao - CV (final).docx')
     expect(await stored(id)).toBe('Asha Rao - CV (final).docx')
+    // It is not the candidate's name: that stays the placeholder until the resume is read.
+    expect(await env.DB.prepare('SELECT name FROM candidates WHERE id = ?').bind(id).first('name')).toBe('Processing...')
 
     await fail(id)
     const list = await get<List>(`/api/candidates?job_id=${jobId}`)
@@ -118,6 +120,9 @@ describe('the name of an uploaded file — hostile and empty input', () => {
     ['a Windows path', 'C:\\fakepath\\cv.docx', 'cv.docx'],
     ['a direction override', 'cv\u202Excod.exe', 'cvxcod.exe'],
     ['a control character', 'c\u0007v.docx', 'cv.docx'],
+    // Not in a list of ranges: the rule asks Unicode what is not drawn, and workerd must know the answer too.
+    ['a letter mark that is not drawn', `cv${String.fromCodePoint(0x061c)}xcod.exe`, 'cvxcod.exe'],
+    ['a tag character and a filler', `c${String.fromCodePoint(0xe0063)}v${String.fromCodePoint(0x3164)}.docx`, 'cv.docx'],
     ['markup', '<b>cv</b>.docx', 'b>.docx'],
   ])('stores %s cleaned', async (_what, sent, kept) => {
     expect(await stored((await upload(sent)).id)).toBe(kept)
@@ -127,6 +132,14 @@ describe('the name of an uploaded file — hostile and empty input', () => {
     const { id, sent } = await upload('\u202e')
     expect(await stored(id)).toBeNull()
     expect(sent).toHaveLength(1)
+  })
+
+  // The name is of the upload, not of the stored file: a failure before the file was stored keeps it.
+  it('gives the name of a failed upload whose file was not stored', async () => {
+    const { id } = await upload('never-stored.docx')
+    await env.DB.prepare("UPDATE candidates SET processing_status = 'error', processing_error = 'Could not store the uploaded file', resume_url = NULL WHERE id = ?").bind(id).run()
+    const list = await get<List & { failed_uploads: { items: { has_file: boolean }[] } }>(`/api/candidates?job_id=${jobId}`)
+    expect(list.failed_uploads.items[0]).toMatchObject({ id, file_name: 'never-stored.docx', has_file: false })
   })
 
   // Rows from before the column, and rows a test or a script inserts.
@@ -165,6 +178,19 @@ describe('the name of an uploaded file — where it does not go', () => {
     expect(aiInputs.join('\n')).not.toContain('zq-unique')
     expect(vectors.length).toBeGreaterThan(0)
     expect(vectors.join('\n')).not.toContain('zq-unique')
+  })
+
+  // Text from a request does not become the name of a file on someone's disk.
+  it('is not the name the API gives the download', async () => {
+    const { id } = await upload(NAME.replace('7731', '5518'))
+    const ctx = createExecutionContext()
+    const res = await worker.fetch(new Request(`https://test.local/api/candidates/${id}/resume`, { headers: authHeader(token) }), env as unknown as Env, ctx)
+    await waitOnExecutionContext(ctx)
+    expect(res.status).toBe(200)
+    await res.arrayBuffer()
+    const header = res.headers.get('content-disposition') ?? ''
+    expect(header).toContain('Processing____Resume.docx')
+    expect(header).not.toContain('zq-unique')
   })
 
   it('goes with the row when the upload is removed, and is in no audit row', async () => {
