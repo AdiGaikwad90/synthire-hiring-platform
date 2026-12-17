@@ -2182,9 +2182,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Jobs",
    "type": "Bug",
-   "status": "open",
+   "status": "done",
    "found": "2026-12-14",
-   "updated": "2026-12-16",
+   "updated": "2026-12-17",
    "problem": "A 308-character title passes steps 1–3; step 4 answers \"Validation failed\" with no field named, and the line stays after the title is fixed. \"Go\" and \"go\" are both accepted, a skill can be required and nice-to-have at once, and \"Add at least one required skill\" stays after one is added.",
    "where": "`frontend/components/(recruiter)/JobForm.tsx`.",
    "done_when": "Each limit is checked on the step that has the field, with the API's message.",
@@ -2516,6 +2516,13 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "ids": [
     "SYN-139",
     "SYN-115"
+   ]
+  },
+  {
+   "at": "2026-12-17T18:27:00.000Z",
+   "text": "SYN-126 done: the two job forms check the title limit and a repeated skill where the field is, and a field that changes loses its error.",
+   "ids": [
+    "SYN-126"
    ]
   },
   {

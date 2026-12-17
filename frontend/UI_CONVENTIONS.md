@@ -102,6 +102,7 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
     ├── meeting-link.ts       # meetingLink(), openMeeting() and the button's labels (pure, tested)
     ├── job-tab.ts            # jobTab(), jobTabHref(): the job page's tab in the address (pure, tested)
     ├── job-edit.ts           # jobUpdatePayload(): the job edit form's PATCH body — empty fields clear, not kept (pure, tested)
+    ├── job-form.ts           # the checks of the two job forms: jobTitleProblem() (required, at most JOB_TITLE_MAX — the API's limit), jobStepErrors() (what stops a step of Create job), skillProblem() (a skill is in one list, one time, in any case), skillsNotIn() (pure, tested)
     ├── jd-file.ts            # jdFile(): a job's attached JD file — type, viewable or not, file name (pure, tested)
     ├── resume-file.ts        # resumeFile(): a candidate's resume file — type, viewable or not, file name; downloadResume(); WORD_PREVIEW_NOTE
     ├── education.ts          # educationDisplay(): one education entry — degree with its field, school, year (pure, tested)

@@ -7,7 +7,8 @@ import { Card, Button, Badge, Slider, Input, Select, Textarea, AIPill, useToast 
 import { JDUploadModal } from "./JDUploadModal";
 import { useCreateJob } from "@/hooks/queries/useJobs";
 import type { ScoringDimensions } from "@/lib/api";
-import { ApiError } from "@/lib/api";
+import { apiErrorMessage } from "@/lib/api";
+import { jobStepErrors, skillProblem, skillsNotIn, type SkillList } from "@/lib/job-form";
 import {
   EMPLOYMENT_TYPES, EXPERIENCE_LEVELS, EDUCATION_REQUIREMENTS, employmentTypeLabel, experienceLevelLabel, educationLabel,
   normalizeEmploymentType, normalizeExperienceLevel, normalizeEducation,
@@ -153,8 +154,12 @@ function JobForm() {
     (dims.skills.importance + dims.experience.importance + dims.education.importance + dims.achievements.importance) / 4
   );
 
-  const updateForm = <K extends keyof FormState>(key: K, value: FormState[K]) =>
+  // A field that changes loses its error, and the refusal of the last Create job goes too (SYN-126).
+  const updateForm = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm(s => ({ ...s, [key]: value }));
+    setErrors(e => { const { [key]: _gone, ...rest } = e; return rest; });
+    setSubmitError(null);
+  };
 
   const updateImportance = (id: keyof ScoringDimensions, v: number) =>
     setForm(s => ({
@@ -181,17 +186,8 @@ function JobForm() {
     return Math.round(values.reduce((a, b) => a + b, 0) / values.length);
   };
 
-  // Validation per step. Returns the first missing-field error (or null).
-  const validateStep = (s: number): Record<string, string> => {
-    const e: Record<string, string> = {};
-    if (s === 1) {
-      if (!form.title.trim()) e.title = "Job title is required";
-    }
-    if (s === 2) {
-      if (form.required_skills.length === 0) e.required_skills = "Add at least one required skill";
-    }
-    return e;
-  };
+  // Each field is checked on its own step, and again before Create job (SYN-126).
+  const validateStep = (s: number) => jobStepErrors(s, form);
 
   const goNext = () => {
     if (withinDoubleClick(steppedAt.current)) return;
@@ -243,13 +239,19 @@ function JobForm() {
       router.push(`/jobs/${job.id}`);
     } catch (err) {
       creating.current = false;
-      setSubmitError(err instanceof ApiError ? err.message : "Failed to create job");
+      setSubmitError(apiErrorMessage(err, "Failed to create job"));
     }
   };
 
   const handleJDParsed = (parsed: Record<string, unknown> | null) => {
     if (!parsed) return;
-    setForm(s => ({
+    // The fields change, so what was said about the old ones goes.
+    setErrors({});
+    setSubmitError(null);
+    setForm(s => {
+      const required = Array.isArray(parsed.required_skills) ? uniqueTexts(parsed.required_skills) : s.required_skills;
+      const nice = Array.isArray(parsed.nice_to_have_skills) ? uniqueTexts(parsed.nice_to_have_skills) : s.nice_to_have_skills;
+      return {
       ...s,
       title: String(parsed.title ?? s.title),
       department: String(parsed.department ?? s.department),
@@ -258,8 +260,9 @@ function JobForm() {
       employment_type: parsed.employment_type ? normalizeEmploymentType(parsed.employment_type) : s.employment_type,
       experience_level: parsed.experience_level ? normalizeExperienceLevel(parsed.experience_level) : s.experience_level,
       salary_range: String(parsed.salary_range ?? s.salary_range),
-      required_skills: Array.isArray(parsed.required_skills) ? uniqueTexts(parsed.required_skills) : s.required_skills,
-      nice_to_have_skills: Array.isArray(parsed.nice_to_have_skills) ? uniqueTexts(parsed.nice_to_have_skills) : s.nice_to_have_skills,
+      required_skills: required,
+      // A JD can name one skill in both lists: it stays required.
+      nice_to_have_skills: skillsNotIn(nice, required),
       min_years_experience: (() => {
         // null/undefined/'' means "JD didn't state a number" — keep the
         // recruiter's current value rather than coercing to 0.
@@ -269,7 +272,8 @@ function JobForm() {
       })(),
       education_requirement: parsed.education_requirement ? normalizeEducation(parsed.education_requirement) : s.education_requirement,
       jd_parse_id: parsed.parse_id ? String(parsed.parse_id) : s.jd_parse_id,
-    }));
+      };
+    });
   };
 
   const stepLabels = ["Job basics", "Requirements", "Scoring priorities", "Review & create"];
@@ -429,14 +433,16 @@ function StepRequirements({
   skillDraft: string; setSkillDraft: (s: string) => void
   niceDraft: string; setNiceDraft: (s: string) => void
 }) {
-  const addSkill = (list: "required_skills" | "nice_to_have_skills", draft: string, setDraft: (s: string) => void) => {
-    const t = draft.trim();
-    if (!t) return;
-    if (form[list].includes(t)) { setDraft(""); return; }
-    update(list, [...form[list], t]);
+  // Why the last skill was not added, at its field. It goes when the draft changes (SYN-126).
+  const [refused, setRefused] = React.useState<Partial<Record<SkillList, string | null>>>({});
+  const addSkill = (list: SkillList, draft: string, setDraft: (s: string) => void) => {
+    const problem = skillProblem(draft, list, form);
+    setRefused(r => ({ ...r, [list]: problem }));
+    if (problem || !draft.trim()) return;
+    update(list, [...form[list], draft.trim()]);
     setDraft("");
   };
-  const removeSkill = (list: "required_skills" | "nice_to_have_skills", skill: string) =>
+  const removeSkill = (list: SkillList, skill: string) =>
     update(list, form[list].filter(s => s !== skill));
 
   return (
@@ -457,10 +463,10 @@ function StepRequirements({
         label="Required skills *"
         skills={form.required_skills}
         draft={skillDraft}
-        setDraft={setSkillDraft}
+        setDraft={d => { setRefused(r => ({ ...r, required_skills: null })); setSkillDraft(d); }}
         onAdd={() => addSkill("required_skills", skillDraft, setSkillDraft)}
         onRemove={s => removeSkill("required_skills", s)}
-        error={errors.required_skills}
+        error={refused.required_skills ?? errors.required_skills}
         placeholder="Type a skill and press Enter (e.g. React, Go, Postgres)"
       />
 
@@ -468,9 +474,10 @@ function StepRequirements({
         label="Nice-to-have skills"
         skills={form.nice_to_have_skills}
         draft={niceDraft}
-        setDraft={setNiceDraft}
+        setDraft={d => { setRefused(r => ({ ...r, nice_to_have_skills: null })); setNiceDraft(d); }}
         onAdd={() => addSkill("nice_to_have_skills", niceDraft, setNiceDraft)}
         onRemove={s => removeSkill("nice_to_have_skills", s)}
+        error={refused.nice_to_have_skills ?? undefined}
         placeholder="Press Enter to add"
       />
 

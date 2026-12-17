@@ -6,6 +6,8 @@ import { Card, Button, Input, Textarea, Select, useToast } from "@/components/ui
 import { useJob, useUpdateJob } from "@/hooks/queries/useJobs";
 import { EMPLOYMENT_TYPES, EXPERIENCE_LEVELS, EDUCATION_REQUIREMENTS, JOB_STATUSES } from "@/lib/job-labels";
 import { jobUpdatePayload } from "@/lib/job-edit";
+import { jobTitleProblem, skillProblem, type SkillList } from "@/lib/job-form";
+import { apiErrorMessage } from "@/lib/api";
 
 
 export function JobEditForm({ jobId }: { jobId: string }) {
@@ -19,6 +21,9 @@ export function JobEditForm({ jobId }: { jobId: string }) {
   const [form, setForm] = React.useState<any>(null);
   const [skillInput, setSkillInput] = React.useState("");
   const [niceInput, setNiceInput] = React.useState("");
+  // The checks of Create job, on this form too (SYN-126).
+  const [titleError, setTitleError] = React.useState<string | null>(null);
+  const [refused, setRefused] = React.useState<Partial<Record<SkillList, string | null>>>({});
 
   // Seed the form once from the fetched job. Functional update so a refetch
   // never clobbers edits in progress, and so the effect needn't depend on `form`.
@@ -45,20 +50,25 @@ export function JobEditForm({ jobId }: { jobId: string }) {
 
   const set = (key: string, val: any) => setForm((f: any) => ({ ...f, [key]: val }));
 
-  const addSkill = (type: "required_skills" | "nice_to_have_skills", val: string) => {
-    const skill = val.trim();
-    // Not twice: the same skill saved twice is shown twice on every screen that lists it (SYN-031).
-    if (!skill || form[type].some((s: string) => s.toLowerCase() === skill.toLowerCase())) return;
-    set(type, [...form[type], skill]);
+  const addSkill = (type: SkillList, val: string) => {
+    // Not twice, and not in both lists: the same skill saved twice is shown twice on every screen that lists it (SYN-031).
+    const problem = skillProblem(val, type, form);
+    setRefused({ [type]: problem });
+    if (problem || !val.trim()) return;
+    set(type, [...form[type], val.trim()]);
     if (type === "required_skills") setSkillInput("");
     else setNiceInput("");
   };
 
-  const removeSkill = (type: "required_skills" | "nice_to_have_skills", skill: string) => {
+  const removeSkill = (type: SkillList, skill: string) => {
     set(type, form[type].filter((s: string) => s !== skill));
   };
 
   const handleSave = () => {
+    // Save is at the foot of the page and the title at its head, so the problem is also a message.
+    const problem = jobTitleProblem(form.title);
+    setTitleError(problem);
+    if (problem) { toast({ message: problem, variant: "error" }); return; }
     // Every field is sent, so an emptied one is cleared, not kept (SYN-079).
     const data = jobUpdatePayload(form);
     if (saving.current) return;
@@ -68,7 +78,7 @@ export function JobEditForm({ jobId }: { jobId: string }) {
         toast({ message: "Job updated." });
         router.push(`/jobs/${jobId}`);
       },
-      onError: () => { saving.current = false; toast({ message: "Failed to update job.", variant: "error" }); },
+      onError: (err) => { saving.current = false; toast({ message: apiErrorMessage(err, "Failed to update job."), variant: "error" }); },
     });
   };
 
@@ -84,7 +94,7 @@ export function JobEditForm({ jobId }: { jobId: string }) {
         <Card padded>
           <div className="h3" style={{ marginBottom: 16 }}>Edit job</div>
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-            <Input label="Job title" value={form.title} onChange={e => set("title", e.target.value)} placeholder="e.g. Senior Backend Engineer" />
+            <Input label="Job title" value={form.title} onChange={e => { setTitleError(null); set("title", e.target.value); }} placeholder="e.g. Senior Backend Engineer" error={titleError ?? undefined} />
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
               <Input label="Department" value={form.department} onChange={e => set("department", e.target.value)} placeholder="Engineering" />
               <Input label="Location" value={form.location} onChange={e => set("location", e.target.value)} placeholder="Remote / San Francisco" />
@@ -137,12 +147,13 @@ export function JobEditForm({ jobId }: { jobId: string }) {
           <div style={{ display: "flex", gap: 8 }}>
             <Input
               value={skillInput}
-              onChange={e => setSkillInput(e.target.value)}
+              onChange={e => { setRefused({}); setSkillInput(e.target.value); }}
               placeholder="Add skill…"
               onKeyDown={(e: React.KeyboardEvent) => e.key === "Enter" && addSkill("required_skills", skillInput)}
             />
             <Button variant="secondary" size="sm" onClick={() => addSkill("required_skills", skillInput)}>Add</Button>
           </div>
+          {refused.required_skills && <div className="small" role="alert" style={{ color: "var(--danger)", marginTop: 6 }}>{refused.required_skills}</div>}
         </Card>
 
         <Card padded>
@@ -158,12 +169,13 @@ export function JobEditForm({ jobId }: { jobId: string }) {
           <div style={{ display: "flex", gap: 8 }}>
             <Input
               value={niceInput}
-              onChange={e => setNiceInput(e.target.value)}
+              onChange={e => { setRefused({}); setNiceInput(e.target.value); }}
               placeholder="Add skill…"
               onKeyDown={(e: React.KeyboardEvent) => e.key === "Enter" && addSkill("nice_to_have_skills", niceInput)}
             />
             <Button variant="secondary" size="sm" onClick={() => addSkill("nice_to_have_skills", niceInput)}>Add</Button>
           </div>
+          {refused.nice_to_have_skills && <div className="small" role="alert" style={{ color: "var(--danger)", marginTop: 6 }}>{refused.nice_to_have_skills}</div>}
         </Card>
 
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
