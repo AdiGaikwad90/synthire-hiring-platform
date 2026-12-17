@@ -6,7 +6,7 @@ import { jdParseKvKey } from '../../../src/services/jd/attachment'
 import { RESUME_REFUSALS, JD_REFUSALS } from '../../../src/services/ai/prompts/document-kind'
 import type { Env } from '../../../src/types/bindings'
 import { stubAi } from '../../setup/ai-stub'
-import { seedCompanyAndRecruiter, makeJobData, insertCandidate, signTestToken, authHeader, setNeuronsUsedToday } from '../../setup/factories'
+import { seedCompanyAndRecruiter, makeJobData, insertCandidate, insertInterview, seedUser, signTestToken, authHeader, setNeuronsUsedToday } from '../../setup/factories'
 
 /**
  * SYN-106 at the routes: the JD upload refuses a file that is not a job
@@ -165,6 +165,24 @@ describe('GET /api/candidates/:id — can_add_anyway says what add-anyway accept
     await env.DB.prepare(`UPDATE candidates SET processing_status = 'queued' WHERE id = ?`).bind(id).run()
     expect(await flagOf(id)).toBe(false)
     expect((await addAnyway(id)).status).toBe(409)
+  })
+
+  // An interviewer opens only the candidate of an interview that is theirs, and an
+  // interview needs a processed candidate: such a row is never a refused upload.
+  it('false for the interviewer of a candidate', async () => {
+    const id = await insertCandidate(env.DB, companyId, jobId, 'Jane Doe')
+    const interviewer = await seedUser(env.DB, companyId, 'interviewer')
+    await insertInterview(env.DB, { companyId, jobId, candidateId: id, interviewerId: interviewer })
+    const theirs = await signTestToken(env.JWT_SECRET, { sub: interviewer, company_id: companyId, role: 'interviewer' })
+    expect(await flagOf(id, theirs)).toBe(false)
+  })
+
+  it('an interviewer gets 403 for a failed upload, with no flag', async () => {
+    const interviewer = await seedUser(env.DB, companyId, 'interviewer')
+    const theirs = await signTestToken(env.JWT_SECRET, { sub: interviewer, company_id: companyId, role: 'interviewer' })
+    const res = await SELF.fetch(`https://test.local/api/candidates/${await failedUpload()}`, { headers: authHeader(theirs) })
+    expect(res.status).toBe(403)
+    expect(JSON.stringify(await res.json())).not.toContain('can_add_anyway')
   })
 
   it("another company gets 404 for the row, with no flag", async () => {

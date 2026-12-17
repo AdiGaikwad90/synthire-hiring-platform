@@ -118,7 +118,7 @@ export function FailedUploadView({ upload, jobTitle, fileUrl, fileError }: {
 
       <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: 24 }}>
         <div style={{ maxWidth: 960, margin: "0 auto", display: "flex", flexDirection: "column", gap: 16 }}>
-          <div className="tsFlagBox" role="alert" style={{ background: "var(--danger-bg)", borderColor: "var(--danger-border)" }}>
+          <div className="tsFlagBox" style={{ background: "var(--danger-bg)", borderColor: "var(--danger-border)" }}>
             <div className="tiny" style={{ color: "var(--danger)", display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
               <Icon.AlertTriangle size={12}/> What went wrong
             </div>
@@ -145,7 +145,9 @@ export function FailedUploadView({ upload, jobTitle, fileUrl, fileError }: {
                 <iframe src={fileUrl} title="The uploaded file" style={{ width: "100%", height: "70vh", border: "1px solid var(--border)", borderRadius: 8, display: "block" }}/>
               ) : (
                 <div className="small" style={{ color: "var(--muted)" }}>
-                  {!page.file.preview || fileError ? "This file cannot be shown here. Download it to check it." : "Loading the file…"}
+                  {!page.file.preview ? "This file cannot be shown here. Download it to check it."
+                    : fileError ? "The file could not be loaded. Download it to check it."
+                    : "Loading the file…"}
                 </div>
               )}
             </div>

@@ -121,4 +121,68 @@ describe('SYN-128 — a failed upload has a page of its own', () => {
     expect(view, 'a frame only for a file a browser can show').toMatch(/page\.file\.preview && fileUrl \?\s*\(\s*<iframe/)
     expect(view, 'a download that tells the user when it fails').toMatch(/downloadResume\(upload\.id, page\.file\.filename\)\.catch\(/)
   })
+
+  // From here: the lines that the first claims audit changed with no test failing.
+  it('the confirm step: "Keep it" only closes it, "Remove" sends, and a refusal shows in the dialog', () => {
+    for (const line of ['open={confirming}', 'confirmLabel="Remove"', 'cancelLabel="Keep it"', 'pending={remove.isPending}', 'error={removeError}', 'onClose={() => setConfirming(false)}', 'onConfirm={removeIt}']) {
+      expect(view, line).toContain(`        ${line}\n`)
+    }
+    expect(view.match(/removeIt\b/g), 'removeIt is made once and used once').toHaveLength(2)
+  })
+
+  it('a removal that worked goes back to where the upload was listed; one that failed stays and says why', () => {
+    expect(view).toContain(`const back = upload.job_id ? jobTabHref(upload.job_id, 'candidates') : "/candidates";`)
+    expect(view).toMatch(/onSuccess: \(\) => \{\s+toast\(\{ message: "Failed upload removed\." \}\);\s+router\.push\(back\);\s+\},/)
+    expect(view).toMatch(/onError: \(e\) => \{\s+removing\.current = false;\s+setRemoveError\(apiErrorMessage\(e, "The failed upload could not be removed\."\)\);\s+\},/)
+    expect(view).toContain('label="Back to candidates" onClick={() => router.push(back)}')
+  })
+
+  it('"Add anyway" says what happened, also when the API refuses, and calls the route of the API', () => {
+    expect(view).toContain(`      onSuccess: () => toast({ message: "Sent for processing. It now shows with the job's candidates." }),\n`)
+    expect(view).toContain('      onError: (e) => toast({ message: `Could not add it: ${apiErrorMessage(e, "please try again")}`, variant: "error" }),\n')
+    expect(read('lib/api.ts')).toContain("addAnyway: (id: string) => apiFetch<{ candidateId: string }>(`/api/candidates/${id}/add-anyway`, { method: 'POST' }),")
+  })
+
+  it('the page says when the file was uploaded, for which job, the reason, the advice, and a name that was read', () => {
+    expect(view).toContain('Uploaded {formatDateTime(upload.created_at)}\n')
+    expect(view).toContain('{jobTitle && <> · Job: <span style={{ color: "var(--text-2)", fontWeight: 500 }}>{jobTitle}</span></>}')
+    expect(view).toContain('<div style={{ fontSize: 14, overflowWrap: "anywhere" }}>{page.reason}</div>')
+    expect(view).toContain('<div className="small" style={{ color: "var(--text-2)", marginTop: 6 }}>{page.advice}</div>')
+    expect(view).toMatch(/\{page\.nameRead && \(\s+<div className="small" style=\{\{ color: "var\(--muted\)", marginTop: 6, overflowWrap: "anywhere" \}\}>\s+Name read from the file: \{page\.nameRead\}\s+<\/div>\s+\)\}/)
+    expect(detail, 'the candidate page gives the view the job and the loaded file').toContain('<FailedUploadView upload={apiCandidate} jobTitle={appliedJob?.title} fileUrl={resumeBlobUrl} fileError={resumeError}/>')
+  })
+
+  // The reason is part of the page from the start. role="alert" made a screen reader interrupt with it each time the page opened.
+  it('the reason is plain text of the page, not an alert', () => {
+    expect(view).not.toContain('role="alert"')
+    expect(view).toContain('<div className="tsFlagBox" style={{ background: "var(--danger-bg)", borderColor: "var(--danger-border)" }}>')
+  })
+
+  it('"Download file" shows only for a stored file', () => {
+    expect(view).toMatch(/\{page\.file && \(\s+<Button variant="secondary" size="sm" icon=\{<Icon\.Download size=\{12\}\/>\} onClick=\{download\}>Download file<\/Button>\s+\)\}/)
+  })
+
+  // A PDF that did not load said "This file cannot be shown here", the words for a file type with no preview.
+  it('a file with no preview, a file that did not load, and a file that is still loading each have their own words', () => {
+    expect(view).toMatch(/\{!page\.file\.preview \? "This file cannot be shown here\. Download it to check it\."\s+: fileError \? "The file could not be loaded\. Download it to check it\."\s+: "Loading the file…"\}/)
+  })
+
+  it('the list and the page ask before a removal, and answer for "Add anyway", in the same words', () => {
+    const list = read('components/(recruiter)/FailedUploads.tsx')
+    for (const words of [
+      'Remove this failed upload?',
+      'The stored file is deleted with it. To try again, upload the resume once more.',
+      'Keep it',
+      `"Sent for processing. It now shows with the job's candidates."`,
+      '`Could not add it: ${apiErrorMessage(e, "please try again")}`',
+      'title="Process this file as a resume"',
+    ]) {
+      expect(view, `the page: ${words}`).toContain(words)
+      expect(list, `the list: ${words}`).toContain(words)
+    }
+  })
+
+  it('a row that is still in processing keeps the Delete button of the candidate page, for a recruiter and an admin', () => {
+    expect(detail).toMatch(/\{user && user\.role !== 'interviewer' && \(\s+<IconButton icon=\{<Icon\.Trash size=\{15\}\/>\} label="Delete candidate" onClick=\{\(\) => \{ setDeleteError\(null\); setConfirmDelete\(true\); \}\} \/>\s+\)\}/)
+  })
 })
