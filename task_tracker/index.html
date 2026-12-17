@@ -2121,9 +2121,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Jobs",
    "type": "Bug",
-   "status": "open",
+   "status": "done",
    "found": "2026-12-14",
-   "updated": "2026-12-16",
+   "updated": "2026-12-17",
    "problem": "The refusal said \"This job has 20 candidates\" while its tab said 17; the 3 extra were failed uploads.",
    "where": "`deleteJob()` / `DELETE /api/jobs/:id` message.",
    "done_when": "The message names candidates and failed uploads apart.",
@@ -2494,6 +2494,13 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "ids": [
     "SYN-139",
     "SYN-115"
+   ]
+  },
+  {
+   "at": "2026-12-17T15:04:00.000Z",
+   "text": "SYN-122 done: a job that cannot be deleted names its candidates and its failed uploads apart, so the number of candidates is the one on the job's tab.",
+   "ids": [
+    "SYN-122"
    ]
   },
   {

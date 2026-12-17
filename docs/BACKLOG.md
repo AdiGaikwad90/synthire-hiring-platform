@@ -165,7 +165,7 @@ artifact page, which is no longer updated.
 | SYN-119 | P3 | Open | Interviews | Feedback notes longer than the form's 500 characters are accepted |
 | SYN-120 | P3 | Open | Navigation | The top-bar search does nothing for an interviewer and on /account |
 | SYN-121 | P3 | Open | Candidates | A candidate's Activity tab shows only "added" and "scored" |
-| SYN-122 | P3 | Open | Jobs | Deleting a job counts failed uploads as candidates |
+| SYN-122 | P3 | Done | Jobs | Deleting a job counts failed uploads as candidates |
 | SYN-123 | P3 | Open | Jobs | A job's scoring priorities cannot be edited after it is created |
 | SYN-124 | P3 | Open | Candidates | Candidate empty states do not fit a filter, and Back loses the filters |
 | SYN-125 | P3 | Open | Jobs | The jobs page search finds titles only |
@@ -1623,12 +1623,15 @@ artifact page, which is no longer updated.
 - **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-21.
 
 ### SYN-122 · Deleting a job counts failed uploads as candidates
-**P3** · Jobs · Bug · Status: **Open** · Found 2026-12-14
+**P3** · Jobs · Bug · Status: **Done** · Found 2026-12-14
 
 - **Problem:** The refusal said "This job has 20 candidates" while its tab said 17; the 3 extra were failed uploads.
 - **Where:** `deleteJob()` / `DELETE /api/jobs/:id` message.
 - **Done when:** The message names candidates and failed uploads apart.
 - **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-22.
+- **Fix (2026-12-17):** `deleteJob()` makes two counts: the rows that are not failed uploads (`NOT_A_FAILED_UPLOAD`, the condition every candidate list uses) and the rows that are. `DELETE /api/jobs/:id` builds its 409 message from both: "This job has 17 candidates and 3 failed uploads. Remove them first, or close the job instead." A count of 0 is not named, and "it" is used for one row in total. The rule did not change: a job with a row of either kind is refused, and the delete statement checks again. The delete dialog's fixed text now says "A job with candidates or failed uploads cannot be deleted".
+- **Tested:** `backend/tests/integration/routes/job-delete.test.ts` (real local D1): the whole message, the 409 and the job still there for 1 failed upload with 1 resume in processing; for 0 and 1, 0 and 3, 2 and 0, 17 and 3, 1 and 2 (candidates and failed uploads), each with no row deleted; and for a job with only failed uploads. With the source of `main`, 6 of the file's 14 tests fail, one of them with the reported "This job has 20 candidates" for 17 and 3. 9 planted faults each make a test fail. Live, local Chrome, 2026-12-17, the delete dialog on three test jobs, each refused with 409: 12 candidates and 7 failed uploads (the tab says 12), 1 failed upload only, 1 candidate only; each message as above.
+- **Limits:** The live check ran at 1440 × 900 only; only two texts changed. The dialog's fixed text has no test. Not checked in production before the merge.
 
 ### SYN-123 · A job's scoring priorities cannot be edited after it is created
 **P3** · Jobs · Gap · Status: **Open** · Found 2026-12-14
