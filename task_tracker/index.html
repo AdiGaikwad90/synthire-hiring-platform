@@ -2186,7 +2186,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "found": "2026-12-14",
    "updated": "2026-12-17",
    "problem": "A 308-character title passes steps 1–3; step 4 answers \"Validation failed\" with no field named, and the line stays after the title is fixed. \"Go\" and \"go\" are both accepted, a skill can be required and nice-to-have at once, and \"Add at least one required skill\" stays after one is added.",
-   "where": "`frontend/components/(recruiter)/JobForm.tsx`.",
+   "where": "`frontend/components/(recruiter)/JobForm.tsx`, `frontend/components/(recruiter)/JobEditForm.tsx`, `frontend/lib/job-form.ts`",
    "done_when": "Each limit is checked on the step that has the field, with the API's message.",
    "source": "The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-26."
   },
@@ -2460,7 +2460,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "status": "open",
    "found": "2026-12-17",
    "updated": "2026-12-17",
-   "problem": "`apiErrorMessage()` gives the message of any error, so a request with no answer shows the browser's own text (\"Failed to fetch\", \"Load failed\") on the screens that use it. Read from the code by the SYN-126 audit; not reproduced. The two job forms keep their own words.",
+   "problem": "`apiErrorMessage()` gives the message of any error, so a request with no answer shows the browser's own text (\"Failed to fetch\", \"Load failed\") on the screens that use it. Read from the code by the SYN-126 audit; not reproduced. For a request with no answer the two job forms keep their own words.",
    "where": "`frontend/lib/api.ts` (`apiErrorMessage()`, the `fetch` calls of `apiFetch`, `authedFetch` and `apiUpload`), and each caller of `apiErrorMessage()`",
    "done_when": "A request that gets no answer shows words of the app that say the connection failed and that the user can try again, on each screen that shows an API error. A message from the API still shows as it does now. Checked live with a blocked request on at least three screens.",
    "source": "The first claims audit of SYN-126 (2026-12-17) read it from the code. No browser was used for other screens."
@@ -2479,9 +2479,38 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "where": "`frontend/components/ui/input.tsx` (`Input`), `frontend/components/ui/toast.tsx`",
    "done_when": "A message that appears under a field, and each toast, is announced once by VoiceOver in Safari. A field with an error has `aria-invalid`. A message that is on the page from the start is not announced as an alert.",
    "source": "The first claims audit of SYN-126 (2026-12-17) read it from the code."
+  },
+  {
+   "id": "SYN-146",
+   "num": 146,
+   "title": "The tests of a screen read its source, so a fault in a line that no test fixes passes",
+   "priority": "P3",
+   "area": "Testing",
+   "type": "Gap",
+   "status": "open",
+   "found": "2026-12-17",
+   "updated": "2026-12-17",
+   "problem": "The tests of a screen compare lines of its source. Claims audits planted faults that a user sees, and most passed (SYN-128: 15 of 29, then 14 of 18; SYN-126: 19 of 27, then 20 of 22). No test draws a component or clicks.",
+   "where": "`frontend/tests/*.test.ts` (the blocks that read a component with `readFileSync`), `frontend/vitest.config.mts`, `TESTING.md` §2 (tier D)",
+   "done_when": "The screens that write (Create job, the job edit form, the page and the list of failed uploads, the upload dialog, the interview feedback form) each have tests that draw the component, click and type, and check what is on the screen and what is sent. The tests that compare source lines of those screens are gone. `TESTING.md` says which tier a screen that writes is in. A decision is necessary first: the tool (a DOM environment with a library to draw React, or a browser), because it changes the testing setup.",
+   "source": "The claims audits of SYN-128 and SYN-126 (2026-12-17), two for each."
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-17T20:52:00.000Z",
+   "text": "SYN-126 after its second claims audit: no fault found in the code. Four texts corrected: the edit form shows the API's message for every error that the API answers; SYN-144 is true of the two forms only for a request with no answer. 20 of the 22 faults that the audit planted passed the tests: logged as SYN-146.",
+   "ids": [
+    "SYN-126"
+   ]
+  },
+  {
+   "at": "2026-12-17T20:51:00.000Z",
+   "text": "SYN-146 logged: the tests of a screen compare lines of its source, and four claims audits planted faults that a user sees which passed them (SYN-128: 15 of 29, then 14 of 18; SYN-126: 19 of 27, then 20 of 22). A decision on tests that draw the screens is necessary.",
+   "ids": [
+    "SYN-146"
+   ]
+  },
   {
    "at": "2026-12-17T20:48:00.000Z",
    "text": "SYN-128 after its second claims audit: seven more tests hold the page's own words (the heading, the badge, the two advice texts), the ids that Remove and Add anyway send, and the flag for an admin; the 14 faults that the audit planted and no test saw each make one fail. A removal that the server refuses was checked live. No fault was found in the code.",
