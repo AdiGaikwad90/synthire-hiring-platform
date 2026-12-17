@@ -116,6 +116,14 @@ describe('POST /api/interviews/:id/feedback — the text limit, positive variant
     expect((await submit({ [field]: marked })).status).toBe(201)
     expect((await stored())![field as 'notes']).toBe(marked)
   })
+
+  // Spaces count in the form, so they are stored: at the end of a line, at the
+  // start and at the end of the text, and a tab.
+  it.each(FIELDS)('stores the spaces and line breaks of %s as they were sent', async (field) => {
+    const spaced = '  first line  \t\nsecond line   \n\n'
+    expect((await submit({ [field]: spaced })).status).toBe(201)
+    expect((await stored())![field as 'notes']).toBe(spaced)
+  })
 })
 
 describe('POST /api/interviews/:id/feedback — the text limit, boundaries', () => {

@@ -1,8 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { notesAreUnsent, notesHint } from '@/lib/interview-notes'
-import { FEEDBACK_TEXT_MAX, feedbackTextProblem, notesCount } from '@/lib/interview-notes'
+import { FEEDBACK_TEXT_MAX, feedbackTextProblem, notesAreUnsent, notesCount, notesHint } from '@/lib/interview-notes'
 
 /**
  * SYN-080 — the interview page said "Auto-saved 1 min ago" a moment after the
@@ -102,6 +101,13 @@ describe('feedbackTextProblem — positive variants', () => {
     expect(feedbackTextProblem(marked.repeat(FEEDBACK_TEXT_MAX / 2))).toBeNull()
     expect(feedbackTextProblem(marked.repeat(FEEDBACK_TEXT_MAX / 2) + 'x')).toBe('This text has 2,001 characters. The limit is 2,000.')
   })
+
+  // The other way round: "é" written as one letter is one, and is not taken apart to be counted.
+  it('counts a letter written with its mark in one as one', () => {
+    const whole = '\u00e9'
+    expect(feedbackTextProblem(whole.repeat(FEEDBACK_TEXT_MAX))).toBeNull()
+    expect(feedbackTextProblem(whole.repeat(FEEDBACK_TEXT_MAX) + 'x')).toBe('This text has 2,001 characters. The limit is 2,000.')
+  })
 })
 
 describe('feedbackTextProblem — empty and invalid input', () => {
@@ -131,6 +137,7 @@ describe('notesCount — the count beside the notes on the interview page', () =
     expect(notesCount(120, true)).toEqual({ text: '120 characters', over: false })
     expect(notesCount(3_000, true)).toEqual({ text: '3,000 characters', over: false })
     expect(notesCount(1, true).text).toBe('1 character')
+    expect(notesCount(0, true)).toEqual({ text: '0 characters', over: false })
   })
 })
 
@@ -175,7 +182,8 @@ describe('the feedback form — what its source must keep', () => {
   // not the hand-over to the form, not a field's change handler.
   it('carries the notes into the form uncut, and takes every character that is typed', () => {
     expect(page).not.toContain('maxLength')
-    expect(page).not.toMatch(/\.(slice|substring|substr)\(0, ?FEEDBACK_TEXT_MAX/)
+    // Nothing on the page shortens a text, with whatever number: the page has no such call at all.
+    expect(page).not.toMatch(/\.(slice|substring|substr)\(/)
     expect(page).toContain('onChange={e => setNotes(e.target.value)}')
     expect(page.match(/\bnotes=\{/g)).toHaveLength(1)
     expect(page).toContain('          notes={notes}\n')
@@ -209,13 +217,17 @@ describe('the feedback form — what its source must keep', () => {
     expect(textarea).toContain('{v.length}/{max}')
     expect(textarea).toContain('className={`tsField ${error ? "tsField-error" : ""} ${className}`}')
     expect(textarea).toContain('aria-invalid={error ? true : undefined}')
+    // The element gets the value and the caller's own change handler, and nothing after `rest` can set a limit on it.
+    expect(textarea).toContain('const v = (value as string) || "";')
+    expect(textarea).toContain('<textarea ref={ref} value={v} onChange={onChange} maxLength={maxLength} aria-invalid={error ? true : undefined} {...rest} />')
   })
 
   it('Textarea: the message is in the error style, shows with no hint and no count, and the count shows for a limit', () => {
     const textarea = ui.slice(ui.indexOf('export const Textarea'))
-    expect(textarea).toContain('{(error || hint || max) && (')
-    expect(textarea).toContain('<span className={error ? "tsField-errorMsg" : "tsField-hint"} style=')
-    expect(textarea).toContain('{max && (')
+    expect(textarea).toContain('{(error || hint || max) && (\n')
+    // The style of the line sets no colour of its own: the class gives the message its colour.
+    expect(textarea).toContain('<span className={error ? "tsField-errorMsg" : "tsField-hint"} style={{ display: "flex", justifyContent: "space-between" }}>')
+    expect(textarea).toContain('{max && (\n              <span>\n                {v.length}/{max}')
     expect(read('app/globals.css')).toMatch(/\.tsField-errorMsg \{[^}]*color: var\(--danger\);/)
   })
 
@@ -235,5 +247,20 @@ describe('the feedback form — what its source must keep', () => {
     expect(css.match(/\.tsField textarea:focus \{/g)).toHaveLength(1)
     expect(css.match(/\.tsField-error textarea:focus \{/g)).toHaveLength(1)
     expect(css.lastIndexOf('textarea:focus')).toBe(error + '.tsField-error '.length)
+  })
+
+  // The test above knows one spelling of a rule that would undo the red. This
+  // one fixes the whole list: a new rule for a text area, in any spelling, must
+  // be added here, and that is the moment to check it against the error style.
+  it('the style sheet has these five rules for a text area and no other, none with !important', () => {
+    const rules = read('app/globals.css').match(/^[^{}/\n]*textarea[^{}\n]*\{[^}]*\}/gm) ?? []
+    expect(rules.map((r) => r.slice(0, r.indexOf('{')).trim())).toEqual([
+      'input, textarea, select',
+      '.tsField textarea',
+      '.tsField textarea:focus',
+      '.tsField-error .tsField-input, .tsField-error textarea',
+      '.tsField-error textarea:focus',
+    ])
+    for (const rule of rules) expect(rule).not.toContain('!important')
   })
 })
