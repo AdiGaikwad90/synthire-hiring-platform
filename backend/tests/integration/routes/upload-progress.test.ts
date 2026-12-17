@@ -120,6 +120,16 @@ describe('GET /api/candidates/processing — boundaries', () => {
     expect(res.status).toBe(200)
     expect(((await res.json()) as Body).data!.items.map((c) => c.id)).toEqual([real])
   })
+
+  // A full batch: every file asked for is answered, in one request.
+  it('answers all 100 files of a full batch', async () => {
+    const ids: string[] = []
+    for (let i = 0; i < 100; i++) ids.push(await upload(i % 2 ? 'queued' : 'parsing'))
+
+    const got = await items(ids)
+    expect(got.size).toBe(100)
+    expect(ids.every((id) => got.has(id)), 'every file is answered').toBe(true)
+  })
 })
 
 describe('GET /api/candidates/processing — invalid input', () => {
@@ -179,6 +189,21 @@ describe('GET /api/candidates/processing — who may ask', () => {
       expect([...(await items([theirs, mine])).keys()], status).toEqual([mine])
       expect((await items([theirs])).size, status).toBe(0)
     }
+  })
+
+  // Hostile: the company is the one in the token. Nothing in the request names another.
+  it('takes the company from the token, whatever the request says', async () => {
+    const other = await seedCompanyAndRecruiter(env.DB)
+    const otherJob = (await createJob(env.DB, makeJobData(other.companyId, other.recruiterId))).id
+    const theirs = await upload('queued', { company: other.companyId, job: otherJob })
+
+    for (const name of ['company', 'company_id', 'companyId']) {
+      const res = await ask(`?ids=${theirs}&${name}=${other.companyId}`)
+      expect(res.status, name).toBe(200)
+      expect(((await res.json()) as Body).data!.items, name).toEqual([])
+    }
+    const res = await ask(`?ids=${theirs}`, { ...authHeader(token), 'X-Company-Id': other.companyId })
+    expect(((await res.json()) as Body).data!.items).toEqual([])
   })
 })
 

@@ -106,7 +106,7 @@ export function pendingUploadIds(ids: readonly string[], byId: UploadProgress['b
 /**
  * What is known after a check that asked about `asked` and was answered
  * `items`. A file the answer leaves out is gone (deleted from another screen):
- * it settles as failed, or it would be asked about for ever.
+ * it settles as failed, or it would be asked about until the checks stop.
  */
 export function mergeProgress(known: UploadProgress, asked: readonly string[], items: readonly UploadProgressItem[]): UploadProgress {
   const answered = new Map(items.map((c) => [c.id, c]))
@@ -133,9 +133,11 @@ export function uploadPollInterval(pending: number, quiet: number): number | fal
 
 /**
  * One check of a batch: asks `ask` about the files of `ids` still in progress
- * and adds the answer to what is known. It does not throw. A check that
- * fails (offline, a 503) is a check in which nothing moved, so a batch that
- * cannot be checked slows down and stops like one that stands still.
+ * and adds the answer to what is known. It does not throw. A check whose
+ * request fails (a 503, a network error) is a check in which nothing moved,
+ * so a batch that cannot be checked slows down and stops like one that stands
+ * still. (While the browser reports itself offline React Query sends no
+ * check: nothing is asked and nothing is counted.)
  *
  * `known` is read again when the answer comes: a restart made while the
  * request was out (an upload accepted) is kept.

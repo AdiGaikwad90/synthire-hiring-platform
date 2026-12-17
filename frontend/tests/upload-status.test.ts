@@ -190,7 +190,7 @@ describe('mergeProgress — positive variants', () => {
 
 describe('mergeProgress — empty and missing', () => {
   // The upload was deleted from another screen while the dialog followed it.
-  it('settles a file the answer leaves out as failed, with a reason, so it is not asked about for ever', () => {
+  it('settles a file the answer leaves out as failed, with a reason, so it is not asked about again', () => {
     const next = mergeProgress({ byId: { a: seen('a', 'queued') }, quiet: 4 }, ['a', 'b'], [seen('b', 'queued')])
     expect(next.byId.a).toEqual({ id: 'a', processing_status: 'error', processing_error: 'This upload was removed', overall_score: null })
     expect(next.quiet).toBe(0)
@@ -291,8 +291,10 @@ describe('checkUploads and nextUploadCheck — a batch from its first check to i
     expect(checks.every((c) => c.asked?.join() === 'a')).toBe(true)
   })
 
-  // Offline, or the API refuses (503 from the daily allowance): the dialog used
-  // to go on every 2 seconds, with a retry each time, for as long as it was open.
+  // The API refuses (a 503 from the daily allowance) or the request fails on
+  // the network: the dialog used to go on every 2 seconds, with a retry each
+  // time, for as long as it was open. (A browser that reports itself offline
+  // is another case: React Query then sends no check, and nothing is counted.)
   it('counts a check that fails as a quiet one: one request a check, slower after 2 minutes, then no more', async () => {
     const { known, checks, requests } = await follow(['a', 'b'], () => new Error('503'))
     const waits = checks.map((c) => c.wait)
@@ -308,7 +310,7 @@ describe('checkUploads and nextUploadCheck — a batch from its first check to i
 
   it('loses nothing in a check that fails: what it knew stays, and the next answer counts', async () => {
     const known = { byId: { a: seen('a', 'parsing') }, quiet: 4 }
-    const failed = await checkUploads(() => known, ['a'], async () => { throw new Error('offline') })
+    const failed = await checkUploads(() => known, ['a'], async () => { throw new Error('network') })
     expect(failed).toEqual({ byId: known.byId, quiet: 5 })
 
     const next = await checkUploads(() => failed, ['a'], async () => ({ items: [seen('a', 'complete', { overall_score: 71 })] }))
@@ -339,7 +341,7 @@ describe('checkUploads and nextUploadCheck — a batch from its first check to i
     expect(nextUploadCheck(['a'], still)).toBe(UPLOAD_POLL_MS)
 
     known = { byId: { a: seen('a', 'queued') }, quiet: UPLOAD_STOP_TICKS }
-    const failed = await checkUploads(() => known, ['a'], async () => { restart(); throw new Error('offline') })
+    const failed = await checkUploads(() => known, ['a'], async () => { restart(); throw new Error('network') })
     expect(failed).toEqual({ byId: known.byId, quiet: 1 })
   })
 
@@ -416,6 +418,36 @@ describe('the upload dialog — what its source must keep', () => {
     const body = hook.slice(hook.indexOf('export function useUploadProgress'), hook.indexOf('export function useDeleteCandidate'))
     expect(body).toContain('React.useEffect(() => { qc.setQueryData<UploadProgress>(queryKey, restartChecks) }, [candidateIds.length, qc, queryKey])')
     expect(body).toContain("const queryKey = React.useMemo(() => ['upload-progress', id], [id])")
+  })
+
+  // The hook's two other rules. No check before a file is accepted, and the
+  // first one at once when it is. Lists and counts follow each file that settles (SYN-005).
+  it('checks only when there is an upload to follow, and refreshes the lists each time a file settles', () => {
+    const body = hook.slice(hook.indexOf('export function useUploadProgress'), hook.indexOf('export function useDeleteCandidate'))
+    expect(body).toContain('enabled: candidateIds.length > 0,')
+    expect(body).toContain("const settled = Object.values(progress.byId).filter((c) => candidatePollInterval(c.processing_status) === false).length")
+    expect(body).toMatch(/React\.useEffect\(\(\) => \{\s+if \(settled > 0\) invalidateCandidateViews\(qc\)\s+\}, \[settled, qc\]\)/)
+  })
+
+  // React Query's defaults are part of the rule: no interval check in a hidden
+  // tab, and one check when the tab is shown again or the network comes back.
+  it('leaves the focus, reconnect and hidden-tab rules to React Query', () => {
+    const body = hook.slice(hook.indexOf('export function useUploadProgress'), hook.indexOf('export function useDeleteCandidate'))
+    for (const option of ['refetchOnWindowFocus', 'refetchOnReconnect', 'refetchIntervalInBackground', 'refetchOnMount', 'staleTime', 'retry']) {
+      expect(body, `${option} must not be set for the upload checks`).not.toContain(option)
+    }
+  })
+
+  it('says why "Upload" is off without a job, and how many listed files will be left out', () => {
+    expect(dialog).toMatch(/\{picked\.length > 0 && !job && \(\s+<div className="small" role="alert"[^>]*>\s+Choose a job first — resumes are scored against a job\.\s+<\/div>/)
+    expect(dialog).toContain('{plural(ready.length, "file")} to upload')
+    expect(dialog).toContain("{ready.length < picked.length && ` · ${picked.length - ready.length} can't be uploaded and will be left out`}")
+  })
+
+  // A resume dropped on the zone is listed, not sent: the zone must not say "upload".
+  it('says "Drop to add" over the resume zone, "Drop to upload" over the JD zone', () => {
+    const zone = read('components/(recruiter)/Dropzone.tsx')
+    expect(zone).toContain('{over ? (multiple ? "Drop to add" : "Drop to upload") : multiple ? "Drag & drop resumes here" : "Drag & drop a JD here"}')
   })
 
   it('gives each row the quiet count of the batch', () => {
