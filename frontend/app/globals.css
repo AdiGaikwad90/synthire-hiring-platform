@@ -2146,6 +2146,9 @@ a { color: inherit; text-decoration: none; }
   overflow: hidden;
 }
 .tsDrop:hover { background: var(--surface-3); border-color: var(--primary); }
+/* Above a list of picked files: the list needs the room (SYN-115). */
+.tsDrop-compact { padding: 14px 24px; }
+.tsDrop-compact .tsDrop-icon { display: none; }
 .tsDrop-over {
   background: rgba(99,102,241,0.08);
   border-color: var(--primary);

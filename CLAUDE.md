@@ -88,7 +88,7 @@ Two rules that keep this honest:
 
 - **Never `JSON.parse` a D1 text column without a try/catch.** All JSON columns are stored as `TEXT`. Follow `backend/src/db/queries/jobs.ts::toJob()`.
 - **Emails never send inline.** Everything goes into the `email_queue` D1 table; a cron (every minute) drains it via `processEmailQueue()`. Queue with `queueEmail()` in `src/db/queries/email.ts`. Atomic dequeue uses `UPDATE...RETURNING` — don't replace it with select-then-update.
-- **Resume upload returns 202 immediately.** `POST /api/candidates/upload` creates the row, stores to R2, returns `{ candidateId }`, and sends a `process-resume` message to `RESUME_QUEUE`; the queue consumer (`backend/src/queue/`) does the parsing/scoring, not `waitUntil`. The client polls `GET /api/candidates/:id` for `processing_status`. Don't make the upload synchronous.
+- **Resume upload returns 202 immediately.** `POST /api/candidates/upload` creates the row, stores to R2, returns `{ candidateId }`, and sends a `process-resume` message to `RESUME_QUEUE`; the queue consumer (`backend/src/queue/`) does the parsing/scoring, not `waitUntil`. The upload dialog asks `GET /api/candidates/processing?ids=…` for the `processing_status` of its whole batch, one request a check (SYN-139). Don't make the upload synchronous.
 - **Cloudflare bindings are not env vars.** `env.DB`, `env.RESUME_BUCKET`, `env.KV_CACHE`, `env.VECTORIZE`, `env.AI`, `env.RESUME_QUEUE` are injected objects declared in `wrangler.toml` — there is no `D1_DATABASE_ID` at runtime.
 - **Frontend `strict: false`.** Don't fight type warnings in existing components; do type new code properly.
 - **Never call `apiFetch` directly in components** — use the hooks in `frontend/hooks/queries/`.

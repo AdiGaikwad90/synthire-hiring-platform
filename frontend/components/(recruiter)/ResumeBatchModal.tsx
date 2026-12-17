@@ -65,6 +65,14 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
       return [...list, ...checked.filter((c) => fresh.has(c.file))];
     });
   };
+  // When a row goes, the next row's remove button is under the pointer: the
+  // second click of a double click must not take that file off too (UI_CONVENTIONS §7).
+  const removedAt = React.useRef(0);
+  const remove = (p: PickedFile) => () => {
+    if (withinDoubleClick(removedAt.current)) return;
+    removedAt.current = Date.now();
+    setPicked((list) => list.filter((x) => x !== p));
+  };
   const ready = picked.filter((p) => !p.problem);
 
   const startUpload = () => {
@@ -206,7 +214,7 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
               ]}
             />
           </div>
-          <Dropzone onFiles={addFiles} multiple />
+          <Dropzone onFiles={addFiles} multiple compact={picked.length > 0} />
           {picked.length > 0 && (
             <div style={{ marginTop: 14 }}>
               <div className="small" style={{ marginBottom: 6, color: "var(--muted)" }}>
@@ -221,7 +229,7 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
                     size={fileSizeLabel(p.file.size)}
                     sub={p.problem ?? "Ready to upload"}
                     problem={!!p.problem}
-                    onRemove={() => setPicked((list) => list.filter((x) => x !== p))}
+                    onRemove={remove(p)}
                   />
                 ))}
               </div>

@@ -231,7 +231,7 @@ describe('the upload dialog — what its source must keep', () => {
   })
 
   it('only lists the files that are picked: the upload starts in startUpload(), from the "Upload" button', () => {
-    expect(dialog).toContain('<Dropzone onFiles={addFiles} multiple />')
+    expect(dialog).toContain('<Dropzone onFiles={addFiles} multiple ')
     const add = dialog.slice(dialog.indexOf('const addFiles'), dialog.indexOf('const startUpload'))
     expect(add).not.toContain('mutate')
     expect(dialog.match(/upload\.mutateAsync\(/g)).toHaveLength(1)
@@ -258,10 +258,20 @@ describe('the upload dialog — what its source must keep', () => {
     // Every click handler in the dialog is the guarded close, a guarded action,
     // "Upload" itself, or the removal of a picked file (there is none after the start).
     const jsx = dialog.slice(dialog.indexOf('return (\n    <Modal'))
-    const handlers = [...jsx.matchAll(/on(?:Click|Close)=\{(.*?)\}(?=>| |$)/gm)].map((m) => m[1])
-    expect(handlers.length).toBeGreaterThanOrEqual(7)
-    const allowed = /^(close|startUpload|unlessJustStarted\(.*\)|\(\) => setPicked\(.*\))$/
+    const handlers = [...jsx.matchAll(/on(?:Click|Close|Remove)=\{(.*?)\}(?=>| |$)/gm)].map((m) => m[1])
+    expect(handlers.length).toBeGreaterThanOrEqual(8)
+    const allowed = /^(close|startUpload|unlessJustStarted\(.*\)|remove\(p\))$/
     expect(handlers.filter((h) => !allowed.test(h))).toEqual([])
+  })
+
+  // When a row goes, the next row's remove button is where the pointer is: the
+  // second click of a double click must not take that file off the list too.
+  it('takes one file off the list for a double click on its remove button', () => {
+    const remove = dialog.slice(dialog.indexOf('const remove ='), dialog.indexOf('const ready ='))
+    expect(remove).toMatch(/if \(withinDoubleClick\(removedAt\.current\)\) return;\s+removedAt\.current = Date\.now\(\);\s+setPicked\(\(list\) => list\.filter\(\(x\) => x !== p\)\);/)
+    expect(dialog).toContain('const removedAt = React.useRef(0);')
+    expect(dialog.match(/removedAt\.current = /g)).toHaveLength(1)
+    expect(dialog).toContain('onRemove={remove(p)}')
   })
 })
 
@@ -319,7 +329,10 @@ describe('pickedFileProblem — files the server refuses', () => {
   it('names a file that is not a PDF or a .docx, whatever its name says', async () => {
     const png = [0x89, 0x50, 0x4e, 0x47]
     const oldDoc = [0xd0, 0xcf, 0x11, 0xe0]
-    for (const [bytes, name] of [[png, 'photo.png'], [png, 'renamed.pdf'], [oldDoc, 'resume.doc'], [[0x68, 0x69], 'note.txt'], [[0x25], 'one-byte.pdf']] as const) {
+    // "%PDX" and "P" without "K": every byte the server reads is read here too.
+    const almostPdf = [0x25, 0x50, 0x44, 0x58], threeOfPdf = [0x25, 0x50, 0x44], pOnly = [0x50, 0x44]
+    for (const [bytes, name] of [[png, 'photo.png'], [png, 'renamed.pdf'], [oldDoc, 'resume.doc'], [[0x68, 0x69], 'note.txt'], [[0x25], 'one-byte.pdf'],
+      [almostPdf, 'almost.pdf'], [threeOfPdf, 'three-bytes.pdf'], [pOnly, 'starts-with-p.docx']] as const) {
       expect(await pickedFileProblem(file([...bytes], name)), name).toBe('Not a PDF or Word (.docx) file')
     }
   })

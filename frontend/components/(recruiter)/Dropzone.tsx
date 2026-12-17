@@ -10,6 +10,8 @@ interface DropzoneProps {
   multiple?: boolean;
   accept?: string;
   hint?: string;
+  /** A smaller zone: for when a list of picked files is under it and needs the room. */
+  compact?: boolean;
 }
 
 /**
@@ -21,7 +23,7 @@ interface DropzoneProps {
 const ACCEPTED = "PDF or Word (.docx)";
 const MAX_SIZE = "10 MB";
 
-export function Dropzone({ onFiles, multiple, accept = ".pdf,.docx", hint }: DropzoneProps) {
+export function Dropzone({ onFiles, multiple, accept = ".pdf,.docx", hint, compact }: DropzoneProps) {
   const [over, setOver] = React.useState(false);
   const inputId = React.useId();
 
@@ -32,7 +34,7 @@ export function Dropzone({ onFiles, multiple, accept = ".pdf,.docx", hint }: Dro
 
   return (
     <div
-      className={`tsDrop ${over ? "tsDrop-over" : ""}`}
+      className={`tsDrop ${over ? "tsDrop-over" : ""} ${compact ? "tsDrop-compact" : ""}`}
       onDragOver={(e) => {
         e.preventDefault();
         setOver(true);

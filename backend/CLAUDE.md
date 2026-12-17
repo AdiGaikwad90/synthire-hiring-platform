@@ -172,7 +172,9 @@ If the LLM ignores the v2 sub-dimension structure, `rollupDimension()` falls bac
 
 ## Resume upload pipeline
 
-`POST /api/candidates/upload` validates (an empty file — "The file is empty", magic bytes, size, and the optional form field `source` — one of `CANDIDATE_SOURCES`, else 400), creates the row as `queued` with its `source`, stores the file in R2, records `resume_url`, sends a `process-resume` message to `RESUME_QUEUE`, and returns **202** `{ candidateId }`. The client polls `GET /api/candidates/:id`.
+`POST /api/candidates/upload` validates (an empty file — "The file is empty", magic bytes, size, and the optional form field `source` — one of `CANDIDATE_SOURCES`, else 400), creates the row as `queued` with its `source`, stores the file in R2, records `resume_url`, sends a `process-resume` message to `RESUME_QUEUE`, and returns **202** `{ candidateId }`.
+
+**The upload dialog follows its batch with one request (SYN-139).** `GET /api/candidates/processing?ids=a,b,c` (recruiter/admin) takes 1 to `PROCESSING_IDS_MAX` (100) ids, each `[\w-]{1,64}`, repeats dropped — anything else is 422 — and answers `{ items: [{ id, processing_status, processing_error, overall_score }] }` for the ids that are candidates of the caller's company. An id of another company, or of a deleted candidate, is left out, not an error: the dialog shows such a file as removed. `listProcessingStatus()` (`db/queries/candidates.ts`) reads each row by its primary key with `json_each(?) CROSS JOIN candidates`: the ids are one bound value (D1 takes at most 100), and the join order keeps SQLite from reading every candidate of the company through `idx_candidates_company_created`, which it chose for `id IN (…) AND company_id = ?`. Measured locally on 2026-12-17, on a company with 85 candidates: 2 counted rows for each id asked about, against 438 for one `GET /api/candidates/:id`, whose skill-verdict query reads all of the company's verdict rows (SYN-137). The dialog used to send one `GET /api/candidates/:id` for each file every 2 s. The route is registered before `/:id`; after it, `processing` would be read as a candidate id.
 
 The `queue()` consumer (`src/queue/`) runs `processResume`: document check → parse (llama-3.3-70b) → score (gpt-oss-120b) → `complete`. It is idempotent (finished or deleted candidates are skipped) and resumable (a candidate with `parsed_resume` skips parsing). `classifyFailure` decides: permanent (unreadable/missing file, missing job, a file the document check refused) → `error` + ack; AI budget exhausted → retry at the UTC reset; anything else → retry after 30 s / 120 s / 600 s. After 3 retries the message goes to the DLQ, whose consumer marks the row `error`. Any retry puts the row back to `queued`. Statuses: `queued` → `parsing` → `scoring` → `complete` | `error`.
 
@@ -290,9 +292,12 @@ left alone (the monthly ones and the per-file sizes expire by themselves).
 - **Rate limiting uses Cloudflare's native `[[ratelimits]]` binding, not KV** — a
   KV counter costs one write per request and would drain the daily KV budget in
   1,000 requests. Counters are per-colo, so the effective global limit is looser
-  than configured; that is fine for abuse control. `GET /api/candidates/:id` and
-  `GET /api/jobs/parse-jd/:id` are **exempt** — the frontend opens one 2s poller
-  per uploaded file, which would trip any sane limit on its own.
+  than configured; that is fine for abuse control. `GET /api/candidates/<one segment>` —
+  the candidate record and `GET /api/candidates/processing` — and
+  `GET /api/jobs/parse-jd/:id` are **exempt** (`POLLING_EXEMPT`): the frontend
+  polls them every 2 s. The upload dialog now sends one request a check for its
+  whole batch (SYN-139; it sent one for each file). An exempt route has no
+  request limit at all — whether these should stay exempt is noted in SYN-137.
 - **D1/KV metering** (`services/budget/meters.ts`): `env.DB` and `env.KV_CACHE` are
   wrapped in Proxies in `src/index.ts` against a **fresh env spread per request**
   (never mutate the isolate-shared `env`). This counts all ~81 `.prepare()` sites

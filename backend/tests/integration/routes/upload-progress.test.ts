@@ -3,7 +3,6 @@ import { SELF, env, createExecutionContext, waitOnExecutionContext } from 'cloud
 import worker from '../../../src/index'
 import { createJob } from '../../../src/db/queries/jobs'
 import { listProcessingStatus } from '../../../src/db/queries/candidates'
-import { PROCESSING_IDS_MAX } from '../../../src/types/api'
 import { meterD1, newTally } from '../../../src/services/budget/meters'
 import type { Env } from '../../../src/types/bindings'
 import { seedCompanyAndRecruiter, makeJobData, insertCandidate, seedUser, signTestToken, authHeader } from '../../setup/factories'
@@ -92,9 +91,11 @@ describe('GET /api/candidates/processing — boundaries', () => {
     expect((await items(['no_such_candidate'])).size).toBe(0)
   })
 
-  it(`takes ${PROCESSING_IDS_MAX} ids and refuses one more`, async () => {
+  // The number is written out: the dialog asks about at most 100 files a check
+  // (UPLOAD_PROGRESS_IDS_MAX in the frontend), so the route must take 100.
+  it('takes 100 ids and refuses one more', async () => {
     const real = await upload('queued')
-    const many = Array.from({ length: PROCESSING_IDS_MAX - 1 }, (_, i) => `x${i}`)
+    const many = Array.from({ length: 99 }, (_, i) => `x${i}`)
     expect([...(await items([real, ...many])).keys()]).toEqual([real])
 
     const res = await ask(`?ids=${[real, ...many, 'one_more'].join(',')}`)
@@ -191,7 +192,7 @@ describe('listProcessingStatus — what a check costs', () => {
     expect(small).toBeLessThanOrEqual(4)
   })
 
-  it('asks nothing of the database for an empty list', async () => {
+  it('answers nothing, and reads no rows, for an empty list', async () => {
     const tally = newTally()
     expect(await listProcessingStatus(meterD1(env.DB, tally), companyId, [])).toEqual([])
     expect(tally.d1RowsRead).toBe(0)

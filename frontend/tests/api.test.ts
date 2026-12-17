@@ -7,7 +7,7 @@
  * still logic testing, not component rendering (TESTING.md tier D).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { apiFetch, apiFetchBlob, apiUpload, authApi, ApiError, apiErrorMessage, aiFailure, sessionEnded, REFRESH_UNAVAILABLE } from '@/lib/api'
+import { apiFetch, apiFetchBlob, apiUpload, authApi, candidatesApi, ApiError, apiErrorMessage, aiFailure, sessionEnded, REFRESH_UNAVAILABLE } from '@/lib/api'
 import { setToken, getToken } from '@/lib/auth'
 
 const ok = (data: unknown, status = 200) =>
@@ -822,5 +822,16 @@ describe('sessionEnded — which failure means "signed out" (SYN-048)', () => {
       new TypeError('Failed to fetch'), new Error('boom'), null, undefined, 'Session expired', { status: 401 }]) {
       expect(sessionEnded(e), String(e)).toBe(false)
     }
+  })
+})
+
+/** SYN-139 — the upload dialog follows a whole batch with one request. */
+describe('candidatesApi.processing', () => {
+  it('sends one request for all the ids, to the batch route, and answers its items', async () => {
+    const items = [{ id: 'a', processing_status: 'scoring', processing_error: null, overall_score: null }]
+    fetchMock.mockResolvedValueOnce(ok({ items }))
+    await expect(candidatesApi.processing(['a', 'b-2', 'c_3'])).resolves.toEqual({ items })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/api\/candidates\/processing\?ids=a,b-2,c_3$/)
   })
 })

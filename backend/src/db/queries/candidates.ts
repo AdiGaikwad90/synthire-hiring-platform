@@ -348,7 +348,6 @@ export interface ProcessingStatusRow {
  * through the company index and filters them.
  */
 export async function listProcessingStatus(db: D1Database, companyId: string, ids: string[]): Promise<ProcessingStatusRow[]> {
-  if (ids.length === 0) return []
   const { results } = await db
     .prepare(
       `SELECT c.id, c.processing_status, c.processing_error, c.overall_score
