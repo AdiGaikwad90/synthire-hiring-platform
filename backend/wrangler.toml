@@ -87,7 +87,6 @@ KV_MAX_WRITES_DAILY = "900"          # free tier:     1,000/day
 R2_LIMITS_ENABLED = "true"
 R2_MAX_STORAGE_BYTES = "10737418240"       # 10 GB free tier
 R2_MAX_CLASS_A_OPS_MONTHLY = "900000"      # 90% of 1M free Class A ops
-R2_MAX_CLASS_B_OPS_MONTHLY = "9000000"     # 90% of 10M free Class B ops
 
 # After running: wrangler d1 create synthire-prod
 # Replace REPLACE_WITH_YOUR_DATABASE_ID with the output database_id
@@ -233,7 +232,6 @@ KV_MAX_WRITES_DAILY = "900"          # free tier:     1,000/day
 R2_LIMITS_ENABLED = "true"
 R2_MAX_STORAGE_BYTES = "10737418240"       # 10 GB free tier
 R2_MAX_CLASS_A_OPS_MONTHLY = "900000"      # 90% of 1M free Class A ops
-R2_MAX_CLASS_B_OPS_MONTHLY = "9000000"     # 90% of 10M free Class B ops
 
 [[env.production.d1_databases]]
 binding = "DB"
@@ -357,7 +355,6 @@ KV_MAX_WRITES_DAILY = "900"          # free tier:     1,000/day
 R2_LIMITS_ENABLED = "true"
 R2_MAX_STORAGE_BYTES = "10737418240"       # 10 GB free tier
 R2_MAX_CLASS_A_OPS_MONTHLY = "900000"      # 90% of 1M free Class A ops
-R2_MAX_CLASS_B_OPS_MONTHLY = "9000000"     # 90% of 10M free Class B ops
 EMAIL_QUEUE_INTERVAL_SECONDS = "30"
 EMAIL_MAX_RETRIES = "3"
 

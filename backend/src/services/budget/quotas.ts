@@ -7,10 +7,11 @@
  *   D1  — 5,000,000 rows read/day · 100,000 rows written/day   (resets 00:00 UTC)
  *   KV  —   100,000 reads/day     ·   1,000 writes/day         (resets 00:00 UTC)
  *
- * KV writes are by far the tightest constraint. Consumers today: R2
- * op/storage tracking, the login and password-reset limiters, the JD-parse
- * and question caches, and the webhook replay guard. The neuron counter was
- * the largest — four writes per resume — until it moved to D1 (SYN-046).
+ * KV writes are by far the tightest constraint. Consumers today: the login,
+ * password-reset and address-change limiters, the JD-parse and question
+ * caches, and the unsubscribe-link replay guard. Two counters were larger and
+ * moved to D1: Neurons — four writes per resume (SYN-046) — and the R2 counts
+ * — three writes per upload and one per file view (SYN-135).
  *
  * Counting is done by proxying env.DB / env.KV_CACHE per request (see
  * ./meters.ts) and flushing one aggregate upsert at the end of the request.

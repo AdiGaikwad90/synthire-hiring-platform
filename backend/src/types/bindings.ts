@@ -85,12 +85,11 @@ export interface Env {
 
   // R2 budget guardrails — prevents accidental overage on free tier
   // Class A (PutObject)  = paid: $4.50/million, 1M free/month
-  // Class B (GetObject)  = paid: $0.36/million, 10M free/month
+  // Class B (GetObject)  = 10M free/month — not counted, not limited (SYN-135)
   // DeleteObject         = FREE — not tracked
   R2_LIMITS_ENABLED: string          // default: "true"
   R2_MAX_STORAGE_BYTES: string       // default: "10737418240" (10 GB free tier)
   R2_MAX_CLASS_A_OPS_MONTHLY: string // default: "900000"  (90% of 1M free tier)
-  R2_MAX_CLASS_B_OPS_MONTHLY: string // default: "9000000" (90% of 10M free tier)
 
   // Monitoring (optional — leave empty to disable)
   SENTRY_DSN?: string

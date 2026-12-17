@@ -1,61 +1,83 @@
-import type { KVNamespace } from '@cloudflare/workers-types'
+import type { D1Database, KVNamespace } from '@cloudflare/workers-types'
 import { AppError } from '../../types/api'
 
-// ── R2 Operation classification (Cloudflare pricing) ─────────────────────────
+// ── What is counted, and where (SYN-135) ─────────────────────────────────────
 //
-// Class A (paid, ~$4.50/million): PutObject, ListObjects, CopyObject, etc.
-//   → our: uploadToR2 (bucket.put)
+// Two numbers guard the R2 free tier (10 GB stored, 1M Class A ops a month):
+//   - uploads this month (PutObject, Class A)
+//   - bytes stored
+// Both are rows in D1 `r2_usage` and change with one atomic UPDATE each.
 //
-// Class B (paid, ~$0.36/million): GetObject, HeadObject, HeadBucket, etc.
-//   → our: getFromR2 (bucket.get) — currently not called in routes, but tracked
-//           for when resume preview/download endpoints are added
+// They were KV values until SYN-135. KV allows 1,000 writes a day, and at 900
+// the quota guard answers 503 to every API request (services/budget/quotas.ts).
+// An upload spent three KV writes and each file view one, so about 900 views a
+// day stopped the whole service. No file operation writes to KV now.
 //
-// FREE: DeleteObject, DeleteBucket, AbortMultipartUpload
-//   → our: deleteFromR2 (bucket.delete) — free, no op counting needed
-//
-// Free tier: 10 GB storage, 1M Class A ops/month, 10M Class B ops/month
+// Not counted:
+//   - file views (GetObject, Class B). The free tier has 10M a month; the
+//     count cost one KV write for each view and its limit was never in reach.
+//   - deletes (DeleteObject is free). A delete only lowers the stored bytes.
 
 export interface R2LimitConfig {
   enabled: boolean
   maxStorageBytes: number          // hard cap on total stored bytes
   maxClassAOpsMonthly: number      // PutObject (upload) count per calendar month
-  maxClassBOpsMonthly: number      // GetObject (read/download) count per calendar month
 }
 
-function yearMonth(): string {
-  const d = new Date()
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`
-}
-
-const CLASS_A_KEY = () => `r2:ops:class_a:${yearMonth()}`
-const CLASS_B_KEY = () => `r2:ops:class_b:${yearMonth()}`
+// A row's key is the name the counter had in KV, so `carriedOver()` finds the old value.
 const STORAGE_KEY = 'r2:storage:bytes'
-const FILE_SIZE_KEY = (r2Key: string) => `r2:file:${r2Key}:size`
+const uploadsKey = () => `r2:ops:class_a:${new Date().toISOString().slice(0, 7)}` // UTC month
 
-// 65-day TTL so monthly counters self-clean after the billing period
-const MONTHLY_TTL = 65 * 24 * 60 * 60
+/**
+ * The value KV held for a counter before SYN-135, or 0. Read only while D1 has
+ * no row for the counter: the first change makes the row, and D1 is the only
+ * source after that. A new month's upload count starts the same way, at 0.
+ */
+async function carriedOver(kv: KVNamespace, key: string): Promise<number> {
+  const value = Number.parseInt((await kv.get(key)) ?? '', 10)
+  return value > 0 ? value : 0
+}
 
-// ── Pre-flight checks ─────────────────────────────────────────────────────────
+async function readCounters(db: D1Database, kv: KVNamespace): Promise<{ uploads: number; storedBytes: number }> {
+  const monthKey = uploadsKey()
+  const { results } = await db
+    .prepare('SELECT key, value FROM r2_usage WHERE key IN (?, ?)')
+    .bind(monthKey, STORAGE_KEY)
+    .all<{ key: string; value: number }>()
+  const read = (key: string) => results.find((r) => r.key === key)?.value ?? carriedOver(kv, key)
+  const [uploads, storedBytes] = await Promise.all([read(monthKey), read(STORAGE_KEY)])
+  return { uploads, storedBytes }
+}
+
+/** Adds `delta` to a counter in one statement, so changes at the same moment all count. Never below 0. */
+async function add(db: D1Database, kv: KVNamespace, key: string, delta: number): Promise<void> {
+  const update = () =>
+    db
+      .prepare(`UPDATE r2_usage SET value = MAX(0, value + ?), updated_at = datetime('now') WHERE key = ?`)
+      .bind(delta, key)
+      .run()
+  if ((await update()).meta.changes > 0) return
+  // No row yet. OR IGNORE: of several first changes at once, one makes the row and all then add to it.
+  await db.prepare('INSERT OR IGNORE INTO r2_usage (key, value) VALUES (?, ?)').bind(key, await carriedOver(kv, key)).run()
+  await update()
+}
+
+// ── Pre-flight check ──────────────────────────────────────────────────────────
 
 export async function assertUploadAllowed(
+  db: D1Database,
   kv: KVNamespace,
   config: R2LimitConfig,
   incomingBytes: number
 ): Promise<void> {
   if (!config.enabled) return
 
-  const [classAStr, storageStr] = await Promise.all([
-    kv.get(CLASS_A_KEY()),
-    kv.get(STORAGE_KEY),
-  ])
+  const { uploads, storedBytes } = await readCounters(db, kv)
 
-  const classACount = classAStr ? parseInt(classAStr, 10) : 0
-  const storedBytes = storageStr ? parseInt(storageStr, 10) : 0
-
-  if (classACount >= config.maxClassAOpsMonthly) {
+  if (uploads >= config.maxClassAOpsMonthly) {
     throw new AppError(
       `R2 Class A operation limit reached for this month ` +
-      `(${classACount.toLocaleString()} / ${config.maxClassAOpsMonthly.toLocaleString()} ops). ` +
+      `(${uploads.toLocaleString()} / ${config.maxClassAOpsMonthly.toLocaleString()} ops). ` +
       'Resume uploads are paused until the 1st of next month.',
       503
     )
@@ -72,74 +94,15 @@ export async function assertUploadAllowed(
   }
 }
 
-export async function assertReadAllowed(
-  kv: KVNamespace,
-  config: R2LimitConfig
-): Promise<void> {
-  if (!config.enabled) return
-
-  const classBStr = await kv.get(CLASS_B_KEY())
-  const classBCount = classBStr ? parseInt(classBStr, 10) : 0
-
-  if (classBCount >= config.maxClassBOpsMonthly) {
-    throw new AppError(
-      `R2 Class B operation limit reached for this month ` +
-      `(${classBCount.toLocaleString()} / ${config.maxClassBOpsMonthly.toLocaleString()} ops). ` +
-      'Resume downloads are paused until the 1st of next month.',
-      503
-    )
-  }
-}
-
-// Note: no assertDeleteAllowed — DeleteObject is a FREE R2 operation.
-// No op counting needed for deletes.
-
 // ── Post-operation bookkeeping ────────────────────────────────────────────────
 
-export async function recordUpload(
-  kv: KVNamespace,
-  r2Key: string,
-  bytes: number
-): Promise<void> {
-  const [classAStr, storageStr] = await Promise.all([
-    kv.get(CLASS_A_KEY()),
-    kv.get(STORAGE_KEY),
-  ])
-
-  const classACount = classAStr ? parseInt(classAStr, 10) : 0
-  const storedBytes = storageStr ? parseInt(storageStr, 10) : 0
-
-  await Promise.all([
-    kv.put(CLASS_A_KEY(), String(classACount + 1), { expirationTtl: MONTHLY_TTL }),
-    kv.put(STORAGE_KEY, String(storedBytes + bytes)),
-    // Store per-file size so deletion can accurately subtract from the total
-    kv.put(FILE_SIZE_KEY(r2Key), String(bytes), { expirationTtl: 365 * 24 * 60 * 60 }),
-  ])
+export async function recordUpload(db: D1Database, kv: KVNamespace, bytes: number): Promise<void> {
+  await Promise.all([add(db, kv, uploadsKey(), 1), add(db, kv, STORAGE_KEY, bytes)])
 }
 
-export async function recordRead(kv: KVNamespace): Promise<void> {
-  const classBStr = await kv.get(CLASS_B_KEY())
-  const classBCount = classBStr ? parseInt(classBStr, 10) : 0
-  await kv.put(CLASS_B_KEY(), String(classBCount + 1), { expirationTtl: MONTHLY_TTL })
-}
-
-export async function recordDeletion(kv: KVNamespace, r2Key: string): Promise<void> {
-  // DeleteObject is FREE — no op counter to increment.
-  // Only update the storage total.
-  const [fileSizeStr, storageStr] = await Promise.all([
-    kv.get(FILE_SIZE_KEY(r2Key)),
-    kv.get(STORAGE_KEY),
-  ])
-
-  if (!fileSizeStr) return  // unknown file — storage total stays as-is
-
-  const fileBytes = parseInt(fileSizeStr, 10)
-  const storedBytes = storageStr ? parseInt(storageStr, 10) : 0
-
-  await Promise.all([
-    kv.put(STORAGE_KEY, String(Math.max(0, storedBytes - fileBytes))),
-    kv.delete(FILE_SIZE_KEY(r2Key)),
-  ])
+/** `bytes` is the size the bucket reported for the file that was deleted. */
+export async function recordDeletion(db: D1Database, kv: KVNamespace, bytes: number): Promise<void> {
+  await add(db, kv, STORAGE_KEY, -bytes)
 }
 
 // ── Usage snapshot (for analytics endpoint) ───────────────────────────────────
@@ -152,40 +115,24 @@ export interface R2UsageSnapshot {
   class_a_ops_this_month: number      // PutObject (uploads)
   class_a_ops_limit: number
   class_a_used_pct: number
-  class_b_ops_this_month: number      // GetObject (reads/downloads)
-  class_b_ops_limit: number
-  class_b_used_pct: number
   limits_enabled: boolean
-  note: string
 }
 
 export async function getR2Usage(
+  db: D1Database,
   kv: KVNamespace,
   config: R2LimitConfig
 ): Promise<R2UsageSnapshot> {
-  const [storageStr, classAStr, classBStr] = await Promise.all([
-    kv.get(STORAGE_KEY),
-    kv.get(CLASS_A_KEY()),
-    kv.get(CLASS_B_KEY()),
-  ])
-
-  const storageBytes = storageStr ? parseInt(storageStr, 10) : 0
-  const classAOps = classAStr ? parseInt(classAStr, 10) : 0
-  const classBOps = classBStr ? parseInt(classBStr, 10) : 0
+  const { uploads, storedBytes } = await readCounters(db, kv)
 
   return {
-    storage_bytes: storageBytes,
-    storage_gb: parseFloat((storageBytes / 1024 ** 3).toFixed(3)),
+    storage_bytes: storedBytes,
+    storage_gb: parseFloat((storedBytes / 1024 ** 3).toFixed(3)),
     storage_limit_bytes: config.maxStorageBytes,
-    storage_used_pct: parseFloat(((storageBytes / config.maxStorageBytes) * 100).toFixed(1)),
-    class_a_ops_this_month: classAOps,
+    storage_used_pct: parseFloat(((storedBytes / config.maxStorageBytes) * 100).toFixed(1)),
+    class_a_ops_this_month: uploads,
     class_a_ops_limit: config.maxClassAOpsMonthly,
-    class_a_used_pct: parseFloat(((classAOps / config.maxClassAOpsMonthly) * 100).toFixed(1)),
-    class_b_ops_this_month: classBOps,
-    class_b_ops_limit: config.maxClassBOpsMonthly,
-    class_b_used_pct: parseFloat(((classBOps / config.maxClassBOpsMonthly) * 100).toFixed(1)),
+    class_a_used_pct: parseFloat(((uploads / config.maxClassAOpsMonthly) * 100).toFixed(1)),
     limits_enabled: config.enabled,
-    note: 'Class B (read) ops are only tracked for reads proxied through the Worker. ' +
-      'Direct R2 URL reads are not visible here.',
   }
 }

@@ -1,12 +1,5 @@
 import type { Env } from '../../types/bindings'
-import {
-  assertUploadAllowed,
-  assertReadAllowed,
-  recordUpload,
-  recordRead,
-  recordDeletion,
-  type R2LimitConfig,
-} from './r2-limits'
+import { assertUploadAllowed, recordUpload, recordDeletion, type R2LimitConfig } from './r2-limits'
 import { isGuardrailEnabled } from '../../utils/env'
 
 export function buildR2LimitConfig(env: Env): R2LimitConfig {
@@ -14,7 +7,6 @@ export function buildR2LimitConfig(env: Env): R2LimitConfig {
     enabled: isGuardrailEnabled(env.R2_LIMITS_ENABLED),
     maxStorageBytes: parseInt(env.R2_MAX_STORAGE_BYTES ?? '10737418240', 10),
     maxClassAOpsMonthly: parseInt(env.R2_MAX_CLASS_A_OPS_MONTHLY ?? '900000', 10),
-    maxClassBOpsMonthly: parseInt(env.R2_MAX_CLASS_B_OPS_MONTHLY ?? '9000000', 10),
   }
 }
 
@@ -26,36 +18,30 @@ export async function uploadToR2(
   contentType: string
 ): Promise<string> {
   const config = buildR2LimitConfig(env)
-  await assertUploadAllowed(env.KV_CACHE, config, data.byteLength)
+  await assertUploadAllowed(env.DB, env.KV_CACHE, config, data.byteLength)
 
   await env.RESUME_BUCKET.put(key, data, { httpMetadata: { contentType } })
 
   // Record after successful put — counts only real R2 operations
-  await recordUpload(env.KV_CACHE, key, data.byteLength)
+  await recordUpload(env.DB, env.KV_CACHE, data.byteLength)
   return key
 }
 
-// Class B operation (GetObject) — $0.36/million, 10M free/month
-// Use this if you add a resume preview/download route through the Worker.
+// Class B operation (GetObject) — 10M free/month. Not counted and not limited:
+// a count would cost a write for each file view (SYN-135, see r2-limits.ts).
 export async function getFromR2(
   env: Env,
   key: string
 ): Promise<R2ObjectBody | null> {
-  const config = buildR2LimitConfig(env)
-  await assertReadAllowed(env.KV_CACHE, config)
-
-  const object = await env.RESUME_BUCKET.get(key)
-  if (object) {
-    await recordRead(env.KV_CACHE)
-  }
-  return object
+  return env.RESUME_BUCKET.get(key)
 }
 
 // FREE operation (DeleteObject) — no charge, no op counting
 export async function deleteFromR2(env: Env, key: string): Promise<void> {
+  // The bucket knows the file's size (a Class B read), so no note of it is kept at upload time.
+  const stored = await env.RESUME_BUCKET.head(key)
   await env.RESUME_BUCKET.delete(key)
-  // Only update storage bookkeeping — deletes are free, no op counter
-  await recordDeletion(env.KV_CACHE, key)
+  if (stored) await recordDeletion(env.DB, env.KV_CACHE, stored.size)
 }
 
 export function r2Key(

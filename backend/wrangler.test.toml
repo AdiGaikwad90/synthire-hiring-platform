@@ -65,7 +65,6 @@ KV_MAX_WRITES_DAILY = "900"
 R2_LIMITS_ENABLED = "true"
 R2_MAX_STORAGE_BYTES = "10737418240"
 R2_MAX_CLASS_A_OPS_MONTHLY = "900000"
-R2_MAX_CLASS_B_OPS_MONTHLY = "9000000"
 
 # Test-only fake secrets. Real ones live in .dev.vars / wrangler secret put;
 # tests must not depend on a developer's local .dev.vars existing.

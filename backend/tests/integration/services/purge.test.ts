@@ -8,19 +8,22 @@ import { stubVectorize } from '../../setup/ai-stub'
 const KEY = 'resumes/co_purge/job_purge/cand_purge.pdf'
 const msg = { type: 'purge-candidate' as const, candidateId: 'cand_purge', companyId: 'co_purge', resumeUrl: KEY }
 
+/** The stored-bytes total, a row in D1 since SYN-135. */
+const storedBytes = async () =>
+  (await env.DB.prepare(`SELECT value FROM r2_usage WHERE key = 'r2:storage:bytes'`).first<{ value: number }>())?.value ?? 0
+
 describe('purgeCandidateArtifacts', () => {
   it('removes the file, its storage accounting, the vector and the question cache', async () => {
     await uploadToR2(env as unknown as Env, KEY, new Uint8Array(1234).buffer, 'application/pdf')
     await env.KV_CACHE.put('questions:cand_purge', '{"questions":[]}')
-    const before = parseInt((await env.KV_CACHE.get('r2:storage:bytes')) ?? '0', 10)
+    const before = await storedBytes()
     const v = stubVectorize()
 
     await purgeCandidateArtifacts({ ...env, VECTORIZE: v.index } as unknown as Env, msg)
 
     expect(await env.RESUME_BUCKET.get(KEY)).toBeNull()
     expect(await env.KV_CACHE.get('questions:cand_purge')).toBeNull()
-    expect(await env.KV_CACHE.get(`r2:file:${KEY}:size`)).toBeNull()
-    expect(parseInt((await env.KV_CACHE.get('r2:storage:bytes')) ?? '0', 10)).toBe(before - 1234)
+    expect(await storedBytes()).toBe(before - 1234)
     expect(v.deleted).toEqual([['cand_purge']])
   })
 

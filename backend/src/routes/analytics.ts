@@ -75,10 +75,9 @@ router.get('/rounds', async (c) => {
   return c.json(apiResponse(await getRoundFeedback(c.env.DB, c.get('user').company_id)))
 })
 
-// GET /api/analytics/r2-usage  (recruiter/admin only — shows R2 storage + op counts)
+// GET /api/analytics/r2-usage  (recruiter/admin only — bytes stored and uploads this month, against their limits)
 router.get('/r2-usage', async (c) => {
-
-  const usage = await getR2Usage(c.env.KV_CACHE, buildR2LimitConfig(c.env))
+  const usage = await getR2Usage(c.env.DB, c.env.KV_CACHE, buildR2LimitConfig(c.env))
   return c.json(apiResponse(usage))
 })
 

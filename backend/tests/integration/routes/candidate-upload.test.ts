@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test'
 import worker from '../../../src/index'
 import { createJob } from '../../../src/db/queries/jobs'
+import { readUsage } from '../../../src/services/budget/quotas'
 import type { Env } from '../../../src/types/bindings'
 import { seedCompanyAndRecruiter, makeJobData, signTestToken, authHeader } from '../../setup/factories'
 
@@ -72,6 +73,33 @@ describe('POST /api/candidates/upload — enqueues processing', () => {
     )
     expect(file.status).toBe(200)
     expect(new Uint8Array(await file.arrayBuffer())).toEqual(BLANK_PDF)
+  })
+
+  // SYN-135. The R2 counters were KV writes: three for the upload, one for each
+  // view. At 900 KV writes a day the quota guard answers 503 to every request.
+  // This goes through the Worker, so the number is the one the guard reads.
+  it('spends no KV write for an upload and two views of the file, and counts the upload once in D1', async () => {
+    await env.DB.prepare('DELETE FROM quota_usage').run()
+    const counts = async () => (await env.DB.prepare('SELECT key, value FROM r2_usage ORDER BY key').all<{ key: string; value: number }>()).results
+    const value = (rows: { key: string; value: number }[], prefix: string) => rows.find((r) => r.key.startsWith(prefix))?.value ?? 0
+    const before = await counts()
+    const res = await upload(queueSpy().queue)
+    const id = ((await res.json()) as { data: { candidateId: string } }).data.candidateId
+    for (let view = 0; view < 2; view++) {
+      const ctx = createExecutionContext()
+      const file = await worker.fetch(
+        new Request(`https://test.local/api/candidates/${id}/resume`, { headers: authHeader(token) }),
+        env as unknown as Env, ctx,
+      )
+      expect(file.status).toBe(200)
+      await file.arrayBuffer()
+      await waitOnExecutionContext(ctx)
+    }
+    expect((await readUsage(env.DB)).kv_writes).toBe(0)
+    // The Worker's D1 meter wraps these statements: the counts must still move once, not twice.
+    const after = await counts()
+    expect(value(after, 'r2:ops:class_a:') - value(before, 'r2:ops:class_a:')).toBe(1)
+    expect(value(after, 'r2:storage:bytes') - value(before, 'r2:storage:bytes')).toBe(BLANK_PDF.length)
   })
 
   it('returns 503 and marks the row error when the queue send fails — no row left waiting forever', async () => {
