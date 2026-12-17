@@ -109,7 +109,7 @@ export function useUploadProgress(candidateIds: string[]): UploadProgress {
   const { data: progress = NO_UPLOAD_PROGRESS } = useQuery({
     queryKey,
     enabled: candidateIds.length > 0,
-    queryFn: () => checkUploads(qc.getQueryData<UploadProgress>(queryKey) ?? NO_UPLOAD_PROGRESS, ids.current, candidatesApi.processing),
+    queryFn: () => checkUploads(() => qc.getQueryData<UploadProgress>(queryKey) ?? NO_UPLOAD_PROGRESS, ids.current, candidatesApi.processing),
     refetchInterval: (query) => nextUploadCheck(ids.current, query.state.data),
   })
 

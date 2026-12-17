@@ -344,8 +344,10 @@ export interface ProcessingStatusRow {
  *
  * CROSS JOIN fixes the order: each id is looked up by primary key, so a check
  * costs the rows asked for, whatever the company's size. Written as
- * `id IN (…) AND company_id = ?`, SQLite reads every candidate of the company
- * through the company index and filters them.
+ * `id IN (SELECT value FROM json_each(?)) AND company_id = ?`, SQLite reads
+ * every candidate of the company through the company index and filters them.
+ * A list of `?` reads by primary key too, but binds one value for each id:
+ * with the company id, 100 ids are 101 values, and D1 takes at most 100.
  */
 export async function listProcessingStatus(db: D1Database, companyId: string, ids: string[]): Promise<ProcessingStatusRow[]> {
   const { results } = await db

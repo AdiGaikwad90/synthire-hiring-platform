@@ -78,6 +78,15 @@ describe('GET /api/candidates/processing — positive variants', () => {
     expect(((await res.json()) as Body).data!.items).toHaveLength(1)
   })
 
+  // The dialog joins the ids with commas. A list with a gap is still a list.
+  it('answers both files when the list has an empty place between them', async () => {
+    const a = await upload('queued')
+    const b = await upload('parsing')
+    const res = await ask(`?ids=${a},,${b},`)
+    expect(res.status).toBe(200)
+    expect(((await res.json()) as Body).data!.items.map((c) => c.id).sort()).toEqual([a, b].sort())
+  })
+
   it('keeps a score of 0', async () => {
     const id = await upload('complete', { score: 0 })
     expect((await items([id])).get(id)!.overall_score).toBe(0)
@@ -101,6 +110,15 @@ describe('GET /api/candidates/processing — boundaries', () => {
     const res = await ask(`?ids=${[real, ...many, 'one_more'].join(',')}`)
     expect(res.status).toBe(422)
     expect(((await res.json()) as Body).details!.fieldErrors.ids).toBeDefined()
+  })
+
+  // The limit counts files, not places in the list: a repeat is one file.
+  it('takes 100 different ids when one of them is given twice', async () => {
+    const real = await upload('queued')
+    const many = Array.from({ length: 99 }, (_, i) => `x${i}`)
+    const res = await ask(`?ids=${[real, ...many, real].join(',')}`)
+    expect(res.status).toBe(200)
+    expect(((await res.json()) as Body).data!.items.map((c) => c.id)).toEqual([real])
   })
 })
 
@@ -134,6 +152,10 @@ describe('GET /api/candidates/processing — who may ask', () => {
     const interviewerId = await seedUser(env.DB, companyId, 'interviewer')
     const t = await signTestToken(env.JWT_SECRET, { sub: interviewerId, company_id: companyId, role: 'interviewer' })
     expect((await ask(`?ids=${id}`, authHeader(t))).status).toBe(403)
+    // The role is checked first: a request that is also malformed says nothing about the rules for ids.
+    for (const query of ['', '?ids=', "?ids=a'%20OR%201=1"]) {
+      expect((await ask(query, authHeader(t))).status, query).toBe(403)
+    }
   })
 
   it('answers an admin, who uploads like a recruiter', async () => {

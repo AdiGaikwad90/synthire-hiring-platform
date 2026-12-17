@@ -133,20 +133,24 @@ export function uploadPollInterval(pending: number, quiet: number): number | fal
 
 /**
  * One check of a batch: asks `ask` about the files of `ids` still in progress
- * and adds the answer to what was `known`. It does not throw. A check that
+ * and adds the answer to what is known. It does not throw. A check that
  * fails (offline, a 503) is a check in which nothing moved, so a batch that
  * cannot be checked slows down and stops like one that stands still.
+ *
+ * `known` is read again when the answer comes: a restart made while the
+ * request was out (an upload accepted) is kept.
  */
 export async function checkUploads(
-  known: UploadProgress,
+  known: () => UploadProgress,
   ids: readonly string[],
   ask: (ids: string[]) => Promise<{ items: UploadProgressItem[] }>,
 ): Promise<UploadProgress> {
-  const asked = pendingUploadIds(ids, known.byId)
+  const asked = pendingUploadIds(ids, known().byId)
   try {
-    return mergeProgress(known, asked, asked.length ? (await ask(asked)).items : [])
+    const items = asked.length ? (await ask(asked)).items : []
+    return mergeProgress(known(), asked, items)
   } catch {
-    return mergeProgress(known, [], [])
+    return mergeProgress(known(), [], [])
   }
 }
 
