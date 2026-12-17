@@ -2015,9 +2015,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Upload",
    "type": "UX",
-   "status": "open",
+   "status": "done",
    "found": "2026-12-14",
-   "updated": "2026-12-16",
+   "updated": "2026-12-17",
    "problem": "After 2 minutes the dialog stops following the files, and the rest stay \"Taking longer than usual\"; locally a batch over about four files ends this way, and the tiles then count only the files that finished. Picking files starts the upload at once: there is no list to check, no way to take a file out, and size and type are checked only after the whole file is sent. A file under 1 KB shows \"0 KB\".",
    "where": "`frontend/components/(recruiter)/ResumeBatchModal.tsx`, `frontend/lib/upload-status.ts`.",
    "done_when": "The dialog follows every file until it settles or says plainly that the rest continue in the background; files can be checked and removed before the upload; size and type are checked in the browser first.",
@@ -2348,8 +2348,8 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "type": "Gap",
    "status": "open",
    "found": "2026-12-16",
-   "updated": "2026-12-16",
-   "problem": "The D1 read guard is one service-wide counter (4,500,000 rows a day). One signed-in caller at the allowed request rate can spend it in about 80 minutes; then every company gets 503 until 00:00 UTC.",
+   "updated": "2026-12-17",
+   "problem": "The D1 read guard is one service-wide counter (4,500,000 rows a day). One signed-in caller at the allowed request rate can spend it in about 80 minutes; then every company gets 503 until 00:00 UTC. Two polled routes are exempt from the request limit (`GET /api/candidates/<one segment>` and `GET /api/jobs/parse-jd/:id`); one `GET /api/candidates/:id` reads 438 counted rows on the local test company. Decide here whether they stay exempt (note from SYN-139).",
    "where": "`backend/src/services/budget/quotas.ts` (`assertQuotaAvailable()`), `backend/src/middleware/quota.ts`, `backend/src/middleware/rate-limit.ts`, `backend/wrangler.toml` (`D1_MAX_ROWS_READ_DAILY`, `[[env.production.ratelimits]]`)",
    "done_when": "One company or one caller cannot spend the whole service's daily read allowance: for example each company has its own share, as for Neurons, or the allowance is far above what the request limit lets one caller read (the Workers Paid plan). The rows that a list request reads are measured against a company's size.",
    "source": "The live check of SYN-112 on 2026-12-16: a test probe looped and used up the local allowance."
@@ -2373,14 +2373,14 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   {
    "id": "SYN-139",
    "num": 139,
-   "title": "The upload dialog checks each file every 2 seconds; a batch of 10 files reaches the production request limit",
+   "title": "The upload dialog sends one request for each file every 2 seconds; each one reads every skill verdict of the company",
    "priority": "P2",
    "area": "Upload",
    "type": "Gap",
-   "status": "open",
+   "status": "done",
    "found": "2026-12-16",
-   "updated": "2026-12-16",
-   "problem": "The upload dialog reads `GET /api/candidates/:id` for each file every 2 seconds. Ten files are about 300 requests a minute from one address, which is the production request limit. Read from the code, not checked live.",
+   "updated": "2026-12-17",
+   "problem": "The upload dialog read `GET /api/candidates/:id` for each file every 2 seconds. The first text of this item named the request limit as the cost; that was wrong, because the route is exempt from the limiter. The real cost is D1 rows: one such request read 438 counted rows on the local test company (85 candidates), and the service answers 503 for every company at 4,500,000 rows a day. On `main` a batch of 3 files sent 60 such requests in 46 seconds.",
    "where": "`frontend/hooks/queries/useCandidates.ts` (`useUploadProgress()`), `frontend/lib/upload-status.ts` (`UPLOAD_POLL_MS`), `frontend/components/(recruiter)/ResumeBatchModal.tsx`, `backend/src/middleware/rate-limit.ts`",
    "done_when": "The requests that the dialog sends do not grow with the number of files (one read for the whole batch), and a batch of 30 files stays far below the request limit. Checked with the limiter on.",
    "source": "Found while reading the code for SYN-115."
@@ -2432,6 +2432,20 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-17T15:01:00.000Z",
+   "text": "SYN-115 done: the upload dialog lists the picked files with a check of each one and a remove button, uploads on \"Upload N files\", and goes on following a batch that stands still.",
+   "ids": [
+    "SYN-115"
+   ]
+  },
+  {
+   "at": "2026-12-17T15:00:00.000Z",
+   "text": "SYN-139 corrected and done: the upload dialog follows a whole batch with one request (`GET /api/candidates/processing`). The cost of the old checks was D1 rows (438 for each request locally), not the request limit: that route is exempt.",
+   "ids": [
+    "SYN-139"
+   ]
+  },
   {
    "at": "2026-12-17T14:36:00.000Z",
    "text": "SYN-142 found: a double click on Re-upload in the JD upload dialog closes the dialog when the parse result is tall.",
