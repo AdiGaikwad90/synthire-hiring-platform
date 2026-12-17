@@ -140,6 +140,15 @@ describe('GET /api/candidates/:id — can_add_anyway says what add-anyway accept
     expect((await addAnyway(id)).status).toBe(202)
   })
 
+  // An admin has every right of a recruiter on this page.
+  it('true for an admin too, and the POST takes it from an admin', async () => {
+    const admin = await seedUser(env.DB, companyId, 'admin')
+    const theirs = await signTestToken(env.JWT_SECRET, { sub: admin, company_id: companyId, role: 'admin' })
+    const id = await failedUpload()
+    expect(await flagOf(id, theirs)).toBe(true)
+    expect((await addAnyway(id, undefined, theirs)).status).toBe(202)
+  })
+
   it('false for another failure, a refusal with no stored file, a near miss of the sentence, and a candidate', async () => {
     const cases: Record<string, string> = {
       'another reason': await failedUpload({ reason: 'The file could not be read — it may be corrupt or password-protected' }),

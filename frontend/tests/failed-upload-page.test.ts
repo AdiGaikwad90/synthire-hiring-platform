@@ -50,6 +50,18 @@ describe('failedUploadPage — positive variants', () => {
   })
 })
 
+// The words themselves. The tests above compare with the constants, so they
+// pass when the two texts change places or name a button that is not there.
+describe('FAILED_ADVICE — what the page tells the recruiter to do', () => {
+  it('names "Add anyway" for a file that the check refused, and a new upload for any other failure', () => {
+    expect(FAILED_ADVICE.addAnyway).toBe('If this file is one person\'s resume, choose "Add anyway". If it is not, remove it.')
+    expect(FAILED_ADVICE.retry).toBe('Remove it, then upload the resume again.')
+    const row = { name: 'Processing...', processing_status: 'error', processing_error: refused, resume_url: 'resumes/c1/j1/x.pdf' }
+    expect(failedUploadPage({ ...row, can_add_anyway: true }).advice).toContain('choose "Add anyway"')
+    expect(failedUploadPage({ ...row, can_add_anyway: false }).advice).toBe('Remove it, then upload the resume again.')
+  })
+})
+
 describe('failedUploadPage — empty and invalid input', () => {
   it('has no file when none was stored', () => {
     for (const url of [null, undefined, '']) {
@@ -180,6 +192,34 @@ describe('SYN-128 — a failed upload has a page of its own', () => {
       expect(view, `the page: ${words}`).toContain(words)
       expect(list, `the list: ${words}`).toContain(words)
     }
+  })
+
+  // From here: the lines that the second claims audit changed with no test failing.
+  it('the page is called "Failed upload", with the badge "Not a candidate"', () => {
+    expect(view).toContain('<div className="h2" style={{ fontSize: 20 }}>Failed upload</div>')
+    expect(view).toContain('<Badge variant="danger">Not a candidate</Badge>')
+  })
+
+  it('the file card asks first if a file was stored, and the frame shows the loaded file under its own title', () => {
+    expect(view).toContain('{!page.file ? (')
+    expect(view).toContain('<iframe src={fileUrl} title="The uploaded file"')
+  })
+
+  it('the two requests and the download are for this upload', () => {
+    expect(view).toContain('remove.mutate(upload.id, {')
+    expect(view).toContain('add.mutate(upload.id, guardedBy(adding, {')
+    expect(view).toContain('if (!page.file) return;')
+    expect(view.match(/upload\.job_id/g), 'the job is used only for the way back').toHaveLength(2)
+  })
+
+  // A ref stops a second click (SYN-111). A button that is switched off for good would stop the first one too.
+  it('"Add anyway" and "Remove" are never switched off', () => {
+    expect(view).not.toMatch(/\bdisabled\b/)
+  })
+
+  it('the candidate page loads the file of a failed row like the file of any row', () => {
+    expect(detail).toContain("const canPreview = !!resumeFile(apiCandidate, '')?.viewable;")
+    expect(detail).toContain('if (!actualId || !canPreview) return;')
   })
 
   it('a row that is still in processing keeps the Delete button of the candidate page, for a recruiter and an admin', () => {
