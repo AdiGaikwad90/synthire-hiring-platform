@@ -136,14 +136,27 @@ describe('GET /api/candidates/processing — who may ask', () => {
     expect((await ask(`?ids=${id}`, authHeader(t))).status).toBe(403)
   })
 
-  it('leaves out a file of another company, and does not say it exists', async () => {
+  it('answers an admin, who uploads like a recruiter', async () => {
+    const id = await upload('queued')
+    const adminId = await seedUser(env.DB, companyId, 'admin')
+    const t = await signTestToken(env.JWT_SECRET, { sub: adminId, company_id: companyId, role: 'admin' })
+    const res = await ask(`?ids=${id}`, authHeader(t))
+    expect(res.status).toBe(200)
+    expect(((await res.json()) as Body).data!.items.map((c) => c.id)).toEqual([id])
+  })
+
+  // In every state: a file in progress is what this route is asked about, so a
+  // rule that held only for a finished candidate would leak the rest.
+  it('leaves out a file of another company in every state, and does not say it exists', async () => {
     const other = await seedCompanyAndRecruiter(env.DB)
     const otherJob = (await createJob(env.DB, makeJobData(other.companyId, other.recruiterId))).id
-    const theirs = await upload('complete', { score: 91, company: other.companyId, job: otherJob })
     const mine = await upload('queued')
 
-    expect([...(await items([theirs, mine])).keys()]).toEqual([mine])
-    expect((await items([theirs])).size).toBe(0)
+    for (const status of ['pending', 'queued', 'parsing', 'scoring', 'complete', 'error']) {
+      const theirs = await upload(status, { score: 91, error: 'Not a resume', company: other.companyId, job: otherJob })
+      expect([...(await items([theirs, mine])).keys()], status).toEqual([mine])
+      expect((await items([theirs])).size, status).toBe(0)
+    }
   })
 })
 

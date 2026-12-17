@@ -108,7 +108,7 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
     ├── email.ts              # emailTypeLabel(), emailStatus(), EMAIL_LOG_FILTERS: words for the email log (pure, tested)
     ├── paging.ts             # fetchAllPages(): loads a whole list from a paged endpoint — complete or an error (pure, tested)
     ├── search.ts             # searchTerm(), matchJobs(): what the command palette sends and how it filters jobs (pure, tested)
-    ├── upload-status.ts      # the resume upload dialog's logic: uploadRow() (a row's state), batchOutcome(), the batch check (pendingUploadIds(), mergeProgress(), uploadPollInterval()) and the picked files (fileSizeLabel(), pickedFileProblem(), withoutRepeats()) (pure, tested)
+    ├── upload-status.ts      # the resume upload dialog's logic: uploadRow() (a row's state), batchOutcome(), the batch check (checkUploads(), nextUploadCheck(), restartChecks(), pendingUploadIds(), mergeProgress(), uploadPollInterval()) and the picked files (fileSizeLabel(), pickedFileProblem(), pickedFileKey(), withoutRepeats()) (pure, tested)
     ├── security-headers.ts   # CSP + framing/HSTS headers, applied by middleware.ts (pure, tested)
     ├── sentry.ts             # parseSentryDsn(), scrubUrl(), the server envelope — shared by both reporters (pure, tested)
     ├── report-browser.ts     # browser errors to Sentry: initErrorReporting(), reportError(), setReportingUser() (filters tested)
@@ -208,7 +208,7 @@ reads every component and fails on a date turned into text in place.
 
 Bare `toLocaleDateString()` renders differently depending on the viewer's
 browser locale, so the same screen shows `9/6/2026` for one user and `06/09/2026`
-for another. Any new format goes into `lib/utils.ts` as a named export
+for another. Any new date format goes into `lib/utils.ts` as a named export
 (`formatDateTime`, `formatRelative`), not inline.
 
 **A file's size is `fileSizeLabel(bytes)`** (`@/lib/upload-status`): "under 1 KB",

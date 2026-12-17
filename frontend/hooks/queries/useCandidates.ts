@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { candidatePollInterval, candidateListPollInterval } from '@/lib/scoring'
-import { uploadPollInterval, pendingUploadIds, mergeProgress, NO_UPLOAD_PROGRESS, type UploadProgress } from '@/lib/upload-status'
+import { checkUploads, nextUploadCheck, restartChecks, NO_UPLOAD_PROGRESS, type UploadProgress } from '@/lib/upload-status'
 import { useQuery, useMutation, useQueryClient, keepPreviousData, type QueryClient } from '@tanstack/react-query'
 import { candidatesApi } from '@/lib/api'
 import { fetchAllPages } from '@/lib/paging'
@@ -85,30 +85,32 @@ export function useUploadResume() {
  * Follows a batch of uploads until every file is processed or has failed —
  * and refreshes lists and counts every time one settles. One request a check,
  * however many files (SYN-139): it asks only about the files still in
- * progress, and less often once the batch stands still (SYN-115). Polling is
- * React Query's, so it stops when the caller unmounts.
+ * progress, less often once the batch stands still, and not at all after 30
+ * more minutes in which nothing moved (SYN-115). A check that fails counts as
+ * one in which nothing moved. Polling is React Query's, so it stops when the
+ * caller unmounts.
  *
  * One query for the life of the caller: the ids change as uploads are
  * accepted, and the answers add up in its data. Returns the last answer per
- * candidate id and the count of checks in a row in which nothing moved.
+ * candidate id and the count of checks in a row in which nothing moved. The
+ * rules are checkUploads() and nextUploadCheck() in lib/upload-status.ts; this
+ * only joins them to React Query.
  */
 export function useUploadProgress(candidateIds: string[]): UploadProgress {
   const qc = useQueryClient()
-  const queryKey = ['upload-progress', React.useId()]
+  const id = React.useId()
+  const queryKey = React.useMemo(() => ['upload-progress', id], [id])
   // Read by the next check, so an upload accepted meanwhile is asked about too.
   const ids = React.useRef(candidateIds)
   React.useEffect(() => { ids.current = candidateIds })
+  // An upload accepted now is a move: a batch that slowed down or stopped is checked again.
+  React.useEffect(() => { qc.setQueryData<UploadProgress>(queryKey, restartChecks) }, [candidateIds.length, qc, queryKey])
 
   const { data: progress = NO_UPLOAD_PROGRESS } = useQuery({
     queryKey,
     enabled: candidateIds.length > 0,
-    queryFn: async () => {
-      const known = qc.getQueryData<UploadProgress>(queryKey) ?? NO_UPLOAD_PROGRESS
-      const asked = pendingUploadIds(ids.current, known.byId)
-      return mergeProgress(known, asked, asked.length ? (await candidatesApi.processing(asked)).items : [])
-    },
-    refetchInterval: (query) =>
-      uploadPollInterval(pendingUploadIds(ids.current, query.state.data?.byId ?? {}).length, query.state.data?.quiet ?? 0),
+    queryFn: () => checkUploads(qc.getQueryData<UploadProgress>(queryKey) ?? NO_UPLOAD_PROGRESS, ids.current, candidatesApi.processing),
+    refetchInterval: (query) => nextUploadCheck(ids.current, query.state.data),
   })
 
   const settled = Object.values(progress.byId).filter((c) => candidatePollInterval(c.processing_status) === false).length

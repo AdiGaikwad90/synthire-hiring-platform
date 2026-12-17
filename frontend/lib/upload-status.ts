@@ -8,8 +8,8 @@ import { plural } from './utils'
  * Processing runs on a queue and can stand still for a long time (retries, or
  * waiting for the daily AI budget to reset), so a batch in which nothing has
  * moved for 2 minutes is "background", not "error". The dialog goes on
- * checking, less often, and a row leaves "background" when its file moves
- * again (SYN-115).
+ * checking, less often, for 30 more minutes, and a row leaves "background"
+ * when its file moves again (SYN-115).
  */
 export type UploadRowStatus = 'uploading' | 'queued' | 'parsing' | 'scoring' | 'done' | 'error' | 'background'
 
@@ -29,6 +29,13 @@ export const UPLOAD_POLL_TICKS = 60
 export const UPLOAD_POLL_MS = 2000
 /** How often a batch that stands still is checked. */
 export const UPLOAD_SLOW_POLL_MS = 10_000
+/**
+ * 180 more checks × 10 s: after 30 more minutes in which nothing moved, the
+ * dialog stops checking. A file can wait a day for the next day's AI budget,
+ * and each check reads rows of the database. The files are among the job's
+ * candidates, and that list keeps itself up to date.
+ */
+export const UPLOAD_STOP_TICKS = UPLOAD_POLL_TICKS + 180
 /** The most files one check asks about: PROCESSING_IDS_MAX in backend/src/types/api.ts. */
 export const UPLOAD_PROGRESS_IDS_MAX = 100
 /** MAX_UPLOAD_BYTES in every environment of backend/wrangler.toml: 10 MB. */
@@ -64,8 +71,9 @@ export function uploadRow({ accepted, uploadError, candidate, ticks }: UploadRow
   if (processing === 'error') {
     return { status: 'error', score: null, sub: candidate?.processing_error?.trim() || 'Processing failed' }
   }
-  // Only a file that was answered for can stand still: one not checked yet is new.
-  if (candidate && ticks > UPLOAD_POLL_TICKS) return { status: 'background', score: null }
+  // Only a file that was answered for can stand still: one not checked yet is
+  // new. Once the checks have stopped, no file is followed any more.
+  if (ticks > UPLOAD_STOP_TICKS || (candidate && ticks > UPLOAD_POLL_TICKS)) return { status: 'background', score: null }
   if (processing === 'parsing' || processing === 'scoring') return { status: processing, score: null }
   return { status: 'queued', score: null }
 }
@@ -115,11 +123,45 @@ export function mergeProgress(known: UploadProgress, asked: readonly string[], i
 /**
  * How soon to check the batch again: every 2 seconds while it moves, less
  * often once nothing has moved for the window, and not at all (false) when no
- * file is in progress. One request a check, however many files (SYN-139).
+ * file is in progress or nothing has moved for 30 more minutes. One request a
+ * check, however many files (SYN-139).
  */
 export function uploadPollInterval(pending: number, quiet: number): number | false {
-  if (pending === 0) return false
+  if (pending === 0 || quiet > UPLOAD_STOP_TICKS) return false
   return quiet > UPLOAD_POLL_TICKS ? UPLOAD_SLOW_POLL_MS : UPLOAD_POLL_MS
+}
+
+/**
+ * One check of a batch: asks `ask` about the files of `ids` still in progress
+ * and adds the answer to what was `known`. It does not throw. A check that
+ * fails (offline, a 503) is a check in which nothing moved, so a batch that
+ * cannot be checked slows down and stops like one that stands still.
+ */
+export async function checkUploads(
+  known: UploadProgress,
+  ids: readonly string[],
+  ask: (ids: string[]) => Promise<{ items: UploadProgressItem[] }>,
+): Promise<UploadProgress> {
+  const asked = pendingUploadIds(ids, known.byId)
+  try {
+    return mergeProgress(known, asked, asked.length ? (await ask(asked)).items : [])
+  } catch {
+    return mergeProgress(known, [], [])
+  }
+}
+
+/** How soon to check again, from what the last check knew; `undefined` before the first answer. */
+export function nextUploadCheck(ids: readonly string[], progress: UploadProgress = NO_UPLOAD_PROGRESS): number | false {
+  return uploadPollInterval(pendingUploadIds(ids, progress.byId).length, progress.quiet)
+}
+
+/**
+ * An upload accepted now is a move: the quiet count starts again, so a batch
+ * that slowed down or stopped is checked again — "Upload more" after a batch
+ * that stands still, or a file whose upload took long.
+ */
+export function restartChecks(progress: UploadProgress | undefined): UploadProgress | undefined {
+  return progress && { ...progress, quiet: 0 }
 }
 
 /** A file's size as a row shows it: "under 1 KB", "22 KB", "5.3 MB". */
@@ -149,11 +191,13 @@ export async function pickedFileProblem(file: Pick<File, 'size' | 'slice'>): Pro
   return pdf || zip ? null : 'Not a PDF or Word (.docx) file'
 }
 
-/** The files of `incoming` that are not in `current` and not given twice: same name, size and date is the same file. */
+/** Same name, size and date is the same file: what tells the picked files apart. */
+export const pickedFileKey = (f: Pick<File, 'name' | 'size' | 'lastModified'>): string => `${f.name}|${f.size}|${f.lastModified}`
+
+/** The files of `incoming` that are not in `current` and not given twice. */
 export function withoutRepeats<F extends Pick<File, 'name' | 'size' | 'lastModified'>>(current: readonly F[], incoming: readonly F[]): F[] {
-  const key = (f: F) => `${f.name}|${f.size}|${f.lastModified}`
-  const seen = new Set(current.map(key))
-  return incoming.filter((f) => !seen.has(key(f)) && seen.add(key(f)))
+  const seen = new Set(current.map(pickedFileKey))
+  return incoming.filter((f) => !seen.has(pickedFileKey(f)) && seen.add(pickedFileKey(f)))
 }
 
 export function isSettledUploadStatus(s: UploadRowStatus): boolean {

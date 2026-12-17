@@ -7,6 +7,8 @@ import {
   UPLOAD_SLOW_POLL_MS, UPLOAD_PROGRESS_IDS_MAX, MAX_UPLOAD_BYTES, NO_UPLOAD_PROGRESS,
   mergeProgress, pendingUploadIds, fileSizeLabel, pickedFileProblem, withoutRepeats,
 } from '@/lib/upload-status'
+import { UPLOAD_STOP_TICKS, checkUploads, nextUploadCheck, restartChecks, pickedFileKey } from '@/lib/upload-status'
+import type { UploadProgressItem } from '@/lib/upload-status'
 
 /**
  * SYN-005. The upload dialog kept its own row state with hand-rolled 2-second
@@ -96,6 +98,14 @@ describe('uploadRow — boundaries (2 minutes with nothing moving)', () => {
     expect(row({ candidate: null, ticks: UPLOAD_POLL_TICKS + 1 }).status).toBe('queued')
   })
 
+  // After the last check no row is followed any more — also a file that was
+  // never answered for, because every check failed.
+  it('calls every file in progress "background" once the checks have stopped', () => {
+    expect(row({ candidate: null, ticks: UPLOAD_STOP_TICKS }).status).toBe('queued')
+    expect(row({ candidate: null, ticks: UPLOAD_STOP_TICKS + 1 }).status).toBe('background')
+    expect(row({ accepted: false, ticks: UPLOAD_STOP_TICKS + 1 }).status, 'a file still being sent is not followed yet').toBe('uploading')
+  })
+
   it('still reports a finished or failed candidate after the window', () => {
     expect(row({ candidate: { processing_status: 'complete', overall_score: 60 }, ticks: UPLOAD_POLL_TICKS + 5 }).status).toBe('done')
     expect(row({ candidate: { processing_status: 'error' }, ticks: UPLOAD_POLL_TICKS + 5 }).status).toBe('error')
@@ -115,10 +125,18 @@ describe('uploadPollInterval', () => {
     expect(uploadPollInterval(30, UPLOAD_POLL_TICKS)).toBe(UPLOAD_POLL_MS)
   })
 
-  it('checks less often, but does not stop, once nothing has moved for the window', () => {
+  it('checks less often once nothing has moved for the window', () => {
     expect(uploadPollInterval(1, UPLOAD_POLL_TICKS + 1)).toBe(UPLOAD_SLOW_POLL_MS)
-    expect(uploadPollInterval(3, UPLOAD_POLL_TICKS * 50)).toBe(UPLOAD_SLOW_POLL_MS)
+    expect(uploadPollInterval(3, UPLOAD_STOP_TICKS)).toBe(UPLOAD_SLOW_POLL_MS)
     expect(UPLOAD_SLOW_POLL_MS).toBeGreaterThan(UPLOAD_POLL_MS)
+  })
+
+  // A file can wait a day for the AI allowance of the next day. A dialog left
+  // open does not check all that time: each check reads rows of the database.
+  it('stops after 30 more minutes in which nothing moved', () => {
+    expect(uploadPollInterval(1, UPLOAD_STOP_TICKS + 1)).toBe(false)
+    expect(uploadPollInterval(100, UPLOAD_STOP_TICKS * 9)).toBe(false)
+    expect((UPLOAD_STOP_TICKS - UPLOAD_POLL_TICKS) * UPLOAD_SLOW_POLL_MS).toBe(30 * 60 * 1000)
   })
 
   it('stops when no file is in progress, whatever the count of quiet checks', () => {
@@ -213,6 +231,122 @@ describe('pendingUploadIds', () => {
 })
 
 /**
+ * What useUploadProgress() does, without React: one check, then the wait that
+ * nextUploadCheck() gives, until it says stop. `answer` is the API: what it
+ * says at check `n` about the ids asked for, or an Error for a check that fails.
+ */
+async function follow(ids: string[], answer: (asked: string[], n: number) => UploadProgressItem[] | Error) {
+  let known = NO_UPLOAD_PROGRESS
+  const checks: { asked: string[] | null; wait: number | false }[] = []
+  for (let n = 0; n < 1000; n++) {
+    let asked: string[] | null = null
+    known = await checkUploads(known, ids, async (list) => {
+      asked = list
+      const said = answer(list, n)
+      if (said instanceof Error) throw said
+      return { items: said }
+    })
+    const wait = nextUploadCheck(ids, known)
+    checks.push({ asked, wait })
+    if (wait === false) break
+  }
+  return { known, checks }
+}
+const count = (waits: (number | false)[], wait: number | false) => waits.filter((w) => w === wait).length
+
+describe('checkUploads and nextUploadCheck — a batch from its first check to its last', () => {
+  it('asks only about the files still in progress, and stops when the last one settles', async () => {
+    const at = (n: number): Record<string, UploadProgressItem> => ({
+      a: n >= 1 ? seen('a', 'complete', { overall_score: 82 }) : seen('a', 'queued'),
+      b: n >= 3 ? seen('b', 'complete', { overall_score: 40 }) : seen('b', 'parsing'),
+      c: n >= 5 ? seen('c', 'error', { processing_error: 'No readable text found in the resume' }) : seen('c', 'queued'),
+    })
+    const { known, checks } = await follow(['a', 'b', 'c'], (asked, n) => asked.map((id) => at(n)[id]))
+
+    expect(checks.map((c) => c.asked)).toEqual([['a', 'b', 'c'], ['a', 'b', 'c'], ['b', 'c'], ['b', 'c'], ['c'], ['c']])
+    expect(checks.map((c) => c.wait)).toEqual([UPLOAD_POLL_MS, UPLOAD_POLL_MS, UPLOAD_POLL_MS, UPLOAD_POLL_MS, UPLOAD_POLL_MS, false])
+    expect(known.byId).toEqual(at(5))
+  })
+
+  // 2 minutes every 2 seconds, 30 minutes every 10 seconds, then no more: the
+  // files are among the job's candidates, and that list keeps itself up to date.
+  it('checks a batch that stands still fast, then slowly, then not at all', async () => {
+    const { checks } = await follow(['a'], () => [seen('a', 'queued')])
+    const waits = checks.map((c) => c.wait)
+
+    expect(waits.slice(0, 61).every((w) => w === UPLOAD_POLL_MS), 'the first sighting and 60 quiet checks').toBe(true)
+    expect(waits.slice(61, 241).every((w) => w === UPLOAD_SLOW_POLL_MS), '180 slow checks').toBe(true)
+    expect(waits.slice(241)).toEqual([false])
+    expect(checks.every((c) => c.asked?.join() === 'a')).toBe(true)
+  })
+
+  // Offline, or the API refuses (503 from the daily allowance): the dialog used
+  // to go on every 2 seconds, with a retry each time, for as long as it was open.
+  it('counts a check that fails as a quiet one: one request a check, slower after 2 minutes, then no more', async () => {
+    const { known, checks } = await follow(['a', 'b'], () => new Error('503'))
+    const waits = checks.map((c) => c.wait)
+
+    expect(count(waits, UPLOAD_POLL_MS)).toBe(60)
+    expect(count(waits, UPLOAD_SLOW_POLL_MS)).toBe(180)
+    expect(waits.at(-1)).toBe(false)
+    expect(checks).toHaveLength(241)
+    expect(checks.every((c) => c.asked?.join() === 'a,b'), 'each check asked once').toBe(true)
+    expect(known).toEqual({ byId: {}, quiet: 241 })
+  })
+
+  it('loses nothing in a check that fails: what it knew stays, and the next answer counts', async () => {
+    const known = { byId: { a: seen('a', 'parsing') }, quiet: 4 }
+    const failed = await checkUploads(known, ['a'], async () => { throw new Error('offline') })
+    expect(failed).toEqual({ byId: known.byId, quiet: 5 })
+
+    const next = await checkUploads(failed, ['a'], async () => ({ items: [seen('a', 'complete', { overall_score: 71 })] }))
+    expect(next).toEqual({ byId: { a: seen('a', 'complete', { overall_score: 71 }) }, quiet: 0 })
+  })
+
+  it('counts an answer it cannot read as a failed check', async () => {
+    const known = { byId: { a: seen('a', 'queued') }, quiet: 2 }
+    for (const answer of [{}, { items: null }, null, 'Bad gateway']) {
+      const next = await checkUploads(known, ['a'], async () => answer as never)
+      expect(next, JSON.stringify(answer)).toEqual({ byId: known.byId, quiet: 3 })
+    }
+  })
+
+  it('sends no request when no file is in progress', async () => {
+    const known = { byId: { a: seen('a', 'complete', { overall_score: 9 }) }, quiet: 0 }
+    let asked = 0
+    expect(await checkUploads(known, ['a'], async () => { asked++; return { items: [] } })).toEqual({ byId: known.byId, quiet: 1 })
+    expect(await checkUploads(NO_UPLOAD_PROGRESS, [], async () => { asked++; return { items: [] } })).toEqual({ byId: {}, quiet: 1 })
+    expect(asked).toBe(0)
+  })
+
+  it('checks at once-a-2-seconds before the first answer, and not at all with no files', () => {
+    expect(nextUploadCheck(['a'], undefined)).toBe(UPLOAD_POLL_MS)
+    expect(nextUploadCheck([], undefined)).toBe(false)
+    expect(nextUploadCheck(['a'], { byId: { a: seen('a', 'error') }, quiet: 0 })).toBe(false)
+  })
+})
+
+describe('restartChecks', () => {
+  it('starts the quiet count again and keeps every answer', () => {
+    const known = { byId: { a: seen('a', 'queued') }, quiet: 77 }
+    expect(restartChecks(known)).toEqual({ byId: known.byId, quiet: 0 })
+    expect(known.quiet, 'the object given is not changed').toBe(77)
+  })
+
+  // An upload accepted now is a move. Without this a batch whose checks had
+  // stopped kept the next one ("Upload more") from ever being checked.
+  it('makes a batch whose checks had stopped be checked again', () => {
+    const stopped = { byId: { old: seen('old', 'queued') }, quiet: UPLOAD_STOP_TICKS + 1 }
+    expect(nextUploadCheck(['old', 'new'], stopped)).toBe(false)
+    expect(nextUploadCheck(['old', 'new'], restartChecks(stopped))).toBe(UPLOAD_POLL_MS)
+  })
+
+  it('has nothing to restart before the first answer', () => {
+    expect(restartChecks(undefined)).toBeUndefined()
+  })
+})
+
+/**
  * The dialog and its hook are `.tsx`/hook code with no DOM in this suite
  * (Tier D), so these read the source, like double-click.test.ts. The real
  * behaviour — requests counted, files listed and removed, a double click on
@@ -225,9 +359,35 @@ describe('the upload dialog — what its source must keep', () => {
 
   it('follows a batch with one query that asks the batch route, not one query a file', () => {
     const body = hook.slice(hook.indexOf('export function useUploadProgress'), hook.indexOf('export function useDeleteCandidate'))
-    expect(body).toContain('candidatesApi.processing(')
+    expect(body).toContain('candidatesApi.processing')
     expect(body).not.toContain('candidatesApi.get(')
     expect(hook).not.toContain('useQueries')
+  })
+
+  // The hook only joins the tested functions to React Query. Each check gets
+  // what the last one knew — without it a settled file is asked about again and
+  // the quiet count never grows — and the wait is the one nextUploadCheck() gives.
+  it('makes each check with checkUploads() from what it knew, and waits what nextUploadCheck() says', () => {
+    const body = hook.slice(hook.indexOf('export function useUploadProgress'), hook.indexOf('export function useDeleteCandidate'))
+    expect(body).toContain('queryFn: () => checkUploads(qc.getQueryData<UploadProgress>(queryKey) ?? NO_UPLOAD_PROGRESS, ids.current, candidatesApi.processing),')
+    expect(body).toContain('refetchInterval: (query) => nextUploadCheck(ids.current, query.state.data),')
+    expect(body.match(/refetchInterval/g)).toHaveLength(1)
+    expect(body.match(/queryFn/g)).toHaveLength(1)
+    // The ids the next check reads are the ones of the last render.
+    expect(body).toContain('React.useEffect(() => { ids.current = candidateIds })')
+  })
+
+  it('starts the checks again when an upload is accepted, after the ids are the new ones', () => {
+    const body = hook.slice(hook.indexOf('export function useUploadProgress'), hook.indexOf('export function useDeleteCandidate'))
+    const restart = 'React.useEffect(() => { qc.setQueryData<UploadProgress>(queryKey, restartChecks) }, [candidateIds.length, qc, queryKey])'
+    expect(body).toContain(restart)
+    expect(body.indexOf(restart)).toBeGreaterThan(body.indexOf('ids.current = candidateIds'))
+    expect(body.indexOf(restart)).toBeLessThan(body.indexOf('useQuery({'))
+  })
+
+  it('gives each row the quiet count of the batch', () => {
+    expect(dialog).toContain('ticks: progress.quiet,')
+    expect(dialog).toContain('candidate: (f.candidateId && progress.byId[f.candidateId]) || null,')
   })
 
   it('only lists the files that are picked: the upload starts in startUpload(), from the "Upload" button', () => {
@@ -243,6 +403,29 @@ describe('the upload dialog — what its source must keep', () => {
     expect(dialog).toContain('problem: await pickedFileProblem(file)')
     expect(dialog).toContain('const ready = picked.filter((p) => !p.problem)')
     expect(dialog).toMatch(/const batch = ready\.map\(/)
+  })
+
+  it('lists a file once, with its size in words, and empties the list when the upload starts', () => {
+    expect(dialog).toContain('const fresh = new Set(withoutRepeats(list.map((p) => p.file), checked.map((c) => c.file)));')
+    expect(dialog).toContain('return [...list, ...checked.filter((c) => fresh.has(c.file))];')
+    expect(dialog).toContain('key={pickedFileKey(p.file)}')
+    expect(dialog).toContain('size={fileSizeLabel(p.file.size)}')
+    expect(dialog).toContain('size: fileSizeLabel(file.size),')
+    const start = dialog.slice(dialog.indexOf('const startUpload'), dialog.indexOf('const rows ='))
+    expect(start).toContain('setPicked([]);')
+  })
+
+  it('keeps "Upload" off without a job or without a file that can be sent', () => {
+    expect(dialog).toContain('disabled={!job || ready.length === 0} onClick={startUpload}>')
+    const start = dialog.slice(dialog.indexOf('const startUpload'), dialog.indexOf('const rows ='))
+    expect(start).toContain('if (!job || ready.length === 0 || withinDoubleClick(startedAt.current)) return;')
+  })
+
+  // A file that was removed from the list can be picked again: the browser
+  // reports no change for the same file unless the input was emptied.
+  it('empties the file input after each pick', () => {
+    const zone = read('components/(recruiter)/Dropzone.tsx')
+    expect(zone).toMatch(/onChange=\{\(e\) => \{\s+handleFiles\(e\.target\.files\);\s+(?:\/\/[^\n]*\s+)?e\.target\.value = "";\s+\}\}/)
   })
 
   // The second click of a double click on "Upload" must not send the batch
@@ -276,6 +459,17 @@ describe('the upload dialog — what its source must keep', () => {
 })
 
 /** SYN-115 — a file under 1 KB showed "0 KB", and a 5 MB file "5120 KB". */
+describe('pickedFileKey', () => {
+  it('is the same for the same name, size and date, and differs when one of them differs', () => {
+    const f = { name: 'cv.pdf', size: 2048, lastModified: 17 }
+    expect(pickedFileKey(f)).toBe('cv.pdf|2048|17')
+    expect(pickedFileKey({ ...f })).toBe(pickedFileKey(f))
+    for (const other of [{ ...f, name: 'cv2.pdf' }, { ...f, size: 2049 }, { ...f, lastModified: 18 }]) {
+      expect(pickedFileKey(other), JSON.stringify(other)).not.toBe(pickedFileKey(f))
+    }
+  })
+})
+
 describe('fileSizeLabel', () => {
   it.each([
     [0, 'under 1 KB'],

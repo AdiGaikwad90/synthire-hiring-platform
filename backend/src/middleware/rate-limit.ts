@@ -17,7 +17,7 @@ import { isGuardrailEnabled } from '../utils/env'
  * this is for. It is not a billing quota — see middleware/quota.ts for those.
  */
 
-// Endpoints the frontend polls every 2 seconds, exempt so that following an
+// Endpoints the frontend polls, every 2 seconds at the fastest, exempt so that following an
 // upload cannot use up the address's request limit. The candidate page follows
 // one candidate; the upload dialog follows its whole batch with one request
 // (SYN-139 — it used to open one poller PER FILE); JDUploadModal follows a parse.

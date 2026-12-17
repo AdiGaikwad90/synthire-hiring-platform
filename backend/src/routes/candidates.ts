@@ -153,7 +153,8 @@ router.post('/upload', recruiterOnly, async (c) => {
   }
 
   // Processing runs in the queue consumer (15-min wall clock), not waitUntil
-  // (cancelled 30 s after this response). The client polls GET /:id.
+  // (cancelled 30 s after this response). The upload dialog follows the file
+  // with GET /processing; the candidate page polls GET /:id.
   const message: ResumeQueueMessage = { type: 'process-resume', candidateId, companyId, jobId, r2Key: key, fileType }
   try {
     await env.RESUME_QUEUE.send(message)

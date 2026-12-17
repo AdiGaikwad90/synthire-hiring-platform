@@ -2433,6 +2433,14 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
  ],
  "changes": [
   {
+   "at": "2026-12-17T15:44:00.000Z",
+   "text": "SYN-139 and SYN-115 after the claims audit: the upload dialog stops its checks 30 minutes after they slowed down, a check that fails is one request and counts as no change, and \"Upload more\" after a stop is followed. The condition \"Checked with the limiter on\" of SYN-139 is dropped: the route is exempt.",
+   "ids": [
+    "SYN-139",
+    "SYN-115"
+   ]
+  },
+  {
    "at": "2026-12-17T15:01:00.000Z",
    "text": "SYN-115 done: the upload dialog lists the picked files with a check of each one and a remove button, uploads on \"Upload N files\", and goes on following a batch that stands still.",
    "ids": [

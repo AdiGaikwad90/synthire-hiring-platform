@@ -9,7 +9,7 @@ import { useJobs } from "@/hooks/queries/useJobs";
 import { CANDIDATE_SOURCES, sourceLabel } from "@/lib/sources";
 import { useUploadResume, useUploadProgress } from "@/hooks/queries/useCandidates";
 import { ApiError } from "@/lib/api";
-import { uploadRow, isSettledUploadStatus, batchOutcome, fileSizeLabel, pickedFileProblem, withoutRepeats } from "@/lib/upload-status";
+import { uploadRow, isSettledUploadStatus, batchOutcome, fileSizeLabel, pickedFileProblem, pickedFileKey, withoutRepeats } from "@/lib/upload-status";
 import { plural, withinDoubleClick } from "@/lib/utils";
 import { ListLoadError } from "@/components/shared/ListLoadError";
 
@@ -28,8 +28,6 @@ interface PickedFile {
   /** Why it cannot be uploaded, or null. */
   problem: string | null;
 }
-
-const pickKey = (f: File) => `${f.name}|${f.size}|${f.lastModified}`;
 
 interface ResumeBatchModalProps {
   onClose: () => void;
@@ -224,7 +222,7 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
               <div className="tsFileList" style={{ maxHeight: 240 }}>
                 {picked.map((p) => (
                   <FileRow
-                    key={pickKey(p.file)}
+                    key={pickedFileKey(p.file)}
                     name={p.file.name}
                     size={fileSizeLabel(p.file.size)}
                     sub={p.problem ?? "Ready to upload"}
