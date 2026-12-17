@@ -17,9 +17,9 @@ import { seedCompanyAndRecruiter, makeJobData, signTestToken, authHeader, insert
  * text, in UTF-16 units (an emoji is two).
  *
  * Case matrix: happy, variants, boundaries, invalid input and empty are below.
- * 401, 403 and the other company's 404 of this route are in
- * role-scoping.test.ts and interview-interviewer.test.ts; this change does not
- * touch them.
+ * 401, 403 (an interviewer, another one's interview) and the other company's
+ * 404 of this route are in interview-stage.test.ts, and its role rule is in
+ * role-scoping.test.ts; this change does not touch them.
  */
 
 const GOOD = { technical_score: 4, communication_score: 4, problem_solving_score: 3, culture_score: 5, recommendation: 'yes' }
@@ -103,6 +103,18 @@ describe('POST /api/interviews/:id/feedback — the text limit, positive variant
 
     expect((await submit({ notes: emoji })).status).toBe(201)
     expect((await stored())!.notes).toBe(emoji)
+  })
+
+  // The API counts and stores the text it was sent: "é" written as a letter
+  // and a mark stays two code units. Made into one, the stored text would be
+  // another text than the one the form counted.
+  it.each(FIELDS)('counts a letter with a combining mark in %s as two, and stores it as it was sent', async (field) => {
+    const marked = 'e\u0301'.repeat(FEEDBACK_TEXT_MAX / 2)
+    expect((await submit({ [field]: `${marked}x` })).status).toBe(422)
+    expect(await stored()).toBeNull()
+
+    expect((await submit({ [field]: marked })).status).toBe(201)
+    expect((await stored())![field as 'notes']).toBe(marked)
   })
 })
 

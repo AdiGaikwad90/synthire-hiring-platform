@@ -94,6 +94,14 @@ describe('feedbackTextProblem — positive variants', () => {
     expect(feedbackTextProblem(' '.repeat(FEEDBACK_TEXT_MAX + 1))).not.toBeNull()
     expect(feedbackTextProblem('\n'.repeat(FEEDBACK_TEXT_MAX))).toBeNull()
   })
+
+  // The text is counted as it is, not after a change of form: "é" written as
+  // a letter and a mark is two, as it is for the API.
+  it('counts a letter with a combining mark as two', () => {
+    const marked = 'e\u0301'
+    expect(feedbackTextProblem(marked.repeat(FEEDBACK_TEXT_MAX / 2))).toBeNull()
+    expect(feedbackTextProblem(marked.repeat(FEEDBACK_TEXT_MAX / 2) + 'x')).toBe('This text has 2,001 characters. The limit is 2,000.')
+  })
 })
 
 describe('feedbackTextProblem — empty and invalid input', () => {
@@ -163,6 +171,27 @@ describe('the feedback form — what its source must keep', () => {
     expect(form).not.toMatch(/\.slice\(0|\.substring\(|\.substr\(/)
   })
 
+  // Nothing between the notes box and the API may cut the text: not the box,
+  // not the hand-over to the form, not a field's change handler.
+  it('carries the notes into the form uncut, and takes every character that is typed', () => {
+    expect(page).not.toContain('maxLength')
+    expect(page).not.toMatch(/\.(slice|substring|substr)\(0, ?FEEDBACK_TEXT_MAX/)
+    expect(page).toContain('onChange={e => setNotes(e.target.value)}')
+    expect(page.match(/\bnotes=\{/g)).toHaveLength(1)
+    expect(page).toContain('          notes={notes}\n')
+    expect(form).toContain('const [impact, setImpact] = useS_ic(initialNotes ?? "");')
+    for (const [state, set] of [['strengths', 'setStrengths'], ['gaps', 'setGaps'], ['impact', 'setImpact']]) {
+      expect(form, state).toContain(`value={${state}} onChange={e => ${set}(e.target.value)} limit={FEEDBACK_TEXT_MAX}`)
+    }
+  })
+
+  // The same digits on every machine: the count does not follow the browser's language.
+  it('writes the counts in one number format', () => {
+    const lib = read('lib/interview-notes.ts')
+    expect(lib.match(/toLocaleString\('en-US'\)/g)).toHaveLength(2)
+    expect(lib).not.toMatch(/toLocaleString\(\)/)
+  })
+
   it('shows the count of the notes on the interview page with notesCount()', () => {
     expect(page).toContain('const count = notesCount(shownNotes.length, feedbackSubmitted);')
     expect(page).toContain('{count.text}')
@@ -182,14 +211,29 @@ describe('the feedback form — what its source must keep', () => {
     expect(textarea).toContain('aria-invalid={error ? true : undefined}')
   })
 
+  it('Textarea: the message is in the error style, shows with no hint and no count, and the count shows for a limit', () => {
+    const textarea = ui.slice(ui.indexOf('export const Textarea'))
+    expect(textarea).toContain('{(error || hint || max) && (')
+    expect(textarea).toContain('<span className={error ? "tsField-errorMsg" : "tsField-hint"} style=')
+    expect(textarea).toContain('{max && (')
+    expect(read('app/globals.css')).toMatch(/\.tsField-errorMsg \{[^}]*color: var\(--danger\);/)
+  })
+
   // `.tsField textarea:focus` is as specific as the error rule and sets the
   // focus colour, so the error rule for a focused text area must come after it:
   // the field is typed in, and so has the focus, exactly while it is too long.
-  it('a text area with an error stays red while it has the focus', () => {
+  it('a text area with an error is red, and stays red, border and ring, while it has the focus', () => {
     const css = read('app/globals.css')
+    expect(css).toContain('.tsField-error .tsField-input, .tsField-error textarea { border-color: var(--danger); }')
+    const rule = '.tsField-error textarea:focus { border-color: var(--danger); box-shadow: 0 0 0 3px rgba(244,63,94,0.18); }'
     const focus = css.indexOf('.tsField textarea:focus {')
-    const error = css.indexOf('.tsField-error textarea:focus { border-color: var(--danger); }')
+    const error = css.indexOf(rule)
     expect(focus).toBeGreaterThan(-1)
     expect(error).toBeGreaterThan(focus)
+    // One rule for a focused text area, one for a focused one with an error, and
+    // none after that: a later rule would set the focus colour again.
+    expect(css.match(/\.tsField textarea:focus \{/g)).toHaveLength(1)
+    expect(css.match(/\.tsField-error textarea:focus \{/g)).toHaveLength(1)
+    expect(css.lastIndexOf('textarea:focus')).toBe(error + '.tsField-error '.length)
   })
 })
