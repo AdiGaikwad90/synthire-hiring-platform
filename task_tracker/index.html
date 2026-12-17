@@ -2212,9 +2212,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Candidates",
    "type": "Misleading",
-   "status": "open",
+   "status": "done",
    "found": "2026-12-14",
-   "updated": "2026-12-16",
+   "updated": "2026-12-17",
    "problem": "Opening a failed `.xlsx` with \"View file\" shows the name \"Upload failed\", \"Preview isn't available for Word files. Showing the parsed resume instead.\" (it is not Word and nothing was parsed), \"Scoring failed…\" and empty cards; its delete dialog says \"Delete Upload failed?\".",
    "where": "`frontend/components/(recruiter)/CandidateDetail.tsx`.",
    "done_when": "A failed upload's page says what failed and offers only what applies.",
@@ -2501,6 +2501,13 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "ids": [
     "SYN-139",
     "SYN-115"
+   ]
+  },
+  {
+   "at": "2026-12-17T18:25:00.000Z",
+   "text": "SYN-128 done: a failed upload has a short page of its own, with the reason, the file, \"Add anyway\" where it applies, and \"Remove\" behind a confirm step.",
+   "ids": [
+    "SYN-128"
    ]
   },
   {
