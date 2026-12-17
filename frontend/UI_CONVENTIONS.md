@@ -336,8 +336,7 @@ failure must never put a panel back in its empty state with no message
   start each handler of that slot with
   `if (withinDoubleClick(steppedAt.current)) return` (`lib/utils.ts`, 500 ms).
   Do not set the moment on Back or on a failed check of the step in
-  `goNext()`: neither puts a new button under the pointer, and the next click
-  must work. A key that is held
+  `goNext()`: neither puts a new button under the pointer. A key that is held
   down is a second way in: Enter on a focused button clicks it again on each
   repeat of the key, at any speed. The container of the step buttons stops
   that with `onKeyDown={e => { if (e.repeat) e.preventDefault(); }}`.

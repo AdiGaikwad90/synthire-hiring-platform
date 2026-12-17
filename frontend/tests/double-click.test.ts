@@ -230,11 +230,20 @@ describe('SYN-138 — a double click on Continue does not also press what the ne
 
   it('a key that is held down does not press the step buttons again', () => {
     // Enter on a focused button clicks it on each repeat of the key. The guard is
-    // on the element that holds the step buttons and nothing else. Not on one
+    // on the element that holds the three step buttons and nothing else. Not on one
     // button: React keeps the DOM button when Continue becomes Create job, so a
     // guard on Continue alone is gone at step 4. Not on a parent that holds a
     // field: a held Backspace must go on deleting.
-    expect(src).toMatch(/onKeyDown=\{e => \{ if \(e\.repeat\) e\.preventDefault\(\); \}\}>\s*<Button variant="secondary" onClick=\{goBack\}/)
+    expect(src).toMatch(new RegExp([
+      String.raw`onKeyDown=\{e => \{ if \(e\.repeat\) e\.preventDefault\(\); \}\}>`,
+      String.raw`<Button variant="secondary" onClick=\{goBack\}[\s\S]*?</Button>`,
+      String.raw`\{step < TOTAL_STEPS \? \(`,
+      String.raw`<Button variant="primary" onClick=\{goNext\}>[\s\S]*?</Button>`,
+      String.raw`\) : \(`,
+      String.raw`<Button variant="primary" onClick=\{handleSubmit\}[\s\S]*?</Button>`,
+      String.raw`\)\}`,
+      String.raw`</div>`,
+    ].join(String.raw`\s*`)))
     expect(src.match(/\.repeat\b/g), 'one guard').toHaveLength(1)
   })
 })

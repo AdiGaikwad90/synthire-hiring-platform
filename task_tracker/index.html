@@ -2425,7 +2425,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "found": "2026-12-17",
    "updated": "2026-12-17",
    "problem": "In the JD upload dialog, a double click on Re-upload closes the dialog when the parse result is tall: the dialog gets shorter, and the second click lands on the backdrop. Nothing is lost but the open dialog. Checked live at three screen sizes.",
-   "where": "`frontend/components/(recruiter)/JDUploadModal.tsx` (the footer of the review step), `frontend/components/ui/Modal.tsx` (a click on the backdrop closes the dialog)",
+   "where": "`frontend/components/(recruiter)/JDUploadModal.tsx` (the footer of the review step), `frontend/components/ui/modal.tsx` (a click on the backdrop closes the dialog)",
    "done_when": "A double click on Re-upload leaves the dialog open on the file step, at 1440, 1024 and 768 px wide, with a short and with a tall parse result. A single click on the backdrop still closes the dialog.",
    "source": "The first claims audit of SYN-138 read it from the code. A live check with a short JD did not show it. The second audit asked for a tall parse result, and that live check showed it."
   }
