@@ -2031,9 +2031,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Upload",
    "type": "Gap",
-   "status": "open",
+   "status": "done",
    "found": "2026-12-14",
-   "updated": "2026-12-16",
+   "updated": "2026-12-17",
    "problem": "Failed-upload rows read \"Upload failed · uploaded <time>\" with no file name, so three of them cannot be told apart. The original name is kept nowhere: a stored file is renamed from the parsed name.",
    "where": "`backend/src/routes/candidates.ts` (upload; the resume route builds the name from `candidate.name`), `frontend/components/(recruiter)/FailedUploads.tsx`.",
    "done_when": "The original file name is stored and shown on each failed upload.",
@@ -2546,6 +2546,13 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "text": "SYN-128 after its first claims audit: nine more tests read the page (the confirm step, where a removal goes, the messages of \"Add anyway\", what the header and the box say, the download, the Delete button of a row in processing), so the 15 faults that the audit planted and no test saw now each make one fail; a PDF that did not load says so; the reason is no longer an alert for a screen reader; two tests ask for the flag as an interviewer.",
    "ids": [
     "SYN-128"
+   ]
+  },
+  {
+   "at": "2026-12-17T20:04:00.000Z",
+   "text": "SYN-116 done: a failed upload shows the name its file had, in the failed-uploads list and on its page; the upload stores the name, cleaned, in a new column.",
+   "ids": [
+    "SYN-116"
    ]
   },
   {
