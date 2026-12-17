@@ -2449,6 +2449,36 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "where": "`frontend/components/ui/modal.tsx` (the dialog is removed in the render in which it closes), `frontend/components/shared/ConfirmDialog.tsx` and each dialog that closes when its write is answered",
    "done_when": "With an answer that comes before the second click, a double click on a dialog's confirm button reaches nothing on the page under the dialog. Checked live at 1440, 1024 and 768 px wide. A single click on the page after the dialog has closed still works.",
    "source": "The first claims audit of SYN-130 (2026-12-17) read it from the code and the CSS. No browser was used."
+  },
+  {
+   "id": "SYN-144",
+   "num": 144,
+   "title": "A dropped connection shows the browser's own error text on screens that use apiErrorMessage()",
+   "priority": "P3",
+   "area": "UX",
+   "type": "Bug",
+   "status": "open",
+   "found": "2026-12-17",
+   "updated": "2026-12-17",
+   "problem": "`apiErrorMessage()` gives the message of any error, so a request with no answer shows the browser's own text (\"Failed to fetch\", \"Load failed\") on the screens that use it. Read from the code by the SYN-126 audit; not reproduced. The two job forms keep their own words.",
+   "where": "`frontend/lib/api.ts` (`apiErrorMessage()`, the `fetch` calls of `apiFetch`, `authedFetch` and `apiUpload`), and each caller of `apiErrorMessage()`",
+   "done_when": "A request that gets no answer shows words of the app that say the connection failed and that the user can try again, on each screen that shows an API error. A message from the API still shows as it does now. Checked live with a blocked request on at least three screens.",
+   "source": "The first claims audit of SYN-126 (2026-12-17) read it from the code. No browser was used for other screens."
+  },
+  {
+   "id": "SYN-145",
+   "num": 145,
+   "title": "A message under a field and a toast are not announced to a screen reader",
+   "priority": "P3",
+   "area": "Accessibility",
+   "type": "Gap",
+   "status": "open",
+   "found": "2026-12-17",
+   "updated": "2026-12-17",
+   "problem": "The shared `Input` shows an error with no `role=\"alert\"` and no `aria-invalid`, and toasts have no live region, so a screen reader says nothing when a form refuses a step, a save fails, or an action worked. Read from the code; no screen reader was used.",
+   "where": "`frontend/components/ui/input.tsx` (`Input`), `frontend/components/ui/toast.tsx`",
+   "done_when": "A message that appears under a field, and each toast, is announced once by VoiceOver in Safari. A field with an error has `aria-invalid`. A message that is on the page from the start is not announced as an alert.",
+   "source": "The first claims audit of SYN-126 (2026-12-17) read it from the code."
   }
  ],
  "changes": [
@@ -2457,6 +2487,27 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "text": "SYN-128 after its second claims audit: seven more tests hold the page's own words (the heading, the badge, the two advice texts), the ids that Remove and Add anyway send, and the flag for an admin; the 14 faults that the audit planted and no test saw each make one fail. A removal that the server refuses was checked live. No fault was found in the code.",
    "ids": [
     "SYN-128"
+   ]
+  },
+  {
+   "at": "2026-12-17T20:26:00.000Z",
+   "text": "SYN-126 after its first claims audit: the edit form sends the title without the spaces around it, a skill refusal goes when it is no longer true, a dropped connection keeps the form's own words, Reset and the sliders clear old messages, and the reason shows under the row so the Add button stays level. 40 tests, 61 planted faults caught.",
+   "ids": [
+    "SYN-126"
+   ]
+  },
+  {
+   "at": "2026-12-17T20:22:00.000Z",
+   "text": "SYN-145 logged: a message under a field and a toast are not announced to a screen reader. Read from the code by the SYN-126 audit; no screen reader was used.",
+   "ids": [
+    "SYN-145"
+   ]
+  },
+  {
+   "at": "2026-12-17T20:22:00.000Z",
+   "text": "SYN-144 logged: a request with no answer shows the browser's own error text (\"Failed to fetch\") on screens that use apiErrorMessage(). Read from the code by the SYN-126 audit; not reproduced.",
+   "ids": [
+    "SYN-144"
    ]
   },
   {

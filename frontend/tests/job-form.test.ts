@@ -37,6 +37,14 @@ describe('jobTitleProblem — the limit the API has, said on the step that has t
     for (const t of ['', ' ', '\n\t ']) expect(jobTitleProblem(t), JSON.stringify(t)).toBe('Job title is required')
   })
 
+  // The API counts UTF-16 code units (zod's .max() reads .length), and so does the form: a
+  // title that the form passed and the API refused would be the fault of SYN-126 again. An
+  // emoji is two units, so the message can say one more than a person counts. A limitation, pinned.
+  it('counts as the API does: an emoji is two', () => {
+    expect(jobTitleProblem(title(198) + '📄')).toBeNull()
+    expect(jobTitleProblem(title(199) + '📄')).toBe('The job title has 201 characters. The limit is 200.')
+  })
+
   it('the limit is the one in the API', () => {
     const api = readFileSync(join(__dirname, '../../backend/src/types/api.ts'), 'utf8')
     const schema = api.slice(api.indexOf('export const createJobSchema'))
@@ -79,6 +87,12 @@ describe('skillProblem — a skill is in one list, one time', () => {
       expect(skillProblem(draft, 'required_skills', lists), JSON.stringify(draft)).toBe('"Go" is already in this list.')
     }
     expect(skillProblem('kafka', 'nice_to_have_skills', lists)).toBe('"Kafka" is already in this list.')
+  })
+
+  it('refuses a skill that is stored with spaces around it, or typed with a no-break space', () => {
+    const stored = { required_skills: [' Go '], nice_to_have_skills: [] }
+    expect(skillProblem('go', 'required_skills', stored)).toBe('" Go " is already in this list.')
+    expect(skillProblem('Go' + String.fromCharCode(160), 'nice_to_have_skills', stored)).toBe('" Go " is already a required skill. Remove it there first.')
   })
 
   it('refuses a skill that is in the other list, and says which', () => {
@@ -124,6 +138,34 @@ describe('SYN-126 — Create job checks each field on its own step', () => {
     expect(src).not.toContain('"Job title is required"')
   })
 
+  it('Continue checks the step that is shown, says what is wrong, and stays on it', () => {
+    const next = src.slice(src.indexOf('const goNext ='), src.indexOf('const goBack ='))
+    expect(next).toMatch(/const e = validateStep\(step\);\s*setErrors\(e\);\s*if \(Object\.keys\(e\)\.length > 0\) return;/)
+  })
+
+  it('Create job checks steps 1 and 2 again, goes to the first one with a problem, and sends nothing', () => {
+    const submit = src.slice(src.indexOf('const handleSubmit ='), src.indexOf('const handleJDParsed ='))
+    expect(submit).toMatch(/const e1 = validateStep\(1\);\s*const e2 = validateStep\(2\);\s*if \(Object\.keys\(\{ \.\.\.e1, \.\.\.e2 \}\)\.length > 0\) \{\s*setErrors\(\{ \.\.\.e1, \.\.\.e2 \}\);\s*setStep\(Object\.keys\(e1\)\.length > 0 \? 1 : 2\);\s*return;\s*\}/)
+    expect(submit.indexOf('return;'), 'the checks come before the request').toBeLessThan(submit.indexOf('createJob.mutateAsync('))
+  })
+
+  // jobTitleProblem() counts the title without the spaces around it, so that is what must be sent.
+  it('the title is sent without the spaces around it', () => {
+    expect(src).toContain('      title: form.title.trim(),\n')
+  })
+
+  it('only the title field changes the title, and only the department field the department', () => {
+    expect(src).toContain('<Input label="Job title *" value={form.title} onChange={e => update("title", e.target.value)}')
+    expect(src).toContain('<Input label="Department" value={form.department} onChange={e => update("department", e.target.value)} placeholder="Engineering"/>')
+    expect(src.match(/update\("title"/g)).toHaveLength(1)
+  })
+
+  it('Reset and the sliders of step 3 also take the old messages away', () => {
+    expect(src).toContain('onClick={() => { setForm(INITIAL_STATE); setErrors({}); setSubmitError(null); }}')
+    const sliders = src.slice(src.indexOf('const updateImportance ='), src.indexOf('const subAverage ='))
+    expect(sliders.match(/setSubmitError\(null\);/g), 'updateImportance and updateSub').toHaveLength(2)
+  })
+
   it('a field that changes loses its error, and the refusal of the last Create job goes too', () => {
     const update = src.slice(src.indexOf('const updateForm ='), src.indexOf('const updateImportance ='))
     expect(update).toContain('setForm(s => ({ ...s, [key]: value }));')
@@ -131,26 +173,56 @@ describe('SYN-126 — Create job checks each field on its own step', () => {
     expect(update).toContain('setSubmitError(null);')
   })
 
-  it('a skill is added only when skillProblem() has nothing against it, and the reason shows at its field', () => {
+  it('a skill is added only when skillProblem() has nothing against it, trimmed, and the draft is emptied only then', () => {
     const add = src.slice(src.indexOf('const addSkill ='), src.indexOf('const removeSkill ='))
-    expect(add).toMatch(/const problem = skillProblem\(draft, list, form\);\s*setRefused\(r => \(\{ \.\.\.r, \[list\]: problem \}\)\);\s*if \(problem \|\| !draft\.trim\(\)\) return;/)
-    expect(src).toContain('error={refused.required_skills ?? errors.required_skills}')
-    expect(src).toContain('error={refused.nice_to_have_skills ?? undefined}')
+    expect(add).toMatch(/const problem = skillProblem\(draft, list, form\);\s*setRefused\(r => \(\{ \.\.\.r, \[list\]: !!problem \}\)\);\s*if \(problem \|\| !draft\.trim\(\)\) return;\s*update\(list, \[\.\.\.form\[list\], draft\.trim\(\)\]\);\s*setDraft\(""\);\s*\};/)
+    expect(add.match(/setDraft\(""\)/g), 'the draft is emptied in one place: after the skill is added').toHaveLength(1)
     // The old check knew only the same spelling in the same list.
     expect(src).not.toContain('form[list].includes(t)')
   })
 
+  // The reason was kept as text. It stayed after the user did what it said ("Remove it there
+  // first"), and after an uploaded JD changed the lists. Now only "this field's last Add was
+  // refused" is kept, and the reason is worked out from the form each time it is drawn.
+  it('the reason of a refusal is worked out when the form is drawn, so it goes when it is no longer true', () => {
+    expect(src).toContain('const [refused, setRefused] = React.useState<Partial<Record<SkillList, boolean>>>({});')
+    expect(src).toContain('const refusal = (list: SkillList, draft: string) => (refused[list] ? skillProblem(draft, list, form) : null);')
+    expect(src).toContain('error={refusal("required_skills", skillDraft) ?? errors.required_skills}')
+    expect(src).toContain('error={refusal("nice_to_have_skills", niceDraft) ?? undefined}')
+    expect(src.match(/skillProblem\(/g), 'skillProblem(): in the Add and in the reason, nowhere else').toHaveLength(2)
+  })
+
   it('a refusal goes when the draft changes', () => {
-    expect(src).toMatch(/setDraft=\{d => \{ setRefused\(r => \(\{ \.\.\.r, required_skills: null \}\)\); setSkillDraft\(d\); \}\}/)
-    expect(src).toMatch(/setDraft=\{d => \{ setRefused\(r => \(\{ \.\.\.r, nice_to_have_skills: null \}\)\); setNiceDraft\(d\); \}\}/)
+    expect(src).toMatch(/setDraft=\{d => \{ setRefused\(r => \(\{ \.\.\.r, required_skills: false \}\)\); setSkillDraft\(d\); \}\}/)
+    expect(src).toMatch(/setDraft=\{d => \{ setRefused\(r => \(\{ \.\.\.r, nice_to_have_skills: false \}\)\); setNiceDraft\(d\); \}\}/)
+  })
+
+  // Inside the field, a reason of two lines pushed the Add button 19 px under its input (measured at 1024 and 768).
+  it('the reason shows under the row of the field and its Add button, as an alert, and the button has no offset for it', () => {
+    const start = src.indexOf('function SkillEditor(')
+    const editor = src.slice(start, src.indexOf('\nfunction ', start + 1))
+    expect(editor).toMatch(/placeholder=\{placeholder\}\s+className=\{error \? "tsField-error" : ""\}\s+\/>/)
+    expect(editor).toContain('<Button variant="secondary" onClick={onAdd} icon={<Icon.Plus size={14}/>}>Add</Button>')
+    expect(editor).toMatch(/<\/Button>\s+<\/div>\s+(\{\/\*[^*]*\*\/\}\s+)?\{error && <div className="tsField-errorMsg" role="alert" style=\{\{ marginTop: 6 \}\}>\{error\}<\/div>\}/)
+    expect(editor).not.toContain('marginBottom')
+    expect(editor).not.toContain('error={error}')
   })
 
   it('a JD that names one skill in both lists keeps it as required', () => {
+    expect(src).toContain('      required_skills: required,\n')
     expect(src).toContain('nice_to_have_skills: skillsNotIn(nice, required),')
   })
 
-  it('a refusal from the API shows the message of the field that was refused, not only "Validation failed"', () => {
-    expect(src).toContain('setSubmitError(apiErrorMessage(err, "Failed to create job"));')
+  it('a JD that fills the form takes the old messages away, and its title is not cut', () => {
+    const fill = src.slice(src.indexOf('const handleJDParsed ='), src.indexOf('const stepLabels ='))
+    expect(fill).toMatch(/if \(!parsed\) return;\s*(\/\/[^\n]*\s*)?setErrors\(\{\}\);\s*setSubmitError\(null\);\s*setForm\(/)
+    expect(fill).toContain('      title: String(parsed.title ?? s.title),\n')
+  })
+
+  // An error that is not from the API (a dropped connection) has the browser's own text,
+  // "Failed to fetch": the form keeps its own words for it, as before SYN-126.
+  it('a refusal from the API shows the message of the field that was refused; another failure keeps the words of the form', () => {
+    expect(src).toContain('setSubmitError(err instanceof ApiError ? apiErrorMessage(err, "Failed to create job") : "Failed to create job");')
   })
 })
 
@@ -169,13 +241,33 @@ describe('SYN-126 — the edit form has the same checks', () => {
     expect(src).toContain('onChange={e => { setTitleError(null); set("title", e.target.value); }}')
   })
 
-  it('a skill is added only when skillProblem() has nothing against it, and the reason is shown', () => {
-    const add = src.slice(src.indexOf('const addSkill ='), src.indexOf('const removeSkill ='))
-    expect(add).toMatch(/const problem = skillProblem\(val, type, form\);\s*setRefused\(\{ \[type\]: problem \}\);\s*if \(problem \|\| !val\.trim\(\)\) return;/)
-    expect(src.match(/\{refused\.(required_skills|nice_to_have_skills) && /g)).toHaveLength(2)
+  it('only the title field takes the error of the title away', () => {
+    expect(src.match(/setTitleError\(null\)/g)).toHaveLength(1)
+    expect(src).toContain('<Input label="Department" value={form.department} onChange={e => set("department", e.target.value)} placeholder="Engineering" />')
   })
 
-  it('a refusal from the API shows the message of the field that was refused, not only "Validation failed"', () => {
-    expect(src).toContain('toast({ message: apiErrorMessage(err, "Failed to update job."), variant: "error" });')
+  // The check counts the title without the spaces around it. The form sent it with them, so
+  // 200 characters and a space passed the form and the API refused them.
+  it('the title is sent without the spaces around it, as the check counts it', () => {
+    expect(src).toContain('const data = jobUpdatePayload({ ...form, title: form.title.trim() });')
+    expect(src).toContain('updateJob.mutate({ id: jobId, data }, {')
+  })
+
+  it('a skill is added to its own list only when skillProblem() has nothing against it, trimmed', () => {
+    const add = src.slice(src.indexOf('const addSkill ='), src.indexOf('const removeSkill ='))
+    expect(add).toMatch(/const problem = skillProblem\(val, type, form\);\s*setRefused\(problem \? type : null\);\s*if \(problem \|\| !val\.trim\(\)\) return;\s*set\(type, \[\.\.\.form\[type\], val\.trim\(\)\]\);/)
+  })
+
+  it('the reason of a refusal is worked out when the form is drawn, shows at its own field, and goes when either draft changes', () => {
+    expect(src).toContain('const [refused, setRefused] = React.useState<SkillList | null>(null);')
+    expect(src).toContain('const refusal = (type: SkillList, val: string) => (refused === type ? skillProblem(val, type, form) : null);')
+    expect(src).toContain('{refusal("required_skills", skillInput) && <div className="small" role="alert" style={{ color: "var(--danger)", marginTop: 6 }}>{refusal("required_skills", skillInput)}</div>}')
+    expect(src).toContain('{refusal("nice_to_have_skills", niceInput) && <div className="small" role="alert" style={{ color: "var(--danger)", marginTop: 6 }}>{refusal("nice_to_have_skills", niceInput)}</div>}')
+    expect(src).toContain('onChange={e => { setRefused(null); setSkillInput(e.target.value); }}')
+    expect(src).toContain('onChange={e => { setRefused(null); setNiceInput(e.target.value); }}')
+  })
+
+  it('a refusal from the API shows the message of the field that was refused; another failure keeps the words of the form', () => {
+    expect(src).toContain('toast({ message: err instanceof ApiError ? apiErrorMessage(err, "Failed to update job.") : "Failed to update job.", variant: "error" });')
   })
 })

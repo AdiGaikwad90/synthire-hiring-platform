@@ -7,7 +7,7 @@ import { Card, Button, Badge, Slider, Input, Select, Textarea, AIPill, useToast 
 import { JDUploadModal } from "./JDUploadModal";
 import { useCreateJob } from "@/hooks/queries/useJobs";
 import type { ScoringDimensions } from "@/lib/api";
-import { apiErrorMessage } from "@/lib/api";
+import { ApiError, apiErrorMessage } from "@/lib/api";
 import { jobStepErrors, skillProblem, skillsNotIn, type SkillList } from "@/lib/job-form";
 import {
   EMPLOYMENT_TYPES, EXPERIENCE_LEVELS, EDUCATION_REQUIREMENTS, employmentTypeLabel, experienceLevelLabel, educationLabel,
@@ -161,13 +161,15 @@ function JobForm() {
     setSubmitError(null);
   };
 
-  const updateImportance = (id: keyof ScoringDimensions, v: number) =>
+  const updateImportance = (id: keyof ScoringDimensions, v: number) => {
     setForm(s => ({
       ...s,
       scoring_dimensions: { ...s.scoring_dimensions, [id]: { ...s.scoring_dimensions[id], importance: v } },
     }));
+    setSubmitError(null);
+  };
 
-  const updateSub = (id: keyof ScoringDimensions, sub: string, v: number) =>
+  const updateSub = (id: keyof ScoringDimensions, sub: string, v: number) => {
     setForm(s => ({
       ...s,
       scoring_dimensions: {
@@ -178,6 +180,8 @@ function JobForm() {
         },
       },
     }));
+    setSubmitError(null);
+  };
 
   const subAverage = (id: keyof ScoringDimensions): number => {
     const subs = dims[id].sub_dimensions;
@@ -239,7 +243,8 @@ function JobForm() {
       router.push(`/jobs/${job.id}`);
     } catch (err) {
       creating.current = false;
-      setSubmitError(apiErrorMessage(err, "Failed to create job"));
+      // An error that is not the API's (a dropped connection) has the browser's own text: the form keeps its own words.
+      setSubmitError(err instanceof ApiError ? apiErrorMessage(err, "Failed to create job") : "Failed to create job");
     }
   };
 
@@ -364,7 +369,7 @@ function JobForm() {
     <div className="tsWizardFooter">
       <div className="tsWizardFooter-inner">
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <Button variant="ghost" icon={<Icon.Refresh size={14}/>} onClick={() => setForm(INITIAL_STATE)}>
+          <Button variant="ghost" icon={<Icon.Refresh size={14}/>} onClick={() => { setForm(INITIAL_STATE); setErrors({}); setSubmitError(null); }}>
             Reset
           </Button>
           <span className="small" style={{ color: "var(--muted)" }}>
@@ -433,11 +438,13 @@ function StepRequirements({
   skillDraft: string; setSkillDraft: (s: string) => void
   niceDraft: string; setNiceDraft: (s: string) => void
 }) {
-  // Why the last skill was not added, at its field. It goes when the draft changes (SYN-126).
-  const [refused, setRefused] = React.useState<Partial<Record<SkillList, string | null>>>({});
+  // The fields whose last "Add" was refused. The reason is worked out when the form is drawn, so it
+  // goes when it is no longer true: the draft changed, or the skill left the other list (SYN-126).
+  const [refused, setRefused] = React.useState<Partial<Record<SkillList, boolean>>>({});
+  const refusal = (list: SkillList, draft: string) => (refused[list] ? skillProblem(draft, list, form) : null);
   const addSkill = (list: SkillList, draft: string, setDraft: (s: string) => void) => {
     const problem = skillProblem(draft, list, form);
-    setRefused(r => ({ ...r, [list]: problem }));
+    setRefused(r => ({ ...r, [list]: !!problem }));
     if (problem || !draft.trim()) return;
     update(list, [...form[list], draft.trim()]);
     setDraft("");
@@ -463,10 +470,10 @@ function StepRequirements({
         label="Required skills *"
         skills={form.required_skills}
         draft={skillDraft}
-        setDraft={d => { setRefused(r => ({ ...r, required_skills: null })); setSkillDraft(d); }}
+        setDraft={d => { setRefused(r => ({ ...r, required_skills: false })); setSkillDraft(d); }}
         onAdd={() => addSkill("required_skills", skillDraft, setSkillDraft)}
         onRemove={s => removeSkill("required_skills", s)}
-        error={refused.required_skills ?? errors.required_skills}
+        error={refusal("required_skills", skillDraft) ?? errors.required_skills}
         placeholder="Type a skill and press Enter (e.g. React, Go, Postgres)"
       />
 
@@ -474,10 +481,10 @@ function StepRequirements({
         label="Nice-to-have skills"
         skills={form.nice_to_have_skills}
         draft={niceDraft}
-        setDraft={d => { setRefused(r => ({ ...r, nice_to_have_skills: null })); setNiceDraft(d); }}
+        setDraft={d => { setRefused(r => ({ ...r, nice_to_have_skills: false })); setNiceDraft(d); }}
         onAdd={() => addSkill("nice_to_have_skills", niceDraft, setNiceDraft)}
         onRemove={s => removeSkill("nice_to_have_skills", s)}
-        error={refused.nice_to_have_skills ?? undefined}
+        error={refusal("nice_to_have_skills", niceDraft) ?? undefined}
         placeholder="Press Enter to add"
       />
 
@@ -513,11 +520,13 @@ function SkillEditor({
             onChange={e => setDraft(e.target.value)}
             onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); onAdd(); }}}
             placeholder={placeholder}
-            error={error}
+            className={error ? "tsField-error" : ""}
           />
         </div>
-        <Button variant="secondary" onClick={onAdd} icon={<Icon.Plus size={14}/>} style={{ marginBottom: error ? 22 : 0 }}>Add</Button>
+        <Button variant="secondary" onClick={onAdd} icon={<Icon.Plus size={14}/>}>Add</Button>
       </div>
+      {/* Under the row, not inside the field: the Add button stays level with its input for a reason of any length. */}
+      {error && <div className="tsField-errorMsg" role="alert" style={{ marginTop: 6 }}>{error}</div>}
       {skills.length > 0 && (
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
           {skills.map(s => (
