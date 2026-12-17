@@ -30,6 +30,7 @@ import {
 } from '../db/queries/candidates'
 import { isGuardrailEnabled } from '../utils/env'
 import { listSkillMatches } from '../db/queries/skill-matches'
+import { isResumeRefusal } from '../services/ai/prompts/document-kind'
 import { getJob } from '../db/queries/jobs'
 import { auditCandidate } from '../db/queries/audit'
 import { authMiddleware } from '../middleware/auth'
@@ -210,7 +211,9 @@ router.get('/:id', async (c) => {
   await requireCandidateAccess(c, id)
 
   const skill_matches = await listSkillMatches(c.env.DB, id, payload.company_id)
-  return c.json(apiResponse({ ...candidate, skill_matches }))
+  // The rule of `requeueRefusedUpload()`: the page of a failed upload offers "Add anyway" only where the POST takes it (SYN-128).
+  const can_add_anyway = candidate.processing_status === 'error' && Boolean(candidate.resume_url) && isResumeRefusal(candidate.processing_error)
+  return c.json(apiResponse({ ...candidate, skill_matches, can_add_anyway }))
 })
 
 // ── PATCH /:id — update candidate status ──────────────────────────────────────

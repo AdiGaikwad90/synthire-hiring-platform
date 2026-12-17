@@ -53,6 +53,8 @@ describe('SYN-111 — a write button sends once, however fast it is clicked', ()
     ['components/(recruiter)/InterviewChangeButtons.tsx', 'reschedule.mutate(', 'Move interview (two emails)'],
     // Built guarded in SYN-106; listed so the guard is not dropped.
     ['components/(recruiter)/FailedUploads.tsx', 'add.mutate(', 'Add anyway (a resume is parsed and scored)'],
+    ['components/(recruiter)/FailedUploadView.tsx', 'add.mutate(', 'Add anyway on the page of a failed upload (SYN-128)'],
+    ['components/(recruiter)/FailedUploadView.tsx', 'remove.mutate(', 'Remove on the page of a failed upload, from its confirm step (SYN-128)'],
   ])('%s: %s is guarded by a ref (%s)', (file, call) => {
     const src = read(file)
     const ref = guardBefore(src, call)
@@ -64,6 +66,7 @@ describe('SYN-111 — a write button sends once, however fast it is clicked', ()
     ['components/(recruiter)/JobForm.tsx', 'creating', 'the page moves to the new job'],
     ['components/(recruiter)/JobEditForm.tsx', 'saving', 'the page moves to the job'],
     ['components/(recruiter)/ScheduleModal.tsx', 'sending', 'the dialog unmounts'],
+    ['components/(recruiter)/FailedUploadView.tsx', 'removing', 'the page moves to the job'],
   ])('%s: %s is cleared only when the request fails (%s)', (file, ref) => {
     const src = read(file)
     // Releasing it after a success would let a click during a slow navigation write again.
@@ -85,6 +88,7 @@ describe('SYN-111 — a write button sends once, however fast it is clicked', ()
     ['components/(recruiter)/InterviewChangeButtons.tsx', 'cancel.mutate(', 'sending', 'the buttons go a render after the answer'],
     ['components/(recruiter)/InterviewChangeButtons.tsx', 'reschedule.mutate(', 'sending', 'the dialog closes a render after the answer'],
     ['components/(recruiter)/FailedUploads.tsx', 'add.mutate(', 'adding', 'the row goes when the list is loaded again'],
+    ['components/(recruiter)/FailedUploadView.tsx', 'add.mutate(', 'adding', 'the page changes when the candidate is loaded again'],
     ['components/(recruiter)/CandidateDetail.tsx', 'updateStage(', 'moving', 'Reject and Shortlist stay on the page'],
   ])('%s: %s hands its callbacks to guardedBy(%s) — %s', (file, call, ref) => {
     // Found live: "Send again" stays in its row, and locally the answer came in

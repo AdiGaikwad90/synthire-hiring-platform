@@ -57,6 +57,8 @@ export interface ApiCandidate {
   status: string; processing_status: string; created_at: string; updated_at: string
   /** Why processing failed, when processing_status is 'error'. */
   processing_error?: string | null
+  /** A failed upload that "Add anyway" can send on. Only `GET /api/candidates/:id` sends it (SYN-128). */
+  can_add_anyway?: boolean
   /** Detail endpoint only. [] = scored before skill matching shipped. */
   skill_matches?: ApiSkillMatch[]
   score_attribution?: ApiScoreAttribution | null

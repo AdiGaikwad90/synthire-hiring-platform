@@ -8,6 +8,7 @@ import { useCandidate, useUpdateCandidateStage, useGenerateQuestions, useDeleteC
 import { useJob } from "@/hooks/queries/useJobs";
 import { useParams } from "next/navigation";
 import { ScheduleModal } from "./ScheduleModal";
+import { FailedUploadView } from "./FailedUploadView";
 import { ActivityRow } from "./Dashboard";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/components/ui";
@@ -83,6 +84,8 @@ function CandidateDetail({ candidateId }: { candidateId?: string }) {
 
   // 'processing' and 'failed' rows have no real name, score or stage to act on (SYN-008).
   const shown = candidateDisplay(apiCandidate);
+  // A failed upload is not a candidate: it has a short page of its own (SYN-128).
+  if (shown.state === "failed") return <FailedUploadView upload={apiCandidate} jobTitle={appliedJob?.title} fileUrl={resumeBlobUrl} fileError={resumeError}/>;
   const analysis = parseAiAnalysis(apiCandidate.ai_analysis);
 
   // Map API fields to the shape the UI expects
@@ -121,17 +124,10 @@ function CandidateDetail({ candidateId }: { candidateId?: string }) {
               <div className="h2" style={{ fontSize: 20 }}>{c.name}</div>
               {shown.state === "ready" && <><StagePill stage={c.stage}/><Badge variant="ai"><Icon.Sparkles size={10}/>AI-screened</Badge></>}
               {shown.state === "processing" && <Badge variant="neutral">Processing</Badge>}
-              {shown.state === "failed" && <Badge variant="danger">Upload failed</Badge>}
             </div>
-            {shown.state === "failed" ? (
-              <div className="small" role="alert" style={{ color: "var(--danger)", overflowWrap: "anywhere" }}>
-                {apiCandidate.processing_error?.trim() || "Processing failed"} — delete it here and upload the resume again.
-              </div>
-            ) : (
-              <div className="small" style={{ color: "var(--muted)" }}>
-                {joinPresent([c.title, c.location])}{c.email && <>{joinPresent([c.title, c.location]) && " · "}<span className="mono">{c.email}</span></>}
-              </div>
-            )}
+            <div className="small" style={{ color: "var(--muted)" }}>
+              {joinPresent([c.title, c.location])}{c.email && <>{joinPresent([c.title, c.location]) && " · "}<span className="mono">{c.email}</span></>}
+            </div>
             {appliedJob && (
               <div className="small" style={{ color: "var(--muted)", marginTop: 2 }}>
                 {/* The job a recruiter uploaded this resume to. The candidate applied for nothing here (SYN-085). */}
@@ -154,7 +150,7 @@ function CandidateDetail({ candidateId }: { candidateId?: string }) {
               <Button variant="primary" icon={<Icon.Calendar size={14}/>} onClick={() => setShowSchedule(true)}>Schedule interview</Button>
             </>
           )}
-          {/* Any state: a failed upload or a stuck one is exactly what needs removing. */}
+          {/* Also while processing: a stuck upload is exactly what needs removing. */}
           {user && user.role !== 'interviewer' && (
             <IconButton icon={<Icon.Trash size={15}/>} label="Delete candidate" onClick={() => { setDeleteError(null); setConfirmDelete(true); }} />
           )}

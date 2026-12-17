@@ -122,6 +122,60 @@ async function addAnyway(id: string, queue = queueSpy().queue, t = token, DB: D1
 const rowOf = (id: string) => env.DB.prepare('SELECT processing_status, processing_error FROM candidates WHERE id = ?')
   .bind(id).first<{ processing_status: string; processing_error: string | null }>()
 
+/**
+ * SYN-128. The page of a failed upload offers "Add anyway" only when the API
+ * says that it applies. The answer must be the rule that the POST uses, so
+ * each case asks both: the flag, then the POST.
+ */
+describe('GET /api/candidates/:id — can_add_anyway says what add-anyway accepts', () => {
+  const flagOf = async (id: string, t = token) => {
+    const res = await SELF.fetch(`https://test.local/api/candidates/${id}`, { headers: authHeader(t) })
+    expect(res.status).toBe(200)
+    return ((await res.json()) as { data: { can_add_anyway?: unknown } }).data.can_add_anyway
+  }
+
+  it.each(Object.entries(RESUME_REFUSALS))('true for a stored file that the check refused (%s)', async (_kind, sentence) => {
+    const id = await failedUpload({ reason: sentence })
+    expect(await flagOf(id)).toBe(true)
+    expect((await addAnyway(id)).status).toBe(202)
+  })
+
+  it('false for another failure, a refusal with no stored file, a near miss of the sentence, and a candidate', async () => {
+    const cases: Record<string, string> = {
+      'another reason': await failedUpload({ reason: 'The file could not be read — it may be corrupt or password-protected' }),
+      'no stored file': await failedUpload({ file: false }),
+      'the sentence with more text': await failedUpload({ reason: `${RESUME_REFUSALS.other} Really.` }),
+      'a candidate': await insertCandidate(env.DB, companyId, jobId, 'Jane Doe'),
+    }
+    for (const [what, id] of Object.entries(cases)) {
+      expect(await flagOf(id), what).toBe(false)
+      expect((await addAnyway(id)).status, what).toBe(409)
+    }
+  })
+
+  it('false again once the file was sent on, so the button does not come back', async () => {
+    const id = await failedUpload()
+    expect((await addAnyway(id)).status).toBe(202)
+    expect(await flagOf(id)).toBe(false)
+  })
+
+  // Cannot come from the API: sending a file on clears the sentence. The flag still follows the POST's rule.
+  it('false for a row that holds a refusal sentence and is not failed', async () => {
+    const id = await failedUpload()
+    await env.DB.prepare(`UPDATE candidates SET processing_status = 'queued' WHERE id = ?`).bind(id).run()
+    expect(await flagOf(id)).toBe(false)
+    expect((await addAnyway(id)).status).toBe(409)
+  })
+
+  it("another company gets 404 for the row, with no flag", async () => {
+    const other = await seedCompanyAndRecruiter(env.DB)
+    const theirToken = await signTestToken(env.JWT_SECRET, { sub: other.recruiterId, company_id: other.companyId, role: 'recruiter' })
+    const res = await SELF.fetch(`https://test.local/api/candidates/${await failedUpload()}`, { headers: authHeader(theirToken) })
+    expect(res.status).toBe(404)
+    expect(JSON.stringify(await res.json())).not.toContain('can_add_anyway')
+  })
+})
+
 describe('POST /api/candidates/:id/add-anyway', () => {
   it('queues a refused upload again, with the document check skipped', async () => {
     const id = await failedUpload()

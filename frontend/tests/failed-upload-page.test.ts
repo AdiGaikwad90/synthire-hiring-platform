@@ -1,0 +1,124 @@
+import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { FAILED_ADVICE, failedUploadPage } from '../lib/failed-upload'
+
+/**
+ * SYN-128. "View file" on a failed upload opened the candidate page: the name
+ * "Upload failed", a note about Word files on a file that was not Word, "Scoring
+ * failed", empty cards, and a dialog "Delete Upload failed?". A failed upload is
+ * not a candidate (SYN-008), so it has a short page of its own: the reason, the
+ * file, and the two things a recruiter can do with it.
+ *
+ * `failedUploadPage()` decides what the page says and is tested for real. The
+ * view is a `.tsx` component (Tier D, no DOM in this suite), so its source is
+ * read. The page was checked in Chrome.
+ */
+const refused = 'This file does not look like a resume, so no candidate was added.'
+
+describe('failedUploadPage — happy path', () => {
+  it('gives the reason, the advice and the file of an upload that the document check refused', () => {
+    expect(failedUploadPage({
+      name: 'Processing...', processing_status: 'error', processing_error: refused,
+      resume_url: 'resumes/c1/j1/x.pdf', can_add_anyway: true,
+    })).toEqual({
+      nameRead: null,
+      reason: refused,
+      advice: FAILED_ADVICE.addAnyway,
+      file: { preview: true, filename: 'failed-upload.pdf' },
+    })
+  })
+})
+
+describe('failedUploadPage — positive variants', () => {
+  it('keeps a name that was read before the failure', () => {
+    const page = failedUploadPage({ name: 'Priya Sharma', processing_status: 'error', processing_error: 'Scoring failed', resume_url: 'r/x.pdf' })
+    expect(page.nameRead).toBe('Priya Sharma')
+    expect(page.advice).toBe(FAILED_ADVICE.retry)
+  })
+
+  // The API stores a file that starts with "PK" as .docx: a real Word file, or a spreadsheet.
+  // A browser cannot show it in a frame, and the page must not call it a Word file.
+  it('offers a file stored as .docx for download only, under a name that says nothing of its kind', () => {
+    expect(failedUploadPage({ processing_status: 'error', resume_url: 'r/x.docx' }).file).toEqual({ preview: false, filename: 'failed-upload.docx' })
+  })
+
+  it('says the same for a failure with another reason, with or without the flag', () => {
+    for (const can of [false, undefined]) {
+      expect(failedUploadPage({ processing_status: 'error', processing_error: 'No readable text found in the resume', resume_url: 'r/x.pdf', can_add_anyway: can }).advice, String(can)).toBe(FAILED_ADVICE.retry)
+    }
+  })
+})
+
+describe('failedUploadPage — empty and invalid input', () => {
+  it('has no file when none was stored', () => {
+    for (const url of [null, undefined, '']) {
+      expect(failedUploadPage({ processing_status: 'error', resume_url: url }).file, String(url)).toBeNull()
+    }
+  })
+
+  it('gives a plain reason when the row has none', () => {
+    for (const reason of [null, undefined, '', '   ']) {
+      expect(failedUploadPage({ processing_status: 'error', processing_error: reason }).reason, JSON.stringify(reason)).toBe('Processing failed')
+    }
+  })
+
+  it('reads no name from a placeholder, in any spelling', () => {
+    for (const name of ['Processing...', 'processing...', 'Not provided', 'Unknown candidate', '', '  ', null, undefined]) {
+      expect(failedUploadPage({ name, processing_status: 'error' }).nameRead, JSON.stringify(name)).toBeNull()
+    }
+  })
+
+  it('trims the reason and the name', () => {
+    const page = failedUploadPage({ name: '  Priya Sharma ', processing_status: 'error', processing_error: '  Scoring failed  ' })
+    expect([page.nameRead, page.reason]).toEqual(['Priya Sharma', 'Scoring failed'])
+  })
+})
+
+const read = (p: string) => readFileSync(join(__dirname, '..', p), 'utf8')
+
+describe('SYN-128 — a failed upload has a page of its own', () => {
+  const detail = read('components/(recruiter)/CandidateDetail.tsx')
+  const view = read('components/(recruiter)/FailedUploadView.tsx')
+
+  it('the candidate page hands a failed row to the failed-upload view before it draws anything of a candidate', () => {
+    const handOff = detail.indexOf('if (shown.state === "failed") return <FailedUploadView')
+    expect(handOff, 'the hand-off').toBeGreaterThan(-1)
+    expect(handOff, 'before the candidate layout').toBeLessThan(detail.indexOf('<div className="tsCD">'))
+    // What the candidate page said about a failed row is gone with it.
+    expect(detail).not.toContain('Upload failed')
+    expect(detail).not.toContain('delete it here')
+    expect(detail.match(/shown\.state === "failed"/g), 'one place').toHaveLength(1)
+  })
+
+  it('the view offers nothing of a candidate: no score, stage, tabs, interview or parsed resume', () => {
+    for (const word of ['ScoreRing', 'ScorePill', 'StagePill', 'ScheduleModal', 'ResumePreview', 'WORD_PREVIEW_NOTE', 'tsTab', 'AI-screened', 'Scoring', 'Word']) {
+      expect(view, `"${word}" must not be in the view`).not.toContain(word)
+    }
+    expect(view, 'what it says comes from failedUploadPage()').toContain('failedUploadPage(upload)')
+  })
+
+  it('the removal asks first, in the words of the failed-uploads list', () => {
+    expect(view).toContain('title="Remove this failed upload?"')
+    expect(view).toContain('The stored file is deleted with it. To try again, upload the resume once more.')
+    expect(view).toMatch(/<ConfirmDialog[\s\S]*?onConfirm=\{removeIt\}/)
+    expect(view).not.toMatch(/Delete \$\{/)
+    // The button on the page opens the dialog and sends nothing.
+    expect(view).toMatch(/onClick=\{\(\) => \{ setRemoveError\(null\); setConfirming\(true\); \}\}/)
+  })
+
+  it('"Add anyway" shows only when the API says that it applies, and never to an interviewer', () => {
+    // `inTag`: up to the end of the button's own opening tag, past the icon inside it.
+    const inTag = String.raw`<Button(?:(?!</Button>)[\s\S])*?`
+    expect(view).toMatch(new RegExp(String.raw`\{canAct && upload\.can_add_anyway && \(\s*${inTag}onClick=\{addAnyway\}`))
+    expect(view).toMatch(new RegExp(String.raw`\{canAct && \(\s*${inTag}onClick=\{\(\) => \{ setRemoveError`))
+    expect(view.match(/addAnyway\b/g), 'one caller of addAnyway').toHaveLength(2)
+    expect(view).toContain("const canAct = !!user && user.role !== 'interviewer';")
+  })
+
+  it('the file is shown in a frame, offered for download, or said to be missing', () => {
+    expect(view, 'no stored file').toContain('The file was not stored, so there is nothing to view.')
+    expect(view, 'a frame only for a file a browser can show').toMatch(/page\.file\.preview && fileUrl \?\s*\(\s*<iframe/)
+    expect(view, 'a download that tells the user when it fails').toMatch(/downloadResume\(upload\.id, page\.file\.filename\)\.catch\(/)
+  })
+})
