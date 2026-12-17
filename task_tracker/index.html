@@ -2361,9 +2361,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P2",
    "area": "Jobs",
    "type": "Bug",
-   "status": "open",
+   "status": "done",
    "found": "2026-12-16",
-   "updated": "2026-12-16",
+   "updated": "2026-12-17",
    "problem": "On step 3 of Create job, a double click on Continue creates the job: the second click lands on Create job, which is in the same place. The review step is not seen. Checked live.",
    "where": "`frontend/components/(recruiter)/JobForm.tsx` (the Continue / Create job button, `goNext`, `handleSubmit`)",
    "done_when": "A double click on Continue does not create the job: Create job answers only a click that started on Create job. A double click on Continue at steps 1 and 2 is checked too.",
@@ -2416,6 +2416,13 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-17T14:15:00.000Z",
+   "text": "SYN-138 done: a double click on Continue in Create job moves one step and does not create the job; Enter held on Continue presses it one time.",
+   "ids": [
+    "SYN-138"
+   ]
+  },
   {
    "at": "2026-12-17T13:10:00.000Z",
    "text": "SYN-141 logged: the stored-bytes count can differ from the bucket (a JD replaced by a file of the same type; two deletes of one file at the same moment; a pending JD file that expires).",
