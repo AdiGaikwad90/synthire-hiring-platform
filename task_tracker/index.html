@@ -2397,18 +2397,40 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "where": "`backend/src/index.ts` (`fetchWithQuotaMetering()`), `backend/src/services/budget/quotas.ts` (`flushUsage()`), `backend/src/routes/jobs.ts` (`POST /parse-jd`), `backend/src/routes/interviews.ts`",
    "done_when": "The D1 rows and the KV operations of work that runs after the response are in `quota_usage`. A test sends a request that writes to KV in `waitUntil` and reads the count.",
    "source": "Found in the live check of SYN-135."
+  },
+  {
+   "id": "SYN-141",
+   "num": 141,
+   "title": "Replacing a job's JD file with one of the same type counts the bytes of both files",
+   "priority": "P3",
+   "area": "Availability",
+   "type": "Bug",
+   "status": "open",
+   "found": "2026-12-17",
+   "updated": "2026-12-17",
+   "problem": "A JD file that replaces one of the same type writes over the old object. The new size is added to the stored-bytes count and the old size is never taken off. Read from the code, not checked live.",
+   "where": "`backend/src/services/jd/attachment.ts` (`attachJd()`), `backend/src/routes/jobs.ts` (the job update), `backend/src/services/storage/r2.ts` (`uploadToR2()`)",
+   "done_when": "An upload that writes over a stored file adds only the difference in size. A test replaces a JD with a file of the same type and reads the count.",
+   "source": "The claims audit of SYN-135."
   }
  ],
  "changes": [
   {
-   "at": "2026-12-17T12:56:00.000Z",
+   "at": "2026-12-17T13:10:00.000Z",
    "text": "SYN-135 fixed: no file view, upload or delete writes to KV. Views are not counted; the upload count and the stored bytes are rows in D1 `r2_usage`.",
    "ids": [
     "SYN-135"
    ]
   },
   {
-   "at": "2026-12-17T12:56:00.000Z",
+   "at": "2026-12-17T13:10:00.000Z",
+   "text": "SYN-141 logged: a JD file that replaces one of the same type is counted on top of the old file in the stored-bytes count.",
+   "ids": [
+    "SYN-141"
+   ]
+  },
+  {
+   "at": "2026-12-17T13:10:00.000Z",
    "text": "SYN-140 logged: work that runs after the response (the JD parse, the emails of an interview) is not counted against the daily D1 and KV allowances.",
    "ids": [
     "SYN-140"
