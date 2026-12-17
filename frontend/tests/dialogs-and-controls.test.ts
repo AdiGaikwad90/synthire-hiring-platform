@@ -43,6 +43,69 @@ describe('SYN-130 — withdrawing an invitation asks first', () => {
     // The server's refusal shows in the dialog, and the dialog cannot close while the request runs.
     expect(team).toMatch(/<ConfirmDialog[\s\S]*?pending=\{revoke\.isPending\}[\s\S]*?error=\{withdrawError\}/)
   })
+
+  // The first claims audit changed each of these and no test saw it. They fix the exact
+  // text: a rewrite that keeps the behaviour must change them with the code.
+  it('only the confirm button sends, and it sends the invitation that was clicked', () => {
+    // `withdraw` is named twice: where it is made, and as the dialog's onConfirm. Nothing else calls it.
+    expect(team.match(/\bwithdraw\b/g)).toHaveLength(2)
+    expect(team).toContain('onClick={() => { setWithdrawError(null); setWithdrawing(inv); }}>Withdraw</Button>')
+    expect(team).toContain('const { id, email: address } = withdrawing;')
+    expect(team).toContain('revoke.mutate(id, guardedBy(withdrawingNow, {')
+    // The hook that reads the team again after the answer (`useTeam.ts`).
+    expect(team).toContain('const revoke = useRevokeInvitation();')
+  })
+
+  it('a withdrawal that worked closes the dialog and names the address; a refusal stays in the dialog', () => {
+    expect(team).toContain('onSuccess: () => { toast({ message: `The invitation for ${address} was withdrawn.`, variant: "info" }); setWithdrawing(null); },')
+    expect(team).toContain('onError: (err) => setWithdrawError(apiErrorMessage(err, "The invitation could not be withdrawn.")),')
+    // Closed in two places only: after a withdrawal that worked, and by the dialog's own close.
+    expect(team.match(/setWithdrawing\(null\)/g)).toHaveLength(2)
+  })
+
+  it('the dialog is open only for a clicked invitation, closes on "Keep it", and names its two buttons', () => {
+    expect(team).toContain('open={!!withdrawing}')
+    expect(team).toContain('onClose={() => setWithdrawing(null)}')
+    expect(team).toContain('confirmLabel="Withdraw invitation"')
+    expect(team).toContain('cancelLabel="Keep it"')
+  })
+
+  // The second claims audit changed each of these and no test saw it: a row's
+  // button that is off or hidden, a dialog that is drawn only sometimes, a
+  // sentence added to it, a retry that keeps the old error, the ref under a
+  // second name.
+  it('each pending invitation has the Withdraw button, always on, after Send again', () => {
+    expect(team).toContain(
+      '<Button variant="secondary" size="sm" disabled={invite.isPending} onClick={() => send(inv.email, true)}>Send again</Button>\n' +
+      '                  <Button variant="ghost" size="sm" onClick={() => { setWithdrawError(null); setWithdrawing(inv); }}>Withdraw</Button>\n' +
+      '                </div>\n',
+    )
+  })
+
+  it('the dialog is always part of the page, and these are all its lines', () => {
+    expect(team).toContain(
+      '      )}\n\n' +
+      '      <ConfirmDialog\n' +
+      '        open={!!withdrawing}\n' +
+      '        title={`Withdraw the invitation for ${withdrawing?.email ?? ""}?`}\n' +
+      '        confirmLabel="Withdraw invitation"\n' +
+      '        cancelLabel="Keep it"\n' +
+      '        pending={revoke.isPending}\n' +
+      '        error={withdrawError}\n' +
+      '        onClose={() => setWithdrawing(null)}\n' +
+      '        onConfirm={withdraw}\n' +
+      '      >\n' +
+      '        The link in the invitation email stops working. You can invite this address again later.\n' +
+      '      </ConfirmDialog>\n' +
+      '    </div>\n',
+    )
+  })
+
+  it('each try starts with no error, and the ref has one name', () => {
+    expect(team).toContain('    withdrawingNow.current = true;\n    setWithdrawError(null);\n    const { id, email: address } = withdrawing;\n')
+    // Made, checked, set, and given to guardedBy(): nothing else holds it.
+    expect(team.match(/withdrawingNow/g)).toHaveLength(4)
+  })
 })
 
 describe('SYN-100 — dialogs and icon buttons for screen readers and keyboards', () => {

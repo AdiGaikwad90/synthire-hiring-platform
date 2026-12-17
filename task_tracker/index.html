@@ -2336,7 +2336,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "found": "2026-12-16",
    "updated": "2026-12-17",
    "problem": "SYN-111 guards ten write calls. The other controls that write (list stage buttons, the pipeline board, Submit feedback, Generate questions, job status, the delete buttons, the round order arrows, account and signed-out forms) have no ref guard and were not checked with a double click.",
-   "where": "`frontend/components/(recruiter)/Candidates.tsx`, `PipelineKanban.tsx`, `Jobs.tsx`, `TeamSettings.tsx` (`revoke`), `CandidateDetail.tsx` (`generateQs`, `deleteCandidate`), `Settings.tsx` (`deleteType`, `move()`), `FailedUploads.tsx` (`remove`), `frontend/components/(interviewer)/InterviewConduct.tsx`, `frontend/components/shared/Account.tsx`, `frontend/components/(auth)/ForgotPassword.tsx`, `ResetPassword.tsx`, `LoginForm.tsx`, `SignupForm.tsx`, `AcceptInvite.tsx`, `ConfirmEmail.tsx`",
+   "where": "`frontend/components/(recruiter)/Candidates.tsx`, `PipelineKanban.tsx`, `Jobs.tsx`, `CandidateDetail.tsx` (`generateQs`, `deleteCandidate`), `Settings.tsx` (`deleteType`, `move()`), `FailedUploads.tsx` (`remove`), `frontend/components/(interviewer)/InterviewConduct.tsx`, `frontend/components/shared/Account.tsx`, `frontend/components/(auth)/ForgotPassword.tsx`, `ResetPassword.tsx`, `LoginForm.tsx`, `SignupForm.tsx`, `AcceptInvite.tsx`, `ConfirmEmail.tsx`",
    "done_when": "Each of these controls is checked with a double click at human speed (the second click about 150 ms after the first) against a fast API. Each one that sends twice is guarded as `frontend/UI_CONVENTIONS.md` §7 says and added to `tests/double-click.test.ts`, or the API is shown to ignore the repeat.",
    "source": "The live check and the audits of SYN-111."
   },
@@ -2431,9 +2431,46 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "where": "`frontend/components/(recruiter)/JDUploadModal.tsx` (the footer of the review step), `frontend/components/ui/modal.tsx` (a click on the backdrop closes the dialog)",
    "done_when": "A double click on Re-upload leaves the dialog open on the file step, at 1440, 1024 and 768 px wide, with a short and with a tall parse result. A single click on the backdrop still closes the dialog.",
    "source": "The first claims audit of SYN-138 read it from the code. A live check with a short JD did not show it. The second audit asked for a tall parse result, and that live check showed it."
+  },
+  {
+   "id": "SYN-143",
+   "num": 143,
+   "title": "A double click on a dialog's confirm button can put its second click on the page under the dialog",
+   "priority": "P3",
+   "area": "UX",
+   "type": "Bug",
+   "status": "open",
+   "found": "2026-12-17",
+   "updated": "2026-12-17",
+   "problem": "A dialog leaves the page as soon as it closes. If the answer to a confirmed write comes before the second click of a double click, that click can land on the page under the dialog, for example on a row's \"Send again\". Read from the code by the SYN-130 audit; not reproduced.",
+   "where": "`frontend/components/ui/modal.tsx` (the dialog is removed in the render in which it closes), `frontend/components/shared/ConfirmDialog.tsx` and each dialog that closes when its write is answered",
+   "done_when": "With an answer that comes before the second click, a double click on a dialog's confirm button reaches nothing on the page under the dialog. Checked live at 1440, 1024 and 768 px wide. A single click on the page after the dialog has closed still works.",
+   "source": "The first claims audit of SYN-130 (2026-12-17) read it from the code and the CSS. No browser was used."
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-17T19:46:00.000Z",
+   "text": "SYN-130 after its second claims audit: the 22 claims and the gates confirmed, no fault in the component. The 7 faults that the audit planted and no test saw each have a test now (the row's button off or hidden, the dialog drawn only sometimes, a retry that keeps the old error). Not audited again.",
+   "ids": [
+    "SYN-130"
+   ]
+  },
+  {
+   "at": "2026-12-17T19:14:00.000Z",
+   "text": "SYN-130 after its first claims audit: no fault in the component. SYN-136 no longer names `TeamSettings.tsx` (`revoke`) in its Where line, three more tests read the confirm step, and the 14 faults that the audit planted each make a test fail. SYN-143 comes from the same audit.",
+   "ids": [
+    "SYN-130",
+    "SYN-136"
+   ]
+  },
+  {
+   "at": "2026-12-17T19:10:00.000Z",
+   "text": "SYN-143 logged: a double click on a dialog's confirm button can put its second click on the page under the dialog, when the answer comes first. Read from the code by the SYN-130 audit; not reproduced.",
+   "ids": [
+    "SYN-143"
+   ]
+  },
   {
    "at": "2026-12-17T18:40:00.000Z",
    "text": "SYN-139 and SYN-115 after the third claims audit: no fault above low severity. The texts no longer say that an offline check counts (an offline browser sends none) or that the hook holds one rule (it holds three), and nine more planted faults have a test. Not audited again.",
