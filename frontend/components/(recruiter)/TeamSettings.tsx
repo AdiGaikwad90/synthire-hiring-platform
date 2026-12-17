@@ -4,6 +4,7 @@ import { Icon } from "@/lib/icons";
 import { Badge, Button, Card, Input, useToast } from "@/components/ui";
 import { useTeam, useInviteMember, useRevokeInvitation } from "@/hooks/queries/useTeam";
 import { ListLoadError } from "@/components/shared/ListLoadError";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { apiErrorMessage } from "@/lib/api";
 import { formatDate, formatRelative, guardedBy } from "@/lib/utils";
 
@@ -34,6 +35,22 @@ export function TeamSettings() {
         if (again) toast({ message: apiErrorMessage(err, "The invitation could not be sent."), variant: "error" });
         else setError(apiErrorMessage(err, "The invitation could not be sent."));
       },
+    }));
+  };
+
+  // "Withdraw" asks first, like the other deletes (SYN-130): the row's button
+  // opens the confirm step, and the request goes from there, behind its own ref.
+  const [withdrawing, setWithdrawing] = React.useState<{ id: string; email: string } | null>(null);
+  const [withdrawError, setWithdrawError] = React.useState<string | null>(null);
+  const withdrawingNow = React.useRef(false);
+  const withdraw = () => {
+    if (!withdrawing || withdrawingNow.current) return;
+    withdrawingNow.current = true;
+    setWithdrawError(null);
+    const { id, email: address } = withdrawing;
+    revoke.mutate(id, guardedBy(withdrawingNow, {
+      onSuccess: () => { toast({ message: `The invitation for ${address} was withdrawn.`, variant: "info" }); setWithdrawing(null); },
+      onError: (err) => setWithdrawError(apiErrorMessage(err, "The invitation could not be withdrawn.")),
     }));
   };
 
@@ -110,16 +127,26 @@ export function TeamSettings() {
                   </div>
                   {inv.expired && <Badge variant="warning">Expired</Badge>}
                   <Button variant="secondary" size="sm" disabled={invite.isPending} onClick={() => send(inv.email, true)}>Send again</Button>
-                  <Button variant="ghost" size="sm" disabled={revoke.isPending} onClick={() => revoke.mutate(inv.id, {
-                    onSuccess: () => toast({ message: `The invitation for ${inv.email} was withdrawn.`, variant: "info" }),
-                    onError: (err) => toast({ message: apiErrorMessage(err, "The invitation could not be withdrawn."), variant: "error" }),
-                  })}>Withdraw</Button>
+                  <Button variant="ghost" size="sm" onClick={() => { setWithdrawError(null); setWithdrawing(inv); }}>Withdraw</Button>
                 </div>
               ))}
             </div>
           </Card>
         </>
       )}
+
+      <ConfirmDialog
+        open={!!withdrawing}
+        title={`Withdraw the invitation for ${withdrawing?.email ?? ""}?`}
+        confirmLabel="Withdraw invitation"
+        cancelLabel="Keep it"
+        pending={revoke.isPending}
+        error={withdrawError}
+        onClose={() => setWithdrawing(null)}
+        onConfirm={withdraw}
+      >
+        The link in the invitation email stops working. You can invite this address again later.
+      </ConfirmDialog>
     </div>
   );
 }

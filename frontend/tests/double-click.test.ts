@@ -47,6 +47,7 @@ describe('SYN-111 — a write button sends once, however fast it is clicked', ()
     ['components/(recruiter)/ScheduleModal.tsx', 'scheduleInterview(', 'Schedule (an interview and its emails)'],
     ['components/(recruiter)/Settings.tsx', 'createType.mutate(', 'Add round'],
     ['components/(recruiter)/TeamSettings.tsx', 'invite.mutate(', 'Invite / re-invite (an email)'],
+    ['components/(recruiter)/TeamSettings.tsx', 'revoke.mutate(', 'Withdraw invitation, from its confirm step (SYN-130)'],
     // Built guarded in SYN-110; listed so the guard is not dropped.
     ['components/(recruiter)/InterviewChangeButtons.tsx', 'cancel.mutate(', 'Cancel interview (two emails)'],
     ['components/(recruiter)/InterviewChangeButtons.tsx', 'reschedule.mutate(', 'Move interview (two emails)'],
@@ -78,6 +79,7 @@ describe('SYN-111 — a write button sends once, however fast it is clicked', ()
 
   it.each([
     ['components/(recruiter)/TeamSettings.tsx', 'invite.mutate(', 'sending', 'Send again stays in its row'],
+    ['components/(recruiter)/TeamSettings.tsx', 'revoke.mutate(', 'withdrawingNow', 'the confirm step closes a render after the answer'],
     ['components/(recruiter)/Settings.tsx', 'createType.mutate(', 'saving', 'the dialog closes a render after the answer'],
     ['components/(recruiter)/Settings.tsx', 'updateType.mutate(', 'saving', 'the dialog closes a render after the answer'],
     ['components/(recruiter)/InterviewChangeButtons.tsx', 'cancel.mutate(', 'sending', 'the buttons go a render after the answer'],

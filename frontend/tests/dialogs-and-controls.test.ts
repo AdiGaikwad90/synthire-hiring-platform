@@ -25,6 +25,26 @@ describe('SYN-099 — deleting an interview round asks first', () => {
   })
 })
 
+describe('SYN-130 — withdrawing an invitation asks first', () => {
+  const team = read('components/(recruiter)/TeamSettings.tsx')
+
+  it('the Withdraw button of a row opens a confirmation, it does not withdraw', () => {
+    // The handler of the button whose text is "Withdraw": from its onClick to its end, without another button between.
+    const button = team.match(/onClick=\{((?:(?!<\/Button>)[\s\S])*)\}>Withdraw<\/Button>/)
+    expect(button, 'the Withdraw button of a row').not.toBeNull()
+    expect(button![1]).toContain('setWithdrawing(inv)')
+    expect(button![1]).not.toMatch(/revoke\.mutate|withdraw\(/)
+  })
+
+  it('the withdrawal runs from a ConfirmDialog that names the address and says what happens to the link', () => {
+    expect(team).toMatch(/<ConfirmDialog[\s\S]*?onConfirm=\{withdraw\}/)
+    expect(team).toContain('title={`Withdraw the invitation for ${withdrawing?.email ?? ""}?`}')
+    expect(team).toMatch(/The link in the invitation email stops working/)
+    // The server's refusal shows in the dialog, and the dialog cannot close while the request runs.
+    expect(team).toMatch(/<ConfirmDialog[\s\S]*?pending=\{revoke\.isPending\}[\s\S]*?error=\{withdrawError\}/)
+  })
+})
+
 describe('SYN-100 — dialogs and icon buttons for screen readers and keyboards', () => {
   const modal = read('components/ui/modal.tsx')
 
