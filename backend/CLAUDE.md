@@ -114,7 +114,8 @@ name fails with error 5028 on every call and the chain quietly runs on the next
 model — nothing breaks, so look for `[llm] model=… error` in the log (SYN-073).
 
 Local dev needs migrations applied to the local D1 or `[quota] flush failed:
-no such table: quota_usage` warnings appear on every request:
+no such table: quota_usage` warnings appear on every request, and every resume
+or JD upload answers 500 (`no such table: r2_usage`, SYN-135):
 `npx wrangler d1 migrations apply synthire-prod --local`
 
 - Bad JSON, failed Zod validation, or any error → try next model. Exhausted → `AppError(503)`.
@@ -271,7 +272,8 @@ a `kv.put` to a hot path.
 **No file operation writes to KV (SYN-135).** The R2 counts are two rows in D1
 `r2_usage` — the bytes stored and the uploads of the UTC month — and each changes
 with one atomic `UPDATE` (`services/storage/r2-limits.ts`). An upload reads both
-rows for the limit check, stores the file, then adds 1 and the file's size. A
+rows for the limit check (when the limits are on), stores the file, then adds 1
+and the file's size. A
 delete asks the bucket for the file's size (`head`), deletes the file, then takes
 the size off the total, never below 0. A file view (`getFromR2()`) is the bucket
 read and nothing else: views are not counted, and `R2_MAX_CLASS_B_OPS_MONTHLY`

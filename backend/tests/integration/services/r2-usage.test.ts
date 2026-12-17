@@ -57,7 +57,8 @@ describe('getFromR2 — a file view is not counted', () => {
     const object = await getFromR2(m.env, FILE)
 
     expect((await object?.arrayBuffer())?.byteLength).toBe(1234)
-    expect(m.tally.kvWrites).toBe(0)
+    // Not a read either: a view does not touch KV.
+    expect(m.tally).toMatchObject({ kvWrites: 0, kvReads: 0 })
     expect(await kvKeys()).toEqual(before)
     expect(await counters()).toEqual({ uploads: null, bytes: null })
   })
@@ -181,6 +182,22 @@ describe('uploadToR2 — limits', () => {
     expect(await counter(STORAGE_KEY)).toBe(1000)
   })
 
+  // Fails closed: with the counts unreadable nobody knows whether the file fits.
+  it('refuses the upload and stores nothing when the counts cannot be read', async () => {
+    const down = { prepare: () => { throw new Error('D1 down') } } as unknown as Env['DB']
+    await expect(uploadToR2(withVars({ DB: down }), FILE, bytes(10), 'application/pdf')).rejects.toThrow('D1 down')
+    expect(await env.RESUME_BUCKET.head(FILE)).toBeNull()
+  })
+
+  // Pins a limitation: the count is made after the file is stored. When it
+  // fails, the file stays, uncounted, and the caller is told — it is not hidden.
+  it('does not hide a count that failed after the file was stored', async () => {
+    const down = { prepare: () => { throw new Error('D1 down') } } as unknown as Env['DB']
+    const off = { R2_LIMITS_ENABLED: 'false', DB: down }
+    await expect(uploadToR2(withVars(off), FILE, bytes(10), 'application/pdf')).rejects.toThrow('D1 down')
+    expect((await env.RESUME_BUCKET.head(FILE))?.size).toBe(10)
+  })
+
   it('refuses nothing when the limits are off, and still counts', async () => {
     await setCounter(UPLOADS_KEY, 5)
     await setCounter(STORAGE_KEY, 5000)
@@ -205,9 +222,10 @@ describe('deleteFromR2 — takes the file off the stored total', () => {
     expect(await kvKeys()).toEqual([])
   })
 
-  // The size comes from the bucket, not from a note kept at upload time. So a
-  // file stored before this change, or by another path, is subtracted too.
-  it('subtracts a file that was stored without being counted here', async () => {
+  // The size comes from the bucket. Before SYN-135 it came from a KV note made
+  // at upload time; the note expired after a year, and a file without one was
+  // never subtracted.
+  it('subtracts a file that has no size note in KV', async () => {
     await setCounter(STORAGE_KEY, 5000)
     await env.RESUME_BUCKET.put(FILE, bytes(1234))
     await deleteFromR2(withVars(), FILE)

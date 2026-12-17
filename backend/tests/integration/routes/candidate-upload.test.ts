@@ -79,6 +79,9 @@ describe('POST /api/candidates/upload — enqueues processing', () => {
   // view. At 900 KV writes a day the quota guard answers 503 to every request.
   // This goes through the Worker, so the number is the one the guard reads.
   it('spends no KV write for an upload and two views of the file, and counts the upload once in D1', async () => {
+    // The first upload makes the two rows. The upload measured below then takes the plain UPDATE,
+    // as every upload but the first does: that is the path a meter that hid `meta.changes` would count twice.
+    await upload(queueSpy().queue)
     await env.DB.prepare('DELETE FROM quota_usage').run()
     const counts = async () => (await env.DB.prepare('SELECT key, value FROM r2_usage ORDER BY key').all<{ key: string; value: number }>()).results
     const value = (rows: { key: string; value: number }[], prefix: string) => rows.find((r) => r.key.startsWith(prefix))?.value ?? 0

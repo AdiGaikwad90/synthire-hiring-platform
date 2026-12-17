@@ -11,7 +11,7 @@
  * password-reset and address-change limiters, the JD-parse and question
  * caches, and the unsubscribe-link replay guard. Two counters were larger and
  * moved to D1: Neurons — four writes per resume (SYN-046) — and the R2 counts
- * — three writes per upload and one per file view (SYN-135).
+ * — three writes per upload, one per file view and one per delete (SYN-135).
  *
  * Counting is done by proxying env.DB / env.KV_CACHE per request (see
  * ./meters.ts) and flushing one aggregate upsert at the end of the request.
