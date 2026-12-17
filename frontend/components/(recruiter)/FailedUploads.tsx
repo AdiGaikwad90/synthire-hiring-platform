@@ -5,7 +5,7 @@ import { Icon } from "@/lib/icons";
 import { Button, Modal, useToast } from "@/components/ui";
 import { useAddAnyway, useDeleteCandidate } from "@/hooks/queries/useCandidates";
 import { apiErrorMessage, type ApiFailedUpload } from "@/lib/api";
-import { FAILED_NAME } from "@/lib/candidate-display";
+import { failedUploadLabel } from "@/lib/failed-upload";
 import { formatDateTime, guardedBy } from "@/lib/utils";
 
 /**
@@ -54,28 +54,31 @@ export function FailedUploads({ uploads }: { uploads?: { items: ApiFailedUpload[
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         {uploads.items.map((f) => (
-          <div key={f.id} style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 13, fontWeight: 500 }}>
-                {f.name ?? FAILED_NAME}
+          <div key={f.id} style={{ display: "flex", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
+            <div style={{ flex: 1, minWidth: "min(240px, 100%)" }}>
+              <div style={{ fontSize: 13, fontWeight: 500, overflowWrap: "anywhere" }}>
+                {failedUploadLabel(f)}
                 <span className="small" style={{ color: "var(--muted)", fontWeight: 400 }}> · uploaded {formatDateTime(f.created_at)}</span>
               </div>
               <div className="small" style={{ color: "var(--text-2)", overflowWrap: "anywhere" }}>{f.reason}</div>
             </div>
-            {f.has_file && (
-              <Button variant="ghost" size="sm" icon={<Icon.FileText size={12}/>} onClick={() => router.push(`/candidates/${f.id}`)}>
-                View file
+            {/* One group, so that the buttons go under the text together when a narrow pane has no room beside it (SYN-116). */}
+            <div style={{ display: "flex", gap: 12, marginLeft: "auto", flexWrap: "wrap", justifyContent: "flex-end" }}>
+              {f.has_file && (
+                <Button variant="ghost" size="sm" icon={<Icon.FileText size={12}/>} onClick={() => router.push(`/candidates/${f.id}`)}>
+                  View file
+                </Button>
+              )}
+              {f.can_add_anyway && (
+                <Button variant="ghost" size="sm" icon={<Icon.Plus size={12}/>} title="Process this file as a resume"
+                  loading={add.isPending && add.variables === f.id} disabled={add.isPending} onClick={() => addAnyway(f.id)}>
+                  Add anyway
+                </Button>
+              )}
+              <Button variant="ghost" size="sm" icon={<Icon.Trash size={12}/>} onClick={() => setConfirming(f)}>
+                Remove
               </Button>
-            )}
-            {f.can_add_anyway && (
-              <Button variant="ghost" size="sm" icon={<Icon.Plus size={12}/>} title="Process this file as a resume"
-                loading={add.isPending && add.variables === f.id} disabled={add.isPending} onClick={() => addAnyway(f.id)}>
-                Add anyway
-              </Button>
-            )}
-            <Button variant="ghost" size="sm" icon={<Icon.Trash size={12}/>} onClick={() => setConfirming(f)}>
-              Remove
-            </Button>
+            </div>
           </div>
         ))}
       </div>

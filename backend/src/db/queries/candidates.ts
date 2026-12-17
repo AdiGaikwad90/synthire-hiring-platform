@@ -65,6 +65,8 @@ export async function createCandidate(
     resume_url?: string
     processing_status: string
     source?: string | null
+    /** The name the uploaded file had, cleaned by `uploadedFileName()` (SYN-116). */
+    file_name?: string | null
   },
   /**
    * With `maxToday`: create the row only while the company has fewer uploads
@@ -87,14 +89,14 @@ export async function createCandidate(
         certifications, achievements, overall_score, semantic_score, skills_score,
         experience_score, education_score, achievements_score, ai_analysis,
         status, parsing_quality, model_used, processing_status, processing_error,
-        created_at, updated_at, source
+        created_at, updated_at, source, file_name
       ) SELECT
         ?, ?, ?, ?, ?, ?, ?, ?,
         NULL, '[]', '[]', '[]',
         '[]', '[]', NULL, NULL, NULL,
         NULL, NULL, NULL, NULL,
         'new', NULL, NULL, ?, NULL,
-        ?, ?, ?
+        ?, ?, ?, ?
       ${limited ? `WHERE (${UPLOADS_TODAY}) < ?` : ''}`
     )
     .bind(
@@ -110,6 +112,7 @@ export async function createCandidate(
       now,
       now,
       data.source ?? null,
+      data.file_name ?? null,
       ...(limited ? [data.company_id, opts.maxToday] : []),
     )
     .run()
@@ -393,6 +396,8 @@ export interface FailedUpload {
   job_id: string
   /** The name read from the resume, or null when processing failed before it was read. */
   name: string | null
+  /** The name the uploaded file had; null when none was stored (SYN-116). */
+  file_name: string | null
   reason: string
   /** False when the file itself could not be stored, so there is nothing to open. */
   has_file: boolean
@@ -515,14 +520,14 @@ export async function listCandidates(
   // The name column holds a placeholder until the resume has been read.
   const failed = await db
     .prepare(
-      `SELECT id, job_id, CASE WHEN parsed_resume IS NOT NULL THEN name END AS name,
+      `SELECT id, job_id, CASE WHEN parsed_resume IS NOT NULL THEN name END AS name, file_name,
               processing_error, resume_url IS NOT NULL AS has_file, created_at, COUNT(*) OVER () AS total
          FROM candidates
         WHERE ${scope.join(' AND ')} AND processing_status = 'error'
         ORDER BY created_at DESC, id DESC LIMIT ?`
     )
     .bind(...scopeParams, FAILED_UPLOADS_MAX)
-    .all<{ id: string; job_id: string; name: string | null; processing_error: string | null; has_file: number; created_at: string; total: number }>()
+    .all<{ id: string; job_id: string; name: string | null; file_name: string | null; processing_error: string | null; has_file: number; created_at: string; total: number }>()
   const failedRows = failed.results ?? []
 
   return {
@@ -534,6 +539,7 @@ export async function listCandidates(
         id: r.id,
         job_id: r.job_id,
         name: r.name,
+        file_name: r.file_name,
         reason: r.processing_error?.trim() || 'Processing failed',
         has_file: Boolean(r.has_file),
         can_add_anyway: Boolean(r.has_file) && isResumeRefusal(r.processing_error),

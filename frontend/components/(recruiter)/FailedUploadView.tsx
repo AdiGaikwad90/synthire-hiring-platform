@@ -133,7 +133,12 @@ export function FailedUploadView({ upload, jobTitle, fileUrl, fileError }: {
 
           <Card padded={false}>
             <div className="tsCardHead" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-              <div className="h3">The uploaded file</div>
+              <div>
+                <div className="h3">The uploaded file</div>
+                {page.fileName && (
+                  <div className="small" style={{ color: "var(--muted)", overflowWrap: "anywhere" }}>{page.fileName}</div>
+                )}
+              </div>
               {page.file && (
                 <Button variant="secondary" size="sm" icon={<Icon.Download size={12}/>} onClick={download}>Download file</Button>
               )}

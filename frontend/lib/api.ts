@@ -88,6 +88,8 @@ export interface ApiFailedUpload {
   id: string; job_id: string
   /** The name read from the resume; null when it failed before being read. */
   name: string | null
+  /** The name the uploaded file had; null when none was stored (SYN-116). */
+  file_name: string | null
   reason: string
   /** False when the file itself was never stored. */
   has_file: boolean

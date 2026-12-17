@@ -92,7 +92,7 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
     ├── stages.ts             # the candidate stages, their names, filter options and badge tone, and the activity feed's wording (pure, tested)
     ├── sources.ts            # CANDIDATE_SOURCES (where a candidate came from, chosen at upload) and sourceLabel() — in step with the API's list (pure, tested)
     ├── candidate-display.ts  # a candidate row's state, display name and score — null until scored (pure, tested)
-    ├── failed-upload.ts      # failedUploadPage(): what the page of a failed upload says — the reason, the advice, a name that was read, the file to show or download (pure, tested)
+    ├── failed-upload.ts      # failedUploadPage(): what the page of a failed upload says — the reason, the advice, a name that was read, the name the file had, the file to show or download; failedUploadLabel(): what a failed upload is called in the list (pure, tested)
     ├── candidate-filters.ts  # the job's candidate filters: NO_FILTERS, passesFilters() (the four score sliders, min years, minimum degree — no data is not a pass; the overall score goes to the API as `min_score`), anyFilterSet() (an empty list is then "none match"), DEGREE_LEVELS (pure, tested)
     ├── invitation.ts         # the schedule form's default message to the candidate + its length limit (pure, tested)
     ├── job-labels.ts         # names and option lists of a job's and an interview's stored values; normalizers for a parsed JD (pure, tested)
@@ -278,7 +278,9 @@ is one. Failed uploads are not in candidate lists at all — they arrive as
 `failed_uploads` on the same response and are rendered by `FailedUploads`,
 which offers "Add anyway" on a file the document check refused (`can_add_anyway`, SYN-106).
 The page of one failed upload is `FailedUploadView`, not the candidate page (SYN-128):
-take what it says from `failedUploadPage()` in `@/lib/failed-upload`.
+take what it says from `failedUploadPage()` in `@/lib/failed-upload`. Name a failed
+upload in a list with `failedUploadLabel()` from the same file: the name its file had,
+else the name that was read, else "Upload failed" (SYN-116). Do not print `f.name`.
 
 **Show API validation messages with `apiErrorMessage(err, fallback)`** from
 `@/lib/api` — it surfaces the first field-level 422 message (e.g. "scheduled_at

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { FAILED_ADVICE, failedUploadPage } from '../lib/failed-upload'
+import { FAILED_ADVICE, failedUploadLabel, failedUploadPage } from '../lib/failed-upload'
 
 /**
  * SYN-128. "View file" on a failed upload opened the candidate page: the name
@@ -23,6 +23,7 @@ describe('failedUploadPage — happy path', () => {
       resume_url: 'resumes/c1/j1/x.pdf', can_add_anyway: true,
     })).toEqual({
       nameRead: null,
+      fileName: null,
       reason: refused,
       advice: FAILED_ADVICE.addAnyway,
       file: { preview: true, filename: 'failed-upload.pdf' },
@@ -87,7 +88,93 @@ describe('failedUploadPage — empty and invalid input', () => {
   })
 })
 
+/**
+ * SYN-116. Three failed uploads read "Upload failed · uploaded <time>" and could
+ * not be told apart. The API now gives the name the file had (`file_name`).
+ */
+describe('failedUploadPage — the name the file had (SYN-116)', () => {
+  const row = { name: 'Processing...', processing_status: 'error', processing_error: refused, resume_url: 'resumes/c1/j1/x.pdf' }
+
+  it('happy path: gives the name the file had', () => {
+    expect(failedUploadPage({ ...row, file_name: 'Asha Rao - CV (final).pdf' }).fileName).toBe('Asha Rao - CV (final).pdf')
+  })
+
+  it('positive variants: beside a name that was read from the file, and with no stored file', () => {
+    const page = failedUploadPage({ ...row, name: 'Asha Rao', file_name: 'cv.pdf', resume_url: null })
+    expect(page).toMatchObject({ nameRead: 'Asha Rao', fileName: 'cv.pdf', file: null })
+  })
+
+  it('empty and invalid input: null for a row from before the name was stored, a blank name, or something that is not text', () => {
+    for (const file_name of [undefined, null, '', '   ', 42 as unknown as string]) {
+      expect(failedUploadPage({ ...row, file_name }).fileName, String(file_name)).toBeNull()
+    }
+  })
+
+  it('trims the name', () => {
+    expect(failedUploadPage({ ...row, file_name: '  cv.pdf ' }).fileName).toBe('cv.pdf')
+  })
+
+  // The name the file had is a label on the page. The download keeps the name
+  // the app gives it: text from a request does not become a file name on disk.
+  it('does not change the name of the download', () => {
+    expect(failedUploadPage({ ...row, file_name: 'Asha Rao - CV (final).pdf' }).file).toEqual({ preview: true, filename: 'failed-upload.pdf' })
+  })
+})
+
+describe('failedUploadLabel — what a failed upload is called in the list (SYN-116)', () => {
+  it('happy path: the name its file had', () => {
+    expect(failedUploadLabel({ file_name: 'Asha Rao - CV (final).pdf', name: null })).toBe('Asha Rao - CV (final).pdf')
+  })
+
+  // The file name tells two uploads apart; the same person can be uploaded twice.
+  it('positive variants: the file name comes before a name that was read from the file', () => {
+    expect(failedUploadLabel({ file_name: 'cv-v2.pdf', name: 'Asha Rao' })).toBe('cv-v2.pdf')
+  })
+
+  it('a row from before the name was stored: the name that was read, if there is one', () => {
+    expect(failedUploadLabel({ file_name: null, name: 'Asha Rao' })).toBe('Asha Rao')
+    expect(failedUploadLabel({ name: ' Asha Rao ' })).toBe('Asha Rao')
+  })
+
+  it('empty and invalid input: "Upload failed" when there is neither', () => {
+    for (const upload of [{}, { file_name: null, name: null }, { file_name: '  ', name: '' }, { file_name: 42 as unknown as string, name: undefined }]) {
+      expect(failedUploadLabel(upload), JSON.stringify(upload)).toBe('Upload failed')
+    }
+  })
+})
+
 const read = (p: string) => readFileSync(join(__dirname, '..', p), 'utf8')
+
+describe('SYN-116 — a failed upload shows the name its file had', () => {
+  const list = read('components/(recruiter)/FailedUploads.tsx')
+  const view = read('components/(recruiter)/FailedUploadView.tsx')
+
+  // A long name with no space must wrap, or it pushes the row's buttons off the screen.
+  it('the list names each row with failedUploadLabel(), and lets a long name wrap', () => {
+    expect(list).toMatch(/<div style=\{\{ fontSize: 13, fontWeight: 500, overflowWrap: "anywhere" \}\}>\s+\{failedUploadLabel\(f\)\}/)
+    expect(list).not.toContain('f.name')
+    expect(list).not.toContain('FAILED_NAME')
+  })
+
+  // Seen live: beside three buttons that do not wrap, the text of a row in a
+  // narrow pane was one character wide, and a name of 200 characters was 3,530 px
+  // high. The row wraps now: the text keeps 240 px (or the whole row, when the
+  // row is narrower), and the buttons, as one group, go under it.
+  it('the row gives the text room: the buttons go under it, together, when both do not fit', () => {
+    expect(list).toContain('<div key={f.id} style={{ display: "flex", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>')
+    expect(list).toContain('<div style={{ flex: 1, minWidth: "min(240px, 100%)" }}>')
+    const group = '<div style={{ display: "flex", gap: 12, marginLeft: "auto", flexWrap: "wrap", justifyContent: "flex-end" }}>'
+    expect(list).toContain(group)
+    // The three buttons of a row are inside that group.
+    const inGroup = list.slice(list.indexOf(group), list.indexOf('</div>', list.indexOf(group)))
+    for (const label of ['View file', 'Add anyway', 'Remove']) expect(inGroup, label).toContain(label)
+  })
+
+  it('the page shows the name under "The uploaded file", only when there is one, and lets it wrap', () => {
+    // The heading and the name are one plain block beside the Download button: no style of its own that could cut or hide the name.
+    expect(view).toMatch(/justifyContent: "space-between", gap: 12 \}\}>\s+<div>\s+<div className="h3">The uploaded file<\/div>\s+\{page\.fileName && \(\s+<div className="small" style=\{\{ color: "var\(--muted\)", overflowWrap: "anywhere" \}\}>\{page\.fileName\}<\/div>\s+\)\}\s+<\/div>\s+\{page\.file && \(/)
+  })
+})
 
 describe('SYN-128 — a failed upload has a page of its own', () => {
   const detail = read('components/(recruiter)/CandidateDetail.tsx')

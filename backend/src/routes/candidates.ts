@@ -39,6 +39,7 @@ import { hasAssignedInterview } from '../db/queries/interviews'
 import type { ResumeQueueMessage } from '../queue/messages'
 import { purgeCandidateArtifacts } from '../services/candidates/purge'
 import { reportError } from '../services/observability/report'
+import { uploadedFileName } from '../utils/file-name'
 
 const router = new Hono<{ Bindings: Env }>()
 
@@ -123,6 +124,7 @@ router.post('/upload', recruiterOnly, async (c) => {
     name: 'Processing...',
     processing_status: 'queued',
     source,
+    file_name: uploadedFileName(file.name),
   }, { maxToday })
   if (!candidate) {
     return c.json(
@@ -213,7 +215,9 @@ router.get('/:id', async (c) => {
   const skill_matches = await listSkillMatches(c.env.DB, id, payload.company_id)
   // The rule of `requeueRefusedUpload()`: the page of a failed upload offers "Add anyway" only where the POST takes it (SYN-128).
   const can_add_anyway = candidate.processing_status === 'error' && Boolean(candidate.resume_url) && isResumeRefusal(candidate.processing_error)
-  return c.json(apiResponse({ ...candidate, skill_matches, can_add_anyway }))
+  // The name the file had is the recruiter's own text, for a failed upload: an interviewer is not given it (SYN-116).
+  const file_name = payload.role === 'interviewer' ? null : candidate.file_name
+  return c.json(apiResponse({ ...candidate, file_name, skill_matches, can_add_anyway }))
 })
 
 // ── PATCH /:id — update candidate status ──────────────────────────────────────

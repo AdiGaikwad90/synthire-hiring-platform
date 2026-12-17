@@ -9,6 +9,8 @@ import { resumeFile } from './resume-file'
 export interface FailedUploadPage {
   /** The name read from the file before it failed; null when none was read. */
   nameRead: string | null
+  /** The name the file had when it was uploaded; null for a row from before it was stored (SYN-116). */
+  fileName: string | null
   reason: string
   advice: string
   /** null when the file was never stored. `preview`: a browser can show it in a frame. */
@@ -20,9 +22,21 @@ export const FAILED_ADVICE = {
   retry: 'Remove it, then upload the resume again.',
 } as const
 
+const text = (v: unknown): string | null => (typeof v === 'string' && v.trim()) || null
+
+/**
+ * What a failed upload is called in the failed-uploads list (SYN-116): the
+ * name its file had, which tells two uploads apart; for a row from before that
+ * name was stored, the name read from the file; else "Upload failed".
+ */
+export function failedUploadLabel(upload: { file_name?: string | null; name?: string | null }): string {
+  return text(upload.file_name) ?? text(upload.name) ?? FAILED_NAME
+}
+
 /** `upload` is a row whose processing failed (`processing_status: 'error'`). */
 export function failedUploadPage(upload: {
   name?: string | null
+  file_name?: string | null
   processing_status?: string | null
   processing_error?: string | null
   resume_url?: string | null
@@ -34,6 +48,7 @@ export function failedUploadPage(upload: {
   const file = resumeFile(upload, '')
   return {
     nameRead: name === FAILED_NAME ? null : name,
+    fileName: text(upload.file_name),
     reason: upload.processing_error?.trim() || 'Processing failed',
     advice: upload.can_add_anyway ? FAILED_ADVICE.addAnyway : FAILED_ADVICE.retry,
     file: file && { preview: file.viewable, filename: `failed-upload.${file.ext}` },
