@@ -211,6 +211,9 @@ describe('SYN-138 — a double click on Continue does not also press what the ne
     expect(src).toMatch(/const steppedAt = React\.useRef\(0\)/)
     expect(src, 'Continue').toMatch(/const goNext = \(\) => \{\s*if \(withinDoubleClick\(steppedAt\.current\)\) return;/)
     expect(src, 'Create job').toMatch(/const handleSubmit = async \(\) => \{\s*if \(withinDoubleClick\(steppedAt\.current\)\) return;/)
+    // The buttons call those two handlers themselves: a copy of one without the check brings the fault back.
+    expect(src, 'Continue').toContain('<Button variant="primary" onClick={goNext}>')
+    expect(src, 'Create job').toContain('<Button variant="primary" onClick={handleSubmit} loading={createJob.isPending}>')
   })
 
   it('the moment is noted where the form moves forward, and nowhere else', () => {

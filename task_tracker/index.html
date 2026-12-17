@@ -2413,9 +2413,31 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "where": "`backend/src/services/jd/attachment.ts` (`attachJd()`), `backend/src/routes/jobs.ts` (the job update, `POST /parse-jd`), `backend/src/services/storage/r2.ts` (`uploadToR2()`, `deleteFromR2()`), the R2 lifecycle rule on `jd-pending/` (`backend/scripts/provision.sh`)",
    "done_when": "An upload that writes over a stored file adds only the difference in size, and a file is subtracted one time however many deletes run together. A test replaces a JD with a file of the same type and reads the count; a test deletes one file two times at the same moment and reads the count.",
    "source": "The claims audit of SYN-135."
+  },
+  {
+   "id": "SYN-142",
+   "num": 142,
+   "title": "A double click on Re-upload in the JD upload dialog closes the dialog when the parse result is tall",
+   "priority": "P3",
+   "area": "Jobs",
+   "type": "Bug",
+   "status": "open",
+   "found": "2026-12-17",
+   "updated": "2026-12-17",
+   "problem": "In the JD upload dialog, a double click on Re-upload closes the dialog when the parse result is tall: the dialog gets shorter, and the second click lands on the backdrop. Nothing is lost but the open dialog. Checked live at three screen sizes.",
+   "where": "`frontend/components/(recruiter)/JDUploadModal.tsx` (the footer of the review step), `frontend/components/ui/Modal.tsx` (a click on the backdrop closes the dialog)",
+   "done_when": "A double click on Re-upload leaves the dialog open on the file step, at 1440, 1024 and 768 px wide, with a short and with a tall parse result. A single click on the backdrop still closes the dialog.",
+   "source": "The first claims audit of SYN-138 read it from the code. A live check with a short JD did not show it. The second audit asked for a tall parse result, and that live check showed it."
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-17T14:36:00.000Z",
+   "text": "SYN-142 found: a double click on Re-upload in the JD upload dialog closes the dialog when the parse result is tall.",
+   "ids": [
+    "SYN-142"
+   ]
+  },
   {
    "at": "2026-12-17T14:15:00.000Z",
    "text": "SYN-138 done: a double click on Continue in Create job moves one step and does not create the job; Enter held on Continue presses it one time.",
