@@ -246,11 +246,22 @@ describe('the upload dialog — what its source must keep', () => {
   })
 
   // The second click of a double click on "Upload" must not send the batch
-  // again, and must not press "Close", which takes the button's place.
-  it('ignores a second click on "Upload", and a click on "Close" right after it', () => {
+  // again, and must do nothing else. Found in Chrome: the dialog gets smaller
+  // when the upload starts, so that click landed on the backdrop and closed it.
+  it('ignores a second click on "Upload", and for that moment every way to close or reset the dialog', () => {
     const start = dialog.slice(dialog.indexOf('const startUpload'), dialog.indexOf('const rows ='))
     expect(start).toMatch(/if \([^)]*withinDoubleClick\(startedAt\.current\)\) return;\s+startedAt\.current = Date\.now\(\);/)
-    expect(dialog).toContain('onClick={() => { if (!withinDoubleClick(startedAt.current)) onClose(); }}>Close</Button>')
+    expect(dialog).toContain('const unlessJustStarted = (act: () => void) => () => { if (!withinDoubleClick(startedAt.current)) act(); };')
+    expect(dialog).toContain('const close = unlessJustStarted(onClose);')
+    // The backdrop, the X and Escape close through <Modal onClose>.
+    expect(dialog).toContain('onClose={close}')
+    // Every click handler in the dialog is the guarded close, a guarded action,
+    // "Upload" itself, or the removal of a picked file (there is none after the start).
+    const jsx = dialog.slice(dialog.indexOf('return (\n    <Modal'))
+    const handlers = [...jsx.matchAll(/on(?:Click|Close)=\{(.*?)\}(?=>| |$)/gm)].map((m) => m[1])
+    expect(handlers.length).toBeGreaterThanOrEqual(7)
+    const allowed = /^(close|startUpload|unlessJustStarted\(.*\)|\(\) => setPicked\(.*\))$/
+    expect(handlers.filter((h) => !allowed.test(h))).toEqual([])
   })
 })
 

@@ -39,9 +39,13 @@ interface ResumeBatchModalProps {
 export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
   const [picked, setPicked] = React.useState<PickedFile[]>([]);
   const [files, setFiles] = React.useState<BatchFile[]>([]);
-  // When the upload was started: a double click on "Upload" must not send the
-  // batch twice, or land on "Close", which takes the button's place (SYN-138).
+  // When the upload was started. A double click on "Upload" must not send the
+  // batch twice. Its second click must do nothing else either: the dialog
+  // changes size under the pointer, so that click lands on the backdrop (which
+  // closes the dialog) or on a button that took the place of "Upload" (SYN-138).
   const startedAt = React.useRef(0);
+  const unlessJustStarted = (act: () => void) => () => { if (!withinDoubleClick(startedAt.current)) act(); };
+  const close = unlessJustStarted(onClose);
   const [job, setJob] = React.useState(jobId ?? "");
   // Where these resumes came from (SYN-041): optional, one for the whole batch.
   const [source, setSource] = React.useState("");
@@ -114,7 +118,7 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
   return (
     <Modal
       open
-      onClose={onClose}
+      onClose={close}
       width={720}
       title={
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -139,15 +143,15 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
       footer={
         stage === "done" ? (
           <>
-            <Button variant="ghost" onClick={onClose}>Close</Button>
-            <Button variant="secondary" onClick={() => setFiles([])}>Upload more</Button>
+            <Button variant="ghost" onClick={close}>Close</Button>
+            <Button variant="secondary" onClick={unlessJustStarted(() => setFiles([]))}>Upload more</Button>
             {/* The candidates exist from the moment a file is accepted: this button only goes to them.
                 It used to read as if this click added them, and closed with a message saying so (SYN-032). */}
             {outcome.canViewCandidates && (
               <Button
                 variant="primary"
                 icon={<Icon.ArrowRight size={13} />}
-                onClick={() => { onClose(); router.push(jobTabHref(job, 'candidates')); }}
+                onClick={unlessJustStarted(() => { onClose(); router.push(jobTabHref(job, 'candidates')); })}
               >
                 View candidates
               </Button>
@@ -155,12 +159,11 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
           </>
         ) : stage === "processing" ? (
           // Not "Cancel": closing stops nothing — uploads in flight finish, and
-          // accepted files are processed on the queue. It stands where "Upload"
-          // stood, so the second click of a double click on "Upload" is not a close.
-          <Button variant="ghost" onClick={() => { if (!withinDoubleClick(startedAt.current)) onClose(); }}>Close</Button>
+          // accepted files are processed on the queue.
+          <Button variant="ghost" onClick={close}>Close</Button>
         ) : (
           <>
-            <Button variant="ghost" onClick={onClose}>Cancel</Button>
+            <Button variant="ghost" onClick={close}>Cancel</Button>
             {picked.length > 0 && (
               <Button variant="primary" icon={<Icon.Upload size={13} />} disabled={!job || ready.length === 0} onClick={startUpload}>
                 Upload {plural(ready.length, "file")}
