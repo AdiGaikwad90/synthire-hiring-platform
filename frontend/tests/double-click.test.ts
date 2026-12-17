@@ -70,6 +70,8 @@ describe('SYN-111 — a write button sends once, however fast it is clicked', ()
     // One clear, and it opens the catch block or the onError callback: not a
     // finally, an onSettled or an onSuccess.
     expect(src.split(`${ref}.current = false`).length - 1, `${file} clears ${ref} in one place`).toBe(1)
+    // One set too: a second one, before the check, leaves the button dead.
+    expect(src.match(new RegExp(`${ref}\\.current\\s*=\\s*true`, 'g')), `${file} sets ${ref} in one place`).toHaveLength(1)
     expect(src, `${file} must clear ${ref} first thing on the failure path`)
       .toMatch(new RegExp(`(?:catch \\([^)]*\\)|onError: \\([^)]*\\) =>) \\{\\s*${ref}\\.current = false`))
   })
@@ -189,6 +191,7 @@ describe('withinDoubleClick — was a moment less than a double click ago', () =
   })
 
   it('is false for a ref that was never set (0)', () => {
+    vi.useFakeTimers()
     expect(withinDoubleClick(0)).toBe(false)
   })
 
@@ -211,13 +214,24 @@ describe('SYN-138 — a double click on Continue does not also press what the ne
   })
 
   it('the moment is noted where the form moves forward, and nowhere else', () => {
-    // Not on Back and not on a failed check: neither puts a new button under the pointer.
-    expect(src.split('steppedAt.current = ').length - 1, 'one place').toBe(1)
-    expect(src).toMatch(/steppedAt\.current = Date\.now\(\);\s*setStep\(s => Math\.min\(TOTAL_STEPS, s \+ 1\)\)/)
+    // Not on Back and not on a failed check of the step: neither puts a new button under the pointer.
+    // Any spelling of an assignment counts.
+    expect(src.match(/steppedAt\.current\s*=(?!=)/g), 'one place').toHaveLength(1)
+    // After the check of the step — a step with an error stays — and before the step changes.
+    expect(src).toMatch(/if \(Object\.keys\(e\)\.length > 0\) return;\s*steppedAt\.current = Date\.now\(\);\s*setStep\(s => Math\.min\(TOTAL_STEPS, s \+ 1\)\)/)
+  })
+
+  it('Back moves at once: it has no check and notes nothing', () => {
+    expect(src).toContain('const goBack = () => setStep(s => Math.max(1, s - 1));')
   })
 
   it('a key that is held down does not press the step buttons again', () => {
-    // Enter on a focused button clicks it on each repeat of the key.
-    expect(src).toMatch(/onKeyDown=\{e => \{ if \(e\.repeat\) e\.preventDefault\(\); \}\}/)
+    // Enter on a focused button clicks it on each repeat of the key. The guard is
+    // on the element that holds the step buttons and nothing else. Not on one
+    // button: React keeps the DOM button when Continue becomes Create job, so a
+    // guard on Continue alone is gone at step 4. Not on a parent that holds a
+    // field: a held Backspace must go on deleting.
+    expect(src).toMatch(/onKeyDown=\{e => \{ if \(e\.repeat\) e\.preventDefault\(\); \}\}>\s*<Button variant="secondary" onClick=\{goBack\}/)
+    expect(src.match(/\.repeat\b/g), 'one guard').toHaveLength(1)
   })
 })

@@ -87,7 +87,7 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
     ├── api.ts                # typed client — components never import this directly
     ├── auth.ts               # token storage, the route-gate cookie (role only), postLoginPath() (tested)
     ├── types.ts              # domain types
-    ├── utils.ts              # cn(), initials(), the date formatters (formatDate … formatRelative), monthName(), humanize(), plural(), joinPresent(), uniqueTexts(), localDayRange(), localDaysRange(), localDayKey(), guardedBy() (the callbacks of a write behind a click guard: the guard is freed at once on a failure, 500 ms after a success), withinDoubleClick() (was a moment less than 500 ms ago: for a button that takes the place of the one just clicked)
+    ├── utils.ts              # cn(), initials(), the date formatters (formatDate … formatRelative), monthName(), humanize(), plural(), joinPresent(), uniqueTexts(), localDayRange(), localDaysRange(), localDayKey(), guardedBy() (the callbacks of a write behind a click guard: the guard is freed at once on a failure, 500 ms after a success), withinDoubleClick() (is a moment less than 500 ms from now, before or after: for a button that takes the place of the one just clicked)
     ├── scoring.ts            # skill-verdict + score-breakdown view models (pure, tested); parseAiAnalysis() reads the stored AI analysis; questionFocusLabel() names the gaps generated questions target
     ├── stages.ts             # the candidate stages, their names, filter options and badge tone, and the activity feed's wording (pure, tested)
     ├── sources.ts            # CANDIDATE_SOURCES (where a candidate came from, chosen at upload) and sourceLabel() — in step with the API's list (pure, tested)
@@ -335,8 +335,9 @@ failure must never put a panel back in its empty state with no message
   (`steppedAt.current = Date.now()`, set where the form moves forward), and
   start each handler of that slot with
   `if (withinDoubleClick(steppedAt.current)) return` (`lib/utils.ts`, 500 ms).
-  Do not set the moment on Back or on a failed check: neither puts a new
-  button under the pointer, and the next click must work. A key that is held
+  Do not set the moment on Back or on a failed check of the step in
+  `goNext()`: neither puts a new button under the pointer, and the next click
+  must work. A key that is held
   down is a second way in: Enter on a focused button clicks it again on each
   repeat of the key, at any speed. The container of the step buttons stops
   that with `onKeyDown={e => { if (e.repeat) e.preventDefault(); }}`.
