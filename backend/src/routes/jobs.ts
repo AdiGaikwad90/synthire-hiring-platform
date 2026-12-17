@@ -356,6 +356,8 @@ router.delete('/:id', recruiterOnly, async (c) => {
     // Candidates and failed uploads apart: the first number is the one the job's tab shows (SYN-122).
     const count = (n: number, one: string) => (n === 0 ? [] : [`${n} ${one}${n === 1 ? '' : 's'}`])
     const what = [...count(result.candidates, 'candidate'), ...count(result.failedUploads, 'failed upload')]
+    // The row that stopped the delete is gone again (it came and went between the count and the delete): nothing to name.
+    if (what.length === 0) throw new AppError('This job could not be deleted just now. Try again.', 409)
     const one = result.candidates + result.failedUploads === 1
     throw new AppError(`This job has ${what.join(' and ')}. Remove ${one ? 'it' : 'them'} first, or close the job instead.`, 409)
   }

@@ -237,7 +237,7 @@ function JobDetail({ jobId }: { jobId: string }) {
         onClose={() => setConfirmDelete(false)}
         onConfirm={() => deleteJob.mutate(jobId, {
           onSuccess: () => { toast({ message: `"${job.title}" was deleted.` }); router.push("/jobs"); },
-          // 409 while the job still has candidates or failed uploads: the server says how many of each (SYN-122).
+          // 409 while the job still has candidates or failed uploads: the server's message says how many of each, and is shown as it is (SYN-122).
           onError: (err) => setDeleteError(apiErrorMessage(err, "The job could not be deleted.")),
         })}
       >

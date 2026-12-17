@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { SELF, env } from 'cloudflare:test'
-import { createJob } from '../../../src/db/queries/jobs'
+import { SELF, env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test'
+import worker from '../../../src/index'
+import type { Env } from '../../../src/types/bindings'
+import { createJob, deleteJob } from '../../../src/db/queries/jobs'
 import { seedCompanyAndRecruiter, seedUser, makeJobData, insertCandidate, signTestToken, authHeader } from '../../setup/factories'
 
 /**
@@ -67,9 +69,9 @@ describe('DELETE /api/jobs/:id (SYN-017)', () => {
    * (SYN-008). Both still stop the delete; the message names them apart, so the
    * number of candidates is the number the job's tab shows.
    */
-  const add = async (status: string, n = 1) => {
+  const add = async (status: string, n = 1, job = jobId) => {
     for (let i = 0; i < n; i++) {
-      const id = await insertCandidate(env.DB, companyId, jobId)
+      const id = await insertCandidate(env.DB, companyId, job)
       await env.DB.prepare('UPDATE candidates SET processing_status = ? WHERE id = ?').bind(status, id).run()
     }
   }
@@ -86,6 +88,13 @@ describe('DELETE /api/jobs/:id (SYN-017)', () => {
     expect(await refusal()).toBe('This job has 1 candidate and 1 failed upload. Remove them first, or close the job instead.')
   })
 
+  // Every state but `error` is a candidate, as in the lists: a count that left one out would
+  // leave nothing to name, and the job could never be deleted.
+  it.each(['pending', 'queued', 'parsing', 'scoring', 'complete'])('boundaries: a resume whose processing is "%s" is a candidate', async (status) => {
+    await add(status)
+    expect(await refusal()).toBe('This job has 1 candidate. Remove it first, or close the job instead.')
+  })
+
   it.each([
     [0, 1, 'This job has 1 failed upload. Remove it first, or close the job instead.'],
     [0, 3, 'This job has 3 failed uploads. Remove them first, or close the job instead.'],
@@ -100,9 +109,16 @@ describe('DELETE /api/jobs/:id (SYN-017)', () => {
     expect(rows?.n, 'no row is deleted').toBe(candidates + failed)
   })
 
-  it('boundaries: a job with only failed uploads is still refused: its files would be left behind', async () => {
+  it('boundaries: the counts are of this job only, whatever another job of the company holds', async () => {
+    const other = (await createJob(env.DB, makeJobData(companyId, recruiterId, { title: 'Other job' }))).id
+    await add('complete', 3, other)
+    await add('error', 4, other)
     await add('error', 2)
-    expect(await refusal()).toMatch(/2 failed uploads/)
+    expect(await refusal()).toBe('This job has 2 failed uploads. Remove them first, or close the job instead.')
+
+    const empty = (await createJob(env.DB, makeJobData(companyId, recruiterId, { title: 'Empty job' }))).id
+    expect((await del(empty)).status, 'an empty job beside them is deleted').toBe(200)
+    expect(await jobRow(other), 'the other job stays').not.toBeNull()
   })
 
   it('empty: once its last candidate is gone the job can be removed', async () => {
@@ -110,6 +126,101 @@ describe('DELETE /api/jobs/:id (SYN-017)', () => {
     expect((await del()).status).toBe(409)
     await env.DB.prepare('DELETE FROM candidates WHERE id = ?').bind(candidate).run()
     expect((await del()).status).toBe(200)
+  })
+
+  /**
+   * The race in `deleteJob()`: something changes between its count and its
+   * DELETE. Two requests fired together do not land in that gap on demand, so
+   * these tests put the change there: `racing()` is the real database, except
+   * that `before` runs just before the job's DELETE statement and `after` just
+   * after it. The DELETE's own `NOT EXISTS` is what keeps a resume that arrives
+   * in the gap from being swept away with the job (SYN-017).
+   */
+  const racing = (before: () => Promise<unknown>, after: () => Promise<unknown> = async () => {}) =>
+    new Proxy(env.DB, {
+      get(db, key) {
+        if (key !== 'prepare') {
+          const value: unknown = Reflect.get(db, key)
+          return typeof value === 'function' ? value.bind(db) : value
+        }
+        return (sql: string) => {
+          const real = db.prepare(sql)
+          if (!sql.includes('DELETE FROM jobs')) return real
+          return {
+            bind: (...values: unknown[]) => ({
+              run: async () => {
+                await before()
+                const result = await real.bind(...values).run()
+                await after()
+                return result
+              },
+            }),
+          }
+        }
+      },
+    })
+
+  it('concurrency: a resume that arrives between the count and the delete stops the delete, with the new count', async () => {
+    let arrived = ''
+    const db = racing(async () => {
+      arrived = await insertCandidate(env.DB, companyId, jobId)
+      await env.DB.prepare("UPDATE candidates SET processing_status = 'queued' WHERE id = ?").bind(arrived).run()
+    })
+    expect(await deleteJob(db, jobId, companyId)).toEqual({ deleted: false, reason: 'has_candidates', candidates: 1, failedUploads: 0 })
+    expect(await jobRow(), 'the job stays').not.toBeNull()
+    expect(await env.DB.prepare('SELECT id FROM candidates WHERE id = ?').bind(arrived).first(), 'the resume stays').not.toBeNull()
+  })
+
+  it('concurrency: a failed upload that arrives in that gap is counted as a failed upload', async () => {
+    const db = racing(() => add('error'))
+    expect(await deleteJob(db, jobId, companyId)).toEqual({ deleted: false, reason: 'has_candidates', candidates: 0, failedUploads: 1 })
+    expect(await jobRow(), 'the job stays').not.toBeNull()
+  })
+
+  it('concurrency: a job that someone else deletes in that gap is "not found"', async () => {
+    const db = racing(() => env.DB.prepare('DELETE FROM jobs WHERE id = ?').bind(jobId).run())
+    expect(await deleteJob(db, jobId, companyId)).toEqual({ deleted: false, reason: 'not_found' })
+  })
+
+  // A row that arrives in that gap and is gone again before the second count:
+  // the delete was stopped and there is nothing left to name. The API says so
+  // in words of its own ("This job has . Remove them first" was the text
+  // without them), the job stays, and the next request deletes it.
+  it('concurrency: a row that came in that gap and is gone again gives a refusal that names no count, and the next delete works', async () => {
+    let arrived = ''
+    const db = racing(
+      async () => { arrived = await insertCandidate(env.DB, companyId, jobId) },
+      () => env.DB.prepare('DELETE FROM candidates WHERE id = ?').bind(arrived).run(),
+    )
+    expect(await deleteJob(db, jobId, companyId)).toEqual({ deleted: false, reason: 'has_candidates', candidates: 0, failedUploads: 0 })
+
+    const ctx = createExecutionContext()
+    const res = await worker.fetch(
+      new Request(`https://test.local/api/jobs/${jobId}`, { method: 'DELETE', headers: authHeader(token) }),
+      { ...env, DB: db } as unknown as Env,
+      ctx,
+    )
+    await waitOnExecutionContext(ctx)
+    expect(res.status).toBe(409)
+    expect(((await res.json()) as { error: string }).error).toBe('This job could not be deleted just now. Try again.')
+    expect(await jobRow(), 'the job stays').not.toBeNull()
+
+    expect((await del()).status).toBe(200)
+    expect(await jobRow()).toBeNull()
+  })
+
+  it('concurrency: through the API, a resume that arrives in that gap is named in the refusal', async () => {
+    const db = racing(() => add('queued'))
+    const ctx = createExecutionContext()
+    const res = await worker.fetch(
+      new Request(`https://test.local/api/jobs/${jobId}`, { method: 'DELETE', headers: authHeader(token) }),
+      { ...env, DB: db } as unknown as Env,
+      ctx,
+    )
+    await waitOnExecutionContext(ctx)
+    expect(res.status).toBe(409)
+    expect(((await res.json()) as { error: string }).error).toBe('This job has 1 candidate. Remove it first, or close the job instead.')
+    expect(await jobRow(), 'the job stays').not.toBeNull()
   })
 
   it('invalid input: a job id that does not exist is a 404', async () => {
