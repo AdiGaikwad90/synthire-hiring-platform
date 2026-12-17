@@ -13,7 +13,7 @@ import { formatDate, formatDateTime, joinPresent, plural, uniqueTexts } from "@/
 import { educationDisplay } from "@/lib/education";
 import { WORD_PREVIEW_NOTE, downloadResume, resumeFile } from "@/lib/resume-file";
 import { employmentTypeLabel, interviewStatusLabel } from "@/lib/job-labels";
-import { notesAreUnsent, notesHint } from "@/lib/interview-notes";
+import { notesAreUnsent, notesHint, notesCount, feedbackTextProblem, FEEDBACK_TEXT_MAX } from "@/lib/interview-notes";
 import { interviewerLabel } from "@/lib/interviewer";
 import { meetingLink, openMeeting, MEETING_LINK_LABEL, NO_MEETING_LINK_LABEL } from "@/lib/meeting-link";
 import { questionFocusLabel } from "@/lib/scoring";
@@ -54,6 +54,8 @@ function InterviewConduct({ interviewId }: { interviewId?: string }) {
   const unsentNotes = notesAreUnsent(notes, feedbackSubmitted) || (!feedbackSubmitted && Object.values(scores).some(Boolean));
   // After feedback the box shows what was sent — the form's notes field can be edited before sending.
   const shownNotes = feedbackSubmitted && existingFeedback ? (existingFeedback.notes ?? "") : notes;
+  // Against the limit of the feedback field the notes go into (SYN-119).
+  const count = notesCount(shownNotes.length, feedbackSubmitted);
   useE_ic(() => {
     if (!unsentNotes) return;
     const ask = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
@@ -206,7 +208,7 @@ function InterviewConduct({ interviewId }: { interviewId?: string }) {
               {/* The notes are plain text: the formatting buttons that sat here did nothing (SYN-024). */}
               {/* What is true of the notes: not saved; they go into the feedback form (SYN-080). */}
               <span id="interview-notes-hint" className="small" style={{ flex: 1, color: "var(--muted)" }}>{notesHint(feedbackSubmitted)}</span>
-              <span className="tiny" style={{ color: "var(--muted)" }}>{shownNotes.length} chars</span>
+              <span className="tiny" style={{ color: count.over ? "var(--danger)" : "var(--muted)" }}>{count.text}</span>
             </div>
             <div className="tsNotes-body">
               <textarea
@@ -714,6 +716,13 @@ function FeedbackForm({ c, interviewId, initialScores, notes: initialNotes, onCl
     { id: "culture", label: "Culture & collaboration" },
   ];
   const unrated = categories.filter(q => !scores[q.id]);
+  // One limit for each text, the API's (SYN-119). Over it nothing is cut: the field says so and Submit is off.
+  const texts = [
+    { label: "Key strengths", value: strengths },
+    { label: "Skills or experience gaps", value: gaps },
+    { label: "Notes / quantified impact", value: impact },
+  ];
+  const tooLong = texts.filter((t) => feedbackTextProblem(t.value));
   // Only what has been rated: an unrated category is not a zero (SYN-023).
   const totalScore = ratingAveragePercent(categories.map(q => scores[q.id]));
 
@@ -726,7 +735,7 @@ function FeedbackForm({ c, interviewId, initialScores, notes: initialNotes, onCl
           <Button
             variant="primary"
             icon={<Icon.Send size={13}/>}
-            disabled={!rec || unrated.length > 0}
+            disabled={!rec || unrated.length > 0 || tooLong.length > 0}
             loading={isPending}
             onClick={() => {
               submitFeedback({
@@ -796,13 +805,13 @@ function FeedbackForm({ c, interviewId, initialScores, notes: initialNotes, onCl
           </div>
         </div>
 
-        <Textarea label="Key strengths" value={strengths} onChange={e => setStrengths(e.target.value)} maxLength={500} rows={3}
+        <Textarea label="Key strengths" value={strengths} onChange={e => setStrengths(e.target.value)} limit={FEEDBACK_TEXT_MAX} error={feedbackTextProblem(strengths)} rows={3}
           placeholder="Strong system-design thinking, clear communication, deep domain knowledge…"/>
 
-        <Textarea label="Skills or experience gaps" value={gaps} onChange={e => setGaps(e.target.value)} maxLength={500} rows={3}
+        <Textarea label="Skills or experience gaps" value={gaps} onChange={e => setGaps(e.target.value)} limit={FEEDBACK_TEXT_MAX} error={feedbackTextProblem(gaps)} rows={3}
           placeholder="Be specific about gaps surfaced during the round."/>
 
-        <Textarea label="Notes / quantified impact" value={impact} onChange={e => setImpact(e.target.value)} maxLength={500} rows={2}
+        <Textarea label="Notes / quantified impact" value={impact} onChange={e => setImpact(e.target.value)} limit={FEEDBACK_TEXT_MAX} error={feedbackTextProblem(impact)} rows={2}
           hint="E.g. 'Led team of 5', 'Scaled system 10×'."/>
 
         {/* Recommendation */}
@@ -824,11 +833,12 @@ function FeedbackForm({ c, interviewId, initialScores, notes: initialNotes, onCl
           </div>
           {/* Say what is missing: the API refuses feedback without all four ratings,
               and the form used to answer only "Failed to submit feedback". */}
-          {(unrated.length > 0 || !rec) && (
+          {(unrated.length > 0 || !rec || tooLong.length > 0) && (
             <div className="small" style={{ color: "var(--muted)", marginTop: 6 }}>
               To submit: {[
                 unrated.length > 0 && `rate ${unrated.map(q => q.label).join(", ")}`,
                 !rec && "select a recommendation",
+                tooLong.length > 0 && `shorten ${tooLong.map((t) => t.label).join(", ")}`,
               ].filter(Boolean).join("; ")}.
             </div>
           )}

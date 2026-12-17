@@ -345,6 +345,8 @@ Paginated responses nest `{ items, pagination: { total, page, limit, pages, has_
 
 **One feedback per interview and person (SYN-090).** `interview_feedback` is unique on `(interview_id, interviewer_id)`. A second `POST /api/interviews/:id/feedback` from the same person answers 409 and writes nothing — `createFeedback()` maps the unique-constraint error; any other database error stays a 500. Someone else can still send theirs.
 
+**Feedback texts have a limit (SYN-119).** `strengths`, `weaknesses` and `notes` of `POST /api/interviews/:id/feedback` take at most `FEEDBACK_TEXT_MAX` (2,000, `src/types/api.ts`) characters each, counted by the string's `length`. A longer one is a 422 that names the field, and nothing is written: no feedback, no change of the interview or of the candidate's stage, no audit row. Feedback stored before the limit is read whole. The form has the same number (`frontend/lib/interview-notes.ts`), and a frontend test compares the two.
+
 `apiResponse(data)` takes one argument — set the HTTP status on `c.json(apiResponse(x), 202)`, not on `apiResponse`.
 
 ---

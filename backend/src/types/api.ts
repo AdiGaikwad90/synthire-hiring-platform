@@ -234,14 +234,21 @@ export const rescheduleInterviewSchema = createInterviewSchema.pick({ scheduled_
   duration_minutes: z.number().int().min(15).max(480).optional(),
 })
 
+/**
+ * The most characters each text of interview feedback takes (SYN-119): the
+ * limit the feedback form shows (0/2000), counted as the form counts it, by
+ * the text's `length`. Feedback stored before the limit stays as it is.
+ */
+export const FEEDBACK_TEXT_MAX = 2000
+
 export const submitFeedbackSchema = z.object({
   technical_score: z.number().int().min(1).max(5),
   communication_score: z.number().int().min(1).max(5),
   problem_solving_score: z.number().int().min(1).max(5),
   culture_score: z.number().int().min(1).max(5),
-  strengths: z.string().optional(),
-  weaknesses: z.string().optional(),
-  notes: z.string().optional(),
+  strengths: z.string().max(FEEDBACK_TEXT_MAX).optional(),
+  weaknesses: z.string().max(FEEDBACK_TEXT_MAX).optional(),
+  notes: z.string().max(FEEDBACK_TEXT_MAX).optional(),
   recommendation: z.enum(['strong_yes', 'yes', 'maybe', 'no', 'strong_no']),
 })
 

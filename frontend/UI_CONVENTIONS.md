@@ -41,7 +41,7 @@ here rather than in a screen file.
 |---|---|---|
 | `Button` | Any action with a label | a raw `<button>` |
 | `IconButton` | Icon-only action (`icon` + required `label`) | `<button className="tsIconBtn">` |
-| `Input`, `Textarea` | Text entry | raw `<input>` / `<textarea>` |
+| `Input`, `Textarea` | Text entry. `Textarea` with `maxLength` shows the count and stops typing at the limit. With `limit` it shows the same count and lets the text go over: use it, with `error` and the form's submit off, for a field that code can fill with a longer text — the browser does not apply `maxLength` to a value set by code, and cuts a paste without a word (SYN-119) | raw `<input>` / `<textarea>` |
 | `Select` | **Every dropdown** | a native `<select>` |
 | `Checkbox`, `Toggle` | Boolean input | raw `<input type=checkbox">` |
 | `Slider` | Numeric range (scoring importance) | raw `<input type="range">` |
@@ -97,7 +97,7 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
     ├── invitation.ts         # the schedule form's default message to the candidate + its length limit (pure, tested)
     ├── job-labels.ts         # names and option lists of a job's and an interview's stored values; normalizers for a parsed JD (pure, tested)
     ├── rounds.ts             # roundPickerState(): what the round step of the schedule form and Settings → Interview rounds shows — ready, loading, error or empty; moveRound(): the position writes for a move (pure, tested)
-    ├── interview-notes.ts    # what is true of an interviewer's notes: notesHint(), notesAreUnsent() (pure, tested)
+    ├── interview-notes.ts    # what is true of an interviewer's notes: notesHint(), notesAreUnsent(); the limit of a feedback text: FEEDBACK_TEXT_MAX, feedbackTextProblem(), notesCount() (pure, tested)
     ├── interviewer.ts        # interviewerLabel(): who an interview is assigned to (pure, tested)
     ├── meeting-link.ts       # meetingLink(), openMeeting() and the button's labels (pure, tested)
     ├── job-tab.ts            # jobTab(), jobTabHref(): the job page's tab in the address (pure, tested)
