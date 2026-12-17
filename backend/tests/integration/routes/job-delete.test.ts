@@ -56,20 +56,53 @@ describe('DELETE /api/jobs/:id (SYN-017)', () => {
     expect(res.status).toBe(409)
     const body = (await res.json()) as { success: boolean; error: string }
     expect(body.success).toBe(false)
-    expect(body.error).toMatch(/1 candidate/)
+    expect(body.error).toBe('This job has 1 candidate. Remove it first, or close the job instead.')
     expect((await jobRow())?.status).toBe('active')
     expect(await env.DB.prepare('SELECT id FROM candidates WHERE id = ?').bind(candidate).first()).not.toBeNull()
   })
 
-  it('boundaries: a failed upload and a resume still in processing count as candidates here', async () => {
-    const failed = await insertCandidate(env.DB, companyId, jobId)
-    const processing = await insertCandidate(env.DB, companyId, jobId)
-    await env.DB.prepare("UPDATE candidates SET processing_status = 'error' WHERE id = ?").bind(failed).run()
-    await env.DB.prepare("UPDATE candidates SET processing_status = 'queued' WHERE id = ?").bind(processing).run()
+  /**
+   * SYN-122. The refusal said "This job has 20 candidates" while the job's tab
+   * said 17: the other 3 were failed uploads, which no list calls candidates
+   * (SYN-008). Both still stop the delete; the message names them apart, so the
+   * number of candidates is the number the job's tab shows.
+   */
+  const add = async (status: string, n = 1) => {
+    for (let i = 0; i < n; i++) {
+      const id = await insertCandidate(env.DB, companyId, jobId)
+      await env.DB.prepare('UPDATE candidates SET processing_status = ? WHERE id = ?').bind(status, id).run()
+    }
+  }
+  const refusal = async () => {
     const res = await del()
     expect(res.status).toBe(409)
-    expect(((await res.json()) as { error: string }).error).toMatch(/2 candidates/)
-    expect(await jobRow()).not.toBeNull()
+    expect(await jobRow(), 'the job stays').not.toBeNull()
+    return ((await res.json()) as { error: string }).error
+  }
+
+  it('boundaries: a failed upload is named apart from a candidate, and a resume still in processing is a candidate', async () => {
+    await add('error')
+    await add('queued')
+    expect(await refusal()).toBe('This job has 1 candidate and 1 failed upload. Remove them first, or close the job instead.')
+  })
+
+  it.each([
+    [0, 1, 'This job has 1 failed upload. Remove it first, or close the job instead.'],
+    [0, 3, 'This job has 3 failed uploads. Remove them first, or close the job instead.'],
+    [2, 0, 'This job has 2 candidates. Remove them first, or close the job instead.'],
+    [17, 3, 'This job has 17 candidates and 3 failed uploads. Remove them first, or close the job instead.'],
+    [1, 2, 'This job has 1 candidate and 2 failed uploads. Remove them first, or close the job instead.'],
+  ])('boundaries: %i candidates and %i failed uploads → "%s"', async (candidates, failed, message) => {
+    await add('complete', candidates)
+    await add('error', failed)
+    expect(await refusal()).toBe(message)
+    const rows = await env.DB.prepare('SELECT COUNT(*) AS n FROM candidates WHERE job_id = ?').bind(jobId).first<{ n: number }>()
+    expect(rows?.n, 'no row is deleted').toBe(candidates + failed)
+  })
+
+  it('boundaries: a job with only failed uploads is still refused: its files would be left behind', async () => {
+    await add('error', 2)
+    expect(await refusal()).toMatch(/2 failed uploads/)
   })
 
   it('empty: once its last candidate is gone the job can be removed', async () => {

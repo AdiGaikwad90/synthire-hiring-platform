@@ -353,11 +353,11 @@ router.delete('/:id', recruiterOnly, async (c) => {
   const result = await deleteJob(c.env.DB, id, user.company_id)
   if (!result.deleted) {
     if (result.reason === 'not_found') throw new AppError('Job not found', 404)
-    const n = result.candidates
-    throw new AppError(
-      `This job has ${n} candidate${n === 1 ? '' : 's'}. Remove ${n === 1 ? 'it' : 'them'} first, or close the job instead.`,
-      409,
-    )
+    // Candidates and failed uploads apart: the first number is the one the job's tab shows (SYN-122).
+    const count = (n: number, one: string) => (n === 0 ? [] : [`${n} ${one}${n === 1 ? '' : 's'}`])
+    const what = [...count(result.candidates, 'candidate'), ...count(result.failedUploads, 'failed upload')]
+    const one = result.candidates + result.failedUploads === 1
+    throw new AppError(`This job has ${what.join(' and ')}. Remove ${one ? 'it' : 'them'} first, or close the job instead.`, 409)
   }
 
   // The row is gone (source of truth). A JD file left behind is storage, not a

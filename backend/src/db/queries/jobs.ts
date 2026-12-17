@@ -235,27 +235,33 @@ export async function updateJob(
 export type DeleteJobResult =
   | { deleted: true; jdUrl: string | null }
   | { deleted: false; reason: 'not_found' }
-  | { deleted: false; reason: 'has_candidates'; candidates: number }
+  | { deleted: false; reason: 'has_candidates'; candidates: number; failedUploads: number }
 
 /**
  * Deletes a job that has no candidates. Any row counts — scored, still in
  * processing, or a failed upload: the schema would cascade to all of them and
  * leave their files and embeddings behind. The delete itself re-checks, so a
  * resume uploaded between the count and the delete is not swept away (SYN-017).
+ * A refusal counts failed uploads apart: no list calls them candidates, so one
+ * number for both did not match the job's tab (SYN-122).
  */
 export async function deleteJob(db: D1Database, id: string, companyId: string): Promise<DeleteJobResult> {
   const count = () =>
     db
       .prepare(
-        `SELECT j.jd_url, (SELECT COUNT(*) FROM candidates c WHERE c.job_id = j.id) AS candidates
+        `SELECT j.jd_url,
+                (SELECT COUNT(*) FROM candidates c WHERE c.job_id = j.id AND c.${NOT_A_FAILED_UPLOAD}) AS candidates,
+                (SELECT COUNT(*) FROM candidates c WHERE c.job_id = j.id AND NOT (c.${NOT_A_FAILED_UPLOAD})) AS failed_uploads
            FROM jobs j WHERE j.id = ? AND j.company_id = ? LIMIT 1`,
       )
       .bind(id, companyId)
-      .first<{ jd_url: string | null; candidates: number }>()
+      .first<{ jd_url: string | null; candidates: number; failed_uploads: number }>()
+  const refused = (j: { candidates: number; failed_uploads: number }): DeleteJobResult =>
+    ({ deleted: false, reason: 'has_candidates', candidates: j.candidates, failedUploads: j.failed_uploads })
 
   const job = await count()
   if (!job) return { deleted: false, reason: 'not_found' }
-  if (job.candidates > 0) return { deleted: false, reason: 'has_candidates', candidates: job.candidates }
+  if (job.candidates + job.failed_uploads > 0) return refused(job)
 
   const result = await db
     .prepare(
@@ -268,5 +274,5 @@ export async function deleteJob(db: D1Database, id: string, companyId: string): 
 
   // Lost a race: a candidate arrived, or someone else deleted the job.
   const now = await count()
-  return now ? { deleted: false, reason: 'has_candidates', candidates: now.candidates } : { deleted: false, reason: 'not_found' }
+  return now ? refused(now) : { deleted: false, reason: 'not_found' }
 }

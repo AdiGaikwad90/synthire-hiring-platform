@@ -237,12 +237,12 @@ function JobDetail({ jobId }: { jobId: string }) {
         onClose={() => setConfirmDelete(false)}
         onConfirm={() => deleteJob.mutate(jobId, {
           onSuccess: () => { toast({ message: `"${job.title}" was deleted.` }); router.push("/jobs"); },
-          // 409 while the job still has candidates: the server says how many.
+          // 409 while the job still has candidates or failed uploads: the server says how many of each (SYN-122).
           onError: (err) => setDeleteError(apiErrorMessage(err, "The job could not be deleted.")),
         })}
       >
         <b>{job.title}</b> and its attached job description are deleted. This cannot be undone.
-        <br/>A job with candidates cannot be deleted: remove them first, or set the job to Closed to stop hiring and keep its history.
+        <br/>A job with candidates or failed uploads cannot be deleted: remove them first, or set the job to Closed to stop hiring and keep its history.
       </ConfirmDialog>
 
       {/* Job header */}
