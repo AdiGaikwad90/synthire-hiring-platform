@@ -2401,32 +2401,32 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   {
    "id": "SYN-141",
    "num": 141,
-   "title": "The stored-bytes count can differ from what the bucket holds: a JD replaced by a file of the same type, and two deletes of one file at the same moment",
+   "title": "The stored-bytes count can differ from what the bucket holds: a JD replaced by a file of the same type, two deletes of one file at the same moment, and a pending JD file that expires",
    "priority": "P3",
    "area": "Availability",
    "type": "Bug",
    "status": "open",
    "found": "2026-12-17",
    "updated": "2026-12-17",
-   "problem": "Two cases, both read from the code. A JD file that replaces one of the same type writes over the old object: the new size is added and the old size is never taken off (count too high). Two deletes of one file at the same moment both subtract its size (count too low).",
-   "where": "`backend/src/services/jd/attachment.ts` (`attachJd()`), `backend/src/routes/jobs.ts` (the job update), `backend/src/services/storage/r2.ts` (`uploadToR2()`)",
+   "problem": "Three cases, read from the code. A JD file that replaces one of the same type writes over the old object: the new size is added and the old size is never taken off (count too high). Two deletes of one file at the same moment both subtract its size (count too low). A `jd-pending/` file that the lifecycle rule deletes is never subtracted (count too high).",
+   "where": "`backend/src/services/jd/attachment.ts` (`attachJd()`), `backend/src/routes/jobs.ts` (the job update, `POST /parse-jd`), `backend/src/services/storage/r2.ts` (`uploadToR2()`, `deleteFromR2()`), the R2 lifecycle rule on `jd-pending/` (`backend/scripts/provision.sh`)",
    "done_when": "An upload that writes over a stored file adds only the difference in size, and a file is subtracted one time however many deletes run together. A test replaces a JD with a file of the same type and reads the count; a test deletes one file two times at the same moment and reads the count.",
    "source": "The claims audit of SYN-135."
   }
  ],
  "changes": [
   {
+   "at": "2026-12-17T13:10:00.000Z",
+   "text": "SYN-141 logged: the stored-bytes count can differ from the bucket (a JD replaced by a file of the same type; two deletes of one file at the same moment; a pending JD file that expires).",
+   "ids": [
+    "SYN-141"
+   ]
+  },
+  {
    "at": "2026-12-17T12:56:00.000Z",
    "text": "SYN-135 fixed: no file view, upload or delete writes to KV. Views are not counted; the upload count and the stored bytes are rows in D1 `r2_usage`.",
    "ids": [
     "SYN-135"
-   ]
-  },
-  {
-   "at": "2026-12-17T13:10:00.000Z",
-   "text": "SYN-141 logged: the stored-bytes count can differ from the bucket (a JD replaced by a file of the same type; two deletes of one file at the same moment).",
-   "ids": [
-    "SYN-141"
    ]
   },
   {
