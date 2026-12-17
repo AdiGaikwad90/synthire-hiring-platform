@@ -2315,9 +2315,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P1",
    "area": "Availability",
    "type": "Bug",
-   "status": "open",
+   "status": "done",
    "found": "2026-12-16",
-   "updated": "2026-12-16",
+   "updated": "2026-12-17",
    "problem": "Every file read does a KV put (the R2 read counter); at 900 KV writes a day the quota guard answers 503 to every API request for every company, so about 900 resume views a day take the app down.",
    "where": "`backend/src/services/storage/r2.ts` (`getFromR2()`), `backend/src/services/storage/r2-limits.ts` (`recordRead()`)",
    "done_when": "A file read spends no KV write; the Class B count moves to D1 or is dropped; a test pins it.",
@@ -2382,9 +2382,38 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "where": "`frontend/hooks/queries/useCandidates.ts` (`useUploadProgress()`), `frontend/lib/upload-status.ts` (`UPLOAD_POLL_MS`), `frontend/components/(recruiter)/ResumeBatchModal.tsx`, `backend/src/middleware/rate-limit.ts`",
    "done_when": "The requests that the dialog sends do not grow with the number of files (one read for the whole batch), and a batch of 30 files stays far below the request limit. Checked with the limiter on.",
    "source": "Found while reading the code for SYN-115."
+  },
+  {
+   "id": "SYN-140",
+   "num": 140,
+   "title": "Work done after the response is not counted against the daily D1 and KV allowances",
+   "priority": "P3",
+   "area": "Availability",
+   "type": "Gap",
+   "status": "open",
+   "found": "2026-12-17",
+   "updated": "2026-12-17",
+   "problem": "A request's D1 rows and KV writes are counted when the response is ready. Work that runs after it, in `waitUntil` (the JD parse, the emails of an interview), is used but not counted. Measured: one JD parse made two KV writes and the count went up by 1.",
+   "where": "`backend/src/index.ts` (`fetchWithQuotaMetering()`), `backend/src/services/budget/quotas.ts` (`flushUsage()`), `backend/src/routes/jobs.ts` (`POST /parse-jd`), `backend/src/routes/interviews.ts`",
+   "done_when": "The D1 rows and the KV operations of work that runs after the response are in `quota_usage`. A test sends a request that writes to KV in `waitUntil` and reads the count.",
+   "source": "Found in the live check of SYN-135."
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-17T12:56:00.000Z",
+   "text": "SYN-135 fixed: no file view, upload or delete writes to KV. Views are not counted; the upload count and the stored bytes are rows in D1 `r2_usage`.",
+   "ids": [
+    "SYN-135"
+   ]
+  },
+  {
+   "at": "2026-12-17T12:56:00.000Z",
+   "text": "SYN-140 logged: work that runs after the response (the JD parse, the emails of an interview) is not counted against the daily D1 and KV allowances.",
+   "ids": [
+    "SYN-140"
+   ]
+  },
   {
    "at": "2026-12-16T15:17:00.000Z",
    "text": "SYN-139 logged: the upload dialog checks each file every 2 seconds, so a batch of 10 files reaches the production request limit.",

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { env } from 'cloudflare:test'
 import { uploadToR2, getFromR2, deleteFromR2, buildR2LimitConfig } from '../../../src/services/storage/r2'
-import { getR2Usage } from '../../../src/services/storage/r2-limits'
+import { getR2Usage, recordUpload } from '../../../src/services/storage/r2-limits'
 import { meterKV, newTally } from '../../../src/services/budget/meters'
 import { AppError } from '../../../src/types/api'
 import type { Env } from '../../../src/types/bindings'
@@ -113,10 +113,12 @@ describe('uploadToR2 — counts in D1, not in KV', () => {
   // The KV version read a count, added to it, and wrote it back: two uploads
   // at the same moment both read the same number and one of them was lost.
   it('loses no upload when twenty arrive at the same moment', async () => {
+    // The rows are there already, so every one of the twenty takes the plain UPDATE.
+    await uploadToR2(withVars(), 'resumes/co_r2/job_r2/first.pdf', bytes(5), 'application/pdf')
     await Promise.all(
       Array.from({ length: 20 }, (_, i) => uploadToR2(withVars(), `resumes/co_r2/job_r2/p${i}.pdf`, bytes(10 + i), 'application/pdf')),
     )
-    expect(await counters()).toEqual({ uploads: 20, bytes: 20 * 10 + (19 * 20) / 2 })
+    expect(await counters()).toEqual({ uploads: 21, bytes: 5 + 20 * 10 + (19 * 20) / 2 })
   })
 })
 
@@ -268,6 +270,26 @@ describe('the counts KV held before SYN-135 are carried over once', () => {
       Array.from({ length: 10 }, (_, i) => uploadToR2(withVars(), `resumes/co_r2/job_r2/s${i}.pdf`, bytes(10), 'application/pdf')),
     )
     expect(await counters()).toEqual({ uploads: 10, bytes: 5100 })
+  })
+
+  // Two first changes that overlap: B finds no row and is held at its KV read
+  // while A makes the rows and adds to them. B must then add to A's rows, not
+  // put the KV value back over them.
+  it('a first change does not undo another one that finished while it was reading KV', async () => {
+    await env.KV_CACHE.put(STORAGE_KEY, '5000')
+    let reachedKv!: () => void
+    let release!: () => void
+    const atKv = new Promise<void>((resolve) => { reachedKv = resolve })
+    const held = new Promise<void>((resolve) => { release = resolve })
+    const slowKv = { get: async (key: string) => { reachedKv(); await held; return env.KV_CACHE.get(key) } } as unknown as KVNamespace
+
+    const b = recordUpload(env.DB, slowKv, 10)
+    await atKv
+    await recordUpload(env.DB, env.KV_CACHE, 100)
+    release()
+    await b
+
+    expect(await counters()).toEqual({ uploads: 2, bytes: 5110 })
   })
 
   it('counts a KV value that is not a count as zero', async () => {

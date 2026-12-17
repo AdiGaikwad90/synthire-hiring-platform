@@ -178,11 +178,12 @@ artifact page, which is no longer updated.
 | SYN-132 | P3 | Open | Accessibility | Signed-in screens have no headings or main landmark, and many controls have no name |
 | SYN-133 | P3 | Open | UX | Light theme text is below 4.5:1 contrast |
 | SYN-134 | P3 | Open | UX | Small wording and layout faults from the 2026-12-14 sweep |
-| SYN-135 | P1 | Open | Availability | Every resume or JD view spends one of the 900 daily KV writes; when they run out, every API request answers 503 |
+| SYN-135 | P1 | Done | Availability | Every resume or JD view spends one of the 900 daily KV writes; when they run out, every API request answers 503 |
 | SYN-136 | P3 | Open | UX | The write buttons that SYN-111 does not cover are not guarded against a double click |
 | SYN-137 | P2 | Open | Availability | One signed-in caller can spend the whole service's daily D1 read allowance; every company then gets 503 until 00:00 UTC |
 | SYN-138 | P2 | Open | Jobs | A double click on Continue at step 3 of Create job creates the job without the review step |
 | SYN-139 | P2 | Open | Upload | The upload dialog checks each file every 2 seconds; a batch of 10 files reaches the production request limit |
+| SYN-140 | P3 | Open | Availability | Work done after the response is not counted against the daily D1 and KV allowances |
 
 ---
 
@@ -386,12 +387,15 @@ artifact page, which is no longer updated.
 - **PR:** [#107](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/107)
 
 ### SYN-135 · Every resume or JD view spends one of the 900 daily KV writes; when they run out, every API request answers 503
-**P1** · Availability · Bug · Status: **Open** · Found 2026-12-16
+**P1** · Availability · Bug · Status: **Done** · Found 2026-12-16
 
 - **Problem:** `getFromR2()` calls `recordRead()`, a KV `put` on every file read, to count R2 Class B operations. The quota guard turns every `/api` request into a 503, for every company until 00:00 UTC, at 900 KV writes a day (`KV_MAX_WRITES_DAILY`), and it is on in production (`QUOTA_LIMITS_ENABLED = "true"`). So about 900 file views a day — the candidate page's viewer, the interview room, each "Download resume", a JD card — less every other KV write, take the whole app down. The guard that counter feeds (`R2_MAX_CLASS_B_OPS_MONTHLY`, 9,000,000) can never trip first: 900 writes a day allow at most about 27,000 reads a month. Since SYN-107 (`no-store`) a re-open within the hour counts too.
 - **Where:** `backend/src/services/storage/r2.ts` (`getFromR2()`), `backend/src/services/storage/r2-limits.ts` (`recordRead()`).
 - **Done when:** A file read spends no KV write. The Class B count is either kept where writes are not scarce (in D1, for example `quota_usage`, as SYN-046 moved Neurons to D1 `ai_usage`) or dropped; a test pins that a read writes nothing to KV.
 - **Source:** The claims audit of SYN-107 (PR #104).
+- **Fix (2026-12-17):** No file operation writes to KV now. The code spent more KV writes than the report said: three for each upload and one for each delete, and one for each view. (1) A file view is not counted and has no limit: `getFromR2()` is the bucket read and nothing else, and `R2_MAX_CLASS_B_OPS_MONTHLY` is removed from the three `wrangler.toml` blocks, `wrangler.test.toml` and `Env`. (2) The upload count of the UTC month and the stored bytes are two rows in the new D1 table `r2_usage` (migration `0022`). Each changes with one atomic `UPDATE`, so uploads at the same moment all count; the KV version read the number, added to it and wrote it back. (3) A delete takes the file's size from the bucket (`head`), not from a KV note made at upload time. (4) While D1 has no row for a counter, its value is the one KV still holds under the same key, or 0; the first change makes the row, and KV is not read for it again. `GET /api/analytics/r2-usage` reads D1 and has no `class_b_*` fields and no `note`.
+- **Tested:** Integration, with real local D1, KV and R2: `tests/integration/services/r2-usage.test.ts` (31 tests). A view, an upload and a delete write nothing to KV (counted with the Worker's own KV meter, and by a list of the KV keys before and after). The two rows after one upload, after later uploads, after an empty file, after 20 uploads at the same moment, and in a new month. 503 at the upload limit and 507 at the storage limit, with nothing stored and nothing counted; the last value below each limit; the limits off. A delete of a counted file, of a file stored without a count, of a missing file, and never below 0. The carry-over from KV for an upload, a delete and the limit check, for ten first uploads together, for one first change that overlaps another, and for a KV value that is not a count. The answer of `getR2Usage()`. Through the Worker (`candidate-upload.test.ts`): one upload and two views add 0 to `quota_usage.kv_writes`, and the upload is counted once in D1. Against the code on main, 30 of these 47 tests fail; the Worker test reads 5 KV writes. 17 planted faults each failed a test. Backend lint 0, typecheck 0, 78 files / 1,305 tests, coverage exit 0. Live (local Chrome, real model calls, the API on this branch, 2026-12-17): `GET /api/analytics/r2-usage` answered the totals that KV held (1,743,233 bytes, 24 uploads) while D1 had no row. 5 resume views (4 page loads and one "Download resume") and 3 JD views left `kv_writes` and both rows unchanged. One uploaded resume, parsed and scored (67), made the rows 25 and 1,765,822 (+22,589, the size of the file) with `kv_writes` at 0. A job made from a JD file (two uploads and the delete of the pending copy) made them 27 and 1,785,658 (+19,836).
+- **Limits:** The service no longer knows how many file views it served: the Cloudflare dashboard shows the Class B reads. A delete reads the file's size first, which is one Class B read. The KV keys of the old counters are not deleted: the monthly keys and the per-file sizes expire by themselves, and `r2:storage:bytes` stays, unread once D1 has its row. Not checked live: the delete of a candidate, because no test data was deleted; the same `deleteFromR2()` ran live for the pending JD copy. Not checked in production before the merge. Found and logged: SYN-140.
 
 ## P2
 
@@ -1710,6 +1714,14 @@ artifact page, which is no longer updated.
 - **Where:** `frontend/components/(recruiter)/Candidates.tsx`, `PipelineKanban.tsx`, `Jobs.tsx`, `TeamSettings.tsx` (`revoke`), `CandidateDetail.tsx` (`generateQs`, `deleteCandidate`), `Settings.tsx` (`deleteType`, `move()`), `FailedUploads.tsx` (`remove`), `frontend/components/(interviewer)/InterviewConduct.tsx`, `frontend/components/shared/Account.tsx`, `frontend/components/(auth)/ForgotPassword.tsx`, `ResetPassword.tsx`, `LoginForm.tsx`, `SignupForm.tsx`, `AcceptInvite.tsx`, `ConfirmEmail.tsx`
 - **Done when:** Each of these controls is checked with a double click at human speed (the second click about 150 ms after the first) against a fast API. Each one that sends twice is guarded as `frontend/UI_CONVENTIONS.md` §7 says and added to `tests/double-click.test.ts`, or the API is shown to ignore the repeat.
 - **Source:** The live check and the audits of SYN-111.
+
+### SYN-140 · Work done after the response is not counted against the daily D1 and KV allowances
+**P3** · Availability · Gap · Status: **Open** · Found 2026-12-17
+
+- **Problem:** `fetchWithQuotaMetering()` adds a request's D1 rows and KV operations to `quota_usage` when the response is ready: `flushUsage()` reads the tally at that moment. Three kinds of request go on working after the response, in `waitUntil`: `POST /api/jobs/parse-jd` (the parse: one KV write for the result, and D1 rows for the Neuron count and the R2 counts), `POST /api/interviews` (it queues the emails), and the cancel and the move of an interview (the notices). The D1 rows and the KV writes of that work are used, but they are not counted. So the count that the quota guard reads is lower than the real use. Measured locally on 2026-12-17: one JD parse made two KV writes, and `quota_usage.kv_writes` went up by 1. The guard stops at 900 KV writes a day and the free plan at 1,000, so 100 uncounted writes a day fit in the margin.
+- **Where:** `backend/src/index.ts` (`fetchWithQuotaMetering()`), `backend/src/services/budget/quotas.ts` (`flushUsage()`), `backend/src/routes/jobs.ts` (`POST /parse-jd`), `backend/src/routes/interviews.ts`
+- **Done when:** The D1 rows and the KV operations of work that runs after the response are in `quota_usage`. A test sends a request that writes to KV in `waitUntil` and reads the count.
+- **Source:** Found in the live check of SYN-135.
 
 ---
 
