@@ -2241,9 +2241,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Settings",
    "type": "UX",
-   "status": "open",
+   "status": "done",
    "found": "2026-12-14",
-   "updated": "2026-12-16",
+   "updated": "2026-12-17",
    "problem": "\"Withdraw\" on a team invitation acts at once; every other delete asks first.",
    "where": "`frontend/components/(recruiter)/TeamSettings.tsx`.",
    "done_when": "Withdraw asks first, like the other deletes.",
@@ -2334,8 +2334,8 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "type": "Gap",
    "status": "open",
    "found": "2026-12-16",
-   "updated": "2026-12-16",
-   "problem": "SYN-111 guards ten write calls. The other controls that write (list stage buttons, the pipeline board, Submit feedback, Generate questions, Withdraw, job status, the delete buttons, the round order arrows, account and signed-out forms) have no ref guard and were not checked with a double click.",
+   "updated": "2026-12-17",
+   "problem": "SYN-111 guards ten write calls. The other controls that write (list stage buttons, the pipeline board, Submit feedback, Generate questions, job status, the delete buttons, the round order arrows, account and signed-out forms) have no ref guard and were not checked with a double click.",
    "where": "`frontend/components/(recruiter)/Candidates.tsx`, `PipelineKanban.tsx`, `Jobs.tsx`, `TeamSettings.tsx` (`revoke`), `CandidateDetail.tsx` (`generateQs`, `deleteCandidate`), `Settings.tsx` (`deleteType`, `move()`), `FailedUploads.tsx` (`remove`), `frontend/components/(interviewer)/InterviewConduct.tsx`, `frontend/components/shared/Account.tsx`, `frontend/components/(auth)/ForgotPassword.tsx`, `ResetPassword.tsx`, `LoginForm.tsx`, `SignupForm.tsx`, `AcceptInvite.tsx`, `ConfirmEmail.tsx`",
    "done_when": "Each of these controls is checked with a double click at human speed (the second click about 150 ms after the first) against a fast API. Each one that sends twice is guarded as `frontend/UI_CONVENTIONS.md` §7 says and added to `tests/double-click.test.ts`, or the API is shown to ignore the repeat.",
    "source": "The live check and the audits of SYN-111."
@@ -2456,6 +2456,13 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "ids": [
     "SYN-139",
     "SYN-115"
+   ]
+  },
+  {
+   "at": "2026-12-17T15:03:00.000Z",
+   "text": "SYN-130 done: Withdraw on a pending invitation opens a confirm step; the request goes from there, one time for a double click.",
+   "ids": [
+    "SYN-130"
    ]
   },
   {
