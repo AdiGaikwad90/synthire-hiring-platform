@@ -232,6 +232,21 @@ describe('deleteFromR2 — takes the file off the stored total', () => {
     expect(await counter(STORAGE_KEY)).toBe(3766)
   })
 
+  // The count is the last step: a file the bucket did not delete is still
+  // stored, so it stays in the total.
+  it('subtracts nothing when the bucket could not delete the file', async () => {
+    await uploadToR2(withVars(), FILE, bytes(1234), 'application/pdf')
+    const bucket = {
+      head: (key: string) => env.RESUME_BUCKET.head(key),
+      delete: () => Promise.reject(new Error('R2 is down')),
+    } as unknown as R2Bucket
+
+    await expect(deleteFromR2(withVars({ RESUME_BUCKET: bucket }), FILE)).rejects.toThrow('R2 is down')
+
+    expect(await env.RESUME_BUCKET.head(FILE)).not.toBeNull()
+    expect(await counter(STORAGE_KEY)).toBe(1234)
+  })
+
   it('changes nothing for a file that is not in the bucket', async () => {
     await setCounter(STORAGE_KEY, 5000)
     await expect(deleteFromR2(withVars(), 'resumes/co_r2/job_r2/missing.pdf')).resolves.toBeUndefined()
@@ -274,12 +289,30 @@ describe('the counts KV held before SYN-135 are carried over once', () => {
     expect(await env.RESUME_BUCKET.head(FILE)).toBeNull()
   })
 
-  it('reads KV no more once D1 has the row', async () => {
+  it('reads KV no more once D1 has the rows', async () => {
     await env.KV_CACHE.put(STORAGE_KEY, '5000')
     await uploadToR2(withVars(), 'resumes/co_r2/job_r2/a.pdf', bytes(100), 'application/pdf')
     await env.KV_CACHE.put(STORAGE_KEY, '99999')
-    await uploadToR2(withVars(), 'resumes/co_r2/job_r2/b.pdf', bytes(100), 'application/pdf')
-    expect(await counter(STORAGE_KEY)).toBe(5200)
+    const m = metered()
+    await uploadToR2(m.env, 'resumes/co_r2/job_r2/b.pdf', bytes(100), 'application/pdf')
+    await deleteFromR2(m.env, 'resumes/co_r2/job_r2/a.pdf')
+    expect(await counter(STORAGE_KEY)).toBe(5100)
+    expect(m.tally.kvReads).toBe(0)
+  })
+
+  // Nothing deletes the old KV totals, so they stay there for good. Once D1 has
+  // a row — also a row that holds 0 — the limits and the usage answer use the row.
+  it.each([0, 400])('the limits and the usage answer use a D1 row that holds %i, not the old KV total', async (held) => {
+    await env.KV_CACHE.put(STORAGE_KEY, '999999')
+    await env.KV_CACHE.put(UPLOADS_KEY, '999999')
+    await setCounter(STORAGE_KEY, held)
+    await setCounter(UPLOADS_KEY, held)
+    const limits = { R2_MAX_STORAGE_BYTES: '1000', R2_MAX_CLASS_A_OPS_MONTHLY: '1000' }
+
+    expect(await getR2Usage(env.DB, env.KV_CACHE, buildR2LimitConfig(withVars(limits))))
+      .toMatchObject({ storage_bytes: held, class_a_ops_this_month: held })
+    await uploadToR2(withVars(limits), FILE, bytes(10), 'application/pdf')
+    expect(await counters()).toEqual({ uploads: held + 1, bytes: held + 10 })
   })
 
   it('carries the total over once when ten first uploads arrive together', async () => {
@@ -325,16 +358,16 @@ describe('getR2Usage — what GET /api/analytics/r2-usage answers', () => {
 
   it('reports the stored bytes and the uploads of the month against their limits', async () => {
     await setCounter(STORAGE_KEY, 250)
-    await setCounter(UPLOADS_KEY, 3)
+    await setCounter(UPLOADS_KEY, 4)
     // No view count, no view limit: views are not counted (SYN-135).
-    expect(await usage({ R2_MAX_STORAGE_BYTES: '1000', R2_MAX_CLASS_A_OPS_MONTHLY: '12' })).toEqual({
+    expect(await usage({ R2_MAX_STORAGE_BYTES: '1000', R2_MAX_CLASS_A_OPS_MONTHLY: '10' })).toEqual({
       storage_bytes: 250,
       storage_gb: 0,
       storage_limit_bytes: 1000,
       storage_used_pct: 25,
-      class_a_ops_this_month: 3,
-      class_a_ops_limit: 12,
-      class_a_used_pct: 25,
+      class_a_ops_this_month: 4,
+      class_a_ops_limit: 10,
+      class_a_used_pct: 40,
       limits_enabled: true,
     })
   })

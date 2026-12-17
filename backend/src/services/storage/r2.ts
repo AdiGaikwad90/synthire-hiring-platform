@@ -36,7 +36,7 @@ export async function getFromR2(
   return env.RESUME_BUCKET.get(key)
 }
 
-// FREE operation (DeleteObject) — no charge, no op counting
+// DeleteObject is free. The size read before it (HeadObject) is one Class B operation.
 export async function deleteFromR2(env: Env, key: string): Promise<void> {
   // The bucket knows the file's size (a Class B read), so no note of it is kept at upload time.
   const stored = await env.RESUME_BUCKET.head(key)

@@ -114,8 +114,10 @@ name fails with error 5028 on every call and the chain quietly runs on the next
 model — nothing breaks, so look for `[llm] model=… error` in the log (SYN-073).
 
 Local dev needs migrations applied to the local D1 or `[quota] flush failed:
-no such table: quota_usage` warnings appear on every request, and every resume
-or JD upload answers 500 (`no such table: r2_usage`, SYN-135):
+no such table: quota_usage` warnings appear on every request, and no uploaded
+file is stored (`no such table: r2_usage`, SYN-135): a resume upload answers
+500, and a JD upload answers 202 but its file is not kept, so the job is
+created with no JD attached:
 `npx wrangler d1 migrations apply synthire-prod --local`
 
 - Bad JSON, failed Zod validation, or any error → try next model. Exhausted → `AppError(503)`.
