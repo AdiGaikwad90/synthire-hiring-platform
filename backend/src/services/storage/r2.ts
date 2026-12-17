@@ -38,7 +38,7 @@ export async function getFromR2(
 
 // DeleteObject is free. The size read before it (HeadObject) is one Class B operation.
 export async function deleteFromR2(env: Env, key: string): Promise<void> {
-  // The bucket knows the file's size (a Class B read), so no note of it is kept at upload time.
+  // The bucket knows the file's size, so no note of it is kept at upload time.
   const stored = await env.RESUME_BUCKET.head(key)
   await env.RESUME_BUCKET.delete(key)
   // Last on purpose. If this fails, a retry finds no file and subtracts nothing:

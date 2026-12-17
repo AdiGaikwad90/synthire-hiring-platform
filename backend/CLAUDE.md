@@ -114,10 +114,12 @@ name fails with error 5028 on every call and the chain quietly runs on the next
 model — nothing breaks, so look for `[llm] model=… error` in the log (SYN-073).
 
 Local dev needs migrations applied to the local D1 or `[quota] flush failed:
-no such table: quota_usage` warnings appear on every request, and no uploaded
-file is stored (`no such table: r2_usage`, SYN-135): a resume upload answers
-500, and a JD upload answers 202 but its file is not kept, so the job is
-created with no JD attached:
+no such table: quota_usage` warnings appear on every request, and uploads fail
+(`no such table: r2_usage`, SYN-135). With the R2 limits on (the default) no
+file is stored: a resume upload answers 500, and a JD upload answers 202 but
+its file is not kept, so the job is created with no JD attached. With
+`R2_LIMITS_ENABLED="false"` the file is stored first and the count fails after
+it, so a resume upload still answers 500:
 `npx wrangler d1 migrations apply synthire-prod --local`
 
 - Bad JSON, failed Zod validation, or any error → try next model. Exhausted → `AppError(503)`.

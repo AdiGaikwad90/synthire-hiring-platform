@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { env } from 'cloudflare:test'
+import { env, SELF } from 'cloudflare:test'
+import { seedCompanyAndRecruiter, signTestToken, authHeader } from '../../setup/factories'
 import { uploadToR2, getFromR2, deleteFromR2, buildR2LimitConfig } from '../../../src/services/storage/r2'
 import { getR2Usage, recordUpload } from '../../../src/services/storage/r2-limits'
 import { meterKV, newTally } from '../../../src/services/budget/meters'
@@ -351,6 +352,24 @@ describe('the counts KV held before SYN-135 are carried over once', () => {
       expect(await counter(STORAGE_KEY), `KV held "${bad}"`).toBe(10)
     }
   })
+
+  it('carries over the smallest count, and the whole part of a value with decimals', async () => {
+    for (const [held, carried] of [['1', 1], ['12.7', 12]] as const) {
+      await env.DB.prepare('DELETE FROM r2_usage').run()
+      await env.KV_CACHE.put(STORAGE_KEY, held)
+      await uploadToR2(withVars(), FILE, bytes(10), 'application/pdf')
+      expect(await counter(STORAGE_KEY), `KV held "${held}"`).toBe(carried + 10)
+    }
+  })
+})
+
+describe('the r2_usage table', () => {
+  // One row for each counter: every read takes the row by its key.
+  it('refuses a second row with the same key', async () => {
+    await setCounter(STORAGE_KEY, 5)
+    await expect(env.DB.prepare('INSERT INTO r2_usage (key, value) VALUES (?, 9)').bind(STORAGE_KEY).run()).rejects.toThrow(/UNIQUE|PRIMARY/i)
+    expect(await counter(STORAGE_KEY)).toBe(5)
+  })
 })
 
 describe('getR2Usage — what GET /api/analytics/r2-usage answers', () => {
@@ -372,6 +391,13 @@ describe('getR2Usage — what GET /api/analytics/r2-usage answers', () => {
     })
   })
 
+  it('reports the stored bytes in gigabytes of 1024³ bytes, to three places', async () => {
+    await setCounter(STORAGE_KEY, 1.5 * 1024 ** 3)
+    expect((await usage()).storage_gb).toBe(1.5)
+    await setCounter(STORAGE_KEY, 1024 ** 3 + 1024 ** 2)
+    expect((await usage()).storage_gb).toBe(1.001)
+  })
+
   it('reports zeros, not NaN, when nothing was ever stored', async () => {
     expect(await usage()).toMatchObject({ storage_bytes: 0, storage_used_pct: 0, class_a_ops_this_month: 0, class_a_used_pct: 0 })
   })
@@ -388,7 +414,35 @@ describe('getR2Usage — what GET /api/analytics/r2-usage answers', () => {
     expect((await usage()).class_a_ops_this_month).toBe(0)
   })
 
-  it('says when the limits are off', async () => {
-    expect((await usage({ R2_LIMITS_ENABLED: 'false' })).limits_enabled).toBe(false)
+  it('says when the limits are off, and still reports what is stored and uploaded', async () => {
+    await setCounter(STORAGE_KEY, 250)
+    await setCounter(UPLOADS_KEY, 4)
+    expect(await usage({ R2_LIMITS_ENABLED: 'false', R2_MAX_STORAGE_BYTES: '1000', R2_MAX_CLASS_A_OPS_MONTHLY: '10' }))
+      .toMatchObject({ limits_enabled: false, storage_bytes: 250, storage_used_pct: 25, class_a_ops_this_month: 4, class_a_used_pct: 40 })
+  })
+})
+
+describe('GET /api/analytics/r2-usage — the route', () => {
+  it('answers a recruiter the two counts from D1, with no view fields and no note', async () => {
+    await setCounter(STORAGE_KEY, 250)
+    await setCounter(UPLOADS_KEY, 4)
+    const { companyId, recruiterId } = await seedCompanyAndRecruiter(env.DB)
+    const token = await signTestToken(env.JWT_SECRET, { sub: recruiterId, company_id: companyId, role: 'recruiter' })
+
+    const res = await SELF.fetch('https://test.local/api/analytics/r2-usage', { headers: authHeader(token) })
+
+    expect(res.status).toBe(200)
+    const body = await res.json() as { success: boolean; data: Record<string, unknown> }
+    expect(body.success).toBe(true)
+    // The limits are the ones of wrangler.test.toml; the keys are the whole answer.
+    expect(Object.keys(body.data).sort()).toEqual([
+      'class_a_ops_limit', 'class_a_ops_this_month', 'class_a_used_pct', 'limits_enabled',
+      'storage_bytes', 'storage_gb', 'storage_limit_bytes', 'storage_used_pct',
+    ])
+    expect(body.data).toMatchObject({ storage_bytes: 250, class_a_ops_this_month: 4, limits_enabled: buildR2LimitConfig(withVars()).enabled })
+  })
+
+  it('answers 401 without a token', async () => {
+    expect((await SELF.fetch('https://test.local/api/analytics/r2-usage')).status).toBe(401)
   })
 })
