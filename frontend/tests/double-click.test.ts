@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { guardedBy } from '../lib/utils'
+import { guardedBy, withinDoubleClick } from '../lib/utils'
 
 /**
  * SYN-111. A double click on "Create job" made two jobs, and "Save changes"
@@ -158,5 +158,66 @@ describe('guardedBy — the callbacks of a write behind a click guard', () => {
     expect(() => guardedBy(thrown, { onSuccess: () => { throw new Error('toast broke') } }).onSuccess(undefined)).toThrow('toast broke')
     vi.advanceTimersByTime(500)
     expect(thrown.current, 'a callback that throws').toBe(false)
+  })
+})
+
+/**
+ * SYN-138. "Continue" and "Create job" are one button slot in the Create job
+ * form: at step 3 the first click of a double click moved the form to the
+ * review step, and the second click landed on "Create job" there. The job was
+ * created and the recruiter never saw the review. The same double click on an
+ * earlier step moved two steps.
+ *
+ * Both buttons ignore a click that comes less than a double click after the
+ * form moved forward. The time rule is tested for real; the form is a `.tsx`
+ * component, so its handlers are read from the source. The real double clicks,
+ * Enter twice and a held Enter key were checked in Chrome.
+ */
+describe('withinDoubleClick — was a moment less than a double click ago', () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  it('is true for 500 ms after the moment, and false from then on', () => {
+    vi.useFakeTimers()
+    const at = Date.now()
+    expect(withinDoubleClick(at), 'at the moment').toBe(true)
+    vi.advanceTimersByTime(499)
+    expect(withinDoubleClick(at), 'one millisecond before the end').toBe(true)
+    vi.advanceTimersByTime(1)
+    expect(withinDoubleClick(at), 'at the end').toBe(false)
+    vi.advanceTimersByTime(60_000)
+    expect(withinDoubleClick(at), 'a minute later').toBe(false)
+  })
+
+  it('is false for a ref that was never set (0)', () => {
+    expect(withinDoubleClick(0)).toBe(false)
+  })
+
+  // A clock that is set back must not leave the button dead until it catches up.
+  it('is false for a moment that is more than a double click in the future', () => {
+    vi.useFakeTimers()
+    expect(withinDoubleClick(Date.now() + 500), 'the clock went back 500 ms').toBe(false)
+    expect(withinDoubleClick(Date.now() + 3_600_000), 'the clock went back an hour').toBe(false)
+    expect(withinDoubleClick(Date.now() + 499), 'a small correction still counts').toBe(true)
+  })
+})
+
+describe('SYN-138 — a double click on Continue does not also press what the next step puts there', () => {
+  const src = read('components/(recruiter)/JobForm.tsx')
+
+  it('Continue and Create job both start by ignoring a click that comes too soon after a step', () => {
+    expect(src).toMatch(/const steppedAt = React\.useRef\(0\)/)
+    expect(src, 'Continue').toMatch(/const goNext = \(\) => \{\s*if \(withinDoubleClick\(steppedAt\.current\)\) return;/)
+    expect(src, 'Create job').toMatch(/const handleSubmit = async \(\) => \{\s*if \(withinDoubleClick\(steppedAt\.current\)\) return;/)
+  })
+
+  it('the moment is noted where the form moves forward, and nowhere else', () => {
+    // Not on Back and not on a failed check: neither puts a new button under the pointer.
+    expect(src.split('steppedAt.current = ').length - 1, 'one place').toBe(1)
+    expect(src).toMatch(/steppedAt\.current = Date\.now\(\);\s*setStep\(s => Math\.min\(TOTAL_STEPS, s \+ 1\)\)/)
+  })
+
+  it('a key that is held down does not press the step buttons again', () => {
+    // Enter on a focused button clicks it on each repeat of the key.
+    expect(src).toMatch(/onKeyDown=\{e => \{ if \(e\.repeat\) e\.preventDefault\(\); \}\}/)
   })
 })

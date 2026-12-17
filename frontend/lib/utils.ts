@@ -201,6 +201,9 @@ export function formatRelative(d: Date | string | null | undefined, now: Date = 
   return days < 7 ? `${days} day${days === 1 ? "" : "s"} ago` : formatDate(date);
 }
 
+/** The longest double click a system allows by default. */
+const DOUBLE_CLICK_MS = 500;
+
 /**
  * The callbacks of a write that runs behind a click guard (a ref set in the
  * click), for a control that is still on screen after the answer (SYN-111).
@@ -214,7 +217,17 @@ export function guardedBy<Data = unknown, Failure = unknown>(
   on: { onSuccess?: (data: Data) => void; onError?: (error: Failure) => void } = {},
 ) {
   return {
-    onSuccess: (data: Data) => { setTimeout(() => { guard.current = false; }, 500); on.onSuccess?.(data); },
+    onSuccess: (data: Data) => { setTimeout(() => { guard.current = false; }, DOUBLE_CLICK_MS); on.onSuccess?.(data); },
     onError: (error: Failure) => { guard.current = false; on.onError?.(error); },
   };
+}
+
+/**
+ * Was `at` (a `Date.now()` value; 0 for never) less than a double click ago?
+ * For a button that takes the place of the one just clicked: the second click
+ * of a double click must not press it (SYN-138). The distance is taken both
+ * ways, so a clock that is set back does not leave the button dead.
+ */
+export function withinDoubleClick(at: number): boolean {
+  return Math.abs(Date.now() - at) < DOUBLE_CLICK_MS;
 }

@@ -1,6 +1,6 @@
 "use client";
 import * as React from "react";
-import { uniqueTexts } from "@/lib/utils";
+import { uniqueTexts, withinDoubleClick } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/lib/icons";
 import { Card, Button, Badge, Slider, Input, Select, Textarea, AIPill, useToast } from "@/components/ui";
@@ -135,6 +135,9 @@ function JobForm() {
   const createJob = useCreateJob();
   // Set in the click itself: isPending arrives a render later, after a second click (SYN-111).
   const creating = React.useRef(false);
+  // When the form last moved forward. Continue and Create job are one button slot, so the
+  // second click of a double click lands on what the next step puts there (SYN-138).
+  const steppedAt = React.useRef(0);
 
   const [step, setStep] = React.useState(1);
   const [form, setForm] = React.useState<FormState>(INITIAL_STATE);
@@ -191,14 +194,17 @@ function JobForm() {
   };
 
   const goNext = () => {
+    if (withinDoubleClick(steppedAt.current)) return;
     const e = validateStep(step);
     setErrors(e);
     if (Object.keys(e).length > 0) return;
+    steppedAt.current = Date.now();
     setStep(s => Math.min(TOTAL_STEPS, s + 1));
   };
   const goBack = () => setStep(s => Math.max(1, s - 1));
 
   const handleSubmit = async () => {
+    if (withinDoubleClick(steppedAt.current)) return;
     setSubmitError(null);
     const e1 = validateStep(1);
     const e2 = validateStep(2);
@@ -361,7 +367,8 @@ function JobForm() {
             {step === 3 ? `Avg priority: ${avgPriority}` : ""}
           </span>
         </div>
-        <div style={{ display: "flex", gap: 8 }}>
+        {/* Enter on a focused button clicks it again on each repeat of a held key: one press, one step. */}
+        <div style={{ display: "flex", gap: 8 }} onKeyDown={e => { if (e.repeat) e.preventDefault(); }}>
           <Button variant="secondary" onClick={goBack} disabled={step === 1}>
             Back
           </Button>
