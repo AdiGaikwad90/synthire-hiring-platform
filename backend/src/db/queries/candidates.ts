@@ -329,6 +329,37 @@ export async function getCandidate(
   return row ? toCandidate(row) : null
 }
 
+// ── Processing state of a batch of uploads ────────────────────────────────────
+
+export interface ProcessingStatusRow {
+  id: string
+  processing_status: string
+  processing_error: string | null
+  overall_score: number | null
+}
+
+/**
+ * What the upload dialog shows for each file it follows (SYN-139), for a list
+ * of distinct ids. An id that is not a candidate of this company is left out.
+ *
+ * CROSS JOIN fixes the order: each id is looked up by primary key, so a check
+ * costs the rows asked for, whatever the company's size. Written as
+ * `id IN (…) AND company_id = ?`, SQLite reads every candidate of the company
+ * through the company index and filters them.
+ */
+export async function listProcessingStatus(db: D1Database, companyId: string, ids: string[]): Promise<ProcessingStatusRow[]> {
+  if (ids.length === 0) return []
+  const { results } = await db
+    .prepare(
+      `SELECT c.id, c.processing_status, c.processing_error, c.overall_score
+       FROM json_each(?) AS asked CROSS JOIN candidates AS c ON c.id = asked.value
+       WHERE c.company_id = ?`,
+    )
+    .bind(JSON.stringify(ids), companyId)
+    .all<ProcessingStatusRow>()
+  return results
+}
+
 // ── List candidates ───────────────────────────────────────────────────────────
 
 /**

@@ -1,5 +1,6 @@
 import type { DegreeLevel } from './candidate-filters'
 import type { StoredUser } from './auth'
+import type { UploadProgressItem } from './upload-status'
 
 export interface PaginatedData<T> {
   items: T[]
@@ -580,6 +581,8 @@ export const candidatesApi = {
   list: (params?: Record<string, string>) =>
     apiFetch<CandidateList>(`/api/candidates?${new URLSearchParams(params ?? {})}`),
   get: (id: string) => apiFetch<ApiCandidate>(`/api/candidates/${id}`),
+  /** The processing state of a batch of uploads in one request (SYN-139); at most UPLOAD_PROGRESS_IDS_MAX ids. An id that is not a candidate is left out. */
+  processing: (ids: string[]) => apiFetch<{ items: UploadProgressItem[] }>(`/api/candidates/processing?ids=${ids.join(',')}`),
   /** Answers 202 at once; processing runs on a queue — follow it with useUploadProgress(). */
   upload: (file: File, jobId: string, source?: string) => {
     const form = new FormData()

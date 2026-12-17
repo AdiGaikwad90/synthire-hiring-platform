@@ -63,6 +63,7 @@ const ACCESS: Record<string, Access> = {
 
   'POST /api/candidates/upload': 'recruiter',
   'GET /api/candidates': 'recruiter',
+  'GET /api/candidates/processing': 'recruiter',
   'GET /api/candidates/:id': 'assigned',
   'PATCH /api/candidates/:id': 'recruiter',
   'GET /api/candidates/:id/resume': 'assigned',
@@ -210,6 +211,7 @@ function recruiterOnlyRequest(route: string): [string, unknown?] {
     'DELETE /api/jobs/:id': () => [`/api/jobs/${w.otherJob}`],
     'POST /api/candidates/upload': () => ['/api/candidates/upload', upload()],
     'GET /api/candidates': () => ['/api/candidates'],
+    'GET /api/candidates/processing': () => [`/api/candidates/processing?ids=${w.candidate}`],
     'PATCH /api/candidates/:id': () => [`/api/candidates/${w.candidate}`, { status: 'rejected' }],
     'DELETE /api/candidates/:id': () => [`/api/candidates/${w.otherCandidate}`],
     'POST /api/candidates/:id/add-anyway': () => [`/api/candidates/${w.refused}/add-anyway`],

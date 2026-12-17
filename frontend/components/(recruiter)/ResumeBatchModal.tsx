@@ -9,7 +9,8 @@ import { useJobs } from "@/hooks/queries/useJobs";
 import { CANDIDATE_SOURCES, sourceLabel } from "@/lib/sources";
 import { useUploadResume, useUploadProgress } from "@/hooks/queries/useCandidates";
 import { ApiError } from "@/lib/api";
-import { uploadRow, isSettledUploadStatus, batchOutcome } from "@/lib/upload-status";
+import { uploadRow, isSettledUploadStatus, batchOutcome, fileSizeLabel, pickedFileProblem, withoutRepeats } from "@/lib/upload-status";
+import { plural, withinDoubleClick } from "@/lib/utils";
 import { ListLoadError } from "@/components/shared/ListLoadError";
 
 /** What the dialog itself knows about a file; everything shown is derived from this plus the candidate record. */
@@ -21,13 +22,26 @@ interface BatchFile {
   uploadError: string | null;
 }
 
+/** A file on the list before the upload: checked in the browser, not sent yet (SYN-115). */
+interface PickedFile {
+  file: File;
+  /** Why it cannot be uploaded, or null. */
+  problem: string | null;
+}
+
+const pickKey = (f: File) => `${f.name}|${f.size}|${f.lastModified}`;
+
 interface ResumeBatchModalProps {
   onClose: () => void;
   jobId?: string;
 }
 
 export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
+  const [picked, setPicked] = React.useState<PickedFile[]>([]);
   const [files, setFiles] = React.useState<BatchFile[]>([]);
+  // When the upload was started: a double click on "Upload" must not send the
+  // batch twice, or land on "Close", which takes the button's place (SYN-138).
+  const startedAt = React.useRef(0);
   const [job, setJob] = React.useState(jobId ?? "");
   // Where these resumes came from (SYN-041): optional, one for the whole batch.
   const [source, setSource] = React.useState("");
@@ -38,21 +52,33 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
   // owns a timer, so closing the dialog stops them (SYN-005).
   const progress = useUploadProgress(files.flatMap((f) => (f.candidateId ? [f.candidateId] : [])));
 
-  const handleFiles = (fileList: File[]) => {
-    const batch = fileList.map((f, i) => ({
-      file: f,
+  // Picking only adds to the list. Each file gets the API's own checks here,
+  // before anything is sent; a file picked twice is listed once.
+  const addFiles = async (fileList: File[]) => {
+    const checked = await Promise.all(fileList.map(async (file) => ({ file, problem: await pickedFileProblem(file) })));
+    setPicked((list) => {
+      const fresh = new Set(withoutRepeats(list.map((p) => p.file), checked.map((c) => c.file)));
+      return [...list, ...checked.filter((c) => fresh.has(c.file))];
+    });
+  };
+  const ready = picked.filter((p) => !p.problem);
+
+  const startUpload = () => {
+    // Resumes are scored against a job: the button is off without one.
+    if (!job || ready.length === 0 || withinDoubleClick(startedAt.current)) return;
+    startedAt.current = Date.now();
+    const batch = ready.map(({ file }, i) => ({
+      file,
       entry: {
         id: `f${Date.now()}-${i}`,
-        name: f.name || `resume_${i + 1}.pdf`,
-        size: ((f.size / 1024) | 0) + " KB",
+        name: file.name || `resume_${i + 1}.pdf`,
+        size: fileSizeLabel(file.size),
         candidateId: null,
-        // Resumes are scored against a job; without one the server refuses the
-        // file with a field error, so say it plainly and skip the request.
-        uploadError: job ? null : "Choose a job first — resumes are scored against a job",
+        uploadError: null,
       } as BatchFile,
     }));
+    setPicked([]);
     setFiles(batch.map((b) => b.entry));
-    if (!job) return;
 
     const patch = (id: string, change: Partial<BatchFile>) =>
       setFiles((arr) => arr.map((x) => (x.id === id ? { ...x, ...change } : x)));
@@ -64,13 +90,15 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
     });
   };
 
-  const rows = files.map((f) => {
-    const seen = f.candidateId ? progress.get(f.candidateId) : undefined;
-    return {
-      ...f,
-      ...uploadRow({ accepted: !!f.candidateId, uploadError: f.uploadError, candidate: seen?.candidate ?? null, ticks: seen?.ticks ?? 0 }),
-    };
-  });
+  const rows = files.map((f) => ({
+    ...f,
+    ...uploadRow({
+      accepted: !!f.candidateId,
+      uploadError: f.uploadError,
+      candidate: (f.candidateId && progress.byId[f.candidateId]) || null,
+      ticks: progress.quiet,
+    }),
+  }));
 
   const stage: "drop" | "processing" | "done" =
     rows.length === 0 ? "drop" : rows.every((r) => isSettledUploadStatus(r.status)) ? "done" : "processing";
@@ -101,7 +129,9 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
       }
       subtitle={
         stage === "drop"
-          ? "Drop one or more resumes — each one is read and scored against the job."
+          ? picked.length > 0
+            ? "Check the list, then upload. Each resume is read and scored against the job."
+            : "Drop one or more resumes — each one is read and scored against the job."
           : stage === "processing"
             ? "Each resume is read, then scored against the job. You can close this dialog — processing continues."
             : outcome.summary
@@ -125,11 +155,17 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
           </>
         ) : stage === "processing" ? (
           // Not "Cancel": closing stops nothing — uploads in flight finish, and
-          // accepted files are processed on the queue.
-          <Button variant="ghost" onClick={onClose}>Close</Button>
+          // accepted files are processed on the queue. It stands where "Upload"
+          // stood, so the second click of a double click on "Upload" is not a close.
+          <Button variant="ghost" onClick={() => { if (!withinDoubleClick(startedAt.current)) onClose(); }}>Close</Button>
         ) : (
           <>
             <Button variant="ghost" onClick={onClose}>Cancel</Button>
+            {picked.length > 0 && (
+              <Button variant="primary" icon={<Icon.Upload size={13} />} disabled={!job || ready.length === 0} onClick={startUpload}>
+                Upload {plural(ready.length, "file")}
+              </Button>
+            )}
           </>
         )
       }
@@ -150,6 +186,11 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
               ]}
             />
             {jobsError && <ListLoadError what="the jobs" onRetry={() => reloadJobs()}/>}
+            {picked.length > 0 && !job && (
+              <div className="small" role="alert" style={{ color: "var(--danger)", marginTop: 6 }}>
+                Choose a job first — resumes are scored against a job.
+              </div>
+            )}
           </div>
           <div style={{ marginBottom: 14 }}>
             <Select
@@ -162,8 +203,28 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
               ]}
             />
           </div>
-          <Dropzone onFiles={handleFiles} multiple />
-          <div style={{ marginTop: 14, display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
+          <Dropzone onFiles={addFiles} multiple />
+          {picked.length > 0 && (
+            <div style={{ marginTop: 14 }}>
+              <div className="small" style={{ marginBottom: 6, color: "var(--muted)" }}>
+                {plural(ready.length, "file")} to upload
+                {ready.length < picked.length && ` · ${picked.length - ready.length} can't be uploaded and will be left out`}
+              </div>
+              <div className="tsFileList" style={{ maxHeight: 240 }}>
+                {picked.map((p) => (
+                  <FileRow
+                    key={pickKey(p.file)}
+                    name={p.file.name}
+                    size={fileSizeLabel(p.file.size)}
+                    sub={p.problem ?? "Ready to upload"}
+                    problem={!!p.problem}
+                    onRemove={() => setPicked((list) => list.filter((x) => x !== p))}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+          {picked.length === 0 && <div style={{ marginTop: 14, display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
             {[
               { icon: <Icon.FileText size={14} />, t: "Text-based files", s: "Scanned or image-only pages can't be read" },
               { icon: <Icon.Target size={14} />, t: "Scored against the job", s: "With the job's skills and scoring weights" },
@@ -175,7 +236,7 @@ export function ResumeBatchModal({ onClose, jobId }: ResumeBatchModalProps) {
                 <div className="small" style={{ color: "var(--muted)" }}>{it.s}</div>
               </div>
             ))}
-          </div>
+          </div>}
         </div>
       )}
 

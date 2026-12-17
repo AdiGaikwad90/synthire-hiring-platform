@@ -2,12 +2,14 @@ import { plural } from './utils'
 
 /**
  * Upload-row state for ResumeBatchModal, derived rather than stored: given
- * whether the upload was accepted, what the candidate record says and how many
- * progress checks have run, there is exactly one right row (SYN-005).
+ * whether the upload was accepted, what the candidate record says and how long
+ * the batch has stood still, there is exactly one right row (SYN-005).
  *
- * Processing runs on a queue and can legitimately outlast the dialog's polling
- * window (retries, or waiting for the daily AI budget to reset), so running
- * out of checks is "background", not "error".
+ * Processing runs on a queue and can stand still for a long time (retries, or
+ * waiting for the daily AI budget to reset), so a batch in which nothing has
+ * moved for 2 minutes is "background", not "error". The dialog goes on
+ * checking, less often, and a row leaves "background" when its file moves
+ * again (SYN-115).
  */
 export type UploadRowStatus = 'uploading' | 'queued' | 'parsing' | 'scoring' | 'done' | 'error' | 'background'
 
@@ -22,9 +24,15 @@ export const UPLOAD_STATUS_LABELS: Record<UploadRowStatus, string> = {
   background: 'Taking longer than usual',
 }
 
-/** 60 checks × 2 s = 2 minutes of polling in the dialog. */
+/** 60 checks × 2 s: after 2 minutes in which no file of the batch changed state, the rest are "background". */
 export const UPLOAD_POLL_TICKS = 60
 export const UPLOAD_POLL_MS = 2000
+/** How often a batch that stands still is checked. */
+export const UPLOAD_SLOW_POLL_MS = 10_000
+/** The most files one check asks about: PROCESSING_IDS_MAX in backend/src/types/api.ts. */
+export const UPLOAD_PROGRESS_IDS_MAX = 100
+/** MAX_UPLOAD_BYTES in every environment of backend/wrangler.toml: 10 MB. */
+export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 export interface UploadRowInput {
   /** The server accepted the file and returned a candidate id. */
@@ -33,7 +41,7 @@ export interface UploadRowInput {
   uploadError: string | null
   /** The candidate as last fetched; null before the first check. */
   candidate: { processing_status?: string | null; processing_error?: string | null; overall_score?: number | null } | null
-  /** Progress checks completed so far. */
+  /** Checks in a row in which no file of the batch changed state (`UploadProgress.quiet`). */
   ticks: number
 }
 
@@ -56,15 +64,96 @@ export function uploadRow({ accepted, uploadError, candidate, ticks }: UploadRow
   if (processing === 'error') {
     return { status: 'error', score: null, sub: candidate?.processing_error?.trim() || 'Processing failed' }
   }
-  if (ticks > UPLOAD_POLL_TICKS) return { status: 'background', score: null }
+  // Only a file that was answered for can stand still: one not checked yet is new.
+  if (candidate && ticks > UPLOAD_POLL_TICKS) return { status: 'background', score: null }
   if (processing === 'parsing' || processing === 'scoring') return { status: processing, score: null }
   return { status: 'queued', score: null }
 }
 
-/** How soon to check an uploaded candidate again; false once it is finished, failed, or the window has passed. */
-export function uploadPollInterval(processingStatus: string | null | undefined, ticks: number): number | false {
-  if (processingStatus === 'complete' || processingStatus === 'error' || ticks > UPLOAD_POLL_TICKS) return false
-  return UPLOAD_POLL_MS
+/** What one check answers for a file: `GET /api/candidates/processing`. */
+export interface UploadProgressItem {
+  id: string
+  processing_status: string
+  processing_error: string | null
+  overall_score: number | null
+}
+
+/** What a dialog knows about the files it follows. */
+export interface UploadProgress {
+  /** The last answer for each file, by candidate id. */
+  byId: Record<string, UploadProgressItem>
+  /** Checks in a row in which no file changed state. */
+  quiet: number
+}
+
+export const NO_UPLOAD_PROGRESS: UploadProgress = { byId: {}, quiet: 0 }
+
+/** The files to ask about: not finished, not failed, and no more than one request takes — the rest wait their turn. */
+export function pendingUploadIds(ids: readonly string[], byId: UploadProgress['byId']): string[] {
+  return ids
+    .filter((id) => byId[id]?.processing_status !== 'complete' && byId[id]?.processing_status !== 'error')
+    .slice(0, UPLOAD_PROGRESS_IDS_MAX)
+}
+
+/**
+ * What is known after a check that asked about `asked` and was answered
+ * `items`. A file the answer leaves out is gone (deleted from another screen):
+ * it settles as failed, or it would be asked about for ever.
+ */
+export function mergeProgress(known: UploadProgress, asked: readonly string[], items: readonly UploadProgressItem[]): UploadProgress {
+  const answered = new Map(items.map((c) => [c.id, c]))
+  const byId = { ...known.byId }
+  let moved = false
+  for (const id of asked) {
+    const now = answered.get(id) ?? { id, processing_status: 'error', processing_error: 'This upload was removed', overall_score: null }
+    if (now.processing_status !== known.byId[id]?.processing_status) moved = true
+    byId[id] = now
+  }
+  return { byId, quiet: moved ? 0 : known.quiet + 1 }
+}
+
+/**
+ * How soon to check the batch again: every 2 seconds while it moves, less
+ * often once nothing has moved for the window, and not at all (false) when no
+ * file is in progress. One request a check, however many files (SYN-139).
+ */
+export function uploadPollInterval(pending: number, quiet: number): number | false {
+  if (pending === 0) return false
+  return quiet > UPLOAD_POLL_TICKS ? UPLOAD_SLOW_POLL_MS : UPLOAD_POLL_MS
+}
+
+/** A file's size as a row shows it: "under 1 KB", "22 KB", "5.3 MB". */
+export function fileSizeLabel(bytes: number): string {
+  if (!(bytes >= 1024)) return 'under 1 KB'
+  if (bytes < 1024 * 1024) return `${Math.floor(bytes / 1024)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+/**
+ * Why a picked file cannot be uploaded, or null. The API's own checks, made in
+ * the browser before the file is sent (SYN-115): not empty, not over the size
+ * limit, and a PDF or a .docx by its first bytes — detectFileType() in
+ * backend/src/services/parsing/detector.ts — not by its name. The API checks again.
+ */
+export async function pickedFileProblem(file: Pick<File, 'size' | 'slice'>): Promise<string | null> {
+  if (file.size === 0) return 'The file is empty'
+  if (file.size > MAX_UPLOAD_BYTES) return 'Larger than 10 MB'
+  let head: Uint8Array
+  try {
+    head = new Uint8Array(await file.slice(0, 4).arrayBuffer())
+  } catch {
+    return 'The file could not be read'
+  }
+  const pdf = head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46 // %PDF
+  const zip = head[0] === 0x50 && head[1] === 0x4b // PK: a .docx is a zip
+  return pdf || zip ? null : 'Not a PDF or Word (.docx) file'
+}
+
+/** The files of `incoming` that are not in `current` and not given twice: same name, size and date is the same file. */
+export function withoutRepeats<F extends Pick<File, 'name' | 'size' | 'lastModified'>>(current: readonly F[], incoming: readonly F[]): F[] {
+  const key = (f: F) => `${f.name}|${f.size}|${f.lastModified}`
+  const seen = new Set(current.map(key))
+  return incoming.filter((f) => !seen.has(key(f)) && seen.add(key(f)))
 }
 
 export function isSettledUploadStatus(s: UploadRowStatus): boolean {

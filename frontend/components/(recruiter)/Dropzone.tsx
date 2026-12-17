@@ -1,7 +1,7 @@
 "use client";
 import * as React from "react";
 import { Icon } from "@/lib/icons";
-import { ScorePill, AIPill } from "@/components/ui";
+import { ScorePill, AIPill, IconButton } from "@/components/ui";
 import type { UploadRowStatus } from "@/lib/upload-status";
 import { UPLOAD_STATUS_LABELS } from "@/lib/upload-status";
 
@@ -50,13 +50,18 @@ export function Dropzone({ onFiles, multiple, accept = ".pdf,.docx", hint }: Dro
         multiple={multiple}
         accept={accept}
         style={{ display: "none" }}
-        onChange={(e) => handleFiles(e.target.files)}
+        onChange={(e) => {
+          handleFiles(e.target.files);
+          // So that picking a file again after removing it is a change.
+          e.target.value = "";
+        }}
       />
       <div className="tsDrop-icon">
         <Icon.Upload size={22} />
       </div>
       <div style={{ fontSize: 14, fontWeight: 500 }}>
-        {over ? "Drop to upload" : multiple ? "Drag & drop resumes here" : "Drag & drop a JD here"}
+        {/* Resumes are added to a list first (SYN-115); a JD is sent at once. */}
+        {over ? (multiple ? "Drop to add" : "Drop to upload") : multiple ? "Drag & drop resumes here" : "Drag & drop a JD here"}
       </div>
       <div className="small" style={{ color: "var(--muted)", marginTop: 4 }}>
         {hint || `${ACCEPTED} — up to ${MAX_SIZE}${multiple ? " each" : ""}`}
@@ -71,12 +76,17 @@ export function Dropzone({ onFiles, multiple, accept = ".pdf,.docx", hint }: Dro
 interface FileRowProps {
   name: string;
   size: string;
-  status: UploadRowStatus;
+  /** Where the upload is. None for a file that is picked but not sent yet. */
+  status?: UploadRowStatus;
   score?: number | null;
   sub?: string;
+  /** `sub` says why the file cannot be uploaded. */
+  problem?: boolean;
+  /** Shows a button that takes the file off the list. */
+  onRemove?: () => void;
 }
 
-export function FileRow({ name, size, status, score, sub }: FileRowProps) {
+export function FileRow({ name, size, status, score, sub, problem, onRemove }: FileRowProps) {
   return (
     <div className="tsFileRow">
       <div className="tsFileRow-icon">
@@ -86,10 +96,11 @@ export function FileRow({ name, size, status, score, sub }: FileRowProps) {
         <div style={{ fontSize: 13, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {name}
         </div>
-        <div className="small" style={{ color: "var(--muted)" }}>
-          {size} · {sub || UPLOAD_STATUS_LABELS[status]}
+        <div className="small" style={{ color: problem ? "var(--danger)" : "var(--muted)" }}>
+          {size} · {sub || (status && UPLOAD_STATUS_LABELS[status])}
         </div>
       </div>
+      {onRemove && <IconButton icon={<Icon.X size={14} />} label={`Remove ${name}`} onClick={onRemove} />}
       {status === "uploading" && (
         <div className="tsFileRow-status">
           <span className="tsFileRow-spin" />

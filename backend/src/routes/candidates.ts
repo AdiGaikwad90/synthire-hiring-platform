@@ -4,6 +4,7 @@ import { zValidator } from '@hono/zod-validator'
 import type { Env } from '../types/bindings'
 import {
   listCandidatesSchema,
+  processingStatusSchema,
   updateCandidateSchema,
   apiResponse,
   paginatedResponse,
@@ -21,6 +22,7 @@ import {
   getCandidate,
   requireProcessed,
   listCandidates,
+  listProcessingStatus,
   updateCandidateStatus,
   deleteCandidate,
   setCandidateResumeUrl,
@@ -183,6 +185,15 @@ router.get('/', recruiterOnly, zv('query', listCandidatesSchema), async (c) => {
 
   const page_ = paginatedResponse(items, total, page, limit)
   return c.json({ ...page_, data: { ...page_.data, failed_uploads } })
+})
+
+// ── GET /processing — the state of a batch of uploads (SYN-139) ───────────────
+// One read for all the files an upload dialog follows. Registered before /:id,
+// which would answer "processing" as a candidate id.
+
+router.get('/processing', recruiterOnly, zv('query', processingStatusSchema), async (c) => {
+  const { ids } = c.req.valid('query') as { ids: string[] }
+  return c.json(apiResponse({ items: await listProcessingStatus(c.env.DB, c.get('user').company_id, ids) }))
 })
 
 // ── GET /:id — get candidate ──────────────────────────────────────────────────

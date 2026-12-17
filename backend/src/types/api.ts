@@ -170,6 +170,16 @@ export const listCandidatesSchema = z.object({
   limit: z.coerce.number().int().positive().max(200).default(20),
 })
 
+/** The most uploads one `GET /api/candidates/processing` answers for (SYN-139). */
+export const PROCESSING_IDS_MAX = 100
+
+/** `ids=a,b,c`: the candidates of the uploads a dialog is following. A repeated id counts once. */
+export const processingStatusSchema = z.object({
+  ids: z.string()
+    .transform((s) => [...new Set(s.split(',').filter(Boolean))])
+    .pipe(z.array(z.string().regex(/^[\w-]{1,64}$/)).min(1).max(PROCESSING_IDS_MAX)),
+})
+
 /** Same limit the schedule form shows (0/500). */
 export const MEETING_NOTES_MAX = 500
 
