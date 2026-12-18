@@ -93,8 +93,8 @@ function InterviewConduct({ interviewId }: { interviewId?: string }) {
       <div className="tsConduct-head">
         <IconButton icon={<Icon.ArrowLeft size={16}/>} label="Go back" onClick={() => router.back()} />
         <Avatar name={c.name} size={36}/>
-        <div style={{ flex: 1 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <div className="tsConduct-who">
+          <div style={{ display: "flex", alignItems: "center", gap: "4px 8px", flexWrap: "wrap" }}>
             <span className="h3" style={{ fontWeight: 600 }}>{c.name}</span>
             <Badge variant={interview.status === 'scheduled' ? 'warning' : interview.status === 'completed' ? 'success' : interview.status === 'cancelled' ? 'danger' : 'neutral'} dot>
               {interviewStatusLabel(interview.status)}
@@ -105,6 +105,8 @@ function InterviewConduct({ interviewId }: { interviewId?: string }) {
           </div>
         </div>
 
+        {/* One group: when the row is too narrow for it, the whole group goes under the name (SYN-156). */}
+        <div className="tsConduct-actions">
         {/* A cancelled interview has no meeting to time or join (SYN-110). */}
         {interview.status !== 'cancelled' && (
           <>
@@ -149,6 +151,7 @@ function InterviewConduct({ interviewId }: { interviewId?: string }) {
         >
           {interview.status === 'completed' ? 'Feedback submitted' : interview.status === 'cancelled' ? 'Interview cancelled' : 'Complete feedback'}
         </Button>
+        </div>
       </div>
 
       {/* Timer progress bar */}

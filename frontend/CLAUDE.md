@@ -156,7 +156,7 @@ Both long-running backend calls return a job id at 202 and are polled from the c
 
 **The stage chart is not a funnel (SYN-075).** `FunnelChart` (in `Dashboard.tsx`, used by the dashboard and Analytics) takes `stageBreakdown(funnelData)` from `@/lib/insights`: every stage in pipeline order with its count and its share of all candidates. The API's counts are where candidates are now — no "conversion" between rows can be worked out, so none is shown; do not add one without a record of stage history. `LineChart` draws its points in the order given (the API sends months oldest first), marks the last one as the newest, draws a single month as one point, and past six months names every second one. Both charts render nothing while their data is loading — "No candidates yet" is a statement. The figure beside the Analytics trend is `latestTrendPoint()`: the newest month, labelled, shown also at 0 days. The KPI "Hired" counts candidates in the Hired stage; the product has no offer record.
 
-`app/(recruiter)/layout.tsx` wraps recruiter routes in Sidebar + Topbar; `app/(interviewer)/layout.tsx` bounces recruiters to `/dashboard` unless the path starts with `/interviews/`.
+`app/(recruiter)/layout.tsx` wraps recruiter routes in Sidebar + Topbar — the sidebar starts collapsed at 900 px and less (`NARROW_SCREEN` in `lib/screen.ts`, read with `useMediaQuery()`), and its button still opens it (SYN-155); `app/(interviewer)/layout.tsx` bounces recruiters to `/dashboard` unless the path starts with `/interviews/`.
 
 Provider order in `app/providers.tsx`: `QueryClientProvider` → `AuthProvider` → `ToastProvider` (with `ReportingUser` beside it, inside `AuthProvider`).
 
@@ -177,7 +177,7 @@ Errors go to Sentry project `synthire-frontend` (organization `synthire`) — th
 
 ## Design system
 
-Tokens are CSS custom properties in `app/globals.css` (~80 KB, holds all component styles). Themes and density switch via `data-theme` / `data-density` on `<html>`, persisted to localStorage by `TweaksPanel`. AI-surface utilities: `.ai-text`, `.ai-border`, `.ai-surface`.
+Tokens are CSS custom properties in `app/globals.css` (~80 KB, holds all component styles). Themes and density switch via `data-theme` / `data-density` on `<html>`, persisted to localStorage by `components/shared/Tweaks.tsx`: `ApplyTweaks` (in the root layout) applies the stored values on every page, and the user changes them in the account menu of the top bar (`TweaksMenu`, SYN-151). No page has a floating button. AI-surface utilities: `.ai-text`, `.ai-border`, `.ai-surface`.
 
 See `FE_DESIGN_GUIDELINES.md` for visual direction and `UI_CONVENTIONS.md` for structure before building new UI.
 

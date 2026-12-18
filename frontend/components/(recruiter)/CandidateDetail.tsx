@@ -116,16 +116,16 @@ function CandidateDetail({ candidateId }: { candidateId?: string }) {
     <div className="tsCD">
       {/* Header */}
       <div className="tsCD-header">
-        <div style={{ display: "flex", alignItems: "center", gap: 16, flex: 1, minWidth: 0 }}>
+        <div className="tsCD-who">
           <IconButton icon={<Icon.ArrowLeft size={16}/>} label="Back to candidates" onClick={() => router.push("/candidates")} />
           <Avatar name={c.name} color={c.avatar} size={42}/>
           <div style={{ minWidth: 0 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "4px 10px", flexWrap: "wrap" }}>
               <div className="h2" style={{ fontSize: 20 }}>{c.name}</div>
               {shown.state === "ready" && <><StagePill stage={c.stage}/><Badge variant="ai"><Icon.Sparkles size={10}/>AI-screened</Badge></>}
               {shown.state === "processing" && <Badge variant="neutral">Processing</Badge>}
             </div>
-            <div className="small" style={{ color: "var(--muted)" }}>
+            <div className="small" style={{ color: "var(--muted)", overflowWrap: "anywhere" }}>
               {joinPresent([c.title, c.location])}{c.email && <>{joinPresent([c.title, c.location]) && " · "}<span className="mono">{c.email}</span></>}
             </div>
             {appliedJob && (
@@ -136,7 +136,7 @@ function CandidateDetail({ candidateId }: { candidateId?: string }) {
             )}
           </div>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <div className="tsCD-actions">
           <div className="tsCD-overall">
             {/* null until scoring completes — "0" in green would read as a real score */}
             <div className="mono" style={{ fontSize: 22, fontWeight: 600, color: apiCandidate.overall_score == null ? "var(--muted)" : "var(--success)" }}>{apiCandidate.overall_score ?? "—"}</div>
@@ -182,9 +182,9 @@ function CandidateDetail({ candidateId }: { candidateId?: string }) {
         {/* Left: Resume */}
         <div className="tsCD-resume">
           <div className="tsCD-resumeBar">
-            <div className="small" style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <Icon.FileText size={14}/>
-              <span>{resumeFilename}</span>
+            <div className="small" style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, minWidth: 0 }}>
+              <Icon.FileText size={14} style={{ flexShrink: 0 }}/>
+              <span className="tsCD-fileName" title={resumeFilename}>{resumeFilename}</span>
             </div>
             <div className="tsZoom">
               <IconButton icon={<Icon.ChevronDown size={14}/>} label="Zoom out" title="Zoom out" onClick={() => setZoom(z => Math.max(50, z - 10))}/>

@@ -53,7 +53,8 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
         <button
           className="tsIconBtn tsSidebar-collapse"
           onClick={onToggle}
-          aria-label="Collapse sidebar"
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-expanded={!collapsed}
         >
           <Icon.PanelLeft size={16} />
         </button>

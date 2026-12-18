@@ -86,7 +86,7 @@ app/
 
 components/
 ├── ui/                         # Design-system primitives (Button, Card, Modal, …)
-├── shared/                     # Sidebar, Navigation, CommandPalette, TweaksPanel
+├── shared/                     # Sidebar, Navigation, CommandPalette, Tweaks
 ├── (auth)/                     # LoginForm, SignupForm
 ├── (recruiter)/                # All recruiter screen components
 └── (interviewer)/              # InterviewConduct, FeedbackForm

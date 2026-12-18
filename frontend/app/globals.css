@@ -260,6 +260,9 @@ a { color: inherit; text-decoration: none; }
 .tsBtn-sm { padding: 6px 10px; font-size: 12.5px; gap: 6px; }
 .tsBtn-md { padding: 9px 14px; font-size: 13.5px; }
 .tsBtn-lg { padding: 12px 18px; font-size: 14.5px; gap: 10px; }
+/* A label of two elements, a text and a pill, keeps the gap of the button between them (SYN-150).
+   Only such a label: for every label, the rule made a text with one icon ("Continue") 5 to 7 px wider. */
+.tsBtn > span:not(.tsBtn-spinner):has(> :nth-child(2)) { display: inline-flex; align-items: center; gap: inherit; }
 .tsBtn-primary {
   background: var(--primary-grad);
   color: white;
@@ -516,9 +519,9 @@ a { color: inherit; text-decoration: none; }
 
 /* ===== Score Bar ===== */
 .tsScoreBar { display: flex; flex-direction: column; gap: 5px; }
-.tsScoreBar-head { display: flex; justify-content: space-between; font-size: 12px; }
-.tsScoreBar-label { color: var(--text-2); }
-.tsScoreBar-val { color: var(--text); font-weight: 600; font-size: 12px; }
+.tsScoreBar-head { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; }
+.tsScoreBar-label { color: var(--text-2); min-width: 0; }
+.tsScoreBar-val { color: var(--text); font-weight: 600; font-size: 12px; white-space: nowrap; flex-shrink: 0; }
 .tsScoreBar-track { height: 5px; background: var(--surface-3); border-radius: 999px; overflow: hidden; }
 .tsScoreBar-fill { height: 100%; border-radius: 999px; transition: width 0.18s ease-out; }
 
@@ -533,6 +536,7 @@ a { color: inherit; text-decoration: none; }
   margin-bottom: -1px;
   transition: color 0.12s, border-color 0.12s;
 }
+.tsTab > svg { flex-shrink: 0; }
 .tsTab:hover { color: var(--text); }
 .tsTab-active { color: var(--text); border-bottom-color: var(--primary); }
 .tsTab-count {
@@ -689,7 +693,13 @@ a { color: inherit; text-decoration: none; }
   border-bottom: 1px solid var(--border-soft);
 }
 .tsSidebar-collapse { width: 26px; height: 26px; }
-.tsSidebar-collapsed .tsSidebar-collapse { margin: 0 auto; }
+/* Collapsed, the sidebar is 64 px wide. The logo and the button do not fit side by side there,
+   so the button goes under the logo (SYN-154). */
+.tsSidebar-collapsed .tsSidebar-top {
+  flex-direction: column; justify-content: center; gap: 8px;
+  height: auto; padding: 14px 0 6px;
+  border-bottom: 0;
+}
 .tsSidebar-nav {
   display: flex; flex-direction: column;
   padding: 12px 10px;
@@ -1225,11 +1235,15 @@ a { color: inherit; text-decoration: none; }
 }
 .tsCD-header {
   display: flex; align-items: center; gap: 12px;
+  /* When the two parts do not fit side by side, the score and the buttons go to a second row (SYN-152). */
+  flex-wrap: wrap;
   padding: 14px 24px;
   border-bottom: 1px solid var(--border);
   background: var(--bg-2);
   flex-shrink: 0;
 }
+.tsCD-who { display: flex; align-items: center; gap: 16px; flex: 1 1 320px; min-width: 0; }
+.tsCD-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
 .tsCD-overall { padding: 2px 10px; text-align: center; }
 .tsCD-divider { width: 1px; height: 28px; background: var(--border); margin: 0 6px; }
 
@@ -1254,7 +1268,9 @@ a { color: inherit; text-decoration: none; }
   border-bottom: 1px solid var(--border);
   background: var(--surface);
 }
-.tsZoom { display: flex; align-items: center; gap: 2px; }
+/* A long file name is shortened; the zoom and download controls keep their size (SYN-152). */
+.tsCD-fileName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tsZoom { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
 .tsCD-resumeView {
   flex: 1;
   overflow-y: auto;
@@ -1706,12 +1722,16 @@ a { color: inherit; text-decoration: none; }
   background: var(--bg);
 }
 .tsConduct-head {
-  display: flex; align-items: center; gap: 16px;
+  display: flex; align-items: center; gap: 10px 16px;
+  /* The buttons go to a second row when the row is too narrow for them (SYN-156). */
+  flex-wrap: wrap;
   padding: 14px 24px;
   border-bottom: 1px solid var(--border);
   background: var(--bg-2);
   flex-shrink: 0;
 }
+.tsConduct-who { flex: 1 1 240px; min-width: 0; }
+.tsConduct-actions { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
 .tsConduct-timer {
   display: flex; align-items: center; gap: 10px;
   padding: 6px 14px;
@@ -2523,6 +2543,55 @@ a { color: inherit; text-decoration: none; }
 .tsLogin-success-icon {
   position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
   color: var(--success);
+}
+
+/* The landing page's example cards (SYN-153). At its own size the picture is 800 px
+   wide: its cards reach 455 px to the left of its centre and 345 px to the right.
+   Beside the text it gets smaller in steps, so that no card lies on the text. At
+   1100 px and less it goes under the text. A phone has no picture (the last block). */
+@media (max-width: 1420px) {
+  .tsHeroVis { zoom: 0.9; }
+}
+@media (max-width: 1380px) {
+  .tsHeroVis { zoom: 0.78; }
+}
+@media (max-width: 1320px) {
+  .tsHeroVis { zoom: 0.6; }
+}
+@media (max-width: 1100px) {
+  .tsLanding-hero { grid-template-columns: 1fr; min-height: 0; }
+  .tsLanding-cta { margin-bottom: 0; }
+  /* 55 px to the right: the cards then reach 400 px to each side of the middle of the page. */
+  .tsHeroVis { zoom: 1; left: 55px; }
+}
+
+/* Two pages whose columns need more than a tablet has beside the open sidebar
+   (SYN-155): below 1063 px the right column of the dashboard was cut, and below
+   1120 px the candidate cards of a job were. The columns go one above the other. */
+@media (max-width: 1150px) {
+  .tsDashGrid { grid-template-columns: minmax(0, 1fr); }
+  .tsCands-layout { grid-template-columns: minmax(0, 1fr); }
+  .tsJobDetail { position: static; }
+}
+
+/* A narrow screen: a tablet held upright (SYN-155, SYN-156). The same width is
+   NARROW_SCREEN in lib/screen.ts, where the sidebar starts collapsed. */
+@media (max-width: 900px) {
+  .tsHeroVis { zoom: 0.72; }
+
+  /* The avatar opens the account menu; the name and the role are in the menu.
+     They are off the screen, not removed: they stay the name of the button for a screen reader. */
+  .tsTopBar { padding: 0 16px; gap: 12px; }
+  .tsTopBar-userMeta { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  /* The candidate page: the resume above the analysis, and the page scrolls as one. */
+  .tsCD-body { grid-template-columns: 1fr; overflow-y: auto; }
+  .tsCD-resume { height: 72vh; min-height: 420px; border-right: 0; border-bottom: 1px solid var(--border); }
+  .tsCD-analysis { overflow: visible; }
+
+  /* The interview room keeps its two panes: the notes stay beside the questions. */
+  .tsConduct-tabs { padding: 8px 10px 0; }
+  .tsConduct-tabs .tsTab { flex: 1 1 0; min-width: 0; justify-content: center; padding: 10px 6px; text-align: center; }
 }
 
 /* Phones (SYN-077, SYN-093): the landing page and the account pages read top to

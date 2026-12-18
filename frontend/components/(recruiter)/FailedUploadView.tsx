@@ -76,10 +76,10 @@ export function FailedUploadView({ upload, jobTitle, fileUrl, fileError }: {
   return (
     <div className="tsCD">
       <div className="tsCD-header">
-        <div style={{ display: "flex", alignItems: "center", gap: 16, flex: 1, minWidth: 0 }}>
+        <div className="tsCD-who">
           <IconButton icon={<Icon.ArrowLeft size={16}/>} label="Back to candidates" onClick={() => router.push(back)} />
           <div style={{ minWidth: 0 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "4px 10px", flexWrap: "wrap" }}>
               <div className="h2" style={{ fontSize: 20 }}>Failed upload</div>
               <Badge variant="danger">Not a candidate</Badge>
             </div>
@@ -89,7 +89,7 @@ export function FailedUploadView({ upload, jobTitle, fileUrl, fileError }: {
             </div>
           </div>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <div className="tsCD-actions">
           {canAct && upload.can_add_anyway && (
             <Button variant="secondary" icon={<Icon.Plus size={14}/>} title="Process this file as a resume" loading={add.isPending} onClick={addAnyway}>
               Add anyway

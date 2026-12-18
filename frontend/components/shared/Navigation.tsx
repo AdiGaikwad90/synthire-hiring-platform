@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Icon } from "@/lib/icons";
 import { Avatar, SearchInput } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
+import { TweaksMenu } from "./Tweaks";
 
 interface NavigationProps {
   onSearchClick?: () => void;
@@ -102,7 +103,7 @@ export function Navigation({ onSearchClick }: NavigationProps) {
             <Icon.ChevronDown size={14} style={{ transition: 'transform 0.15s', transform: menuOpen ? 'rotate(180deg)' : 'rotate(0deg)' }}/>
           </button>
           {menuOpen && (
-            <div id={menuId} style={{ position: "absolute", right: 0, top: "calc(100% + 6px)", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 10, minWidth: 180, boxShadow: "0 8px 24px rgba(0,0,0,0.18)", zIndex: 200, overflow: "hidden" }}>
+            <div id={menuId} style={{ position: "absolute", right: 0, top: "calc(100% + 6px)", background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: 10, minWidth: 230, boxShadow: "0 8px 24px rgba(0,0,0,0.18)", zIndex: 200, overflow: "hidden" }}>
               <div style={{ padding: "10px 14px 8px", borderBottom: "1px solid var(--border)" }}>
                 <div style={{ fontWeight: 500, fontSize: 13 }}>{displayName}</div>
                 <div style={{ fontSize: 11, color: "var(--muted)" }}>{user?.email}</div>
@@ -119,6 +120,9 @@ export function Navigation({ onSearchClick }: NavigationProps) {
                     </button>
                   </>
                 )}
+                <div style={{ margin: "4px 0", height: 1, background: "var(--border)" }}/>
+                {/* Theme and density (SYN-151). The menu stays open: the change shows behind it. */}
+                <TweaksMenu />
                 <div style={{ margin: "4px 0", height: 1, background: "var(--border)" }}/>
                 <button onClick={() => { setMenuOpen(false); logout(); }} style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "8px 14px", background: "none", border: "none", cursor: "pointer", color: "var(--danger)", fontSize: 13 }}>
                   <Icon.Logout size={14}/> Sign out

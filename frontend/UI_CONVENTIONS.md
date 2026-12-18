@@ -75,18 +75,21 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
 ├── components/
 │   ├── ui/                   # ← design system. Reusable, no business logic, no hooks/queries.
 │   ├── shared/               # ← cross-role composites: Sidebar, Navigation,
-│   │                         #    CommandPalette, TweaksPanel, Logo, NotificationToast,
+│   │                         #    CommandPalette, Tweaks (theme and density: ApplyTweaks on every page,
+│   │                         #    TweaksMenu in the account menu), Logo, NotificationToast,
 │   │                         #    ListLoadError ("Could not load …" + Retry),
 │   │                         #    ConfirmDialog (confirm an action that cannot be undone),
 │   │                         #    Account (/account: own name and sign-in address, every role)
 │   ├── (auth)/ (recruiter)/ (interviewer)/    # screens, by role
 ├── hooks/queries/            # ← ALL data access. One file per domain.
 ├── hooks/useNow.ts           # useNow(): the browser's clock, null until mounted — for any date, greeting or "today" in a page
+├── hooks/useMediaQuery.ts    # useMediaQuery(query): does the window match a CSS media query — false on the server and until mounted
 ├── context/AuthContext.tsx   # session only
 └── lib/
     ├── api.ts                # typed client — components never import this directly
     ├── auth.ts               # token storage, the route-gate cookie (role only), postLoginPath() (tested)
     ├── types.ts              # domain types
+    ├── screen.ts             # NARROW_SCREEN: the media query of a narrow screen (900 px and less) — the same width as the `@media (max-width: 900px)` block of globals.css
     ├── utils.ts              # cn(), initials(), the date formatters (formatDate … formatRelative), monthName(), humanize(), plural(), joinPresent(), uniqueTexts(), localDayRange(), localDaysRange(), localDayKey(), guardedBy() (the callbacks of a write behind a click guard: the guard is freed at once on a failure, 500 ms after a success), withinDoubleClick() (is a moment less than 500 ms from now, before or after: for a button that takes the place of the one just clicked)
     ├── scoring.ts            # skill-verdict + score-breakdown view models (pure, tested); parseAiAnalysis() reads the stored AI analysis; questionFocusLabel() names the gaps generated questions target
     ├── stages.ts             # the candidate stages, their names, filter options and badge tone, and the activity feed's wording (pure, tested)
@@ -187,7 +190,15 @@ violation before suspecting the code.
 - Colours come from tokens (`var(--muted)`, `var(--primary-3)`,
   `var(--stage-hired)`). **Never hardcode a hex value** — it breaks theming.
 - Theme and density switch via `data-theme` / `data-density` on `<html>`,
-  persisted by `TweaksPanel`. Anything hardcoded ignores both.
+  persisted by `components/shared/Tweaks.tsx`. The user changes them in the
+  account menu of the top bar (SYN-151). Anything hardcoded ignores both.
+- **Nothing floats over a page.** A fixed button in a corner lies on the page's
+  own controls there — the old theme button covered a part of "Continue" on
+  Create job. A setting goes in a menu or on a page.
+- **Two elements in a `Button`'s label get the button's gap.**
+  `<Button><span>Upload JD</span><AIPill>…</AIPill></Button>` needs no margin:
+  a label with two or more elements is laid out with the gap of the button
+  (SYN-150). A text with one icon after it is not changed.
 - AI surfaces use `.ai-text`, `.ai-border`, `.ai-surface` so AI output is
   visually distinguishable from user data.
 - **Phones:** only the public pages have a narrow-screen layout — the landing
@@ -197,6 +208,19 @@ violation before suspecting the code.
   itself (`overflow-y: auto`). Scope a phone rule to its page: `.tsGrid-3` is
   shared, so the landing page narrows `.tsLanding-features .tsGrid-3` only.
   `tests/phone-layout.test.ts` keeps the block's main rules.
+- **Tablets and small laptops:** the signed-in app must work from 768 px
+  (SYN-150 to SYN-156). A header row wraps (`flex-wrap`) and never pushes a
+  button off the screen — `.tsCD-header`, `.tsConduct-head`. The width blocks
+  are in `globals.css` before the phone block, widest first: 1420 / 1380 / 1320
+  px make the landing page's example cards smaller; at 1150 px the dashboard
+  and a job's candidate tab put their columns one above the other; at 1100 px
+  the landing page's cards go under its text; at 900 px (`NARROW_SCREEN`) the
+  sidebar starts collapsed, the top bar shows the avatar only, and the
+  candidate page puts the resume above the analysis. A grid column that must be
+  able to get narrower than its content is `minmax(0, 1fr)`, not `1fr`. Check a
+  new screen at 1440, 1366, 1280, 1024 and 768 px: no text on another, nothing
+  cut, no page that scrolls sideways. `tests/tablet-layout.test.ts` keeps the
+  rules; it reads the source, so it does not show that a screen is right.
 
 ---
 
@@ -374,7 +398,7 @@ deleting it** — this table must shrink, or it becomes the next stale doc.
 
 | Drift | Where | Fix |
 |---|---|---|
-| 7 raw `<button className="tsIconBtn">` (counted 2026-12-12), each with an `aria-label` — `tests/dialogs-and-controls.test.ts` fails on one without | `ui/modal.tsx`, `ScheduleModal`, `Candidates`, `Sidebar`, `TweaksPanel` | swap to `IconButton` (its `label` is required) |
+| 6 raw `<button className="tsIconBtn">` (counted 2026-12-18), each with an `aria-label` — `tests/dialogs-and-controls.test.ts` fails on one without | `ui/modal.tsx`, `ScheduleModal`, `Candidates`, `Sidebar` | swap to `IconButton` (its `label` is required) |
 
 Recently cleared: the resume viewer's zoom and download buttons are `IconButton` (SYN-100); the 7 icon buttons with **no** accessible name are now
 `IconButton`; all 11 inline `toLocaleDateString()` calls now use the shared
