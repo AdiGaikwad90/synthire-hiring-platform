@@ -8,7 +8,7 @@ import { ResumeBatchModal } from "./ResumeBatchModal";
 import { Candidates } from "./Candidates";
 import { apiErrorMessage, apiFetchBlob, ApiError, type ApiJob } from "@/lib/api";
 import { jdFile } from "@/lib/jd-file";
-import { pdfFrameUrl } from "@/lib/resume-file";
+import { pdfFrameUrl, saveFile } from "@/lib/resume-file";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { formatDate, joinPresent, plural, uniqueTexts } from "@/lib/utils";
 import { JOB_STATUSES, employmentTypeLabel, experienceLevelLabel, educationLabel, jobStatusLabel } from "@/lib/job-labels";
@@ -326,10 +326,7 @@ function JobDescriptionFile({ job }: { job: ApiJob }) {
         setUrl(fileUrl);
       }
       if (what === "view") { setOpen(true); return; }
-      const link = document.createElement("a");
-      link.href = fileUrl;
-      link.download = file.filename;
-      link.click();
+      saveFile(fileUrl, file.filename);
     } catch (e) {
       // 404: the job has a file on record, but storage no longer holds it.
       setError(e instanceof ApiError && e.status === 404

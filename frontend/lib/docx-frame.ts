@@ -1,20 +1,56 @@
 /**
  * A Word file as a page for a frame (SYN-159). `docx-preview` draws the file as
  * HTML in the browser. The file is a stranger's, so what is drawn is shown in a
- * frame that can do nothing, and three things keep it so. Each is enough alone:
+ * frame that can do nothing. Three things keep it so:
  *
- * 1. The frame's `sandbox` (DOCX_FRAME_SANDBOX): no script, not the app's origin.
+ * 1. The frame's `sandbox` (DOCX_FRAME_SANDBOX): the page in the frame runs no
+ *    script and is not the app's origin, so it cannot read the session.
  * 2. The policy of the page in the frame (FRAME_CSP): no script, and nothing is
  *    loaded from an address — a picture at an address would tell its server who
  *    opened the resume.
- * 3. cleanDocxDom(): no element or attribute that runs or loads something, and a
- *    link only to a web address or an email address.
+ * 3. cleanDocxDom(): no element or attribute of the markup that runs or loads
+ *    something, and a link only to a web address or an email address.
+ *
+ * The three are not equal. The cleaning does not read CSS, and a file can put an
+ * address into a `style` attribute or into its style sheet: only the policy (2)
+ * stops that load. The policy of the app's own pages does not: it allows a
+ * picture from any https address.
+ *
+ * A small file can also be made to stop the page: it unpacks to gigabytes, or to
+ * millions of elements, or it has one word of a megabyte. Before the library
+ * reads the file, its parts are unpacked and counted (DOCX_MAX_UNPACKED,
+ * DOCX_MAX_TAGS); what the library drew is measured before it goes into the
+ * frame (DOCX_MAX_WORD). A file above a limit is not drawn.
  */
 
 /** A link opens a new tab, and that tab is an ordinary one. Nothing else is allowed. */
 export const DOCX_FRAME_SANDBOX = 'allow-popups allow-popups-to-escape-sandbox'
 
 const FRAME_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:"
+
+/**
+ * The most that the parts of a file may unpack to, in bytes: twice the largest
+ * file that the API takes. A picture is in the file almost unpacked, and the
+ * text of a resume unpacks to far less than the rest.
+ */
+export const DOCX_MAX_UNPACKED = 20 * 1024 * 1024
+
+/**
+ * The most "<" that the parts of a file may have. Each one starts a tag, and a
+ * tag is an element for the page to draw: `<w:p/>` is 6 bytes and one paragraph.
+ * A resume has some thousands; a picture of 10 MB has about 40,000 by chance.
+ */
+export const DOCX_MAX_TAGS = 300_000
+
+/**
+ * The longest piece of text with no space, tab or line end in it that a file may
+ * have, in characters. The styles of the library let a word break, and WebKit
+ * breaks a long word in a time that grows with the square of its length: one
+ * word of 1 MB stopped the page for 9 seconds. A web address is far shorter.
+ */
+export const DOCX_MAX_WORD = 10_000
+
+const TOO_LARGE = 'The Word file is too large to show.'
 
 /** Around the pages, in px; and room for a scrollbar that takes width, so that it does not cut a page. */
 const PAD = 12
@@ -51,22 +87,26 @@ export function safeHref(href: string | null | undefined): string | null {
   return ['http:', 'https:', 'mailto:'].includes(url.protocol) ? url.href : null
 }
 
-const ADDRESS_ATTRS = ['href', 'xlink:href', 'src', 'srcset', 'action', 'formaction', 'background', 'poster', 'data', 'srcdoc']
-const PICTURE_ATTRS = ['src', 'href', 'xlink:href']
+// By the name without a prefix. `ping` is called when a link is followed.
+const ADDRESS_ATTRS = ['href', 'src', 'srcset', 'action', 'formaction', 'background', 'poster', 'data', 'srcdoc', 'ping']
+const PICTURE_ATTRS = ['src', 'href']
 
 /** Takes out of what the library drew each thing that runs, loads or sends something. Changes `root`. */
 export function cleanDocxDom(root: ParentNode): void {
-  root.querySelectorAll('script, style, iframe, frame, object, embed, link, meta, base, audio, video').forEach((el) => el.remove())
+  // `animate` and `set` write an attribute of a drawing after this has run. A `template` holds markup that this does not see.
+  root.querySelectorAll('script, style, iframe, frame, object, embed, link, meta, base, audio, video, template, animate, set').forEach((el) => el.remove())
   for (const el of Array.from(root.querySelectorAll('*'))) {
     const anchor = el.localName === 'a'
     // A link of a drawing (SVG) is not a link of the text: it loses its address like any other element.
     const isLink = anchor && el.namespaceURI === 'http://www.w3.org/1999/xhtml'
     for (const name of el.getAttributeNames()) {
       const lower = name.toLowerCase()
+      // Without its prefix: written out as HTML, "foo:href" of a drawing is "xlink:href", which a browser follows.
+      const local = lower.slice(lower.lastIndexOf(':') + 1)
       if (lower.startsWith('on')) el.removeAttribute(name)
       else if (isLink && lower === 'href') continue
       // A picture that is in the page as data stays. Every other address goes.
-      else if (ADDRESS_ATTRS.includes(lower) && (anchor || !PICTURE_ATTRS.includes(lower) || !/^data:image\//i.test(el.getAttribute(name) ?? ''))) el.removeAttribute(name)
+      else if (ADDRESS_ATTRS.includes(local) && (anchor || !PICTURE_ATTRS.includes(local) || !/^data:image\//i.test(el.getAttribute(name) ?? ''))) el.removeAttribute(name)
     }
     if (!isLink) continue
     const href = safeHref(el.getAttribute('href'))
@@ -95,15 +135,64 @@ export function pagesWidth(widths: string[]): number {
   return Math.max(0, ...widths.map(px)) || LETTER.width
 }
 
+/** A part of a ZIP as JSZip gives it. `internalStream` is in JSZip's guide and not in its types. */
+type ZipPart = { internalStream(type: 'uint8array'): import('jszip').JSZipStreamHelper<Uint8Array> }
+
+/**
+ * Throws when `file` is not a ZIP, or when its parts unpack to more than
+ * DOCX_MAX_UNPACKED bytes or DOCX_MAX_TAGS tags. A part is unpacked piece by
+ * piece and only counted, so a file that was made to fill the memory is stopped
+ * at the limit.
+ */
+async function checkUnpacked(file: Blob, JSZip: typeof import('jszip')): Promise<void> {
+  const zip = await JSZip.loadAsync(file)
+  let total = 0
+  let tags = 0
+  for (const part of Object.values(zip.files)) {
+    await new Promise<void>((resolve, reject) => {
+      const pieces = (part as unknown as ZipPart).internalStream('uint8array')
+      pieces
+        .on('data', (piece) => {
+          total += piece.length
+          for (let i = 0; i < piece.length; i++) if (piece[i] === 60) tags += 1 // "<"
+          if (total <= DOCX_MAX_UNPACKED && tags <= DOCX_MAX_TAGS) return
+          pieces.pause()
+          reject(new Error(TOO_LARGE))
+        })
+        .on('error', reject)
+        .on('end', () => resolve())
+        .resume()
+    })
+  }
+}
+
+/**
+ * The length of the longest piece of `text` with no space, tab or line end in it.
+ * A space at which a browser does not break a line (U+00A0) does not end a piece.
+ * A loop and not a pattern: a pattern reads a text of long words again from each character.
+ */
+function longestWord(text: string): number {
+  let longest = 0
+  let piece = 0
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i)
+    piece = c === 32 || c === 9 || c === 10 || c === 13 ? 0 : piece + 1
+    if (piece > longest) longest = piece
+  }
+  return longest
+}
+
 /**
  * Draws a Word file. `html` is for the `srcDoc` of a frame with DOCX_FRAME_SANDBOX;
  * `width` is the width in px that shows a page whole. Throws when the file is not
- * a Word file, is damaged or has nothing to show: the caller then shows what it
- * showed before there was a preview.
+ * a Word file, is damaged, is above a limit (DOCX_MAX_UNPACKED, DOCX_MAX_TAGS,
+ * DOCX_MAX_WORD) or has nothing to show: the caller then shows what it showed
+ * before there was a preview.
  */
 export async function docxToFrame(file: Blob): Promise<{ html: string; width: number }> {
-  // Loaded when the first Word file is opened: no other page pays for the library.
-  const { renderAsync } = await import('docx-preview')
+  // Loaded when the first Word file is opened: no other page pays for the two libraries.
+  const [{ renderAsync }, { default: JSZip }] = await Promise.all([import('docx-preview'), import('jszip')])
+  await checkUnpacked(file, JSZip)
   const body = document.createElement('div')
   const styles = document.createElement('div')
   await renderAsync(file, body, styles, {
@@ -115,8 +204,10 @@ export async function docxToFrame(file: Blob): Promise<{ html: string; width: nu
     // An "alternative chunk" is HTML that the file brings with it. It is not drawn.
     renderAltChunks: false,
   })
-  const css = Array.from(styles.querySelectorAll('style')).map((s) => s.textContent ?? '').join('\n')
+  const css = Array.from(styles.querySelectorAll('style')).map((s) => s.textContent).join('\n')
   cleanDocxDom(body)
+  // The text of all the elements as one: the styles of a file can put any two elements on one line.
+  if (longestWord(body.textContent as string) > DOCX_MAX_WORD) throw new Error(TOO_LARGE)
   const pages = Array.from(body.querySelectorAll<HTMLElement>('section.docx'))
   if (!pages.some((page) => page.textContent?.trim() || page.querySelector('img, svg, table'))) throw new Error('The Word file has nothing to show.')
   return { html: docxFrameDocument(css, body.innerHTML), width: pagesWidth(pages.map((page) => page.style.width)) + 2 * PAD + SCROLLBAR }

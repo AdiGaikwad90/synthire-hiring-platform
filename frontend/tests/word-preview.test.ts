@@ -21,6 +21,8 @@ describe('fitDocxFrame — how the pages fit their box', () => {
     expect(fitDocxFrame({ w: 422, h: 600 }, 844, 50)).toEqual({ scale: 0.25, shownWidth: 211, frameHeight: 2400 })
     // 556.4 px of pages: the part of a pixel is dropped, not rounded up.
     expect(fitDocxFrame({ w: 428, h: 647 }, 834, 130)?.shownWidth).toBe(556)
+    // 1,260.7 px of frame for a box of 647 px: rounded up, so no line of the pane shows under the pages.
+    expect(fitDocxFrame({ w: 428, h: 647 }, 834)?.frameHeight).toBe(1261)
   })
 
   it('a box that is wider than the pages makes them larger: the pages always fill the width', () => {
@@ -69,6 +71,16 @@ describe('DocxPreview — the frame of a Word file', () => {
   it('shows "Loading" in the place of the pages of the file before, while another file is drawn', () => {
     expect(preview).toMatch(/React\.useEffect\(\(\) => \{\s*setDoc\(null\);\s*if \(!file\) return;/)
   })
+
+  it('the box that is seen cuts what is outside it and is in the middle, and the frame has a name', () => {
+    // The frame keeps its full width under the scale: without the cut the pane scrolls sideways at 100 %.
+    expect(preview).toContain('<div style={{ width: fit.shownWidth, height: box.h, overflow: "hidden", margin: "0 auto" }}>')
+    expect(preview).toMatch(/srcDoc=\{doc\.html\}\s+title=\{title\}/)
+  })
+
+  it('stops watching its box when it leaves the page', () => {
+    expect(preview).toMatch(/seen\.observe\(node\);\s*return \(\) => seen\.disconnect\(\);/)
+  })
 })
 
 describe('the three screens show a Word file as pages, and say so when they cannot', () => {
@@ -83,6 +95,16 @@ describe('the three screens show a Word file as pages, and say so when they cann
     expect(detail).toMatch(/setResumeDocx\(null\);\s*setWordFailed\(false\);/)
   })
 
+  it('the candidate page: an answer for the candidate before is dropped, and a Word file never goes into the PDF frame', () => {
+    const detail = read('components/(recruiter)/CandidateDetail.tsx')
+    // An answer that comes after the page moved to another candidate: the file is not shown, and the error is not.
+    expect(detail).toMatch(/\(blob\) => \{\s*if \(revoked\) return;\s*if \(fileExt === 'docx'\) setResumeDocx\(blob\);\s*else setResumeBlobUrl\(URL\.createObjectURL\(blob\)\);\s*\},/)
+    expect(detail).toMatch(/\(e\) => \{\s*if \(!revoked\) setResumeError\(/)
+    expect(detail).toMatch(/return \(\) => \{\s*revoked = true;/)
+    // The type of the file is known when the candidate has loaded: the file is asked for then.
+    expect(detail).toContain('}, [actualId, fileExt]);')
+  })
+
   it('the interview room: the pages in the place of the PDF, and the parsed resume when they fail', () => {
     const room = read('components/(interviewer)/InterviewConduct.tsx')
     expect(room).toMatch(/<DocxPreview file=\{blob\} title="Resume" onFail=\{\(\) => setWordFailed\(true\)\}/)
@@ -91,6 +113,9 @@ describe('the three screens show a Word file as pages, and say so when they cann
     // A PDF has no pages to fail, so only a Word file that failed leaves the viewer.
     expect(room).toContain('if (blobUrl && !loadError && (isPdf || !wordFailed)) {')
     expect(room, 'no text that says the file is a PDF while a Word file loads').not.toContain('Loading PDF')
+    // A Word file is asked for too. Its download button is there with the note and without it.
+    expect(room).toContain('if (!candidate?.id || !file || blobUrl) return;')
+    expect(room).toMatch(/\{file\?\.ext === 'docx' && \(\s*<div[^>]*>\s*\{wordFailed && <span>\{WORD_PREVIEW_NOTE\}<\/span>\}\s*<Button [\s\S]{0,160}downloadResume\(candidate\.id, file\.filename\)[\s\S]{0,60}>Download \.docx<\/Button>/)
   })
 
   it('the page of a failed upload: a file that is not a PDF is tried as pages, and one that is no Word file gets the old words', () => {
@@ -98,6 +123,8 @@ describe('the three screens show a Word file as pages, and say so when they cann
     // The words come first for a PDF that is not there yet, a file that did not load, and a file with no pages.
     expect(view).toMatch(/\) : page\.file\.preview \|\| fileError \|\| noPages \? \(\s*<div className="small"[^>]*>\s*\{fileError \?/)
     expect(view).toMatch(/\) : \(\s*<DocxPreview file=\{fileBlob\} title="The uploaded file" onFail=\{\(\) => setNoPages\(true\)\}/)
+    // The box of the pages has a height of its own: with none the pages are a strip.
+    expect(view).toMatch(/onFail=\{\(\) => setNoPages\(true\)\}\s*style=\{\{ height: "70vh", /)
     const detail = read('components/(recruiter)/CandidateDetail.tsx')
     expect(detail).toMatch(/<FailedUploadView upload=\{apiCandidate\} jobTitle=\{appliedJob\?\.title\} fileUrl=\{resumeBlobUrl\} fileBlob=\{resumeDocx\} fileError=\{resumeError\}\/>/)
   })

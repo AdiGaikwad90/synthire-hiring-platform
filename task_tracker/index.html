@@ -2506,7 +2506,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P2",
    "area": "Candidates",
    "type": "Bug",
-   "status": "open",
+   "status": "done",
    "found": "2026-12-18",
    "updated": "2026-12-18",
    "problem": "The PDF viewer of Chrome opens its panel of page pictures in the app's narrow frame, so only a part of a resume can be seen (about 125 px of it on the candidate page at 1440).",
@@ -2521,7 +2521,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Candidates",
    "type": "Gap",
-   "status": "open",
+   "status": "done",
    "found": "2026-12-18",
    "updated": "2026-12-18",
    "problem": "On the candidate page, a resume download that fails shows nothing: the two buttons do nothing with the failure.",
@@ -2687,9 +2687,118 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "done_when": "In the list view no page scrolls sideways at 1440, 1366, 1280, 1024 and 768 px, every row is inside the list, and no skill is cut.",
    "source": "The check after the audit of the claims of the layout pull request, 2026-12-18: the list view opened with its own button.",
    "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/120"
+  },
+  {
+   "id": "SYN-159",
+   "num": 159,
+   "title": "A Word resume is shown as parsed text, not as its own pages",
+   "priority": "P2",
+   "area": "Candidates",
+   "type": "Gap",
+   "status": "done",
+   "found": "2026-12-18",
+   "updated": "2026-12-18",
+   "problem": "A Word resume is shown as the parsed text with a note; to see the file as the candidate made it, a recruiter must download it and open it in Word. The owner asked for the pages of the file.",
+   "where": "`frontend/components/(recruiter)/CandidateDetail.tsx` (the resume pane), `frontend/components/(recruiter)/FailedUploadView.tsx`, `frontend/components/(interviewer)/InterviewConduct.tsx` (`ResumeTab`), `frontend/lib/resume-file.ts`",
+   "done_when": "On the candidate page, the page of a failed upload and the interview room, a Word resume is drawn as its pages, fitted to the width of its pane, and the zoom control of the candidate page works on it. What is in the file cannot run a script, read the session or load anything from an outside address. A file that cannot be drawn shows what the screen showed before, and says so.",
+   "source": "A request of the owner on 2026-12-18, with a screenshot of the candidate page."
+  },
+  {
+   "id": "SYN-160",
+   "num": 160,
+   "title": "A Word job description is shown wrong in the interview room, and no screen shows its pages",
+   "priority": "P2",
+   "area": "Jobs",
+   "type": "Bug",
+   "status": "open",
+   "found": "2026-12-18",
+   "updated": "2026-12-18",
+   "problem": "In the interview room, the tab \"Job description\" puts a Word file into the frame for a PDF: Chrome shows an empty frame and downloads the file by itself, the engine of Safari shows its bytes as text, and the download link names it `JobDescription.pdf`. The job page offers the download only. `DocxPreview` (SYN-159) is used on neither screen.",
+   "where": "`frontend/components/(interviewer)/InterviewConduct.tsx` (`JobDescTab`), `frontend/components/(recruiter)/Jobs.tsx` (`JobDescriptionFile`), `frontend/lib/jd-file.ts`",
+   "done_when": "In the interview room a Word job description never goes into the frame for a PDF: it is drawn as its pages by `DocxPreview`, and its download link saves it with its own ending. On the job page a Word job description is drawn as its pages too. A file that cannot be drawn shows the text of the job or the download, and says so.",
+   "source": "The work on SYN-159 and the audit of its claims, 2026-12-18."
+  },
+  {
+   "id": "SYN-161",
+   "num": 161,
+   "title": "The API unpacks a Word file with no limit on its unpacked size",
+   "priority": "P2",
+   "area": "Upload",
+   "type": "Availability",
+   "status": "open",
+   "found": "2026-12-18",
+   "updated": "2026-12-18",
+   "problem": "The API reads a Word file with `mammoth` and nothing limits what the file unpacks to; only the packed size is limited (10 MB). A small file that unpacks to hundreds of MB can end the run that reads it, for a resume and for a job description. Found by reading the code; not tried against the API.",
+   "where": "`backend/src/services/parsing/docx.ts` (`extractDocxText()`), called by `backend/src/queue/process-resume.ts` (`readResumeText()`) and `backend/src/routes/jobs.ts` (`POST /parse-jd`)",
+   "done_when": "A Word file whose parts unpack to more than a set size is refused before `mammoth` reads it, for a resume and for a job description, and the refusal says why. A test with such a file proves it for both callers.",
+   "source": "Reading the code in the work on SYN-159, 2026-12-18."
+  },
+  {
+   "id": "SYN-162",
+   "num": 162,
+   "title": "A link in a Word preview can cover the whole page",
+   "priority": "P2",
+   "area": "Security",
+   "type": "Security",
+   "status": "open",
+   "found": "2026-12-18",
+   "updated": "2026-12-18",
+   "problem": "A Word file can make its link as large as the page of the preview. A press on any place then opens the address of the file in a new tab. The tab cannot reach the app, but a stranger chooses the address, and it can look like the sign-in page.",
+   "where": "`frontend/lib/docx-frame.ts` (`DOCX_FRAME_SANDBOX`, `cleanDocxDom()`, `safeHref()`), `frontend/components/shared/DocxPreview.tsx`",
+   "done_when": "The owner has decided what a link of a Word preview does: (a) it stays as it is; (b) it cannot be pressed in the preview, and the addresses of the file are listed beside it; or (c) it opens a page of Synthire that shows the address before the visitor leaves. The decision is built and tested.",
+   "source": "The audit of the claims of SYN-159 and the browser check after it, 2026-12-18."
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-18T13:36:00.000Z",
+   "text": "SYN-148 done: a resume download that fails on the candidate page shows a message. One function, `saveFile()`, saves a file on the candidate page and the job page, with a link that is in the page. The download report of the owner is still not reproduced.",
+   "ids": [
+    "SYN-148"
+   ]
+  },
+  {
+   "at": "2026-12-18T13:35:00.000Z",
+   "text": "SYN-147 done: each of the five frames that show a PDF asks the viewer for no bar, no panel of page pictures and a page as wide as the frame.",
+   "ids": [
+    "SYN-147"
+   ]
+  },
+  {
+   "at": "2026-12-18T13:34:00.000Z",
+   "text": "SYN-159 done: a Word resume is drawn as its own pages on the candidate page, the page of a failed upload and the interview room, in a frame that runs no script and loads nothing. Three limits stop a file that was made to stop the page. A file that cannot be drawn shows the parsed resume with a note.",
+   "ids": [
+    "SYN-159"
+   ]
+  },
+  {
+   "at": "2026-12-18T13:33:00.000Z",
+   "text": "SYN-162 added: a link in a Word preview can cover the whole page, so a press on any place opens the address of the file in a new tab. The owner decides what a link does.",
+   "ids": [
+    "SYN-162"
+   ]
+  },
+  {
+   "at": "2026-12-18T13:32:00.000Z",
+   "text": "SYN-161 added: the API unpacks a Word file with no limit on its unpacked size. Found by reading the code in the work on SYN-159; not tried against the API.",
+   "ids": [
+    "SYN-161"
+   ]
+  },
+  {
+   "at": "2026-12-18T13:31:00.000Z",
+   "text": "SYN-160 added: in the interview room a Word job description goes into the frame for a PDF, and no screen shows its pages. Found in the work on SYN-159.",
+   "ids": [
+    "SYN-160"
+   ]
+  },
+  {
+   "at": "2026-12-18T13:30:00.000Z",
+   "text": "SYN-159 added: a Word resume is shown as parsed text, not as its own pages. A request of the owner.",
+   "ids": [
+    "SYN-159"
+   ]
+  },
   {
    "at": "2026-12-18T11:25:00.000Z",
    "text": "SYN-158: no score bar is the first rule of a list row, and a list of 700 px or more draws the bar. A browser without container queries (Safari 15) then draws none; before, its row was wider than a narrow list. Found by the second audit of the claims.",

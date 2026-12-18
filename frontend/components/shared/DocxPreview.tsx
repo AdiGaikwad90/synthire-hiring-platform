@@ -27,7 +27,7 @@ export function DocxPreview({ file, zoom = 100, title, onFail, style }: {
     const node = el.current;
     if (!node) return;
     const measure = () => setBox({ w: node.clientWidth, h: node.clientHeight });
-    measure();
+    // The observer also tells the size that the box has when it starts.
     const seen = new ResizeObserver(measure);
     seen.observe(node);
     return () => seen.disconnect();

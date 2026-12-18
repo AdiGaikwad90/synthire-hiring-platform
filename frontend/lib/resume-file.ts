@@ -31,17 +31,25 @@ export function resumeFile(candidate: { resume_url?: string | null } | null | un
   return { ext, viewable: ext === 'pdf', filename: `${name.replace(/\s+/g, '_')}_Resume.${ext}` }
 }
 
+/**
+ * Saves the file at `url` — an address that the page made for a file it holds —
+ * as `filename`. The link is in the page when it is pressed: some browsers do
+ * not save from a link that is not.
+ */
+export function saveFile(url: string, filename: string): void {
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+}
+
 /** Saves the original file. `apiFetchBlob`, not raw fetch: it renews an expired access token. */
 export async function downloadResume(candidateId: string, filename: string): Promise<void> {
   const blob = await apiFetchBlob(`/api/candidates/${candidateId}/resume`)
   const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  // In the page when it is pressed, and the address kept for a minute: some browsers
-  // do not save from a link that is not in the page, or read the file after the press.
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
+  saveFile(url, filename)
+  // The address is kept for a minute: some browsers read the file after the press.
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }

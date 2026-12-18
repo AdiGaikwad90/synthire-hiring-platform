@@ -49,6 +49,23 @@ describe('pdfFrameUrl — the address of a PDF for a frame', () => {
 })
 
 /**
+ * The job page saved a job description file with a link that was not in the
+ * page, which some browsers do not save from. saveFile() is the one function
+ * that saves a file (its own test is in resume-download.test.ts).
+ */
+describe('saveFile — each screen saves a file with it', () => {
+  it('no screen makes a link in code to save a file: such a link is not in the page', () => {
+    for (const path of [...sourceFiles('components'), ...sourceFiles('app')]) {
+      expect(readFileSync(join(ROOT, path), 'utf8'), path).not.toMatch(/createElement\((["'])a\1\)/)
+    }
+  })
+
+  it('the job page saves the job description file with it', () => {
+    expect(readFileSync(join(ROOT, 'components/(recruiter)/Jobs.tsx'), 'utf8')).toContain('saveFile(fileUrl, file.filename)')
+  })
+})
+
+/**
  * SYN-061 — the interview room showed only the parsed data for a Word resume:
  * no note that it cannot be previewed and no way to get the file, which the
  * candidate page offers. Components are Tier D, so this is a tripwire on the

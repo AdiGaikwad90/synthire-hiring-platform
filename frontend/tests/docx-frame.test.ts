@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest'
+import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from 'vitest'
 import JSZip from 'jszip'
-import { DOCX_FRAME_SANDBOX, cleanDocxDom, docxFrameDocument, docxToFrame, pagesWidth, safeHref } from '@/lib/docx-frame'
+import { DOCX_FRAME_SANDBOX, DOCX_MAX_TAGS, DOCX_MAX_UNPACKED, DOCX_MAX_WORD, cleanDocxDom, docxFrameDocument, docxToFrame, pagesWidth, safeHref } from '@/lib/docx-frame'
 
 /**
  * SYN-159 — a Word resume is shown as its own pages. The file is a stranger's:
@@ -112,6 +112,25 @@ describe('docxFrameDocument — the page that goes into the frame', () => {
     expect(html).not.toMatch(/<script/i)
     expect(parsed(html).querySelector('script')).toBeNull()
   })
+
+  it('the styles of the file come first, so a rule of the frame wins over the same rule of the file', () => {
+    const html = docxFrameDocument('.docx-wrapper{background:gray;padding:30px}', '')
+    expect(html.indexOf('.docx-wrapper{background:gray')).toBeGreaterThan(-1)
+    expect(html.indexOf('.docx-wrapper{background:gray')).toBeLessThan(html.indexOf('.docx-wrapper{background:transparent'))
+  })
+
+  it('the page of the frame has no margin and no sideways scroll of its own', () => {
+    expect(docxFrameDocument('', '')).toContain('body{margin:0;overflow-x:hidden}')
+  })
+
+  // Calibri and Cambria are not on a Mac, an iPad or Linux. A font of the computer stands in; no font is loaded.
+  it('the two usual fonts of a Word file are drawn with a font that the computer has', () => {
+    const html = docxFrameDocument('', '')
+    expect(html).toContain('@font-face{font-family:"Calibri";font-weight:normal;font-style:normal;src:local("Calibri"),local("Carlito"),local("Helvetica Neue"),local("Arial")}')
+    expect(html).toContain('@font-face{font-family:"Calibri";font-weight:bold;font-style:italic;src:local("Calibri Bold Italic"),local("Carlito Bold Italic"),local("Helvetica Neue Bold Italic"),local("Arial Bold Italic")}')
+    expect(html).toContain('@font-face{font-family:"Cambria";font-weight:normal;font-style:normal;src:local("Cambria"),local("Caladea"),local("Georgia"),local("Times New Roman")}')
+    expect(html, 'the frame itself asks for nothing at an address').not.toMatch(/url\(|@import/i)
+  })
 })
 
 describe('cleanDocxDom — what the library drew, before it goes into the frame', () => {
@@ -127,6 +146,13 @@ describe('cleanDocxDom — what the library drew, before it goes into the frame'
     expect(root.querySelector('section')?.getAttribute('style')).toBe('width: 612pt')
     expect(root.querySelector('p')?.innerHTML).toBe('Priya <b>Raman</b>')
     expect(root.querySelector('img')?.getAttribute('src')).toBe('data:image/png;base64,iVBORw0KGgo=')
+  })
+
+  it('a picture of a drawing that is in the file stays too', () => {
+    const root = clean('<svg><image xlink:href="data:image/png;base64,iVBORw0KGgo="></image><image href="data:image/jpeg;base64,/9j/4AAQ"></image></svg>')
+    const [one, two] = Array.from(root.querySelectorAll('image'))
+    expect(one.getAttribute('xlink:href')).toBe('data:image/png;base64,iVBORw0KGgo=')
+    expect(two.getAttribute('href')).toBe('data:image/jpeg;base64,/9j/4AAQ')
   })
 
   it('a web link and an email link stay, and open a new tab that cannot reach the app', () => {
@@ -149,7 +175,7 @@ describe('cleanDocxDom — what the library drew, before it goes into the frame'
   })
 
   it('removes an element that runs or loads something', () => {
-    const root = clean('<p>kept</p><script>window.__pwned = 1</script><iframe srcdoc="<script>1</script>"></iframe><object data="x"></object><embed src="x"><link rel="stylesheet" href="https://evil.example/x.css"><meta http-equiv="refresh" content="0;url=https://evil.example"><base href="https://evil.example/"><style>@import url(https://evil.example/x.css);</style>')
+    const root = clean('<p>kept</p><script>window.__pwned = 1</script><iframe srcdoc="<script>1</script>"></iframe><object data="x"></object><embed src="x"><link rel="stylesheet" href="https://evil.example/x.css"><meta http-equiv="refresh" content="0;url=https://evil.example"><base href="https://evil.example/"><style>@import url(https://evil.example/x.css);</style><audio autoplay></audio><video autoplay></video>')
     expect(root.innerHTML).toBe('<p>kept</p>')
   })
 
@@ -166,7 +192,7 @@ describe('cleanDocxDom — what the library drew, before it goes into the frame'
 
   // A picture at an outside address tells its server who opened the resume, and when.
   it('a picture or a drawing that points at an address loses the address', () => {
-    const root = clean('<img src="https://evil.example/pixel.png" srcset="https://evil.example/2x.png 2x"><img src="//evil.example/p.png"><img src="data:text/html,<script>1</script>"><svg><image href="https://evil.example/a.png" xlink:href="https://evil.example/b.png"></image><a href="javascript:alert(1)"><text>x</text></a><use href="https://evil.example/s.svg#x"></use></svg>')
+    const root = clean('<img src="https://evil.example/pixel.png" srcset="https://evil.example/2x.png 2x"><img src="//evil.example/p.png"><img src="https://evil.example/q.png#data:image/png;base64,AAAA"><img src="data:text/html,<script>1</script>"><svg><image href="https://evil.example/a.png" xlink:href="https://evil.example/b.png"></image><a href="javascript:alert(1)"><text>x</text></a><use href="https://evil.example/s.svg#x"></use></svg>')
     expect(root.innerHTML).not.toContain('evil.example')
     expect(root.innerHTML).not.toContain('javascript:')
     expect(root.innerHTML).not.toContain('data:text/html')
@@ -175,6 +201,53 @@ describe('cleanDocxDom — what the library drew, before it goes into the frame'
   it('a link of a drawing is not a link of the text: it loses its address, a web address too', () => {
     const root = clean('<svg><a href="https://example.com/portfolio"><text>x</text></a></svg>')
     expect(root.querySelector('a')?.getAttributeNames()).toEqual([])
+  })
+
+  // A picture may stay as data. A link may not go to data: the frame would then show a page that the file wrote.
+  it('a link of a drawing loses a data address too, also one that says it is a picture', () => {
+    const root = clean('<svg><a href="data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22/%3E" xlink:href="data:image/png;base64,iVBORw0KGgo="><text>x</text></a></svg>')
+    expect(root.querySelector('a')?.getAttributeNames()).toEqual([])
+  })
+
+  // What was tested is what is written: the address as `URL` reads it. The text of a file can have a space of
+  // a kind (U+00A0) that `trim()` takes off and that the address reader of a browser does not.
+  it('a link that stays has its address as it was tested, with no space of any kind around it', () => {
+    const a = clean('<a href="\u00a0 HTTPS://Example.com/portfolio \u2003">portfolio</a>').querySelector('a')!
+    expect(a.getAttribute('href')).toBe('https://example.com/portfolio')
+  })
+
+  // `ping` is an address that the browser calls when the link is followed: it would tell a server who followed it.
+  it('a link that stays has its address and no second address that the browser calls', () => {
+    const a = clean('<a href="https://example.com/portfolio" ping="https://evil.example/seen">portfolio</a>').querySelector('a')!
+    expect(a.getAttribute('href')).toBe('https://example.com/portfolio')
+    expect(a.hasAttribute('ping')).toBe(false)
+  })
+
+  // The page is written out as HTML. There an attribute of the XLink namespace is "xlink:href", whatever its prefix was.
+  it('an address attribute goes by its own name, whatever its prefix', () => {
+    const root = document.createElement('div')
+    const image = document.createElementNS('http://www.w3.org/2000/svg', 'image')
+    image.setAttributeNS('http://www.w3.org/1999/xlink', 'foo:href', 'https://evil.example/a.png')
+    image.setAttribute('bar:src', 'https://evil.example/b.png')
+    root.appendChild(image)
+    cleanDocxDom(root)
+    expect(image.getAttributeNames()).toEqual([])
+  })
+
+  // An animation of a drawing writes an attribute after the cleaning: an address into a link. A template holds
+  // markup that the cleaning does not see, and that a browser can put into the page.
+  it('removes an animation of a drawing, and a template', () => {
+    const root = clean('<p>kept</p><svg><a><set attributeName="href" to="https://evil.example/"></set><animate attributeName="xlink:href" values="https://evil.example/"></animate><text>x</text></a></svg><template shadowrootmode="open"><a href="javascript:alert(1)">y</a></template>')
+    expect(root.querySelectorAll('set, animate, template')).toHaveLength(0)
+    expect(root.innerHTML).not.toContain('evil.example')
+    expect(root.innerHTML).not.toContain('javascript:')
+    expect(root.querySelector('p')?.textContent).toBe('kept')
+  })
+
+  it('a table or a cell has no picture at an address behind it', () => {
+    const root = clean('<table background="https://evil.example/t.png"><tbody><tr><td background="https://evil.example/c.png">x</td></tr></tbody></table>')
+    expect(root.innerHTML).not.toContain('evil.example')
+    expect(root.querySelector('td')?.textContent).toBe('x')
   })
 })
 
@@ -217,32 +290,42 @@ describe('docxToFrame — a file that cannot be shown', () => {
     zip.file('xl/workbook.xml', '<workbook/>')
     await expect(docxToFrame(new Blob([await zip.generateAsync({ type: 'arraybuffer' })]))).rejects.toThrow()
   })
-
-  it('a page with nothing on it is refused: an empty page says nothing', async () => {
-    await expect(docxToFrame(await docx(p('Priya Raman')))).rejects.toThrow('nothing to show')
-  })
 })
 
 /**
  * From what the library drew to the page of the frame. The library draws no text
- * in this suite (see above), so here another one stands in for it: it "draws" a
- * page of 595.3pt with a handler, a script and a script link in it.
+ * in this suite (see above), so here another one stands in for it: it "draws" one
+ * page of 595.3pt with `lib.page` on it, and counts how often it is called.
  */
-describe('docxToFrame — from what the library drew to the page of the frame', () => {
-  const seen: { options?: Record<string, unknown> } = {}
-  beforeAll(() => {
+describe('docxToFrame — from the file to the page of the frame', () => {
+  // What a hostile file could make the library draw: a handler, a script and a script link.
+  const TEXT = '<p onclick="steal()">Priya Raman<script>steal()</script><a href="javascript:steal()">site</a></p>'
+  const lib = { calls: 0, file: null as unknown, options: undefined as Record<string, unknown> | undefined, page: TEXT }
+  let file: Blob
+  beforeAll(async () => {
+    file = await docx(p('Priya Raman'))
     vi.doMock('docx-preview', () => ({
-      renderAsync: async (_file: Blob, body: HTMLElement, styles: HTMLElement, options: Record<string, unknown>) => {
-        seen.options = options
+      renderAsync: async (given: Blob, body: HTMLElement, styles: HTMLElement, options: Record<string, unknown>) => {
+        lib.calls += 1
+        lib.file = given
+        lib.options = options
         styles.innerHTML = '<style>.docx p{margin:0}</style>'
-        body.innerHTML = '<div class="docx-wrapper"><section class="docx" style="width: 595.3pt"><p onclick="steal()">Priya Raman<script>steal()</script><a href="javascript:steal()">site</a></p></section></div>'
+        body.innerHTML = `<div class="docx-wrapper"><section class="docx" style="width: 595.3pt">${lib.page}</section></div>`
       },
     }))
   })
+  beforeEach(() => { lib.calls = 0; lib.page = TEXT })
   afterAll(() => { vi.doUnmock('docx-preview') })
 
+  /** A ZIP as a program writes it: packed, so a part of nothing but zeros is a few kilobytes in the file. */
+  const zipped = async (parts: Record<string, Uint8Array>): Promise<Blob> => {
+    const zip = new JSZip()
+    for (const [name, data] of Object.entries(parts)) zip.file(name, data)
+    return new Blob([await zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' })])
+  }
+
   it('what the library drew is cleaned before it is the page of the frame', async () => {
-    const { html } = await docxToFrame(new Blob(['a file']))
+    const { html } = await docxToFrame(file)
     // Read as text first: a script that is still there must fail this line, not run in the suite's DOM.
     expect(html).not.toMatch(/<script|onclick|javascript:/i)
     expect(parsed(html).querySelector('section.docx')?.textContent).toBe('Priya Ramansite')
@@ -252,11 +335,132 @@ describe('docxToFrame — from what the library drew to the page of the frame', 
 
   it('the width is that of the widest page, 12 px at each side and 16 px for a scrollbar that takes width', async () => {
     // 595.3pt is 794 px. Without the room at the sides the frame cut the shadow of the page.
-    expect((await docxToFrame(new Blob(['a file']))).width).toBe(794 + 2 * 12 + 16)
+    expect((await docxToFrame(file)).width).toBe(794 + 2 * 12 + 16)
   })
 
-  it('asks the library for pictures as data, for no font of the file and for no HTML that the file brings', async () => {
-    await docxToFrame(new Blob(['a file']))
-    expect(seen.options).toMatchObject({ inWrapper: true, useBase64URL: true, ignoreFonts: true, renderAltChunks: false })
+  it('gives the library the file itself, and asks for pictures as data, for no font of the file and for no HTML that the file brings', async () => {
+    await docxToFrame(file)
+    expect(lib.file).toBe(file)
+    expect(lib.options).toMatchObject({ inWrapper: true, useBase64URL: true, ignoreFonts: true, renderAltChunks: false })
+  })
+
+  it('a file whose pages have no text, picture, drawing or table is refused: an empty page says nothing', async () => {
+    for (const page of ['', '<p></p>', '<p> \n\t </p><p>&nbsp;</p>']) {
+      lib.page = page
+      await expect(docxToFrame(file), JSON.stringify(page)).rejects.toThrow('nothing to show')
+    }
+  })
+
+  it('a page with only a picture, a drawing or a table is shown: a resume can be one picture', async () => {
+    for (const page of ['<img src="data:image/png;base64,iVBORw0KGgo=">', '<svg></svg>', '<table><tbody><tr><td></td></tr></tbody></table>']) {
+      lib.page = page
+      await expect(docxToFrame(file), page).resolves.toMatchObject({ width: 834 })
+    }
+  })
+
+  /**
+   * A file of a few kilobytes can unpack to gigabytes. The browser unpacks the
+   * file in the page, so such a file would stop the page of its candidate for
+   * every person who opens it. The parts are unpacked and counted, and nothing
+   * of them is kept, before the library reads the file.
+   */
+  it('a small file that unpacks to more than the limit is refused, and the library does not read it', async () => {
+    const bomb = await zipped({ 'word/document.xml': new Uint8Array(DOCX_MAX_UNPACKED + 1) })
+    expect(bomb.size, 'the file itself is small').toBeLessThan(200_000)
+    await expect(docxToFrame(bomb)).rejects.toThrow('too large')
+    expect(lib.calls).toBe(0)
+  }, 30_000)
+
+  it('the limit is for all the parts of the file together', async () => {
+    const half = new Uint8Array(DOCX_MAX_UNPACKED / 2 + 1)
+    await expect(docxToFrame(await zipped({ 'word/document.xml': half, 'word/styles.xml': half }))).rejects.toThrow('too large')
+    expect(lib.calls).toBe(0)
+  }, 30_000)
+
+  it('a file that unpacks to the limit exactly is drawn', async () => {
+    await expect(docxToFrame(await zipped({ 'word/document.xml': new Uint8Array(DOCX_MAX_UNPACKED) }))).resolves.toMatchObject({ width: 834 })
+    expect(lib.calls).toBe(1)
+  }, 30_000)
+
+  /**
+   * The bytes are not the whole of it. `<w:p/>` is 6 bytes and one paragraph for
+   * the page to draw: 3.4 million of them are below the limit of bytes, in a file
+   * of 31 KB, and WebKit did not answer for 11 seconds while it drew them. Each
+   * "<" starts a tag, so the tags are counted too.
+   */
+  const paragraphs = (n: number) => new TextEncoder().encode('<w:p/>'.repeat(n))
+
+  it('a small file with more tags than the limit is refused, and the library does not read it', async () => {
+    const many = await zipped({ 'word/document.xml': paragraphs(DOCX_MAX_TAGS + 1) })
+    expect(many.size, 'the file itself is small').toBeLessThan(200_000)
+    await expect(docxToFrame(many)).rejects.toThrow('too large')
+    expect(lib.calls).toBe(0)
+  })
+
+  it('the limit of tags is for all the parts of the file together', async () => {
+    const half = paragraphs(DOCX_MAX_TAGS / 2 + 1)
+    await expect(docxToFrame(await zipped({ 'word/document.xml': half, 'word/styles.xml': half }))).rejects.toThrow('too large')
+    expect(lib.calls).toBe(0)
+  })
+
+  it('a ">" is not a tag: a text can have any number of them', async () => {
+    const text = new TextEncoder().encode('<w:t>' + '>'.repeat(DOCX_MAX_TAGS + 1) + '</w:t>')
+    await expect(docxToFrame(await zipped({ 'word/document.xml': text }))).resolves.toMatchObject({ width: 834 })
+  })
+
+  it('a file with as many tags as the limit is drawn', async () => {
+    await expect(docxToFrame(await zipped({ 'word/document.xml': paragraphs(DOCX_MAX_TAGS) }))).resolves.toMatchObject({ width: 834 })
+    expect(lib.calls).toBe(1)
+  })
+
+  /**
+   * WebKit breaks a long word in a time that grows with the square of its length
+   * (the styles of the library let a word break): one word of 1 MB stopped the
+   * page for 9 seconds, one of 2 MB for 37. Chrome does not have this.
+   */
+  it('a file with a piece of text that is longer than the limit and has no space in it is refused', async () => {
+    lib.page = `<p><span>${'A'.repeat(DOCX_MAX_WORD + 1)}</span></p>`
+    await expect(docxToFrame(file)).rejects.toThrow('too large')
+  })
+
+  // The styles of a file can put any two elements on one line, so an element does not end the piece.
+  it('the piece can be in many elements, and in more than one paragraph', async () => {
+    for (const page of [
+      `<p>${`<span>${'A'.repeat(100)}</span>`.repeat(DOCX_MAX_WORD / 100 + 1)}</p>`,
+      `<p>${'A'.repeat(DOCX_MAX_WORD / 2 + 1)}</p><p>${'B'.repeat(DOCX_MAX_WORD / 2)}</p>`,
+    ]) {
+      lib.page = page
+      await expect(docxToFrame(file), page.slice(0, 40)).rejects.toThrow('too large')
+    }
+  })
+
+  it('a space that does not break a line does not end the piece', async () => {
+    // U+00A0 and U+202F are spaces at which a browser does not break a line.
+    lib.page = `<p>${'A'.repeat(DOCX_MAX_WORD / 2)}\u00a0${'B'.repeat(DOCX_MAX_WORD / 2)}\u202f</p>`
+    await expect(docxToFrame(file)).rejects.toThrow('too large')
+  })
+
+  it('pieces of the limit exactly, with a space, a tab or a line end between them, are drawn', async () => {
+    const piece = 'A'.repeat(DOCX_MAX_WORD)
+    lib.page = `<p>${piece} ${piece}\t${piece}\n${piece}\r${piece}</p>`
+    await expect(docxToFrame(file)).resolves.toMatchObject({ width: 834 })
+  })
+
+  // Each limit is a number that was measured in the two browsers (see lib/docx-frame.ts). A change of one is a change of this line.
+  it('the three limits are 20 MB, 300,000 tags and 10,000 characters', () => {
+    expect([DOCX_MAX_UNPACKED, DOCX_MAX_TAGS, DOCX_MAX_WORD]).toEqual([20 * 1024 * 1024, 300_000, 10_000])
+  })
+
+  it('a file with a damaged part is refused: the page does not wait for it for ever', async () => {
+    const bytes = new Uint8Array(await (await zipped({ 'word/document.xml': new TextEncoder().encode('<w:p>Priya Raman</w:p>'.repeat(5000)) })).arrayBuffer())
+    // The folder "word/" has a header of 35 bytes and no data; the part has a header of 47 bytes. Its packed data starts at 82.
+    bytes.fill(0xff, 90, 130)
+    await expect(docxToFrame(new Blob([bytes]))).rejects.toThrow()
+    expect(lib.calls).toBe(0)
+  })
+
+  it('a file that is not a ZIP is refused before the library reads it', async () => {
+    await expect(docxToFrame(new Blob(['%PDF-1.4 not a zip']))).rejects.toThrow()
+    expect(lib.calls).toBe(0)
   })
 })

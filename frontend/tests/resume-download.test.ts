@@ -4,7 +4,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 vi.mock('@/lib/api', () => ({ apiFetchBlob: vi.fn() }))
 
 import { apiFetchBlob } from '@/lib/api'
-import { downloadResume } from '@/lib/resume-file'
+import { downloadResume, saveFile } from '@/lib/resume-file'
 
 /**
  * downloadResume() saves the original file with a link that it presses itself.
@@ -56,5 +56,27 @@ describe('downloadResume — saving the original file', () => {
 
     await expect(downloadResume('c1', 'a.pdf')).rejects.toThrow('Resume not found')
     expect(click).not.toHaveBeenCalled()
+  })
+})
+
+/**
+ * The download of a job description file on the job page pressed a link that
+ * was not in the page: the cause that downloadResume() no longer has. There is
+ * one function that saves a file now. resume-file.test.ts checks that each
+ * screen uses it.
+ */
+describe('saveFile — the one way that a screen saves a file', () => {
+  afterEach(() => { vi.restoreAllMocks() })
+
+  it('presses a link that is in the page, with the address and the name, and takes the link out again', () => {
+    let pressed: unknown
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      pressed = { href: this.getAttribute('href'), download: this.getAttribute('download'), inPage: this.isConnected }
+    })
+
+    saveFile('blob:jd', 'Marketing_Analytics_Manager.docx')
+
+    expect(pressed).toEqual({ href: 'blob:jd', download: 'Marketing_Analytics_Manager.docx', inPage: true })
+    expect(document.querySelector('a'), 'no link is left in the page').toBeNull()
   })
 })
