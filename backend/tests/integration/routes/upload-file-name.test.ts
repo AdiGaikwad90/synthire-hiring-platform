@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { env, createExecutionContext, createMessageBatch, getQueueResult, waitOnExecutionContext } from 'cloudflare:test'
 import worker from '../../../src/index'
 import { createJob } from '../../../src/db/queries/jobs'
@@ -37,7 +37,8 @@ beforeEach(async () => {
 
 const DOCX = new Uint8Array([0x50, 0x4b, 0x03, 0x04]) // the mammoth stub reads any DOCX as a one-line resume
 
-async function upload(name: string) {
+/** The request alone: for an upload that is made to fail. */
+async function send(name: string, over: Record<string, unknown> = {}) {
   const sent: unknown[] = []
   const form = new FormData()
   form.append('jobId', jobId)
@@ -45,10 +46,15 @@ async function upload(name: string) {
   const ctx = createExecutionContext()
   const res = await worker.fetch(
     new Request('https://test.local/api/candidates/upload', { method: 'POST', body: form, headers: authHeader(token) }),
-    { ...env, RESUME_QUEUE: { send: async (m: unknown) => { sent.push(m) } } } as unknown as Env,
+    { ...env, RESUME_QUEUE: { send: async (m: unknown) => { sent.push(m) } }, ...over } as unknown as Env,
     ctx,
   )
   await waitOnExecutionContext(ctx)
+  return { res, sent }
+}
+
+async function upload(name: string, over: Record<string, unknown> = {}) {
+  const { res, sent } = await send(name, over)
   expect(res.status).toBe(202)
   return { id: ((await res.json()) as { data: { candidateId: string } }).data.candidateId, sent }
 }
@@ -81,6 +87,13 @@ describe('the name of an uploaded file — happy path', () => {
     expect(list.failed_uploads.items[0]).toMatchObject({ id, file_name: 'Asha Rao - CV (final).docx' })
     expect((await get<{ file_name: string | null }>(`/api/candidates/${id}`)).file_name).toBe('Asha Rao - CV (final).docx')
   })
+
+  // Production has the daily upload limit on, and there the row is made by another form of the
+  // INSERT (`… SELECT … WHERE the uploads of today < ?`). The tests and local development have it off.
+  it('is stored where the daily upload limit is on, as in production', async () => {
+    const { id } = await upload('limited path.docx', { RATE_LIMIT_ENABLED: 'true', UPLOADS_COMPANY_DAILY_LIMIT: '50' })
+    expect(await stored(id)).toBe('limited path.docx')
+  })
 })
 
 describe('the name of an uploaded file — positive variants', () => {
@@ -111,6 +124,14 @@ describe('the name of an uploaded file — boundaries', () => {
     const at = `${'a'.repeat(FILE_NAME_MAX - 5)}.docx`
     expect(await stored((await upload(at)).id)).toBe(at)
     expect(await stored((await upload(`x${at}`)).id)).toBe(`x${at}`.slice(0, FILE_NAME_MAX))
+  })
+
+  it('gives a name of the limit whole, in the list and on the page', async () => {
+    const at = `${'a'.repeat(FILE_NAME_MAX - 5)}.docx`
+    const { id } = await upload(at)
+    await fail(id)
+    expect((await get<List>(`/api/candidates?job_id=${jobId}`)).failed_uploads.items[0].file_name).toBe(at)
+    expect((await get<{ file_name: string | null }>(`/api/candidates/${id}`)).file_name).toBe(at)
   })
 })
 
@@ -149,6 +170,43 @@ describe('the name of an uploaded file — hostile and empty input', () => {
     const list = await get<List>(`/api/candidates?job_id=${jobId}`)
     expect(list.failed_uploads.items[0]).toMatchObject({ id, file_name: null })
     expect((await get<{ file_name: string | null }>(`/api/candidates/${id}`)).file_name).toBeNull()
+  })
+
+  // The two names are two fields. The name that was read from the file is not given as the name of the file.
+  it('gives null as the file name of such an upload when a name was read from the file', async () => {
+    const id = await insertCandidate(env.DB, companyId, jobId, 'Asha Rao')
+    await env.DB.prepare("UPDATE candidates SET parsed_resume = '{}' WHERE id = ?").bind(id).run()
+    await fail(id)
+    const list = await get<{ failed_uploads: { items: { id: string; name: string | null; file_name: string | null }[] } }>(`/api/candidates?job_id=${jobId}`)
+    expect(list.failed_uploads.items[0]).toMatchObject({ id, name: 'Asha Rao', file_name: null })
+  })
+})
+
+/**
+ * A log line or an error report with the File in it, or with the whole row,
+ * would carry the name. What they get is read here, not assumed.
+ */
+describe('the name of an uploaded file — when the upload fails', () => {
+  const NAME = 'zofia-private-name-4410.docx'
+  let logged: ReturnType<typeof vi.spyOn>
+  beforeEach(() => { logged = vi.spyOn(console, 'error').mockImplementation(() => {}) })
+  afterEach(() => { logged.mockRestore() })
+  const seen = () => JSON.stringify(logged.mock.calls, (_k, v) => (v instanceof File ? { name: v.name } : v))
+
+  it('no log line has the name when the file cannot be stored, and the row keeps it', async () => {
+    const { res } = await send(NAME, { RESUME_BUCKET: { put: async () => { throw new Error('r2 down') } } })
+    expect(res.status).toBe(500)
+    expect(seen()).toContain('storing the file failed')
+    expect(seen()).not.toContain('zofia')
+    const row = await env.DB.prepare('SELECT file_name, processing_status FROM candidates WHERE job_id = ?').bind(jobId).first()
+    expect(row).toEqual({ file_name: NAME, processing_status: 'error' })
+  })
+
+  it('no error report has the name when the resume cannot be queued', async () => {
+    const { res } = await send(NAME, { RESUME_QUEUE: { send: async () => { throw new Error('queue down') } } })
+    expect(res.status).toBe(503)
+    expect(seen()).toContain('queueing a resume for processing')
+    expect(seen()).not.toContain('zofia')
   })
 })
 

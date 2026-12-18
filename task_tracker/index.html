@@ -2500,6 +2500,13 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
  ],
  "changes": [
   {
+   "at": "2026-12-18T07:10:00.000Z",
+   "text": "SYN-116, second claims audit: no fault of high importance. Corrected: a test now uploads with the daily limit on, which is the form of the insert that production runs; the rule reads the first 800 code points of a name and no more; the tests have every range of characters that Unicode has for the rule, a long name in the list and in the label, and what the logs and the error reports get when an upload fails; the count of new tests that fail on the base is corrected.",
+   "ids": [
+    "SYN-116"
+   ]
+  },
+  {
    "at": "2026-12-17T20:52:00.000Z",
    "text": "SYN-126 after its second claims audit: no fault found in the code. Four texts corrected: the edit form shows the API's message for every error that the API answers; SYN-144 is true of the two forms only for a request with no answer. 20 of the 22 faults that the audit planted passed the tests: logged as SYN-146.",
    "ids": [

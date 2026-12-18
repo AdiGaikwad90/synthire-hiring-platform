@@ -48,7 +48,7 @@ export interface ApiScoreAttribution {
 export interface ApiCandidate {
   /** The title of the candidate's job — on list rows only (SYN-035). */
   job_title?: string | null
-  /** The name the uploaded file had — from `GET /api/candidates/:id` only, and null for an interviewer (SYN-116). */
+  /** The name the uploaded file had — from `GET /api/candidates/:id` (null for an interviewer) and the answer of `PATCH`; list rows do not have it (SYN-116). */
   file_name?: string | null
   id: string; job_id: string; company_id: string; name: string; email: string | null
   phone: string | null; location: string | null; resume_url: string | null

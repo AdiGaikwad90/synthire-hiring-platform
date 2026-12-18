@@ -89,20 +89,27 @@ describe('uploadedFileName — the characters that are not drawn', () => {
       0x034f, // combining grapheme joiner
       0x061c, // Arabic letter mark: it turns the direction of text
       0x115f, 0x1160, 0x3164, 0xffa0, // fillers: letters that draw nothing
-      0x180b, 0x180e, // Mongolian selectors and separator
+      0x17b4, 0x17b5, // Khmer vowels that are not drawn
+      0x180b, 0x180e, 0x180f, // Mongolian selectors and separator
       0x200b, 0x200c, 0x200d, 0x200e, 0x200f, // no width, the two joiners, the direction marks
       0x202a, 0x202c, 0x202e, // embeddings and overrides
       0x2060, 0x2064, 0x2066, 0x2069, 0x206a, 0x206f, // word joiner, unseen operators, isolates, old format marks
       0xfe00, 0xfe0f, // variation selectors
       0xfeff, // byte order mark
+      0xfff0, 0xfff8, // kept by Unicode for marks of this kind
       0xfff9, 0xfffb, // interlinear annotation marks
-      0xe0001, 0xe0020, 0xe007f, 0xe0100, 0xe01ef, // tags and more variation selectors
+      0x1bca0, 0x1bca3, // shorthand format marks
+      0x1d173, 0x1d17a, // music format marks
+      0xe0000, 0xe0001, 0xe0020, 0xe007f, 0xe0100, 0xe01ef, 0xe0fff, // tags and more variation selectors, to the two ends of their block
     ]
     for (const cp of gone) expect(uploadedFileName(`c${ch(cp)}v.pdf`), hex(cp)).toBe('cv.pdf')
   })
 
   it('keeps the character just outside each range', () => {
-    const kept = [0x0021, 0x007e, 0x00a1, 0x00ac, 0x00ae, 0x034e, 0x0350, 0x061b, 0x061e, 0x2010, 0x2070, 0xfe10, 0xfffc, 0xfffd, 0x1f4c4]
+    const kept = [
+      0x0021, 0x007e, 0x00a1, 0x00ac, 0x00ae, 0x034e, 0x0350, 0x061b, 0x061e, 0x17b3, 0x17b6, 0x1810, 0x2010, 0x2070,
+      0xfe10, 0xfffc, 0xfffd, 0x1bc9f, 0x1d172, 0x1d17b, 0x1f4c4,
+    ]
     for (const cp of kept) expect(uploadedFileName(`c${ch(cp)}v.pdf`), hex(cp)).toBe(`c${ch(cp)}v.pdf`)
   })
 
@@ -126,6 +133,34 @@ describe('uploadedFileName — the characters that are not drawn', () => {
     expect(uploadedFileName(`${ch(0x1f469)}${ch(0x200d)}${ch(0x1f4bb)}.pdf`)).toBe(`${ch(0x1f469)}${ch(0x1f4bb)}.pdf`)
     expect(uploadedFileName(`${ch(0x2764)}${ch(0xfe0f)}.pdf`)).toBe(`${ch(0x2764)}.pdf`)
     expect(uploadedFileName(`${ch(0x0645)}${ch(0x06cc)}${ch(0x200c)}${ch(0x062e)}.pdf`)).toBe(`${ch(0x0645)}${ch(0x06cc)}${ch(0x062e)}.pdf`)
+  })
+})
+
+/**
+ * A request can carry megabytes in the name of a file. The rule reads the first
+ * 800 code points of the name (four times the limit) and no more, so the work
+ * does not grow with the name.
+ */
+describe('uploadedFileName — a very long name', () => {
+  const unseen = String.fromCodePoint(0x200b)
+
+  it('gives the first 200 characters of a name of a million', () => {
+    expect(uploadedFileName('a'.repeat(1_000_000))).toBe('a'.repeat(FILE_NAME_MAX))
+  })
+
+  // A limit, written down: what comes after the first 800 code points is not read.
+  it('boundary: reads 800 code points, so text after 800 characters that are not drawn is not seen', () => {
+    expect(uploadedFileName(`${unseen.repeat(799)}cv.pdf`)).toBe('c')
+    expect(uploadedFileName(`${unseen.repeat(800)}cv.pdf`)).toBeNull()
+  })
+
+  it('counts them by code point: the last one read is whole', () => {
+    const tag = String.fromCodePoint(0xe0063) // two code units, not drawn
+    expect(uploadedFileName(`${tag.repeat(799)}📄x`)).toBe('📄')
+  })
+
+  it('reads them from the last part of a path, not from the start of the request\'s text', () => {
+    expect(uploadedFileName(`${'d'.repeat(2000)}/cv.pdf`)).toBe('cv.pdf')
   })
 })
 

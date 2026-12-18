@@ -126,6 +126,11 @@ describe('failedUploadLabel — what a failed upload is called in the list (SYN-
     expect(failedUploadLabel({ file_name: 'Asha Rao - CV (final).pdf', name: null })).toBe('Asha Rao - CV (final).pdf')
   })
 
+  it('boundaries: a name of 200 characters is the label whole', () => {
+    const long = `${'a'.repeat(196)}.pdf`
+    expect(failedUploadLabel({ file_name: long, name: null })).toBe(long)
+  })
+
   // The file name tells two uploads apart; the same person can be uploaded twice.
   it('positive variants: the file name comes before a name that was read from the file', () => {
     expect(failedUploadLabel({ file_name: 'cv-v2.pdf', name: 'Asha Rao' })).toBe('cv-v2.pdf')
@@ -168,6 +173,8 @@ describe('SYN-116 — a failed upload shows the name its file had', () => {
     // The three buttons of a row are inside that group.
     const inGroup = list.slice(list.indexOf(group), list.indexOf('</div>', list.indexOf(group)))
     for (const label of ['View file', 'Add anyway', 'Remove']) expect(inGroup, label).toContain(label)
+    // The text is first in the row, so the group is beside it on the right, or under it.
+    expect(list.indexOf('<div style={{ flex: 1, minWidth: "min(240px, 100%)" }}>')).toBeLessThan(list.indexOf(group))
   })
 
   // The name is drawn once in a row, as the row's label: not as a tooltip, and not in place of the time.
@@ -180,7 +187,7 @@ describe('SYN-116 — a failed upload shows the name its file had', () => {
   // A name of 200 characters with no space must fold. Nothing in the list or on the page may keep it on one line or cut it.
   it('nothing keeps a long name on one line or hides the part that does not fit', () => {
     for (const [what, src] of [['the list', list], ['the page', view]] as const) {
-      expect(src, what).not.toMatch(/nowrap|textOverflow|ellipsis|overflow: "hidden"|overflowX|lineClamp/)
+      expect(src, what).not.toMatch(/whiteSpace|nowrap|textOverflow|ellipsis|overflow: "hidden"|overflowX|lineClamp/)
     }
   })
 
