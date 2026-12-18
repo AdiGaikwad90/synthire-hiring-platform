@@ -70,11 +70,14 @@ const data = async <T>(path: string, bearer = token) => {
   return ((await res.json()) as { data: T }).data
 }
 
+// The same file twice on a job is refused (SYN-117): each upload is another file.
+let uploads = 0
+
 function upload(source?: string) {
   const form = new FormData()
   form.append('jobId', jobId)
   if (source !== undefined) form.append('source', source)
-  form.append('file', new File([BLANK_PDF], 'r.pdf', { type: 'application/pdf' }))
+  form.append('file', new File([BLANK_PDF, `%${uploads++}\n`], 'r.pdf', { type: 'application/pdf' }))
   return call('POST', '/api/candidates/upload', form)
 }
 const sourceOf = (id: string) => env.DB.prepare('SELECT source FROM candidates WHERE id = ?').bind(id).first<{ source: string | null }>().then((r) => r?.source)

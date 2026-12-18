@@ -1,3 +1,4 @@
+import { sha256Hex } from '../utils/hash'
 import { createMiddleware } from 'hono/factory'
 import { jwtVerify, SignJWT } from 'jose'
 import { nanoid } from 'nanoid'
@@ -73,11 +74,8 @@ export function generateRefreshToken(): string {
   return nanoid(64)
 }
 
-export async function hashToken(token: string): Promise<string> {
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))
-  return Array.from(new Uint8Array(buf))
-    .map(b => b.toString(16).padStart(2, '0'))
-    .join('')
+export function hashToken(token: string): Promise<string> {
+  return sha256Hex(new TextEncoder().encode(token))
 }
 
 /**

@@ -71,6 +71,7 @@ export interface CandidateRow {
   updated_at: string
   source: string | null  // one of CANDIDATE_SOURCES, or NULL (SYN-041)
   file_name: string | null  // the name the uploaded file had, or NULL (SYN-116)
+  file_hash: string | null  // SHA-256 of the uploaded file as hex, or NULL (SYN-117); toCandidate() drops it
 }
 
 export interface InterviewTypeRow {

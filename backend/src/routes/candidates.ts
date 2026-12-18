@@ -39,6 +39,7 @@ import { hasAssignedInterview } from '../db/queries/interviews'
 import type { ResumeQueueMessage } from '../queue/messages'
 import { purgeCandidateArtifacts } from '../services/candidates/purge'
 import { reportError } from '../services/observability/report'
+import { sha256Hex } from '../utils/hash'
 import { uploadedFileName } from '../utils/file-name'
 
 const router = new Hono<{ Bindings: Env }>()
@@ -125,6 +126,8 @@ router.post('/upload', recruiterOnly, async (c) => {
     processing_status: 'queued',
     source,
     file_name: uploadedFileName(file.name),
+    // The same file is not added to the job twice: a copy throws 409 here, before anything is stored (SYN-117).
+    file_hash: await sha256Hex(buffer),
   }, { maxToday })
   if (!candidate) {
     return c.json(
@@ -214,6 +217,7 @@ router.get('/:id', async (c) => {
 
   const skill_matches = await listSkillMatches(c.env.DB, id, payload.company_id)
   // The rule of `requeueRefusedUpload()`: the page of a failed upload offers "Add anyway" only where the POST takes it (SYN-128).
+  // Not looked for here: a copy of the file on the job. The POST refuses that one with its reason (SYN-117).
   const can_add_anyway = candidate.processing_status === 'error' && Boolean(candidate.resume_url) && isResumeRefusal(candidate.processing_error)
   // The name the file had is the recruiter's own text, for a failed upload: an interviewer is not given it (SYN-116).
   const file_name = payload.role === 'interviewer' ? null : candidate.file_name

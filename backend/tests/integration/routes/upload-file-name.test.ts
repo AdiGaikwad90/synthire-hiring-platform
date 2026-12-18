@@ -36,13 +36,15 @@ beforeEach(async () => {
 })
 
 const DOCX = new Uint8Array([0x50, 0x4b, 0x03, 0x04]) // the mammoth stub reads any DOCX as a one-line resume
+// The same file twice on a job is refused (SYN-117): each upload is another file.
+let uploads = 0
 
 /** The request alone: for an upload that is made to fail. */
 async function send(name: string, over: Record<string, unknown> = {}) {
   const sent: unknown[] = []
   const form = new FormData()
   form.append('jobId', jobId)
-  form.append('file', new File([DOCX], name))
+  form.append('file', new File([DOCX, String(uploads++)], name))
   const ctx = createExecutionContext()
   const res = await worker.fetch(
     new Request('https://test.local/api/candidates/upload', { method: 'POST', body: form, headers: authHeader(token) }),

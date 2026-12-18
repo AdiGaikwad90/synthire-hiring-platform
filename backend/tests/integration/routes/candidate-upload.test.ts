@@ -23,7 +23,19 @@ let token: string
 let jobId: string
 let companyId: string
 
+// The same file twice on a job is refused (SYN-117), so each upload of a test
+// is another file: one letter of the PDF's title changes, and the size stays
+// the same. The first upload of a test is BLANK_PDF itself.
+const TITLE_AT = String.fromCharCode(...BLANK_PDF).indexOf('(blank.html)') + 1
+let uploads = 0
+function nextPdf() {
+  const pdf = BLANK_PDF.slice()
+  pdf[TITLE_AT] += uploads++
+  return pdf
+}
+
 beforeEach(async () => {
+  uploads = 0
   const s = await seedCompanyAndRecruiter(env.DB)
   companyId = s.companyId
   jobId = (await createJob(env.DB, makeJobData(s.companyId, s.recruiterId))).id
@@ -38,7 +50,7 @@ function queueSpy(fail = false) {
 async function upload(queue: { send: (m: unknown) => Promise<void> }, over: Partial<Env> = {}, as: { token: string; jobId: string } = { token, jobId }) {
   const form = new FormData()
   form.append('jobId', as.jobId)
-  form.append('file', new File([BLANK_PDF], 'resume.pdf', { type: 'application/pdf' }))
+  form.append('file', new File([nextPdf()], 'resume.pdf', { type: 'application/pdf' }))
   const ctx = createExecutionContext()
   const res = await worker.fetch(
     new Request('https://test.local/api/candidates/upload', { method: 'POST', body: form, headers: authHeader(as.token) }),

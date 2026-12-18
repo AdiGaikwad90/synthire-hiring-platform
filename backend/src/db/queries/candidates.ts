@@ -30,8 +30,11 @@ export function toCandidate(row: CandidateRow) {
   try { parsed_resume = row.parsed_resume ? JSON.parse(row.parsed_resume) : null } catch { parsed_resume = null }
   try { score_attribution = row.score_attribution ? JSON.parse(row.score_attribution) : null } catch { score_attribution = null }
 
+  // The hash of the file is for the duplicate check alone: no answer of the API has it (SYN-117).
+  const { file_hash: _hash, ...rest } = row
+  void _hash
   return {
-    ...row,
+    ...rest,
     technical_skills,
     professional_experience,
     education_details,
@@ -67,6 +70,8 @@ export async function createCandidate(
     source?: string | null
     /** The name the uploaded file had, cleaned by `uploadedFileName()` (SYN-116). */
     file_name?: string | null
+    /** SHA-256 of the file's bytes, `sha256Hex()` (SYN-117). */
+    file_hash?: string | null
   },
   /**
    * With `maxToday`: create the row only while the company has fewer uploads
@@ -74,14 +79,21 @@ export async function createCandidate(
    * insert are one statement, so files dropped together — the upload dialog
    * sends a whole batch at once — cannot all pass a check that each read
    * before any of them wrote (SYN-046).
+   *
+   * With `file_hash`: create the row only while the job does not have the file
+   * (`SAME_FILE_ON_JOB`), else throw 409 — in the same statement, for the same
+   * reason (SYN-117). A file that is both a copy and over the limit is a copy.
    */
   opts: { maxToday?: number } = {},
 ): Promise<ReturnType<typeof toCandidate> | null> {
   const id = nanoid()
   const now = new Date().toISOString()
   const limited = opts.maxToday !== undefined
+  const hash = data.file_hash || null
+  const sameFile = hash ? [data.company_id, data.job_id, hash] : []
+  const conditions = [...(limited ? [`(${UPLOADS_TODAY}) < ?`] : []), ...(hash ? [`NOT EXISTS (${SAME_FILE_ON_JOB})`] : [])]
 
-  const inserted = await db
+  const insert = db
     .prepare(
       `INSERT INTO candidates (
         id, job_id, company_id, name, email, phone, location, resume_url,
@@ -89,15 +101,15 @@ export async function createCandidate(
         certifications, achievements, overall_score, semantic_score, skills_score,
         experience_score, education_score, achievements_score, ai_analysis,
         status, parsing_quality, model_used, processing_status, processing_error,
-        created_at, updated_at, source, file_name
+        created_at, updated_at, source, file_name, file_hash
       ) SELECT
         ?, ?, ?, ?, ?, ?, ?, ?,
         NULL, '[]', '[]', '[]',
         '[]', '[]', NULL, NULL, NULL,
         NULL, NULL, NULL, NULL,
         'new', NULL, NULL, ?, NULL,
-        ?, ?, ?, ?
-      ${limited ? `WHERE (${UPLOADS_TODAY}) < ?` : ''}`
+        ?, ?, ?, ?, ?
+      ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''}`
     )
     .bind(
       id,
@@ -113,11 +125,17 @@ export async function createCandidate(
       now,
       data.source ?? null,
       data.file_name ?? null,
+      hash,
       ...(limited ? [data.company_id, opts.maxToday] : []),
+      ...sameFile,
     )
-    .run()
 
-  if (limited && (inserted.meta?.changes ?? 0) === 0) return null
+  // One transaction: the reason for a refusal is read from the state that refused the row.
+  const [inserted, same] = await db.batch([insert, ...(hash ? [db.prepare(SAME_FILE_ON_JOB).bind(...sameFile)] : [])])
+  if ((inserted.meta?.changes ?? 0) === 0) {
+    if (same?.results.length) throw new AppError(DUPLICATE_FILE_MESSAGE, 409)
+    return null
+  }
 
   const row = await db
     .prepare('SELECT * FROM candidates WHERE id = ? LIMIT 1')
@@ -272,18 +290,24 @@ export async function failCandidateIfActive(db: D1Database, id: string, reason: 
 /**
  * "Add anyway" (SYN-106): a refused upload with its file goes back to queued.
  * False when the row is anything else — including a second press that lost.
+ * Throws 409 when the job has the same file now, as the upload does (SYN-117):
+ * a file refused twice is two failed uploads, and only one of them can be added.
  */
 export async function requeueRefusedUpload(db: D1Database, id: string, companyId: string): Promise<boolean> {
   const refusals = Object.values(RESUME_REFUSALS)
-  const res = await db
-    .prepare(
-      `UPDATE candidates SET processing_status = 'queued', processing_error = NULL, updated_at = ?
-        WHERE id = ? AND company_id = ? AND processing_status = 'error' AND resume_url IS NOT NULL
+  const refused = `id = ? AND company_id = ? AND processing_status = 'error' AND resume_url IS NOT NULL
           AND processing_error IN (${refusals.map(() => '?').join(', ')})`
-    )
-    .bind(new Date().toISOString(), id, companyId, ...refusals)
-    .run()
-  return (res.meta.changes ?? 0) > 0
+  const sameFile = `SELECT 1 FROM candidates d WHERE d.company_id = candidates.company_id AND d.job_id = candidates.job_id
+          AND d.file_hash = candidates.file_hash AND d.${NOT_A_FAILED_UPLOAD}`
+  // One transaction, as in createCandidate(): the reason is read from the state that refused the change.
+  const [res, same] = await db.batch([
+    db.prepare(`UPDATE candidates SET processing_status = 'queued', processing_error = NULL, updated_at = ?
+        WHERE ${refused} AND NOT EXISTS (${sameFile})`).bind(new Date().toISOString(), id, companyId, ...refusals),
+    db.prepare(`SELECT 1 FROM candidates WHERE ${refused} AND EXISTS (${sameFile})`).bind(id, companyId, ...refusals),
+  ])
+  if ((res.meta.changes ?? 0) > 0) return true
+  if (same.results.length) throw new AppError(DUPLICATE_FILE_MESSAGE, 409)
+  return false
 }
 
 // ── Fail interrupted processing ───────────────────────────────────────────────
@@ -372,6 +396,16 @@ export async function listProcessingStatus(db: D1Database, companyId: string, id
  * list and count uses this condition so the two can never disagree.
  */
 export const NOT_A_FAILED_UPLOAD = "processing_status != 'error'"
+
+/**
+ * The same file is not added to a job twice (SYN-117). True of a company
+ * (`?`), a job (`?`) and a hash of a file (`?`) when the job has that file as
+ * a row that is not a failed upload — so a file whose earlier upload failed or
+ * was deleted can be sent again. A row from before the column has no hash and
+ * is never "the same file".
+ */
+const SAME_FILE_ON_JOB = `SELECT 1 FROM candidates WHERE company_id = ? AND job_id = ? AND file_hash = ? AND ${NOT_A_FAILED_UPLOAD}`
+export const DUPLICATE_FILE_MESSAGE = 'This file is already on this job, so no candidate was added.'
 
 /**
  * Refuses (409) to act on a resume that has not been processed. Until then the
