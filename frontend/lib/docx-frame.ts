@@ -1,7 +1,8 @@
 /**
  * A Word file as a page for a frame (SYN-159). `docx-preview` draws the file as
  * HTML in the browser. The file is a stranger's, so what is drawn is shown in a
- * frame that can do nothing. Three things keep it so:
+ * frame that can do one thing only: open a link in a new tab. Three things keep
+ * it so:
  *
  * 1. The frame's `sandbox` (DOCX_FRAME_SANDBOX): the page in the frame runs no
  *    script and is not the app's origin, so it cannot read the session.
@@ -11,16 +12,29 @@
  * 3. cleanDocxDom(): no element or attribute of the markup that runs or loads
  *    something, and a link only to a web address or an email address.
  *
- * The three are not equal. The cleaning does not read CSS, and a file can put an
- * address into a `style` attribute or into its style sheet: only the policy (2)
- * stops that load. The policy of the app's own pages does not: it allows a
- * picture from any https address.
+ * The three are not equal. The cleaning does not read CSS. A file can put an
+ * address into a `style` attribute, into the `fill` or `stroke` of a drawing, or
+ * into its style sheet: only the policy (2) stops that load. The policy of the
+ * app's own pages does not: it allows a picture from any https address.
  *
- * A small file can also be made to stop the page: it unpacks to gigabytes, or to
- * millions of elements, or it has one word of a megabyte. Before the library
- * reads the file, its parts are unpacked and counted (DOCX_MAX_UNPACKED,
- * DOCX_MAX_TAGS); what the library drew is measured before it goes into the
- * frame (DOCX_MAX_WORD). A file above a limit is not drawn.
+ * A small file can also be made to stop the page. It unpacks to gigabytes, or to
+ * millions of elements. It has one word of a megabyte. It has the library draw
+ * one header again on thousands of pages, or one picture at thousands of places.
+ * So a file is counted three times. Before the library reads it, its parts are
+ * unpacked and counted (DOCX_MAX_UNPACKED, DOCX_MAX_TAGS). While the library
+ * draws, each node, each string that it gives to the page (a text, an attribute,
+ * a value of a style) and each place of a picture is counted against the same
+ * two numbers. What the library drew is measured before it goes into the frame
+ * (DOCX_MAX_WORD, the attributes, and the size of the page). A file above a
+ * limit is not drawn.
+ *
+ * The counts are not a full defence (SYN-163). They do not see the text that a
+ * style adds to the page: the number of a list item, or CSS that a hand-made
+ * file brings (the library writes its style sheet from the values of the file as
+ * they are). In WebKit such a file of 12 KB stopped the page for 55 seconds. And
+ * they do not see what the library does before it draws: a file of 4 KB with
+ * 10,000 lists of 10,000 levels crashed the tab of Chrome while the library read
+ * it.
  */
 
 /** A link opens a new tab, and that tab is an ordinary one. Nothing else is allowed. */
@@ -31,7 +45,9 @@ const FRAME_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:"
 /**
  * The most that the parts of a file may unpack to, in bytes: twice the largest
  * file that the API takes. A picture is in the file almost unpacked, and the
- * text of a resume unpacks to far less than the rest.
+ * text of a resume unpacks to far less than the rest. It is also the most
+ * characters that the library may give to the page from the file: its text,
+ * its attributes and the values of its styles.
  */
 export const DOCX_MAX_UNPACKED = 20 * 1024 * 1024
 
@@ -39,6 +55,8 @@ export const DOCX_MAX_UNPACKED = 20 * 1024 * 1024
  * The most "<" that the parts of a file may have. Each one starts a tag, and a
  * tag is an element for the page to draw: `<w:p/>` is 6 bytes and one paragraph.
  * A resume has some thousands; a picture of 10 MB has about 40,000 by chance.
+ * It is also the most nodes that the library may make from the file: a header
+ * is one set of tags in the file, and the library draws it again on each page.
  */
 export const DOCX_MAX_TAGS = 300_000
 
@@ -51,6 +69,14 @@ export const DOCX_MAX_TAGS = 300_000
 export const DOCX_MAX_WORD = 10_000
 
 const TOO_LARGE = 'The Word file is too large to show.'
+
+/**
+ * The most characters that the page of the frame may have, and that its
+ * attributes may have before the page is written out. A picture is in the page
+ * as base64 text. Chrome drew a page with 40 MB of pictures, and its tab crashed
+ * with 80 MB.
+ */
+const MAX_PAGE = 2 * DOCX_MAX_UNPACKED
 
 /** Around the pages, in px; and room for a scrollbar that takes width, so that it does not cut a page. */
 const PAD = 12
@@ -142,13 +168,15 @@ type ZipPart = { internalStream(type: 'uint8array'): import('jszip').JSZipStream
  * Throws when `file` is not a ZIP, or when its parts unpack to more than
  * DOCX_MAX_UNPACKED bytes or DOCX_MAX_TAGS tags. A part is unpacked piece by
  * piece and only counted, so a file that was made to fill the memory is stopped
- * at the limit.
+ * at the limit. Gives the size in bytes of the largest part.
  */
-async function checkUnpacked(file: Blob, JSZip: typeof import('jszip')): Promise<void> {
+async function checkUnpacked(file: Blob, JSZip: typeof import('jszip')): Promise<number> {
   const zip = await JSZip.loadAsync(file)
   let total = 0
   let tags = 0
+  let largest = 0
   for (const part of Object.values(zip.files)) {
+    const before = total
     await new Promise<void>((resolve, reject) => {
       const pieces = (part as unknown as ZipPart).internalStream('uint8array')
       pieces
@@ -163,7 +191,9 @@ async function checkUnpacked(file: Blob, JSZip: typeof import('jszip')): Promise
         .on('end', () => resolve())
         .resume()
     })
+    largest = Math.max(largest, total - before)
   }
+  return largest
 }
 
 /**
@@ -186,16 +216,39 @@ function longestWord(text: string): number {
  * Draws a Word file. `html` is for the `srcDoc` of a frame with DOCX_FRAME_SANDBOX;
  * `width` is the width in px that shows a page whole. Throws when the file is not
  * a Word file, is damaged, is above a limit (DOCX_MAX_UNPACKED, DOCX_MAX_TAGS,
- * DOCX_MAX_WORD) or has nothing to show: the caller then shows what it showed
- * before there was a preview.
+ * DOCX_MAX_WORD, in the file or in what the library draws from it) or has
+ * nothing to show: the caller then shows what it showed before there was a
+ * preview.
  */
 export async function docxToFrame(file: Blob): Promise<{ html: string; width: number }> {
   // Loaded when the first Word file is opened: no other page pays for the two libraries.
-  const [{ renderAsync }, { default: JSZip }] = await Promise.all([import('docx-preview'), import('jszip')])
-  await checkUnpacked(file, JSZip)
+  const [{ renderAsync, defaultOptions }, { default: JSZip }] = await Promise.all([import('docx-preview'), import('jszip')])
+  const largest = await checkUnpacked(file, JSZip)
   const body = document.createElement('div')
   const styles = document.createElement('div')
+  // The library makes each node of the page with `h`, and each piece of text goes through it. So what it
+  // draws is counted here, while it draws: a node, the characters that it gives, a place that shows a picture.
+  let nodes = 0
+  let chars = 0
+  let pictures = 0
+  // Each string that the library gives: a text, the text in an element (a style sheet is the child of its `style`),
+  // an attribute, a value of a style. A node in `children` was counted when the library made it.
+  const count = (value: unknown, deep: number): void => {
+    if (typeof value === 'string') chars += value.length
+    else if (deep && value && typeof value === 'object' && !(value instanceof Node)) for (const inner of Object.values(value)) count(inner, deep - 1)
+  }
+  const h: typeof defaultOptions.h = (node) => {
+    nodes += 1
+    count(node, 2)
+    // `img` is a picture of the text, `image` one of a VML drawing. The library reads the picture from the file
+    // again for each place, and `h` does not see which picture: each place counts as the largest part.
+    const tag = (node as { tagName?: string }).tagName
+    if (tag === 'img' || tag === 'image') pictures += 1
+    if (nodes > DOCX_MAX_TAGS || chars > DOCX_MAX_UNPACKED || pictures * largest > 10 * DOCX_MAX_UNPACKED) throw new Error(TOO_LARGE)
+    return defaultOptions.h(node)
+  }
   await renderAsync(file, body, styles, {
+    h,
     inWrapper: true,
     // A picture is in the page as data, so the frame's policy lets it through.
     useBase64URL: true,
@@ -204,13 +257,23 @@ export async function docxToFrame(file: Blob): Promise<{ html: string; width: nu
     // An "alternative chunk" is HTML that the file brings with it. It is not drawn.
     renderAltChunks: false,
   })
+  // The library calls `h` "experimental" (docx-preview is pinned at 0.4.1). A drawing that was not counted is not shown.
+  if (!nodes) throw new Error('The Word preview could not count what the library drew.')
   const css = Array.from(styles.querySelectorAll('style')).map((s) => s.textContent).join('\n')
   cleanDocxDom(body)
   // The text of all the elements as one: the styles of a file can put any two elements on one line.
   if (longestWord(body.textContent as string) > DOCX_MAX_WORD) throw new Error(TOO_LARGE)
   const pages = Array.from(body.querySelectorAll<HTMLElement>('section.docx'))
   if (!pages.some((page) => page.textContent?.trim() || page.querySelector('img, svg, table'))) throw new Error('The Word file has nothing to show.')
-  return { html: docxFrameDocument(css, body.innerHTML), width: pagesWidth(pages.map((page) => page.style.width)) + 2 * PAD + SCROLLBAR }
+  // The hook does not see an attribute that the library sets after it made the element (a VML drawing), and a
+  // picture is read later. Chrome and WebKit crashed when a page with 2.5 GB of attributes was written out as text.
+  let attrs = 0
+  for (const el of Array.from(body.querySelectorAll('*'))) {
+    for (const name of el.getAttributeNames()) if ((attrs += (el.getAttribute(name) as string).length) > MAX_PAGE) throw new Error(TOO_LARGE)
+  }
+  const html = docxFrameDocument(css, body.innerHTML)
+  if (html.length > MAX_PAGE) throw new Error(TOO_LARGE)
+  return { html, width: pagesWidth(pages.map((page) => page.style.width)) + 2 * PAD + SCROLLBAR }
 }
 
 /**

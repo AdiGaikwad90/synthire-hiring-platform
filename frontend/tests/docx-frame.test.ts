@@ -300,21 +300,25 @@ describe('docxToFrame — a file that cannot be shown', () => {
 describe('docxToFrame — from the file to the page of the frame', () => {
   // What a hostile file could make the library draw: a handler, a script and a script link.
   const TEXT = '<p onclick="steal()">Priya Raman<script>steal()</script><a href="javascript:steal()">site</a></p>'
-  const lib = { calls: 0, file: null as unknown, options: undefined as Record<string, unknown> | undefined, page: TEXT }
+  // `draws` is what the library makes with the hook `h` of its options: a text, or an element with a tag name and children.
+  const lib = { calls: 0, file: null as unknown, options: undefined as Record<string, unknown> | undefined, page: TEXT, draws: ['Priya Raman'] as unknown[], made: 0 }
   let file: Blob
   beforeAll(async () => {
     file = await docx(p('Priya Raman'))
     vi.doMock('docx-preview', () => ({
-      renderAsync: async (given: Blob, body: HTMLElement, styles: HTMLElement, options: Record<string, unknown>) => {
+      // The library's own `h`: it makes the node.
+      defaultOptions: { h: () => { lib.made += 1; return document.createTextNode('') } },
+      renderAsync: async (given: Blob, body: HTMLElement, styles: HTMLElement, options: { h: (node: unknown) => Node }) => {
         lib.calls += 1
         lib.file = given
         lib.options = options
+        for (const node of lib.draws) options.h(node)
         styles.innerHTML = '<style>.docx p{margin:0}</style>'
         body.innerHTML = `<div class="docx-wrapper"><section class="docx" style="width: 595.3pt">${lib.page}</section></div>`
       },
     }))
   })
-  beforeEach(() => { lib.calls = 0; lib.page = TEXT })
+  beforeEach(() => { lib.calls = 0; lib.page = TEXT; lib.draws = ['Priya Raman']; lib.made = 0 })
   afterAll(() => { vi.doUnmock('docx-preview') })
 
   /** A ZIP as a program writes it: packed, so a part of nothing but zeros is a few kilobytes in the file. */
@@ -323,6 +327,8 @@ describe('docxToFrame — from the file to the page of the frame', () => {
     for (const [name, data] of Object.entries(parts)) zip.file(name, data)
     return new Blob([await zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' })])
   }
+
+  const paragraphs = (n: number) => new TextEncoder().encode('<w:p/>'.repeat(n))
 
   it('what the library drew is cleaned before it is the page of the frame', async () => {
     const { html } = await docxToFrame(file)
@@ -351,6 +357,13 @@ describe('docxToFrame — from the file to the page of the frame', () => {
     }
   })
 
+  it('a file with an empty page and a page with text is shown', async () => {
+    // The first page ends here and a second one, with nothing on it, starts.
+    lib.page = '<p>Priya Raman</p></section><section class="docx" style="width: 595.3pt">'
+    const { html } = await docxToFrame(file)
+    expect(parsed(html).querySelectorAll('section.docx')).toHaveLength(2)
+  })
+
   it('a page with only a picture, a drawing or a table is shown: a resume can be one picture', async () => {
     for (const page of ['<img src="data:image/png;base64,iVBORw0KGgo=">', '<svg></svg>', '<table><tbody><tr><td></td></tr></tbody></table>']) {
       lib.page = page
@@ -371,6 +384,13 @@ describe('docxToFrame — from the file to the page of the frame', () => {
     expect(lib.calls).toBe(0)
   }, 30_000)
 
+  // JSZip writes the folder "word/" before a part in it. A part with no folder is the first part of its file.
+  it('the first part of a file is counted like every other', async () => {
+    await expect(docxToFrame(await zipped({ 'document.xml': new Uint8Array(DOCX_MAX_UNPACKED + 1) }))).rejects.toThrow('too large')
+    await expect(docxToFrame(await zipped({ 'document.xml': paragraphs(DOCX_MAX_TAGS + 1) }))).rejects.toThrow('too large')
+    expect(lib.calls).toBe(0)
+  }, 30_000)
+
   it('the limit is for all the parts of the file together', async () => {
     const half = new Uint8Array(DOCX_MAX_UNPACKED / 2 + 1)
     await expect(docxToFrame(await zipped({ 'word/document.xml': half, 'word/styles.xml': half }))).rejects.toThrow('too large')
@@ -388,8 +408,6 @@ describe('docxToFrame — from the file to the page of the frame', () => {
    * of 31 KB, and WebKit did not answer for 11 seconds while it drew them. Each
    * "<" starts a tag, so the tags are counted too.
    */
-  const paragraphs = (n: number) => new TextEncoder().encode('<w:p/>'.repeat(n))
-
   it('a small file with more tags than the limit is refused, and the library does not read it', async () => {
     const many = await zipped({ 'word/document.xml': paragraphs(DOCX_MAX_TAGS + 1) })
     expect(many.size, 'the file itself is small').toBeLessThan(200_000)
@@ -435,9 +453,11 @@ describe('docxToFrame — from the file to the page of the frame', () => {
   })
 
   it('a space that does not break a line does not end the piece', async () => {
-    // U+00A0 and U+202F are spaces at which a browser does not break a line.
-    lib.page = `<p>${'A'.repeat(DOCX_MAX_WORD / 2)}\u00a0${'B'.repeat(DOCX_MAX_WORD / 2)}\u202f</p>`
-    await expect(docxToFrame(file)).rejects.toThrow('too large')
+    // U+00A0 and U+202F are spaces at which a browser does not break a line. Each half alone is below the limit.
+    for (const space of ['\u00a0', '\u202f']) {
+      lib.page = `<p>${'A'.repeat(DOCX_MAX_WORD / 2)}${space}${'B'.repeat(DOCX_MAX_WORD / 2)}</p>`
+      await expect(docxToFrame(file), `U+${space.charCodeAt(0).toString(16)}`).rejects.toThrow('too large')
+    }
   })
 
   it('pieces of the limit exactly, with a space, a tab or a line end between them, are drawn', async () => {
@@ -445,6 +465,150 @@ describe('docxToFrame — from the file to the page of the frame', () => {
     lib.page = `<p>${piece} ${piece}\t${piece}\n${piece}\r${piece}</p>`
     await expect(docxToFrame(file)).resolves.toMatchObject({ width: 834 })
   })
+
+  /**
+   * A file can have the library draw far more than the file holds. A header is
+   * drawn again on each page: a file of 3 KB (a header of 3,000 paragraphs, 3,000
+   * page breaks) is below the limit of tags and made 9 million paragraphs, and
+   * the tab of Chrome crashed. A picture is read from the file again for each
+   * place that shows it. So what the library draws is counted while it draws:
+   * it makes each node with the hook `h`, and gives it each piece of text.
+   */
+  it('the library makes its nodes with the hook of the app, and the hook gives each one to the library\'s own', async () => {
+    lib.draws = ['Priya Raman', { tagName: 'p' }, { tagName: 'span', children: ['a text'] }]
+    await docxToFrame(file)
+    expect(lib.made).toBe(3)
+  })
+
+  it('a file that has the library draw more nodes than the limit of tags is refused', async () => {
+    lib.draws = Array.from({ length: DOCX_MAX_TAGS + 1 }, () => ({ tagName: 'p' }))
+    await expect(docxToFrame(file)).rejects.toThrow('too large')
+    // The node above the limit is not made.
+    expect(lib.made).toBe(DOCX_MAX_TAGS)
+  })
+
+  it('a file that has the library draw as many nodes as the limit of tags is drawn', async () => {
+    lib.draws = Array.from({ length: DOCX_MAX_TAGS }, () => ({ tagName: 'p' }))
+    await expect(docxToFrame(file)).resolves.toMatchObject({ width: 834 })
+  })
+
+  it('a file that has the library draw more characters than the limit of bytes is refused', async () => {
+    const half = 'A'.repeat(DOCX_MAX_UNPACKED / 2)
+    // A text of its own, and a text that is the child of an element: a style sheet is the child of its element.
+    for (const draws of [[half, half + 'B'], [{ tagName: 'style', children: [half] }, { tagName: 'span', children: [{ tagName: 'b' }, half + 'B'] }]]) {
+      lib.draws = draws
+      await expect(docxToFrame(file)).rejects.toThrow('too large')
+    }
+  })
+
+  it('a file that has the library draw as many characters as the limit of bytes is drawn', async () => {
+    const half = 'A'.repeat(DOCX_MAX_UNPACKED / 2)
+    // The name of an element is a string that the library gives too.
+    lib.draws = [half, { tagName: 'style', children: [half.slice('style'.length)] }]
+    await expect(docxToFrame(file)).resolves.toMatchObject({ width: 834 })
+  })
+
+  /**
+   * Text is not only in a text. A header with one bookmark of 5 MB in its name,
+   * or with one font name of 5 MB, on 501 pages crashed Chrome and WebKit: the
+   * name is an attribute of an element, the font a value of its style. So each
+   * string that the library gives to the hook is counted.
+   */
+  it('a file that has the library put more characters than the limit of bytes into an attribute or a style is refused', async () => {
+    const long = 'A'.repeat(DOCX_MAX_UNPACKED)
+    // An attribute, a value of a style, and a style that is one text (a VML drawing).
+    for (const element of [{ tagName: 'span', id: long }, { tagName: 'span', style: { fontFamily: long } }, { tagName: 'svg', style: long }]) {
+      lib.draws = [element]
+      await expect(docxToFrame(file), `${Object.keys(element)[1]} must count`).rejects.toThrow('too large')
+    }
+  })
+
+  it('a file that has the library put as many characters as the limit of bytes into attributes and styles is drawn', async () => {
+    const rest = 'A'.repeat(DOCX_MAX_UNPACKED / 2 - 'span'.length)
+    // A node that is the child of an element was counted when the library made it.
+    lib.draws = [{ tagName: 'span', id: rest, children: [document.createTextNode('counted before')] }, { tagName: 'span', style: { fontFamily: rest } }]
+    await expect(docxToFrame(file)).resolves.toMatchObject({ width: 834 })
+  })
+
+  /**
+   * The library reads a picture from the file again for each place that shows
+   * it, and the hook does not see which picture. So each place counts as the
+   * largest part of the file, and ten times the limit of bytes may be read.
+   */
+  it('a file that shows its pictures at more places than ten times the limit of bytes allows is refused', async () => {
+    const MB = 1024 * 1024
+    const withPicture = await zipped({ 'word/document.xml': new TextEncoder().encode('<w:p/>'), 'word/media/a.png': new Uint8Array(MB) })
+    const places = (10 * DOCX_MAX_UNPACKED) / MB
+    // A picture of the text is `img`; a picture of a VML drawing is `image`.
+    lib.draws = [...Array.from({ length: places / 2 }, () => ({ tagName: 'img' })), ...Array.from({ length: places / 2 + 1 }, () => ({ tagName: 'image' }))]
+    await expect(docxToFrame(withPicture)).rejects.toThrow('too large')
+    lib.draws = Array.from({ length: places }, () => ({ tagName: 'img' }))
+    await expect(docxToFrame(withPicture)).resolves.toMatchObject({ width: 834 })
+  })
+
+  it('the largest part is the measure of a picture, not all the parts together', async () => {
+    const MB = 1024 * 1024
+    // Two parts of 1 MB: 200 places are 200 MB by the largest part, and would be 400 MB by the two together.
+    const two = await zipped({ 'word/media/a.png': new Uint8Array(MB), 'word/media/b.png': new Uint8Array(MB), 'word/document.xml': new TextEncoder().encode('<w:p/>') })
+    lib.draws = Array.from({ length: (10 * DOCX_MAX_UNPACKED) / MB }, () => ({ tagName: 'img' }))
+    await expect(docxToFrame(two)).resolves.toMatchObject({ width: 834 })
+  })
+
+  it('a file with small parts may show a picture at many places', async () => {
+    lib.draws = Array.from({ length: 5000 }, () => ({ tagName: 'img' }))
+    await expect(docxToFrame(file)).resolves.toMatchObject({ width: 834 })
+  })
+
+  // The hook is an option that the library calls "experimental". If a later version does not call it, nothing is counted.
+  it('a drawing that the hook did not count is not shown', async () => {
+    lib.draws = []
+    await expect(docxToFrame(file)).rejects.toThrow('could not count')
+  })
+
+  /**
+   * Chrome drew a page with 40 MB of pictures and crashed with 80 MB. A file
+   * that the API takes has 10 MB at the most, and a picture is in the page as
+   * base64 text, a third longer.
+   */
+  it('a page of more characters than twice the limit of bytes is refused', async () => {
+    const picture = (chars: number) => `<img src="data:image/png;base64,${'A'.repeat(chars)}">`
+    lib.page = picture(1000)
+    const fixed = (await docxToFrame(file)).html.length - 1000
+    lib.page = picture(2 * DOCX_MAX_UNPACKED - fixed)
+    expect((await docxToFrame(file)).html).toHaveLength(2 * DOCX_MAX_UNPACKED)
+    lib.page = picture(2 * DOCX_MAX_UNPACKED - fixed + 1)
+    await expect(docxToFrame(file)).rejects.toThrow('too large')
+  }, 60_000)
+
+  /**
+   * The hook does not see an attribute that the library sets after it made the
+   * element (a VML drawing), and a picture is read later. Chrome and WebKit
+   * crashed when a page with 2.5 GB of attributes was written out as text. So
+   * the attributes are measured first, and a page above the limit is not written.
+   */
+  it('a page with more characters in its attributes than twice the limit of bytes is not written out as text', async () => {
+    let proto = Object.getPrototypeOf(document.createElement('div'))
+    while (!Object.getOwnPropertyDescriptor(proto, 'innerHTML')) proto = Object.getPrototypeOf(proto)
+    const written = vi.spyOn(proto, 'innerHTML', 'get')
+    try {
+      await docxToFrame(file)
+      expect(written, 'a page that is shown is written out once').toHaveBeenCalledTimes(1)
+      const drawing = (chars: number) => `<svg><rect fill="${'A'.repeat(chars)}"></rect></svg>`
+      // The other attributes of the page that the stand-in draws: the two class names and the width of the page.
+      const others = 'docx-wrapper'.length + 'docx'.length + 'width: 595.3pt'.length
+      // At the limit exactly the page is written out, and then refused by its whole size.
+      written.mockClear()
+      lib.page = drawing(2 * DOCX_MAX_UNPACKED - others)
+      await expect(docxToFrame(file)).rejects.toThrow('too large')
+      expect(written).toHaveBeenCalledTimes(1)
+      written.mockClear()
+      lib.page = drawing(2 * DOCX_MAX_UNPACKED - others + 1)
+      await expect(docxToFrame(file)).rejects.toThrow('too large')
+      expect(written).not.toHaveBeenCalled()
+    } finally {
+      written.mockRestore()
+    }
+  }, 60_000)
 
   // Each limit is a number that was measured in the two browsers (see lib/docx-frame.ts). A change of one is a change of this line.
   it('the three limits are 20 MB, 300,000 tags and 10,000 characters', () => {

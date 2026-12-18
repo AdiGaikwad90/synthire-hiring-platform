@@ -4,11 +4,11 @@ import { DOCX_FRAME_SANDBOX, docxToFrame, fitDocxFrame } from "@/lib/docx-frame"
 
 /**
  * A Word file as its own pages (SYN-159), as wide as the box this is in.
- * `lib/docx-frame.ts` draws the file and says why the frame can do nothing.
+ * `lib/docx-frame.ts` draws the file and says what the frame can do: open a link.
  *
  * `file` is null while it loads. `zoom` is a percentage; 100 fits the width.
  * `onFail` is called when the file cannot be drawn (not a Word file, damaged,
- * empty): the screen then shows what it has for such a file.
+ * above a limit, empty): the screen then shows what it has for such a file.
  */
 export function DocxPreview({ file, zoom = 100, title, onFail, style }: {
   file: Blob | null;

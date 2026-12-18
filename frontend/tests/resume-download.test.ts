@@ -62,10 +62,10 @@ describe('downloadResume — saving the original file', () => {
 /**
  * The download of a job description file on the job page pressed a link that
  * was not in the page: the cause that downloadResume() no longer has. There is
- * one function that saves a file now. resume-file.test.ts checks that each
- * screen uses it.
+ * one function with which code saves a file now. resume-file.test.ts checks that
+ * no screen makes a link in code.
  */
-describe('saveFile — the one way that a screen saves a file', () => {
+describe('saveFile — the one way that code saves a file', () => {
   afterEach(() => { vi.restoreAllMocks() })
 
   it('presses a link that is in the page, with the address and the name, and takes the link out again', () => {

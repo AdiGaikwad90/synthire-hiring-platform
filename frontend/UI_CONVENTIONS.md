@@ -79,7 +79,7 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
 │   │                         #    TweaksMenu in the account menu), Logo, NotificationToast,
 │   │                         #    ListLoadError ("Could not load …" + Retry),
 │   │                         #    ConfirmDialog (confirm an action that cannot be undone),
-│   │                         #    DocxPreview (a Word file as its pages, in a frame that can do nothing),
+│   │                         #    DocxPreview (a Word file as its pages, in a frame that can only open a link in a new tab),
 │   │                         #    Account (/account: own name and sign-in address, every role)
 │   ├── (auth)/ (recruiter)/ (interviewer)/    # screens, by role
 ├── hooks/queries/            # ← ALL data access. One file per domain.
@@ -109,8 +109,8 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
     ├── job-edit.ts           # jobUpdatePayload(): the job edit form's PATCH body — empty fields clear, not kept (pure, tested)
     ├── job-form.ts           # the checks of the two job forms: jobTitleProblem() (required, at most JOB_TITLE_MAX — the API's limit), jobStepErrors() (what stops a step of Create job), skillProblem() (a skill is in one list, one time, in any case), skillsNotIn() (pure, tested)
     ├── jd-file.ts            # jdFile(): a job's attached JD file — type, viewable or not, file name (pure, tested)
-    ├── resume-file.ts        # resumeFile(): a candidate's resume file — type, a PDF or not, file name; downloadResume(); saveFile(): the one way a screen saves a file; pdfFrameUrl(): the address of a PDF for a frame; WORD_PREVIEW_NOTE (a Word file that cannot be drawn)
-    ├── docx-frame.ts         # a Word file as a page for a locked frame: docxToFrame(), DOCX_FRAME_SANDBOX, cleanDocxDom(), safeHref(), fitDocxFrame(); the limits of a file that is drawn: DOCX_MAX_UNPACKED, DOCX_MAX_TAGS, DOCX_MAX_WORD (tested; the drawing itself is checked in the browser)
+    ├── resume-file.ts        # resumeFile(): a candidate's resume file — type, a PDF or not, file name; downloadResume(); saveFile(): the one way code saves a file (the interview room has two download links of its own in its page); pdfFrameUrl(): the address of a PDF for a frame; WORD_PREVIEW_NOTE (a Word file that cannot be drawn)
+    ├── docx-frame.ts         # a Word file as a page for a locked frame: docxToFrame(), DOCX_FRAME_SANDBOX, cleanDocxDom(), safeHref(), fitDocxFrame(); the limits of a file that is drawn: DOCX_MAX_UNPACKED, DOCX_MAX_TAGS, DOCX_MAX_WORD — counted in the file, while the library draws and in what it drew; not a full defence, SYN-163 (tested; the drawing itself is checked in the browser)
     ├── education.ts          # educationDisplay(): one education entry — degree with its field, school, year (pure, tested)
     ├── insights.ts           # figures built from API data: the insight sentence (null = no card), avgDaysToHire(), aiBudgetMeter(), ratingAveragePercent(), stageBreakdown() (the stage chart's rows), sourceBreakdown() and roundPassRates() (the same bars for Analytics → Source effectiveness and Round pass rate, with a detail `note` under each bar; `FunnelChart` takes an `empty` text), latestTrendPoint() + monthLabel() (pure, tested)
     ├── email.ts              # emailTypeLabel(), emailStatus(), EMAIL_LOG_FILTERS: words for the email log (pure, tested)
