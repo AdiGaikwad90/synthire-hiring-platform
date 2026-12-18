@@ -211,7 +211,8 @@ violation before suspecting the code.
 - **Tablets and small laptops:** the signed-in app must work from 768 px
   (SYN-150 to SYN-156). A header row wraps (`flex-wrap`) and never pushes a
   button off the screen — `.tsCD-header`, `.tsConduct-head`. The width blocks
-  are in `globals.css` before the phone block, widest first: 1420 / 1380 / 1320
+  are in `globals.css` before the phone block, and blocks that set the same
+  property of one element go from wide to narrow: 1420 / 1380 / 1320
   px make the landing page's example cards smaller; at 1150 px the dashboard
   and a job's candidate tab put their columns one above the other; at 1100 px
   the landing page's cards go under its text; at 900 px (`NARROW_SCREEN`) the
