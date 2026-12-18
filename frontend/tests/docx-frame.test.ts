@@ -480,6 +480,13 @@ describe('docxToFrame — from the file to the page of the frame', () => {
     expect(lib.made).toBe(3)
   })
 
+  // The library gives `children: null` for an element with nothing in it, and a property with no value.
+  it('an element that the library gives with no children and with a property of no value is drawn', async () => {
+    lib.draws = [{ tagName: 'p', className: undefined, lang: undefined, style: {}, children: null }]
+    await expect(docxToFrame(file)).resolves.toMatchObject({ width: 834 })
+    expect(lib.made).toBe(1)
+  })
+
   it('a file that has the library draw more nodes than the limit of tags is refused', async () => {
     lib.draws = Array.from({ length: DOCX_MAX_TAGS + 1 }, () => ({ tagName: 'p' }))
     await expect(docxToFrame(file)).rejects.toThrow('too large')

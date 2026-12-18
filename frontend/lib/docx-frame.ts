@@ -232,10 +232,10 @@ export async function docxToFrame(file: Blob): Promise<{ html: string; width: nu
   let chars = 0
   let pictures = 0
   // Each string that the library gives: a text, the text in an element (a style sheet is the child of its `style`),
-  // an attribute, a value of a style. A node in `children` was counted when the library made it.
+  // an attribute, a value of a style. A node in `children` has no string of its own here: it was counted when it was made.
   const count = (value: unknown, deep: number): void => {
     if (typeof value === 'string') chars += value.length
-    else if (deep && value && typeof value === 'object' && !(value instanceof Node)) for (const inner of Object.values(value)) count(inner, deep - 1)
+    else if (deep && value && typeof value === 'object') for (const inner of Object.values(value)) count(inner, deep - 1)
   }
   const h: typeof defaultOptions.h = (node) => {
     nodes += 1
