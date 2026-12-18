@@ -2053,7 +2053,8 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "Uploading one PDF twice to one job made two candidates (87% and 88%), both in the dashboard's top candidates.",
    "where": "`POST /api/candidates/upload` (`backend/src/routes/candidates.ts`), `createCandidate()` and `requeueRefusedUpload()` (`backend/src/db/queries/candidates.ts`).",
    "done_when": "A second upload of the same file to the same job is refused or flagged.",
-   "source": "The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-14."
+   "source": "The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-14.",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/119"
   },
   {
    "id": "SYN-118",
