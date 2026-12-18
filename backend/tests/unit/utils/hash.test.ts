@@ -41,12 +41,21 @@ describe('sha256Hex — boundaries', () => {
   })
 })
 
-// hashToken() is this function now. The refresh tokens, the reset links and the
-// invitations are stored as its result: another result signs every user out.
+// hashToken() is this function now. The refresh tokens, the reset links, the
+// invitations and the links that confirm a new address are stored as its
+// result: another result signs every user out and breaks every such link.
 describe('hashToken — the hash of a token is the one that is stored', () => {
   it('is the SHA-256 of the text of the token, as hex', async () => {
     expect(await hashToken('abc')).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad')
     expect(await hashToken('ü')).toBe(await sha256Hex(new Uint8Array([0xc3, 0xbc])))
+  })
+
+  // 'abc' is the same text in lower case, trimmed, or cut to 32 characters. A
+  // token is not: 64 characters, the two cases, '-' and '_'. The two results
+  // are from `shasum -a 256`, not from this code.
+  it('hashes the whole token as it is: the two cases, each character, and a space at an end', async () => {
+    expect(await hashToken('Xq7_bR2-ZmK9pLw4TnY0vHcJ8sDfGa1eUi3oQx5yVb6NrW-tEk_MzlA2gC7hSj9P')).toBe('caf1dd4092d3ef8adc2c4d58a3fdb75e7ad2dae96f8e05379994ea72cd169708')
+    expect(await hashToken(' aB ')).toBe('442930a1ed11ee0fdc46370e7bfc9a5791f2f36b53b5ebf0e9cb3411276f0f96')
   })
 })
 

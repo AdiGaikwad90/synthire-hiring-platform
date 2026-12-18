@@ -164,6 +164,21 @@ describe('a file that the job already has — boundaries', () => {
     expect(await rows()).toHaveLength(1)
   })
 
+  // A resume with pictures is more than a megabyte. All of its bytes are in
+  // the hash: two files that differ only in the last byte are two files.
+  it('compares every byte of a file of more than a megabyte', async () => {
+    const big = (last: number) => {
+      const b = new Uint8Array(1_100_000)
+      b.set([0x50, 0x4b, 0x03, 0x04])
+      b[b.length - 1] = last
+      return b
+    }
+    expect((await upload(big(1))).status).toBe(202)
+    expect((await upload(big(2))).status).toBe(202)
+    expect((await upload(big(1))).status).toBe(409)
+    expect(await rows()).toHaveLength(2)
+  })
+
   // The upload dialog sends a dropped batch all at once. A check that reads
   // first and writes afterwards lets both copies of a file through.
   it('concurrency: of two uploads of one file at the same moment, one is taken and one is refused', async () => {
