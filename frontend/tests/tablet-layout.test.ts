@@ -269,6 +269,10 @@ describe('SYN-158 — the list view of a job\'s candidates', () => {
     // With the bar the row has six parts; without it five: a sixth, empty track would leave a gap at the end.
     expect(wide).toMatch(/\.tsCandRowFull\s*\{\s*grid-template-columns:\s*auto minmax\(80px, max-content\) minmax\(0, 1fr\) auto auto auto;/)
     expect(css, 'no rule that takes the bar away for a narrow list').not.toContain('@container (max-width')
+    // The order is the point: the rule with no bar comes first, and nothing but the wide list shows the bar.
+    expect(css.indexOf('\n.tsCandRowFull-bar {'), 'no bar is the first rule').toBeGreaterThan(-1)
+    expect(css.indexOf('\n.tsCandRowFull-bar {')).toBeLessThan(i)
+    expect(css.match(/\.tsCandRowFull-bar\s*\{[^}]*display:\s*block/g), 'one rule shows the bar').toHaveLength(1)
   })
 
   it('the row uses the three class names', () => {
