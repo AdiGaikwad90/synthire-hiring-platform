@@ -47,6 +47,10 @@ export default defineConfig({
         'lib/jd-file.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
         'lib/education.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
         'lib/tweaks.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
+        'lib/resume-file.ts': { statements: 100, branches: 100, functions: 100, lines: 100 },
+        // SYN-159. The library draws no text in this suite's DOM, so a stand-in for it gives the
+        // lines after the drawing something to work on. The one branch left is a style with no text.
+        'lib/docx-frame.ts': { statements: 100, branches: 97, functions: 100, lines: 100 },
         // SYN-095. report-browser.ts: the filters are exhaustive; the rest is the
         // SDK's init and two one-line calls, checked in the running app.
         'lib/sentry.ts': { statements: 100, branches: 88, functions: 100, lines: 100 },

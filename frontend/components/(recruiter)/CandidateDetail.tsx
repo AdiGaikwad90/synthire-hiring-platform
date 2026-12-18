@@ -17,7 +17,8 @@ import { apiErrorMessage, apiFetchBlob, aiFailure } from "@/lib/api";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { candidateDisplay } from "@/lib/candidate-display";
 import { educationDisplay } from "@/lib/education";
-import { WORD_PREVIEW_NOTE, downloadResume, resumeFile } from "@/lib/resume-file";
+import { WORD_PREVIEW_NOTE, downloadResume, pdfFrameUrl, resumeFile } from "@/lib/resume-file";
+import { DocxPreview } from "@/components/shared/DocxPreview";
 import type { ApiJob } from "@/lib/api";
 import { VERDICT_META, VERDICT_ORDER, attributionRows, evaluationCoverage, parseAiAnalysis, parseAttribution, questionFocusLabel, skillsUnavailableReason, sortSkillMatches, verdictCounts } from "@/lib/scoring";
 
@@ -56,28 +57,32 @@ function CandidateDetail({ candidateId }: { candidateId?: string }) {
   const [deleteError, setDeleteError] = useS_cd<string | null>(null);
   const [resumeBlobUrl, setResumeBlobUrl] = useS_cd<string | null>(null);
   const [resumeError, setResumeError] = useS_cd<string | null>(null);
-  // Browsers can't render a Word file in a frame (and may start a download
-  // instead), so only PDFs are previewed; Word files get a download prompt.
-  const canPreview = !!resumeFile(apiCandidate, '')?.viewable;
+  // A PDF goes into a frame by its address. A browser cannot show a Word file in a
+  // frame (it may start a download), so DocxPreview draws that one as pages (SYN-159).
+  const [resumeDocx, setResumeDocx] = useS_cd<Blob | null>(null);
+  const [wordFailed, setWordFailed] = useS_cd(false);
+  const fileExt = resumeFile(apiCandidate, '')?.ext;
 
   useE_cd(() => {
-    if (!actualId || !canPreview) return;
+    if (!actualId || !fileExt) return;
     let revoked = false;
-    (async () => {
-      try {
-        const { getToken } = await import('@/lib/auth');
-        const token = getToken();
-        const blob = await apiFetchBlob(`/api/candidates/${actualId}/resume`);
-        if (!revoked) setResumeBlobUrl(URL.createObjectURL(blob));
-      } catch (e) {
+    apiFetchBlob(`/api/candidates/${actualId}/resume`).then(
+      (blob) => {
+        if (revoked) return;
+        if (fileExt === 'docx') setResumeDocx(blob);
+        else setResumeBlobUrl(URL.createObjectURL(blob));
+      },
+      (e) => {
         if (!revoked) setResumeError(e instanceof Error ? `Could not load the resume file: ${e.message}` : 'Could not load the resume file.');
-      }
-    })();
+      },
+    );
     return () => {
       revoked = true;
+      setResumeDocx(null);
+      setWordFailed(false);
       setResumeBlobUrl(prev => { if (prev) URL.revokeObjectURL(prev); return null; });
     };
-  }, [actualId, canPreview]);
+  }, [actualId, fileExt]);
 
   if (isLoading) return <div style={{padding:32,color:'var(--muted)'}}>Loading candidate...</div>;
   if (!apiCandidate) return <div style={{padding:32,color:'var(--danger)'}}>Candidate not found</div>;
@@ -85,7 +90,7 @@ function CandidateDetail({ candidateId }: { candidateId?: string }) {
   // 'processing' and 'failed' rows have no real name, score or stage to act on (SYN-008).
   const shown = candidateDisplay(apiCandidate);
   // A failed upload is not a candidate: it has a short page of its own (SYN-128).
-  if (shown.state === "failed") return <FailedUploadView upload={apiCandidate} jobTitle={appliedJob?.title} fileUrl={resumeBlobUrl} fileError={resumeError}/>;
+  if (shown.state === "failed") return <FailedUploadView upload={apiCandidate} jobTitle={appliedJob?.title} fileUrl={resumeBlobUrl} fileBlob={resumeDocx} fileError={resumeError}/>;
   const analysis = parseAiAnalysis(apiCandidate.ai_analysis);
 
   // Map API fields to the shape the UI expects
@@ -111,6 +116,11 @@ function CandidateDetail({ candidateId }: { candidateId?: string }) {
 
   const file = resumeFile(apiCandidate, c.name);
   const resumeFilename = file?.filename ?? `${c.name.replace(/\s+/g, '_')}_Resume.pdf`;
+  // A failure said nothing, and the button looked dead (SYN-148).
+  const download = () => {
+    downloadResume(actualId, resumeFilename)
+      .catch(() => toast({ message: "Could not download the resume file. Try again.", variant: "error" }));
+  };
 
   return (
     <div className="tsCD">
@@ -190,22 +200,24 @@ function CandidateDetail({ candidateId }: { candidateId?: string }) {
               <IconButton icon={<Icon.ChevronDown size={14}/>} label="Zoom out" title="Zoom out" onClick={() => setZoom(z => Math.max(50, z - 10))}/>
               <span className="mono small" style={{ width: 40, textAlign: "center" }}>{zoom}%</span>
               <IconButton icon={<Icon.ChevronUp size={14}/>} label="Zoom in" title="Zoom in" onClick={() => setZoom(z => Math.min(200, z + 10))}/>
-              <IconButton icon={<Icon.Download size={14}/>} label="Download resume" title="Download resume" onClick={() => downloadResume(actualId, resumeFilename)}/>
+              <IconButton icon={<Icon.Download size={14}/>} label="Download resume" title="Download resume" onClick={download}/>
             </div>
           </div>
           <div className="tsCD-resumeView">
             {resumeBlobUrl ? (
               <iframe
-                src={resumeBlobUrl}
+                src={pdfFrameUrl(resumeBlobUrl)}
                 style={{ width: `${zoom}%`, height: '100%', border: 'none', display: 'block', margin: '0 auto' }}
                 title="Resume"
               />
+            ) : fileExt === 'docx' && !wordFailed && !resumeError ? (
+              <DocxPreview file={resumeDocx} zoom={zoom} title="Resume" onFail={() => setWordFailed(true)}/>
             ) : (
               <div className="tsResume" style={{ transform: `scale(${zoom/100})`, transformOrigin: "top center" }}>
-                {file?.ext === 'docx' && (
+                {wordFailed && (
                   <div className="small" style={{ color: "var(--muted)", padding: "8px 12px", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                     <span>{WORD_PREVIEW_NOTE}</span>
-                    <Button variant="secondary" size="sm" icon={<Icon.Download size={12}/>} onClick={() => downloadResume(actualId, resumeFilename)}>Download .docx</Button>
+                    <Button variant="secondary" size="sm" icon={<Icon.Download size={12}/>} onClick={download}>Download .docx</Button>
                   </div>
                 )}
                 {resumeError && (

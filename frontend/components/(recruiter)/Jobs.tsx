@@ -8,6 +8,7 @@ import { ResumeBatchModal } from "./ResumeBatchModal";
 import { Candidates } from "./Candidates";
 import { apiErrorMessage, apiFetchBlob, ApiError, type ApiJob } from "@/lib/api";
 import { jdFile } from "@/lib/jd-file";
+import { pdfFrameUrl } from "@/lib/resume-file";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { formatDate, joinPresent, plural, uniqueTexts } from "@/lib/utils";
 import { JOB_STATUSES, employmentTypeLabel, experienceLevelLabel, educationLabel, jobStatusLabel } from "@/lib/job-labels";
@@ -356,7 +357,7 @@ function JobDescriptionFile({ job }: { job: ApiJob }) {
       </div>
       {error && <div className="small" role="alert" style={{ color: "var(--danger)", marginTop: 10 }}>{error}</div>}
       {open && url && (
-        <iframe src={url} title={`Job description of ${job.title}`}
+        <iframe src={pdfFrameUrl(url)} title={`Job description of ${job.title}`}
           style={{ width: "100%", height: 560, marginTop: 14, border: "1px solid var(--border)", borderRadius: 8, background: "#fff" }}/>
       )}
     </Card>

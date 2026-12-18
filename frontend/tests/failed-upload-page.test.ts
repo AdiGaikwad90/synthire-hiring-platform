@@ -196,7 +196,7 @@ describe('SYN-116 — a failed upload shows the name its file had', () => {
   // The frame's title is for a screen reader: it says what the frame is, in the app's own words.
   it('the page draws the name in one place, and the frame keeps its own title', () => {
     expect(view.match(/page\.fileName/g)).toHaveLength(2)
-    expect(view).toContain('<iframe src={fileUrl} title="The uploaded file"')
+    expect(view).toContain('<iframe src={pdfFrameUrl(fileUrl)} title="The uploaded file"')
     expect(view).not.toContain('file_name')
   })
 
@@ -278,7 +278,7 @@ describe('SYN-128 — a failed upload has a page of its own', () => {
     expect(view).toContain('<div style={{ fontSize: 14, overflowWrap: "anywhere" }}>{page.reason}</div>')
     expect(view).toContain('<div className="small" style={{ color: "var(--text-2)", marginTop: 6 }}>{page.advice}</div>')
     expect(view).toMatch(/\{page\.nameRead && \(\s+<div className="small" style=\{\{ color: "var\(--muted\)", marginTop: 6, overflowWrap: "anywhere" \}\}>\s+Name read from the file: \{page\.nameRead\}\s+<\/div>\s+\)\}/)
-    expect(detail, 'the candidate page gives the view the job and the loaded file').toContain('<FailedUploadView upload={apiCandidate} jobTitle={appliedJob?.title} fileUrl={resumeBlobUrl} fileError={resumeError}/>')
+    expect(detail, 'the candidate page gives the view the job and the loaded file').toContain('<FailedUploadView upload={apiCandidate} jobTitle={appliedJob?.title} fileUrl={resumeBlobUrl} fileBlob={resumeDocx} fileError={resumeError}/>')
   })
 
   // The reason is part of the page from the start. role="alert" made a screen reader interrupt with it each time the page opened.
@@ -293,7 +293,8 @@ describe('SYN-128 — a failed upload has a page of its own', () => {
 
   // A PDF that did not load said "This file cannot be shown here", the words for a file type with no preview.
   it('a file with no preview, a file that did not load, and a file that is still loading each have their own words', () => {
-    expect(view).toMatch(/\{!page\.file\.preview \? "This file cannot be shown here\. Download it to check it\."\s+: fileError \? "The file could not be loaded\. Download it to check it\."\s+: "Loading the file…"\}/)
+    // A file that did not load says so, whatever its type (SYN-159: the other files are tried as pages first).
+    expect(view).toMatch(/\{fileError \? "The file could not be loaded\. Download it to check it\."\s+: !page\.file\.preview \? "This file cannot be shown here\. Download it to check it\."\s+: "Loading the file…"\}/)
   })
 
   it('the list and the page ask before a removal, and answer for "Add anyway", in the same words', () => {
@@ -319,7 +320,7 @@ describe('SYN-128 — a failed upload has a page of its own', () => {
 
   it('the file card asks first if a file was stored, and the frame shows the loaded file under its own title', () => {
     expect(view).toContain('{!page.file ? (')
-    expect(view).toContain('<iframe src={fileUrl} title="The uploaded file"')
+    expect(view).toContain('<iframe src={pdfFrameUrl(fileUrl)} title="The uploaded file"')
   })
 
   it('the two requests and the download are for this upload', () => {
@@ -335,8 +336,8 @@ describe('SYN-128 — a failed upload has a page of its own', () => {
   })
 
   it('the candidate page loads the file of a failed row like the file of any row', () => {
-    expect(detail).toContain("const canPreview = !!resumeFile(apiCandidate, '')?.viewable;")
-    expect(detail).toContain('if (!actualId || !canPreview) return;')
+    expect(detail).toContain("const fileExt = resumeFile(apiCandidate, '')?.ext;")
+    expect(detail).toContain('if (!actualId || !fileExt) return;')
   })
 
   it('a row that is still in processing keeps the Delete button of the candidate page, for a recruiter and an admin', () => {

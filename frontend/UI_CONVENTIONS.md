@@ -79,6 +79,7 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
 │   │                         #    TweaksMenu in the account menu), Logo, NotificationToast,
 │   │                         #    ListLoadError ("Could not load …" + Retry),
 │   │                         #    ConfirmDialog (confirm an action that cannot be undone),
+│   │                         #    DocxPreview (a Word file as its pages, in a frame that can do nothing),
 │   │                         #    Account (/account: own name and sign-in address, every role)
 │   ├── (auth)/ (recruiter)/ (interviewer)/    # screens, by role
 ├── hooks/queries/            # ← ALL data access. One file per domain.
@@ -108,7 +109,8 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
     ├── job-edit.ts           # jobUpdatePayload(): the job edit form's PATCH body — empty fields clear, not kept (pure, tested)
     ├── job-form.ts           # the checks of the two job forms: jobTitleProblem() (required, at most JOB_TITLE_MAX — the API's limit), jobStepErrors() (what stops a step of Create job), skillProblem() (a skill is in one list, one time, in any case), skillsNotIn() (pure, tested)
     ├── jd-file.ts            # jdFile(): a job's attached JD file — type, viewable or not, file name (pure, tested)
-    ├── resume-file.ts        # resumeFile(): a candidate's resume file — type, viewable or not, file name; downloadResume(); WORD_PREVIEW_NOTE
+    ├── resume-file.ts        # resumeFile(): a candidate's resume file — type, a PDF or not, file name; downloadResume(); pdfFrameUrl(): the address of a PDF for a frame; WORD_PREVIEW_NOTE (a Word file that cannot be drawn)
+    ├── docx-frame.ts         # a Word file as a page for a locked frame: docxToFrame(), DOCX_FRAME_SANDBOX, cleanDocxDom(), safeHref(), fitDocxFrame() (tested; the drawing itself is checked in the browser)
     ├── education.ts          # educationDisplay(): one education entry — degree with its field, school, year (pure, tested)
     ├── insights.ts           # figures built from API data: the insight sentence (null = no card), avgDaysToHire(), aiBudgetMeter(), ratingAveragePercent(), stageBreakdown() (the stage chart's rows), sourceBreakdown() and roundPassRates() (the same bars for Analytics → Source effectiveness and Round pass rate, with a detail `note` under each bar; `FunnelChart` takes an `empty` text), latestTrendPoint() + monthLabel() (pure, tested)
     ├── email.ts              # emailTypeLabel(), emailStatus(), EMAIL_LOG_FILTERS: words for the email log (pure, tested)
@@ -173,6 +175,11 @@ at all (SYN-060). Three rules that have already cost debugging time:
   fetches a PDF with an auth header, wraps it in a blob URL and renders it in an
   `<iframe>` — without `frame-src 'self' blob:` the browser blocks the frame and
   the pane renders **blank with no error**.
+  A Word file is not framed by an address: `DocxPreview` writes its pages into
+  the `srcDoc` of a frame with `sandbox` (`lib/docx-frame.ts`, SYN-159). That
+  frame gets this policy from the page and a stricter one of its own
+  (`default-src 'none'`); it needs nothing added here, and it must never get
+  `allow-scripts` or `allow-same-origin`.
 - **`connect-src` must name every API origin.** It listed a worker URL that was
   never deployed, so the moment the header applied in production every API call
   would have been blocked. It is now derived from `NEXT_PUBLIC_API_URL`. Browser

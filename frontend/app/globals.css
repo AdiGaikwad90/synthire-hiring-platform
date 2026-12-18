@@ -1304,6 +1304,9 @@ a { color: inherit; text-decoration: none; }
   background-image: radial-gradient(circle at 50% 0%, rgba(99,102,241,0.05), transparent 60%);
 }
 
+/* A Word file as its pages (DocxPreview). The pages scroll in their frame; this box scrolls sideways when the zoom makes them wider than it. */
+.tsDocx { width: 100%; height: 100%; overflow-x: auto; overflow-y: hidden; }
+
 .tsResume {
   margin: 0 auto;
   max-width: 600px;

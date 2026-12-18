@@ -9,7 +9,8 @@ import { useAuth } from "@/context/AuthContext";
 import { apiErrorMessage, type ApiCandidate } from "@/lib/api";
 import { failedUploadPage } from "@/lib/failed-upload";
 import { jobTabHref } from "@/lib/job-tab";
-import { downloadResume } from "@/lib/resume-file";
+import { downloadResume, pdfFrameUrl } from "@/lib/resume-file";
+import { DocxPreview } from "@/components/shared/DocxPreview";
 import { formatDateTime, guardedBy } from "@/lib/utils";
 
 /**
@@ -18,12 +19,14 @@ import { formatDateTime, guardedBy } from "@/lib/utils";
  * failed, shows the file, and offers what applies — "Add anyway" for a file
  * the document check refused (SYN-106), and removal.
  *
- * `fileUrl` and `fileError` come from the candidate page, which loads the file.
+ * `fileUrl`, `fileBlob` and `fileError` come from the candidate page, which loads
+ * the file: a PDF as an address for a frame, any other file as the file itself.
  */
-export function FailedUploadView({ upload, jobTitle, fileUrl, fileError }: {
+export function FailedUploadView({ upload, jobTitle, fileUrl, fileBlob, fileError }: {
   upload: ApiCandidate;
   jobTitle?: string;
   fileUrl: string | null;
+  fileBlob: Blob | null;
   fileError: string | null;
 }) {
   const router = useRouter();
@@ -33,6 +36,9 @@ export function FailedUploadView({ upload, jobTitle, fileUrl, fileError }: {
   const remove = useDeleteCandidate();
   const [confirming, setConfirming] = React.useState(false);
   const [removeError, setRemoveError] = React.useState<string | null>(null);
+  // A file that is not a PDF is a .docx or another ZIP, such as a spreadsheet. It is
+  // tried as pages (SYN-159); `noPages` is set when it cannot be drawn as pages.
+  const [noPages, setNoPages] = React.useState(false);
   // Refs, not isPending: that value comes a render after the click (SYN-111).
   const adding = React.useRef(false);
   const removing = React.useRef(false);
@@ -147,13 +153,16 @@ export function FailedUploadView({ upload, jobTitle, fileUrl, fileError }: {
               {!page.file ? (
                 <div className="small" style={{ color: "var(--muted)" }}>The file was not stored, so there is nothing to view.</div>
               ) : page.file.preview && fileUrl ? (
-                <iframe src={fileUrl} title="The uploaded file" style={{ width: "100%", height: "70vh", border: "1px solid var(--border)", borderRadius: 8, display: "block" }}/>
-              ) : (
+                <iframe src={pdfFrameUrl(fileUrl)} title="The uploaded file" style={{ width: "100%", height: "70vh", border: "1px solid var(--border)", borderRadius: 8, display: "block" }}/>
+              ) : page.file.preview || fileError || noPages ? (
                 <div className="small" style={{ color: "var(--muted)" }}>
-                  {!page.file.preview ? "This file cannot be shown here. Download it to check it."
-                    : fileError ? "The file could not be loaded. Download it to check it."
+                  {fileError ? "The file could not be loaded. Download it to check it."
+                    : !page.file.preview ? "This file cannot be shown here. Download it to check it."
                     : "Loading the file…"}
                 </div>
+              ) : (
+                <DocxPreview file={fileBlob} title="The uploaded file" onFail={() => setNoPages(true)}
+                  style={{ height: "70vh", border: "1px solid var(--border)", borderRadius: 8 }}/>
               )}
             </div>
           </Card>

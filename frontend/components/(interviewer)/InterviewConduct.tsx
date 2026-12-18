@@ -11,7 +11,8 @@ import { useParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { formatDate, formatDateTime, joinPresent, plural, uniqueTexts } from "@/lib/utils";
 import { educationDisplay } from "@/lib/education";
-import { WORD_PREVIEW_NOTE, downloadResume, resumeFile } from "@/lib/resume-file";
+import { WORD_PREVIEW_NOTE, downloadResume, pdfFrameUrl, resumeFile } from "@/lib/resume-file";
+import { DocxPreview } from "@/components/shared/DocxPreview";
 import { employmentTypeLabel, interviewStatusLabel } from "@/lib/job-labels";
 import { notesAreUnsent, notesHint, notesCount, feedbackTextProblem, FEEDBACK_TEXT_MAX } from "@/lib/interview-notes";
 import { interviewerLabel } from "@/lib/interviewer";
@@ -268,20 +269,24 @@ function InterviewConduct({ interviewId }: { interviewId?: string }) {
 
 // ----- Resume Tab -----
 function ResumeTab({ candidate, score }: { candidate: any; score: number }) {
+  // The file itself, and its address: a PDF frame and the download link take the
+  // address, the pages of a Word file are drawn from the file (SYN-159).
+  const [blob, setBlob] = useS_ic<Blob | null>(null);
   const [blobUrl, setBlobUrl] = useS_ic<string | null>(null);
   const [loadError, setLoadError] = useS_ic(false);
   const [loading, setLoading] = useS_ic(false);
   const [downloadError, setDownloadError] = useS_ic(false);
+  const [wordFailed, setWordFailed] = useS_ic(false);
   const file = resumeFile(candidate, candidate?.name ?? 'Candidate');
   const isPdf = !!file?.viewable;
 
   useE_ic(() => {
-    if (!candidate?.id || !isPdf || blobUrl) return;
+    if (!candidate?.id || !file || blobUrl) return;
     setLoading(true);
     // apiFetchBlob refreshes on 401; raw fetch did not, so this broke
       // silently once the 15-minute access token expired.
       apiFetchBlob(`/api/candidates/${candidate.id}/resume`)
-        .then(blob => setBlobUrl(URL.createObjectURL(blob)))
+        .then(got => { setBlob(got); setBlobUrl(URL.createObjectURL(got)); })
         .catch(() => setLoadError(true))
         .finally(() => setLoading(false));
   }, [candidate?.id]);
@@ -296,12 +301,12 @@ function ResumeTab({ candidate, score }: { candidate: any; score: number }) {
 
   if (loading) return (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 300, color: "var(--muted)", gap: 8 }}>
-      <Icon.Refresh size={16} style={{ animation: "spin 1s linear infinite" }}/> Loading PDF…
+      <Icon.Refresh size={16} style={{ animation: "spin 1s linear infinite" }}/> Loading the resume…
     </div>
   );
 
-  // PDF viewer
-  if (blobUrl && !loadError) {
+  // The file itself: a PDF in the browser's viewer, a Word file as its pages.
+  if (blobUrl && !loadError && (isPdf || !wordFailed)) {
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: 10, height: "100%" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -312,22 +317,25 @@ function ResumeTab({ candidate, score }: { candidate: any; score: number }) {
             <Button variant="ghost" size="sm" icon={<Icon.Download size={12}/>}>Download</Button>
           </a>
         </div>
-        <iframe src={blobUrl} style={{ flex: 1, minHeight: 560, border: "1px solid var(--border)", borderRadius: 8, background: "#fff" }} title="Resume"/>
+        {isPdf
+          ? <iframe src={pdfFrameUrl(blobUrl)} style={{ flex: 1, minHeight: 560, border: "1px solid var(--border)", borderRadius: 8, background: "#fff" }} title="Resume"/>
+          : <DocxPreview file={blob} title="Resume" onFail={() => setWordFailed(true)}
+              style={{ flex: 1, minHeight: 560, height: "auto", border: "1px solid var(--border)", borderRadius: 8 }}/>}
       </div>
     );
   }
 
-  // Fallback: parsed structured data (DOCX or fetch failed)
+  // Fallback: the parsed data (the file did not load, or a Word file could not be drawn)
   return (
     <div>
       <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16 }}>
         <ScorePill score={score}/>
         <span className="small" style={{ color: "var(--muted)" }}>Match score</span>
       </div>
-      {/* Word files cannot be shown in a frame: say so and offer the file, as the candidate page does (SYN-061). */}
+      {/* A Word file that is not shown as pages: say so when it could not be drawn, and offer the file (SYN-061). */}
       {file?.ext === 'docx' && (
         <div className="small" style={{ color: "var(--muted)", marginBottom: 12, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          <span>{WORD_PREVIEW_NOTE}</span>
+          {wordFailed && <span>{WORD_PREVIEW_NOTE}</span>}
           <Button variant="secondary" size="sm" icon={<Icon.Download size={12}/>} onClick={() => { setDownloadError(false); downloadResume(candidate.id, file.filename).catch(() => setDownloadError(true)); }}>Download .docx</Button>
         </div>
       )}
@@ -437,7 +445,7 @@ function JobDescTab({ job }: { job: any }) {
             <Button variant="ghost" size="sm" icon={<Icon.Download size={12}/>}>Download</Button>
           </a>
         </div>
-        <iframe src={blobUrl} style={{ flex: 1, minHeight: 560, border: "1px solid var(--border)", borderRadius: 8, background: "#fff" }} title="Job Description"/>
+        <iframe src={pdfFrameUrl(blobUrl)} style={{ flex: 1, minHeight: 560, border: "1px solid var(--border)", borderRadius: 8, background: "#fff" }} title="Job Description"/>
       </div>
     );
   }
