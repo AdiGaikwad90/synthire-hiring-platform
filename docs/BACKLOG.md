@@ -199,6 +199,7 @@ artifact page, which is no longer updated.
 | SYN-153 | P2 | Open | Landing | On the landing page at 1024 and 768 px, the example cards cover the headline |
 | SYN-154 | P3 | Open | Navigation | In the collapsed sidebar, the collapse button is cut |
 | SYN-155 | P2 | Open | UX | At 768 px the top bar is cut on every signed-in page and the candidate page cannot be used |
+| SYN-156 | P2 | Open | Interviews | In the interview room on a tablet, "Complete feedback" is cut or off the screen |
 
 ---
 
@@ -913,6 +914,14 @@ artifact page, which is no longer updated.
 - **Where:** `frontend/components/shared/Navigation.tsx` (the top bar), `frontend/components/shared/Sidebar.tsx`, `frontend/components/(recruiter)/CandidateDetail.tsx` (`.tsCD-header`, `.tsCD-body`), `frontend/app/globals.css`
 - **Done when:** At 768 px nothing of the top bar is outside the screen, and on the candidate page no text or control is under another one or cut. The owner decides the layout: the sidebar collapses by itself at this width and the two panes of the candidate page go one above the other, or another one.
 - **Source:** A measuring pass of the screens on 2026-12-18 at 1440, 1024 and 768 px, after a screenshot of the owner.
+
+### SYN-156 · In the interview room on a tablet, "Complete feedback" is cut or off the screen
+**P2** · Interviews · Bug · Status: **Open** · Found 2026-12-18
+
+- **Problem:** The header of the interview room is one row that does not wrap: the candidate, the timer, "Join meeting" and the buttons of the interview. Measured in the local app on a scheduled interview. For a recruiter at 1024 px, 52 px of "Complete feedback" are outside the screen. At 768 px, "Cancel interview" and "Complete feedback" are outside the screen whole (they start at 756 and at 900 px) and the page has no sideways scroll, so a recruiter cannot press them. An interviewer has fewer buttons: the row is right at 1024 px, and at 768 px 44 px of "Complete feedback" are outside the screen. At 768 px, for the two roles, about 40 px of the tab "Submitted feedback" are under the notes pane. The first measuring pass of that day did not name this; the pass in compact density and light theme did, and the default look has the same numbers.
+- **Where:** `frontend/components/(interviewer)/InterviewConduct.tsx` (`.tsConduct-head`, `.tsConduct-tabs`), their rules in `frontend/app/globals.css`
+- **Done when:** At 1024 and 768 px each button of the header is on the screen whole, for a recruiter and for an interviewer, and each tab is drawn whole. 1440 px does not change.
+- **Source:** A second measuring pass of the screens on 2026-12-18 (compact density, light theme), then measured in the default look.
 
 ## P3
 

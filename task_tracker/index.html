@@ -2633,9 +2633,31 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "where": "`frontend/components/shared/Navigation.tsx` (the top bar), `frontend/components/shared/Sidebar.tsx`, `frontend/components/(recruiter)/CandidateDetail.tsx` (`.tsCD-header`, `.tsCD-body`), `frontend/app/globals.css`",
    "done_when": "At 768 px nothing of the top bar is outside the screen, and on the candidate page no text or control is under another one or cut. The owner decides the layout: the sidebar collapses by itself at this width and the two panes of the candidate page go one above the other, or another one.",
    "source": "A measuring pass of the screens on 2026-12-18 at 1440, 1024 and 768 px, after a screenshot of the owner."
+  },
+  {
+   "id": "SYN-156",
+   "num": 156,
+   "title": "In the interview room on a tablet, \"Complete feedback\" is cut or off the screen",
+   "priority": "P2",
+   "area": "Interviews",
+   "type": "Bug",
+   "status": "open",
+   "found": "2026-12-18",
+   "updated": "2026-12-18",
+   "problem": "The header row of the interview room does not wrap: at 1024 px \"Complete feedback\" is cut for a recruiter, and at 768 px a recruiter cannot reach \"Cancel interview\" and \"Complete feedback\" at all; an interviewer sees \"Complete feedback\" cut at 768 px.",
+   "where": "`frontend/components/(interviewer)/InterviewConduct.tsx` (`.tsConduct-head`, `.tsConduct-tabs`), their rules in `frontend/app/globals.css`",
+   "done_when": "At 1024 and 768 px each button of the header is on the screen whole, for a recruiter and for an interviewer, and each tab is drawn whole. 1440 px does not change.",
+   "source": "A second measuring pass of the screens on 2026-12-18 (compact density, light theme), then measured in the default look."
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-18T09:00:00.000Z",
+   "text": "SYN-156 added: in the interview room on a tablet, \"Complete feedback\" is cut or off the screen. Found by a second measuring pass of the screens, in compact density and light theme, which found nothing else new.",
+   "ids": [
+    "SYN-156"
+   ]
+  },
   {
    "at": "2026-12-18T08:45:00.000Z",
    "text": "SYN-117 after the second claims audit: no fault of high or of middle importance in the code. 17 new tests (29 to 46) fail for 13 faults that passed each test before: a rejected, hired or processed candidate not counted, \"Add anyway\" comparing the name of the file, no hash when the upload has a source, the hash of the file read as text, the first 5 MB only, the last 30 days only. The texts are corrected. A fault that was there before is now SYN-149. No audit has read these last tests and texts.",
