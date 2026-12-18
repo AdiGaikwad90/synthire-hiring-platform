@@ -1073,7 +1073,9 @@ a { color: inherit; text-decoration: none; }
 .tsFilterJobRow-active { background: var(--surface-3) !important; color: var(--text) !important; font-weight: 600; }
 
 /* ---- Filters ---- */
-.tsCands-main { display: grid; grid-template-columns: 240px 1fr; gap: 20px; align-items: flex-start; }
+/* minmax(0, …): the list column takes the room there is. With `1fr` alone it grew to what a row of
+   the list view asked for, and the page scrolled sideways (SYN-158). */
+.tsCands-main { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 20px; align-items: flex-start; }
 .tsFilters {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -1163,8 +1165,12 @@ a { color: inherit; text-decoration: none; }
 /* ---- Toolbar ---- */
 .tsCands-toolbar {
   display: flex; align-items: center; gap: 12px;
+  /* The controls go to a second row when the list is narrow (a tablet), still on the right. */
+  flex-wrap: wrap; justify-content: flex-end;
   margin-bottom: 16px;
 }
+/* The sort control keeps its width: squeezed, it read "Sort: Overall sc". */
+.tsCands-toolbar > .tsField { flex-shrink: 0; }
 
 /* ---- Grid ---- */
 .tsCands-grid {
@@ -1172,7 +1178,7 @@ a { color: inherit; text-decoration: none; }
   grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
   gap: 14px;
 }
-.tsCands-listView { display: flex; flex-direction: column; gap: 4px; }
+.tsCands-listView { display: flex; flex-direction: column; gap: 4px; container-type: inline-size; }
 
 /* ---- Candidate card ---- */
 .tsCandCard {
@@ -1205,7 +1211,10 @@ a { color: inherit; text-decoration: none; }
 
 /* ---- List row ---- */
 .tsCandRowFull {
-  display: flex; align-items: center; gap: 14px;
+  /* A grid, so that a row fits a list of any width (SYN-158): the name gets the room it asks
+     for first (80 px at least), the skills get what is left, the pills keep their size. */
+  display: grid; grid-template-columns: auto minmax(80px, max-content) minmax(0, 1fr) auto auto auto;
+  align-items: center; gap: 14px;
   padding: 12px 16px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -1214,6 +1223,20 @@ a { color: inherit; text-decoration: none; }
   transition: background 0.12s, transform 0.12s, border-color 0.12s;
 }
 .tsCandRowFull:hover { background: var(--surface-2); transform: translateX(2px); border-color: var(--border-strong); }
+.tsCandRowFull-who { min-width: 0; }
+.tsCandRowFull-who > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* One line of skills. They wrap and the box is one chip high (15 px of text, 2 × 3 px of padding,
+   2 × 1 px of border), so a skill that does not fit is not drawn: never a half of one. */
+.tsCandRowFull-skills { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; height: 23px; overflow: hidden; min-width: 0; }
+/* An empty first item: it keeps the first line, so a first skill that is too wide goes to the second. */
+.tsCandRowFull-skills::before { content: ""; height: 23px; }
+.tsCandRowFull-skills .tsChip { flex-shrink: 0; font-size: 10px; line-height: 15px; }
+.tsCandRowFull-bar { width: 140px; }
+/* The score bar repeats the score of the pill beside it: a list narrower than 700 px leaves it out. */
+@container (max-width: 699px) {
+  .tsCandRowFull { grid-template-columns: auto minmax(80px, max-content) minmax(0, 1fr) auto auto; }
+  .tsCandRowFull-bar { display: none; }
+}
 
 /* ---- Flag boxes ---- */
 .tsFlagBox {
@@ -2580,7 +2603,7 @@ a { color: inherit; text-decoration: none; }
   .tsHeroVis { zoom: 0.72; }
 
   /* The avatar opens the account menu; the name and the role are in the menu.
-     They are off the screen, not removed: they stay the name of the button for a screen reader. */
+     They are hidden with a 1 px clip, not removed: they stay the name of the button for a screen reader. */
   .tsTopBar { padding: 0 16px; gap: 12px; }
   .tsTopBar-userMeta { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 

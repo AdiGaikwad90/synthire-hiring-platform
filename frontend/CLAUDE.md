@@ -177,7 +177,7 @@ Errors go to Sentry project `synthire-frontend` (organization `synthire`) — th
 
 ## Design system
 
-Tokens are CSS custom properties in `app/globals.css` (~80 KB, holds all component styles). Themes and density switch via `data-theme` / `data-density` on `<html>`, persisted to localStorage by `components/shared/Tweaks.tsx`: `ApplyTweaks` (in the root layout) applies the stored values on every page, and the user changes them in the account menu of the top bar (`TweaksMenu`, SYN-151). No page has a floating button. AI-surface utilities: `.ai-text`, `.ai-border`, `.ai-surface`.
+Tokens are CSS custom properties in `app/globals.css` (~80 KB, holds all component styles). Themes and density switch via `data-theme` / `data-density` on `<html>`, persisted to localStorage by `components/shared/Tweaks.tsx` (a stored value is checked by `parseTweaks()` in `lib/tweaks.ts`): `ApplyTweaks` (in the root layout) applies the stored values on every page, and the user changes them in the account menu of the top bar (`TweaksMenu`, SYN-151). No page has a floating button. AI-surface utilities: `.ai-text`, `.ai-border`, `.ai-surface`.
 
 See `FE_DESIGN_GUIDELINES.md` for visual direction and `UI_CONVENTIONS.md` for structure before building new UI.
 

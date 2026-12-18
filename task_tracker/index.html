@@ -2663,9 +2663,45 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "where": "`.tsDashGrid` (`frontend/components/(recruiter)/Dashboard.tsx`), `.tsCands-layout` and `.tsJobDetail` (`frontend/components/(recruiter)/Candidates.tsx`), their rules in `frontend/app/globals.css`",
    "done_when": "At 1024 and 768 px no page of the signed-in app scrolls sideways, but the board of the pipeline, which is made to. 1440 px does not change.",
    "source": "The check after the fixes of SYN-150 to SYN-156 on 2026-12-18: a search of every screen for a part that scrolls sideways."
+  },
+  {
+   "id": "SYN-158",
+   "num": 158,
+   "title": "The list view of a job's candidates scrolls sideways, at 1440 px too",
+   "priority": "P2",
+   "area": "Candidates",
+   "type": "Bug",
+   "status": "done",
+   "found": "2026-12-18",
+   "updated": "2026-12-18",
+   "problem": "The list view of a job's candidates is wider than its column on every screen up to about 1500 px, so the page scrolls sideways.",
+   "where": "`CandidateListRow` and `.tsCands-main` (`frontend/components/(recruiter)/Candidates.tsx`), the rules `.tsCands-main` and `.tsCandRowFull` in `frontend/app/globals.css`",
+   "done_when": "In the list view no page scrolls sideways at 1440, 1366, 1280, 1024 and 768 px, every row is inside the list, and no skill is cut.",
+   "source": "The check after the audit of the claims of the layout pull request, 2026-12-18: the list view opened with its own button."
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-18T10:50:00.000Z",
+   "text": "SYN-158 done: a row of the list view fits its list at every width. The name comes first, the skills that do not fit are left out whole, and a narrow list has no score bar.",
+   "ids": [
+    "SYN-158"
+   ]
+  },
+  {
+   "at": "2026-12-18T10:43:00.000Z",
+   "text": "SYN-158 added: the list view of a job's candidates scrolls sideways at every width up to about 1500 px. The measuring pass had pressed \"Shortlist\" for \"List\" and never opened the view.",
+   "ids": [
+    "SYN-158"
+   ]
+  },
+  {
+   "at": "2026-12-18T10:32:00.000Z",
+   "text": "SYN-157: the audit of the claims found the sort control of a job's candidates cut at 768 px (\"Sort: Overall sc\"). The bar above the cards wraps now and the control keeps its width. SYN-151: the check of a stored theme has real tests (frontend/tests/tweaks.test.ts).",
+   "ids": [
+    "SYN-157"
+   ]
+  },
   {
    "at": "2026-12-18T10:05:00.000Z",
    "text": "SYN-157 done: at 1150 px and less the dashboard and the candidates of a job put their columns one above the other, so no part is cut.",

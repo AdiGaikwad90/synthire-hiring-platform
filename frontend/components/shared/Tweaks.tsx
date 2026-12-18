@@ -1,40 +1,25 @@
 "use client";
 import * as React from "react";
 import { Icon } from "@/lib/icons";
+import { DEFAULT_TWEAKS, TWEAKS_KEY, parseTweaks, type Tweaks } from "@/lib/tweaks";
 
 // Theme (dark or light) and density, kept in the browser's localStorage.
 // The two settings are in the account menu of the top bar (SYN-151). They were in a
 // button that floated over the bottom right corner of every page, on top of a page's
 // own button there.
 
-const STORAGE_KEY = "synthire-tweaks";
-
-const THEMES = ["dark", "light"] as const;
-const DENSITIES = ["comfortable", "compact"] as const;
-
-interface Tweaks {
-  theme: (typeof THEMES)[number];
-  density: (typeof DENSITIES)[number];
-}
-
-const DEFAULTS: Tweaks = { theme: "dark", density: "comfortable" };
-
 function read(): Tweaks {
-  if (typeof window === "undefined") return DEFAULTS;
+  if (typeof window === "undefined") return DEFAULT_TWEAKS;
   try {
-    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-    // Only an option that exists: the value goes into an attribute that the style sheet reads.
-    return {
-      theme: THEMES.includes(stored?.theme) ? stored.theme : DEFAULTS.theme,
-      density: DENSITIES.includes(stored?.density) ? stored.density : DEFAULTS.density,
-    };
+    return parseTweaks(localStorage.getItem(TWEAKS_KEY));
   } catch {
-    return DEFAULTS;
+    // A browser that refuses localStorage.
+    return DEFAULT_TWEAKS;
   }
 }
 
 export function useTweaks(): [Tweaks, <K extends keyof Tweaks>(k: K, v: Tweaks[K]) => void] {
-  const [tweaks, setTweaks] = React.useState<Tweaks>(DEFAULTS);
+  const [tweaks, setTweaks] = React.useState<Tweaks>(DEFAULT_TWEAKS);
 
   React.useEffect(() => {
     const t = read();
@@ -46,7 +31,7 @@ export function useTweaks(): [Tweaks, <K extends keyof Tweaks>(k: K, v: Tweaks[K
   const set = React.useCallback(<K extends keyof Tweaks>(k: K, v: Tweaks[K]) => {
     setTweaks((prev) => {
       const next = { ...prev, [k]: v };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      localStorage.setItem(TWEAKS_KEY, JSON.stringify(next));
       document.documentElement.dataset.theme = next.theme;
       document.documentElement.dataset.density = next.density;
       return next;

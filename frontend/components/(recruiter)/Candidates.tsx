@@ -614,14 +614,15 @@ function CandidateListRow({ c, onClick }: any) {
   return (
     <div className="tsCandRowFull" onClick={onClick}>
       <Avatar name={c.name} size={36}/>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 500 }}>{c.name}</div>
+      {/* The sizes are in globals.css (.tsCandRowFull-*): a row fits a list of any width (SYN-158). */}
+      <div className="tsCandRowFull-who">
+        <div style={{ fontWeight: 500 }} title={c.name}>{c.name}</div>
         {c.location && <div className="small" style={{ color: "var(--muted)" }}>{c.location}</div>}
       </div>
-      <div style={{ display: "flex", gap: 4 }}>
-        {uniqueTexts(c.skills).slice(0, 3).map((s: string) => <span key={s} className="tsChip" style={{ fontSize: 10 }}>{s}</span>)}
+      <div className="tsCandRowFull-skills">
+        {uniqueTexts(c.skills).slice(0, 3).map((s: string) => <span key={s} className="tsChip">{s}</span>)}
       </div>
-      <div style={{ width: 140 }}>
+      <div className="tsCandRowFull-bar">
         {c.score != null && <ScoreBar label="" value={c.score}/>}
       </div>
       <ScorePill score={c.score}/>

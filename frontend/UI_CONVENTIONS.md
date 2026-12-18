@@ -83,13 +83,14 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
 │   ├── (auth)/ (recruiter)/ (interviewer)/    # screens, by role
 ├── hooks/queries/            # ← ALL data access. One file per domain.
 ├── hooks/useNow.ts           # useNow(): the browser's clock, null until mounted — for any date, greeting or "today" in a page
-├── hooks/useMediaQuery.ts    # useMediaQuery(query): does the window match a CSS media query — false on the server and until mounted
+├── hooks/useMediaQuery.ts    # useMediaQuery(query): does the window match a CSS media query — false on the server and while React takes over the server's page
 ├── context/AuthContext.tsx   # session only
 └── lib/
     ├── api.ts                # typed client — components never import this directly
     ├── auth.ts               # token storage, the route-gate cookie (role only), postLoginPath() (tested)
     ├── types.ts              # domain types
     ├── screen.ts             # NARROW_SCREEN: the media query of a narrow screen (900 px and less) — the same width as the `@media (max-width: 900px)` block of globals.css
+    ├── tweaks.ts             # parseTweaks(raw): the theme and the density in the text that localStorage holds — only an option that exists, else the default; TWEAKS_KEY, DEFAULT_TWEAKS
     ├── utils.ts              # cn(), initials(), the date formatters (formatDate … formatRelative), monthName(), humanize(), plural(), joinPresent(), uniqueTexts(), localDayRange(), localDaysRange(), localDayKey(), guardedBy() (the callbacks of a write behind a click guard: the guard is freed at once on a failure, 500 ms after a success), withinDoubleClick() (is a moment less than 500 ms from now, before or after: for a button that takes the place of the one just clicked)
     ├── scoring.ts            # skill-verdict + score-breakdown view models (pure, tested); parseAiAnalysis() reads the stored AI analysis; questionFocusLabel() names the gaps generated questions target
     ├── stages.ts             # the candidate stages, their names, filter options and badge tone, and the activity feed's wording (pure, tested)
@@ -190,7 +191,7 @@ violation before suspecting the code.
 - Colours come from tokens (`var(--muted)`, `var(--primary-3)`,
   `var(--stage-hired)`). **Never hardcode a hex value** — it breaks theming.
 - Theme and density switch via `data-theme` / `data-density` on `<html>`,
-  persisted by `components/shared/Tweaks.tsx`. The user changes them in the
+  persisted by `components/shared/Tweaks.tsx` (a stored value is checked by `parseTweaks()` in `lib/tweaks.ts`). The user changes them in the
   account menu of the top bar (SYN-151). Anything hardcoded ignores both.
 - **Nothing floats over a page.** A fixed button in a corner lies on the page's
   own controls there — the old theme button covered a part of "Continue" on
@@ -209,7 +210,7 @@ violation before suspecting the code.
   shared, so the landing page narrows `.tsLanding-features .tsGrid-3` only.
   `tests/phone-layout.test.ts` keeps the block's main rules.
 - **Tablets and small laptops:** the signed-in app must work from 768 px
-  (SYN-150 to SYN-156). A header row wraps (`flex-wrap`) and never pushes a
+  (SYN-150 to SYN-158). A header row wraps (`flex-wrap`) and never pushes a
   button off the screen — `.tsCD-header`, `.tsConduct-head`. The width blocks
   are in `globals.css` before the phone block, and blocks that set the same
   property of one element go from wide to narrow: 1420 / 1380 / 1320
@@ -218,7 +219,11 @@ violation before suspecting the code.
   the landing page's cards go under its text; at 900 px (`NARROW_SCREEN`) the
   sidebar starts collapsed, the top bar shows the avatar only, and the
   candidate page puts the resume above the analysis. A grid column that must be
-  able to get narrower than its content is `minmax(0, 1fr)`, not `1fr`. Check a
+  able to get narrower than its content is `minmax(0, 1fr)`, not `1fr`. A row
+  whose parts do not all fit lets the least needed part go by the width of its
+  list, not of the window (a container query): the list row of a job's
+  candidates, `.tsCandRowFull`, leaves out its score bar and the skills that do
+  not fit. Check a
   new screen at 1440, 1366, 1280, 1024 and 768 px: no text on another, nothing
   cut, no page that scrolls sideways. `tests/tablet-layout.test.ts` keeps the
   rules; it reads the source, so it does not show that a screen is right.

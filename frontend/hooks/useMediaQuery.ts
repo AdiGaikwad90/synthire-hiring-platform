@@ -3,8 +3,8 @@ import { useSyncExternalStore } from "react";
 
 /**
  * Whether a CSS media query matches now, and it follows a resize or a turn of the
- * screen. False on the server. In the browser the first render after the server's
- * page is corrected before it is painted.
+ * screen. False on the server and while React takes over the server's page: the
+ * browser shows that page first, then React renders again with the browser's value.
  */
 export function useMediaQuery(query: string): boolean {
   return useSyncExternalStore(
