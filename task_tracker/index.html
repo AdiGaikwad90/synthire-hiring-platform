@@ -2496,9 +2496,60 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "where": "`frontend/tests/*.test.ts` (the blocks that read a component with `readFileSync`), `frontend/vitest.config.mts`, `TESTING.md` §2 (tier D)",
    "done_when": "The screens that write (Create job, the job edit form, the page and the list of failed uploads, the upload dialog, the interview feedback form) each have tests that draw the component, click and type, and check what is on the screen and what is sent. The tests that compare source lines of those screens are gone. `TESTING.md` says which tier a screen that writes is in. A decision is necessary first: the tool (a DOM environment with a library to draw React, or a browser), because it changes the testing setup.",
    "source": "The claims audits of SYN-128 and SYN-126 (2026-12-17), two for each."
+  },
+  {
+   "id": "SYN-147",
+   "num": 147,
+   "title": "A PDF in the app shows only a part of the page in Chrome",
+   "priority": "P2",
+   "area": "Candidates",
+   "type": "Bug",
+   "status": "open",
+   "found": "2026-12-18",
+   "updated": "2026-12-18",
+   "problem": "The PDF viewer of Chrome opens its panel of page pictures in the app's narrow frame, so only a part of a resume can be seen (about 125 px of it on the candidate page at 1440).",
+   "where": "`frontend/components/(recruiter)/CandidateDetail.tsx` (the resume frame), `frontend/components/(recruiter)/FailedUploadView.tsx`, `frontend/components/(interviewer)/InterviewConduct.tsx` (the resume and the job description), `frontend/components/(recruiter)/Jobs.tsx` (the job description)",
+   "done_when": "In Chrome, each of the five frames shows the PDF with no panel of page pictures, and the page fits the width of the frame. Safari still shows the file. The zoom control of the candidate page still makes the page larger and smaller.",
+   "source": "A report of the owner on 2026-12-18, confirmed in the local app in Chrome."
+  },
+  {
+   "id": "SYN-148",
+   "num": 148,
+   "title": "A resume download that fails says nothing on the candidate page",
+   "priority": "P3",
+   "area": "Candidates",
+   "type": "Gap",
+   "status": "open",
+   "found": "2026-12-18",
+   "updated": "2026-12-18",
+   "problem": "On the candidate page, a resume download that fails shows nothing: the two buttons do nothing with the failure.",
+   "where": "`frontend/components/(recruiter)/CandidateDetail.tsx` (the two `downloadResume()` calls)",
+   "done_when": "A download that fails on the candidate page shows a message that says so, as the page of a failed upload does.",
+   "source": "Reading the code on 2026-12-18, after a report of the owner."
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-18T07:51:00.000Z",
+   "text": "SYN-148 added: on the candidate page, a resume download that fails shows nothing. Found while looking at a report of the owner that a Word resume could not be downloaded, which is not explained yet.",
+   "ids": [
+    "SYN-148"
+   ]
+  },
+  {
+   "at": "2026-12-18T07:50:00.000Z",
+   "text": "SYN-147 added: a PDF in the app shows only a part of the page in Chrome, because the PDF viewer of the browser opens its panel of page pictures in the narrow frame. Reported by the owner, confirmed in the local app.",
+   "ids": [
+    "SYN-147"
+   ]
+  },
+  {
+   "at": "2026-12-18T07:40:00.000Z",
+   "text": "SYN-116: the third claims audit (a fresh one, of the corrections after the second) found no fault of high or of middle importance. Corrected after it: the tests of the rule have the character on each side of each range and 15 kinds of white space, the tests of the logs read the five levels of the console, the test with the daily limit on uses a name of 200 characters, and four texts say what the tests show. No audit read these last corrections.",
+   "ids": [
+    "SYN-116"
+   ]
+  },
   {
    "at": "2026-12-18T07:10:00.000Z",
    "text": "SYN-116, second claims audit: no fault of high importance. Corrected: a test now uploads with the daily limit on, which is the form of the insert that production runs; the rule reads the first 800 code points of a name and no more; the tests have every range of characters that Unicode has for the rule, a long name in the list and in the label, and what the logs and the error reports get when an upload fails; the count of new tests that fail on the base is corrected.",

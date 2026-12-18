@@ -91,8 +91,10 @@ describe('the name of an uploaded file — happy path', () => {
   // Production has the daily upload limit on, and there the row is made by another form of the
   // INSERT (`… SELECT … WHERE the uploads of today < ?`). The tests and local development have it off.
   it('is stored where the daily upload limit is on, as in production', async () => {
-    const { id } = await upload('limited path.docx', { RATE_LIMIT_ENABLED: 'true', UPLOADS_COMPANY_DAILY_LIMIT: '50' })
-    expect(await stored(id)).toBe('limited path.docx')
+    // A name of the limit: this form of the insert must not cut it.
+    const name = `${'l'.repeat(FILE_NAME_MAX - 5)}.docx`
+    const { id } = await upload(name, { RATE_LIMIT_ENABLED: 'true', UPLOADS_COMPANY_DAILY_LIMIT: '50' })
+    expect(await stored(id)).toBe(name)
   })
 })
 
@@ -188,10 +190,12 @@ describe('the name of an uploaded file — hostile and empty input', () => {
  */
 describe('the name of an uploaded file — when the upload fails', () => {
   const NAME = 'zofia-private-name-4410.docx'
-  let logged: ReturnType<typeof vi.spyOn>
-  beforeEach(() => { logged = vi.spyOn(console, 'error').mockImplementation(() => {}) })
-  afterEach(() => { logged.mockRestore() })
-  const seen = () => JSON.stringify(logged.mock.calls, (_k, v) => (v instanceof File ? { name: v.name } : v))
+  // Each level of the console: a name in a warning is in the logs as much as one in an error.
+  const LEVELS = ['error', 'warn', 'log', 'info', 'debug'] as const
+  let logged: ReturnType<typeof vi.spyOn>[]
+  beforeEach(() => { logged = LEVELS.map((level) => vi.spyOn(console, level).mockImplementation(() => {})) })
+  afterEach(() => { logged.forEach((spy) => spy.mockRestore()) })
+  const seen = () => JSON.stringify(logged.map((spy) => spy.mock.calls), (_k, v) => (v instanceof File ? { name: v.name } : v))
 
   it('no log line has the name when the file cannot be stored, and the row keeps it', async () => {
     const { res } = await send(NAME, { RESUME_BUCKET: { put: async () => { throw new Error('r2 down') } } })

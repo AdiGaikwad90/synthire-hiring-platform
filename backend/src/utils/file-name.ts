@@ -2,8 +2,8 @@
 export const FILE_NAME_MAX = 200
 
 // A request can carry megabytes in the name of a file, and a name is short: the
-// rule reads this many code points of it and no more, so its work does not grow
-// with the name.
+// rule cleans and cuts this many code points of it and no more. The search for
+// the last slash still reads the whole name: about 5 ms for 10 million characters.
 const READ_MAX = 4 * FILE_NAME_MAX
 
 // What is not drawn: control characters, and the characters that Unicode says
@@ -18,7 +18,7 @@ const UNSEEN = /(?![\t\n\v\f\r])[\p{Cc}\p{Default_Ignorable_Code_Point}\ufff9-\u
  * part of a path, without characters that are not drawn, with one space for a
  * run of white space, at most FILE_NAME_MAX characters (code points). null when
  * nothing is left. The name comes from the request: it is a label, never a path.
- * Only the first READ_MAX code points of that last part are read.
+ * Only the first READ_MAX code points of that last part are cleaned and cut.
  */
 export function uploadedFileName(name: unknown): string | null {
   if (typeof name !== 'string') return null

@@ -139,6 +139,8 @@ describe('failedUploadLabel — what a failed upload is called in the list (SYN-
   it('a row from before the name was stored: the name that was read, if there is one', () => {
     expect(failedUploadLabel({ file_name: null, name: 'Asha Rao' })).toBe('Asha Rao')
     expect(failedUploadLabel({ name: ' Asha Rao ' })).toBe('Asha Rao')
+    // A file name of nothing but spaces is no name: it does not hide the name that was read.
+    for (const blank of ['', '   ']) expect(failedUploadLabel({ file_name: blank, name: 'Asha Rao' }), JSON.stringify(blank)).toBe('Asha Rao')
   })
 
   it('empty and invalid input: "Upload failed" when there is neither', () => {
