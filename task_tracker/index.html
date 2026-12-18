@@ -2551,7 +2551,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Jobs",
    "type": "Cosmetic",
-   "status": "open",
+   "status": "done",
    "found": "2026-12-18",
    "updated": "2026-12-18",
    "problem": "The button \"Upload JD\" of Create job has 0 px between its text and the pill \"AI-parsed\". The shared button wraps its content in one span with no gap.",
@@ -2566,7 +2566,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "UX",
    "type": "Bug",
-   "status": "open",
+   "status": "done",
    "found": "2026-12-18",
    "updated": "2026-12-18",
    "problem": "The round floating button for theme and density covers the right 32 px of \"Continue\" and \"Create job\" at the end of the Create job page, at all three widths.",
@@ -2581,7 +2581,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Candidates",
    "type": "Cosmetic",
-   "status": "open",
+   "status": "done",
    "found": "2026-12-18",
    "updated": "2026-12-18",
    "problem": "At 1024 px the score of the candidate page covers part of the email, and part of the zoom control above the resume is not drawn.",
@@ -2596,7 +2596,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P2",
    "area": "Landing",
    "type": "Bug",
-   "status": "open",
+   "status": "done",
    "found": "2026-12-18",
    "updated": "2026-12-18",
    "problem": "At 1024 and 768 px the example cards of the landing page cover part of the headline and of the paragraph: a tablet gets the desktop layout.",
@@ -2611,7 +2611,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Navigation",
    "type": "Cosmetic",
-   "status": "open",
+   "status": "done",
    "found": "2026-12-18",
    "updated": "2026-12-18",
    "problem": "The button that opens the collapsed sidebar is 6 px outside the sidebar and is cut, at all three widths.",
@@ -2626,7 +2626,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P2",
    "area": "UX",
    "type": "Bug",
-   "status": "open",
+   "status": "done",
    "found": "2026-12-18",
    "updated": "2026-12-18",
    "problem": "At 768 px the sidebar leaves 520 px: the user chip of the top bar is cut on every signed-in page, and on the candidate page the header, the tabs and the parsed resume are on each other.",
@@ -2641,16 +2641,94 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P2",
    "area": "Interviews",
    "type": "Bug",
-   "status": "open",
+   "status": "done",
    "found": "2026-12-18",
    "updated": "2026-12-18",
    "problem": "The header row of the interview room does not wrap: at 1024 px \"Complete feedback\" is cut for a recruiter, and at 768 px a recruiter cannot reach \"Cancel interview\" and \"Complete feedback\" at all; an interviewer sees \"Complete feedback\" cut at 768 px.",
    "where": "`frontend/components/(interviewer)/InterviewConduct.tsx` (`.tsConduct-head`, `.tsConduct-tabs`), their rules in `frontend/app/globals.css`",
    "done_when": "At 1024 and 768 px each button of the header is on the screen whole, for a recruiter and for an interviewer, and each tab is drawn whole. 1440 px does not change.",
    "source": "A second measuring pass of the screens on 2026-12-18 (compact density, light theme), then measured in the default look."
+  },
+  {
+   "id": "SYN-157",
+   "num": 157,
+   "title": "On a tablet the dashboard and the candidates of a job scroll sideways and their right column is cut",
+   "priority": "P2",
+   "area": "UX",
+   "type": "Bug",
+   "status": "done",
+   "found": "2026-12-18",
+   "updated": "2026-12-18",
+   "problem": "At 1024 and 768 px the dashboard and the Candidates tab of a job scroll sideways: the right column of the dashboard and the candidate cards of the job are cut.",
+   "where": "`.tsDashGrid` (`frontend/components/(recruiter)/Dashboard.tsx`), `.tsCands-layout` and `.tsJobDetail` (`frontend/components/(recruiter)/Candidates.tsx`), their rules in `frontend/app/globals.css`",
+   "done_when": "At 1024 and 768 px no page of the signed-in app scrolls sideways, but the board of the pipeline, which is made to. 1440 px does not change.",
+   "source": "The check after the fixes of SYN-150 to SYN-156 on 2026-12-18: a search of every screen for a part that scrolls sideways."
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-18T10:05:00.000Z",
+   "text": "SYN-157 done: at 1150 px and less the dashboard and the candidates of a job put their columns one above the other, so no part is cut.",
+   "ids": [
+    "SYN-157"
+   ]
+  },
+  {
+   "at": "2026-12-18T10:04:00.000Z",
+   "text": "SYN-156 done: on a tablet each button of the interview room's header is on the screen, for a recruiter and for an interviewer.",
+   "ids": [
+    "SYN-156"
+   ]
+  },
+  {
+   "at": "2026-12-18T10:03:00.000Z",
+   "text": "SYN-155 done: at 768 px the sidebar starts collapsed, the top bar fits and the candidate page puts the resume above the analysis.",
+   "ids": [
+    "SYN-155"
+   ]
+  },
+  {
+   "at": "2026-12-18T10:02:00.000Z",
+   "text": "SYN-154 done: in the collapsed sidebar the button is under the logo and drawn whole.",
+   "ids": [
+    "SYN-154"
+   ]
+  },
+  {
+   "at": "2026-12-18T10:01:00.000Z",
+   "text": "SYN-153 done: from 761 to 1600 px no example card of the landing page is on the text or cut.",
+   "ids": [
+    "SYN-153"
+   ]
+  },
+  {
+   "at": "2026-12-18T10:00:00.000Z",
+   "text": "SYN-152 done: at 1024 px the header of the candidate page wraps, the file name is shortened and the labels of the score breakdown stay off their points.",
+   "ids": [
+    "SYN-152"
+   ]
+  },
+  {
+   "at": "2026-12-18T09:59:00.000Z",
+   "text": "SYN-151 done: no floating button. Theme and density are in the account menu.",
+   "ids": [
+    "SYN-151"
+   ]
+  },
+  {
+   "at": "2026-12-18T09:58:00.000Z",
+   "text": "SYN-150 done: the text \"Upload JD\" and the pill \"AI-parsed\" have the gap of the button between them. No other button changes its size.",
+   "ids": [
+    "SYN-150"
+   ]
+  },
+  {
+   "at": "2026-12-18T09:45:00.000Z",
+   "text": "SYN-157 added: on a tablet the dashboard and the candidates of a job scroll sideways and their right column is cut. Found by the check after the layout fixes.",
+   "ids": [
+    "SYN-157"
+   ]
+  },
   {
    "at": "2026-12-18T09:00:00.000Z",
    "text": "SYN-156 added: in the interview room on a tablet, \"Complete feedback\" is cut or off the screen. Found by a second measuring pass of the screens, in compact density and light theme, which found nothing else new.",

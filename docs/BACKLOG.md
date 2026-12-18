@@ -193,13 +193,14 @@ artifact page, which is no longer updated.
 | SYN-147 | P2 | Open | Candidates | A PDF in the app shows only a part of the page in Chrome |
 | SYN-148 | P3 | Open | Candidates | A resume download that fails says nothing on the candidate page |
 | SYN-149 | P3 | Open | Upload | A resume that the stale sweep marked as failed comes back when its slow run ends |
-| SYN-150 | P3 | Open | Jobs | On Create job, the text "Upload JD" touches the "AI-parsed" pill |
-| SYN-151 | P3 | Open | UX | The floating theme button covers part of "Continue" and "Create job" |
-| SYN-152 | P3 | Open | Candidates | On the candidate page at 1024 px, the score is on the email and the zoom control is cut |
-| SYN-153 | P2 | Open | Landing | On the landing page at 1024 and 768 px, the example cards cover the headline |
-| SYN-154 | P3 | Open | Navigation | In the collapsed sidebar, the collapse button is cut |
-| SYN-155 | P2 | Open | UX | At 768 px the top bar is cut on every signed-in page and the candidate page cannot be used |
-| SYN-156 | P2 | Open | Interviews | In the interview room on a tablet, "Complete feedback" is cut or off the screen |
+| SYN-150 | P3 | Done | Jobs | On Create job, the text "Upload JD" touches the "AI-parsed" pill |
+| SYN-151 | P3 | Done | UX | The floating theme button covers part of "Continue" and "Create job" |
+| SYN-152 | P3 | Done | Candidates | On the candidate page at 1024 px, the score is on the email and the zoom control is cut |
+| SYN-153 | P2 | Done | Landing | On the landing page at 1024 and 768 px, the example cards cover the headline |
+| SYN-154 | P3 | Done | Navigation | In the collapsed sidebar, the collapse button is cut |
+| SYN-155 | P2 | Done | UX | At 768 px the top bar is cut on every signed-in page and the candidate page cannot be used |
+| SYN-156 | P2 | Done | Interviews | In the interview room on a tablet, "Complete feedback" is cut or off the screen |
+| SYN-157 | P2 | Done | UX | On a tablet the dashboard and the candidates of a job scroll sideways and their right column is cut |
 
 ---
 
@@ -900,28 +901,48 @@ artifact page, which is no longer updated.
 - **Source:** A report of the owner on 2026-12-18, confirmed in the local app in Chrome.
 
 ### SYN-153 · On the landing page at 1024 and 768 px, the example cards cover the headline
-**P2** · Landing · Bug · Status: **Open** · Found 2026-12-18
+**P2** · Landing · Bug · Status: **Done** · Found 2026-12-18
 
 - **Problem:** The first screen of the public landing page has a headline and a paragraph on the left and example candidate cards on the right. At 1024 and 768 px the cards (three candidates and a score pill) cover 11 to 28 px of the headline and of the paragraph. The block of the cards has a fixed least height and the style sheet has one width rule only, for 760 px and less, so a tablet gets the desktop layout. A visitor on a tablet sees this before anything else.
 - **Where:** `frontend/components/(auth)/Landing.tsx` (the hero), `.tsHeroVis` and the one `@media (max-width: 760px)` rule in `frontend/app/globals.css`
 - **Done when:** At 1024 and 768 px no card covers the headline or the paragraph, and the page has no sideways scroll. 1440 px does not change.
 - **Source:** A measuring pass of the screens on 2026-12-18 at 1440, 1024 and 768 px, after a screenshot of the owner.
+- **Fix (2026-12-18):** The example cards of the landing page get smaller in steps as the window does (`zoom` 0.9 at 1420 px and less, 0.78 at 1380, 0.6 at 1320), and at 1100 px and less they go under the text at their full size (0.72 at 900 px and less). The fault was wider than the backlog said: at 1366 px and less a card was on the text, and at 1280 px the cards at the right were cut. The rules for a phone (760 px and less) are after these rules and are not changed.
+- **Tested:** `frontend/tests/tablet-layout.test.ts`, 3 tests (they read the style sheet). In the local app the first screen was measured at every 13 px from 1600 to 761 px, in Chrome and in WebKit: no card on a line of the headline, of the paragraph or on a button, no card cut, no sideways scroll. At 1440 px the places and sizes of the header, the headline, the paragraph, the buttons and the picture are the same on the code before and on the branch.
+- **Limits:** Firefox older than 126 does not know `zoom` and shows the cards at full size. The cards move all the time, so a screenshot before and after is not the same pixel by pixel; the compare is of places and sizes.
 
 ### SYN-155 · At 768 px the top bar is cut on every signed-in page and the candidate page cannot be used
-**P2** · UX · Bug · Status: **Open** · Found 2026-12-18
+**P2** · UX · Bug · Status: **Done** · Found 2026-12-18
 
 - **Problem:** A tablet held upright is 768 px wide. The sidebar keeps its 248 px there, so a page has 520 px. On every signed-in page the user chip of the top bar wraps and 10 to 43 px of it are outside the screen, and the placeholder of the search is cut. On the candidate page the parts of the header are on each other (the avatar on the score, the email under "Reject" and "Shortlist"), the file name and the tab "Activity" are cut, the headings of the parsed resume go 13 to 19 px outside their column, and the labels of the score breakdown are on each other. The style sheet has one width rule only, for 760 px and less. Phones are out of scope for now (SYN-113); a tablet is in scope.
 - **Where:** `frontend/components/shared/Navigation.tsx` (the top bar), `frontend/components/shared/Sidebar.tsx`, `frontend/components/(recruiter)/CandidateDetail.tsx` (`.tsCD-header`, `.tsCD-body`), `frontend/app/globals.css`
 - **Done when:** At 768 px nothing of the top bar is outside the screen, and on the candidate page no text or control is under another one or cut. The owner decides the layout: the sidebar collapses by itself at this width and the two panes of the candidate page go one above the other, or another one.
 - **Source:** A measuring pass of the screens on 2026-12-18 at 1440, 1024 and 768 px, after a screenshot of the owner.
+- **Fix (2026-12-18):** At 900 px and less (`NARROW_SCREEN` in `frontend/lib/screen.ts`, the same width as the `@media (max-width: 900px)` block): the sidebar starts collapsed (`useMediaQuery()` in the layout of the recruiter pages) and its button still opens it; the top bar shows the avatar without the name and the role, which stay the name of the button for a screen reader; the candidate page puts the resume above the analysis and scrolls as one page.
+- **Tested:** `frontend/tests/tablet-layout.test.ts`, 4 tests (they read the source). The measuring pass of 2026-12-18 on the branch, in Chrome, at 1440, 1366, 1280, 1024 and 768 px: on every signed-in screen nothing of the top bar is outside the window, and on the candidate page nothing is on another thing or cut. At 768 px the button opens the sidebar and closes it again. In WebKit at 1024 and 768 px: the sidebar is 248 and 64 px wide, no page scrolls sideways and no button is outside the window (dashboard, a job's candidates, the two candidate pages, the interview room, Create job).
+- **Limits:** A user who opens the sidebar at 768 px gets the narrow page of before; a change of the window across 900 px sets the sidebar back to the default of that width. Phones are out of scope (SYN-113). The tests pin the rules; the proof is the measuring pass.
 
 ### SYN-156 · In the interview room on a tablet, "Complete feedback" is cut or off the screen
-**P2** · Interviews · Bug · Status: **Open** · Found 2026-12-18
+**P2** · Interviews · Bug · Status: **Done** · Found 2026-12-18
 
 - **Problem:** The header of the interview room is one row that does not wrap: the candidate, the timer, "Join meeting" and the buttons of the interview. Measured in the local app on a scheduled interview. For a recruiter at 1024 px, 52 px of "Complete feedback" are outside the screen. At 768 px, "Cancel interview" and "Complete feedback" are outside the screen whole (they start at 756 and at 900 px) and the page has no sideways scroll, so a recruiter cannot press them. An interviewer has fewer buttons: the row is right at 1024 px, and at 768 px 44 px of "Complete feedback" are outside the screen. At 768 px, for the two roles, about 40 px of the tab "Submitted feedback" are under the notes pane. The first measuring pass of that day did not name this; the pass in compact density and light theme did, and the default look has the same numbers.
 - **Where:** `frontend/components/(interviewer)/InterviewConduct.tsx` (`.tsConduct-head`, `.tsConduct-tabs`), their rules in `frontend/app/globals.css`
 - **Done when:** At 1024 and 768 px each button of the header is on the screen whole, for a recruiter and for an interviewer, and each tab is drawn whole. 1440 px does not change.
 - **Source:** A second measuring pass of the screens on 2026-12-18 (compact density, light theme), then measured in the default look.
+- **Fix (2026-12-18):** The header of the interview room wraps: the timer, "Join meeting" and the buttons of the interview are one group that goes on a second row, and on a third, when it does not fit (`.tsConduct-head`, `.tsConduct-who`, `.tsConduct-actions`). At 900 px and less the four tabs share the width of their pane. The icon of a tab keeps its size when the label has little room (`.tsTab > svg`): at 768 px the icon of "Job description" was pressed small, found by the check after the first fixes.
+- **Tested:** `frontend/tests/tablet-layout.test.ts`, 3 tests (they read the source). Measured in the local app on a scheduled interview at 1440, 1366, 1280, 1024 and 768 px, for a recruiter (10 buttons and tabs) and for an interviewer (8): none outside the window, no tab outside its pane, each tab icon 13 px wide, no sideways scroll. In WebKit at 1024 and 768 px for a recruiter: the same. At 1440 px a screenshot before and after is the same but for the name that Chrome gives the PDF in its own toolbar.
+- **Limits:** At 768 px the label of a tab is on two lines. The tests pin the rules; the proof is the measurement.
+
+### SYN-157 · On a tablet the dashboard and the candidates of a job scroll sideways and their right column is cut
+**P2** · UX · Bug · Status: **Done** · Found 2026-12-18
+
+- **Problem:** Two pages have columns that cannot get narrower than their content, so the page scrolls sideways and the right column is cut. The dashboard: at 1024 px the page is 39 px wider than its window, and at 768 px 111 px (after the sidebar collapses there), so "Time-to-hire", "Today's interviews" and "Top candidates" are cut. The Candidates tab of a job has three columns (the summary of the job, the filters, the cards): it needs 1120 px with the sidebar open. At 1024 px it is 96 px too wide and at 768 px 168 px, and the candidate cards, the reason for the page, are the part that is cut. The first measuring passes did not name this: they looked for a text on a text and for a cut text, not for a page that scrolls sideways. The check after the fixes of SYN-150 to SYN-156 found it.
+- **Where:** `.tsDashGrid` (`frontend/components/(recruiter)/Dashboard.tsx`), `.tsCands-layout` and `.tsJobDetail` (`frontend/components/(recruiter)/Candidates.tsx`), their rules in `frontend/app/globals.css`
+- **Done when:** At 1024 and 768 px no page of the signed-in app scrolls sideways, but the board of the pipeline, which is made to. 1440 px does not change.
+- **Source:** The check after the fixes of SYN-150 to SYN-156 on 2026-12-18: a search of every screen for a part that scrolls sideways.
+- **Fix (2026-12-18):** At 1150 px and less the two columns of the dashboard go one above the other, and on the Candidates tab of a job the summary of the job goes above the filters and the cards, and does not stay fixed there (`@media (max-width: 1150px)` in `frontend/app/globals.css`). Nothing is hidden.
+- **Tested:** `frontend/tests/tablet-layout.test.ts`, 2 tests (they read the style sheet). A search of 23 screens at 1440, 1366, 1280, 1024, 900 and 768 px for a part that scrolls sideways: before the fix the dashboard (1024 and 768 px) and the Candidates tab of a job (1024, 900 and 768 px); after it, the board of the pipeline only, which is made to. The measuring pass has that search as a rule now. In WebKit at 1024 and 768 px the two pages do not scroll sideways. At 1440 px a screenshot of each of the two pages before and after is the same: the dashboard pixel by pixel, the Candidates tab but for 4 pixels at the place of the floating button.
+- **Limits:** On the Candidates tab of a job at 1024 px the summary of the job is above the list, so the first card starts lower on the page. From 1151 to 1439 px the tab shows one column of cards beside the summary and the filters, as before.
 
 ## P3
 
@@ -1888,31 +1909,40 @@ artifact page, which is no longer updated.
 - **Source:** The second claims audit of SYN-117, 2026-12-18.
 
 ### SYN-150 · On Create job, the text "Upload JD" touches the "AI-parsed" pill
-**P3** · Jobs · Cosmetic · Status: **Open** · Found 2026-12-18
+**P3** · Jobs · Cosmetic · Status: **Done** · Found 2026-12-18
 
 - **Problem:** The button "Upload JD" of Create job has its text and the pill "AI-parsed" with 0 px between them, at 1440, 1024 and 768 px. The shared button puts all that it gets into one `<span>` and that span has no gap. This button is the only one that gets two elements, so it is the only one with the fault. The owner reported it with a screenshot.
 - **Where:** `frontend/components/ui/button.tsx` (the one `<span>` around the children), `frontend/components/(recruiter)/JobForm.tsx` (the button "Upload JD")
 - **Done when:** The text and the pill have the gap of the button between them at 1440, 1024 and 768 px, and no other button of the app changes its size.
 - **Source:** A screenshot of the owner, 2026-12-18.
+- **Fix (2026-12-18):** One rule in `frontend/app/globals.css`: a label of a button that has two or more elements is laid out with the gap of the button (`.tsBtn > span:not(.tsBtn-spinner):has(> :nth-child(2))`). "Upload JD" is the only such button: of the 105 buttons with a label in the source, 6 have an element in it, and the other 5 have a text and one icon. The first form of the rule was for every label; it made those 5 ("Continue", "Create job", three "Start free") 5 to 7 px wider, so it was made narrower.
+- **Tested:** `frontend/tests/tablet-layout.test.ts`, 2 tests: the rule is there, and the rule for every label is not. They read the style sheet. In the local app the text and the pill are 8 px apart (the gap of the button), in Chrome and in WebKit. The three "Start free" buttons of the landing page have the same width and height on the code before and on the branch (106.7 by 35 px, 119.4 by 41.5 px twice).
+- **Limits:** `:has()` needs Chrome 105, Safari 15.4 or Firefox 121. An older browser shows the button as before, with no gap. "Continue" was not measured on the code before: the rule does not match it.
 
 ### SYN-151 · The floating theme button covers part of "Continue" and "Create job"
-**P3** · UX · Bug · Status: **Open** · Found 2026-12-18
+**P3** · UX · Bug · Status: **Done** · Found 2026-12-18
 
 - **Problem:** Each page has a round floating button in the bottom right corner ("Open tweaks": theme and density). At the end of the Create job page it covers the right 32 px of "Continue", and of "Create job" on the last step, at 1440, 1024 and 768 px. A press on that part goes to the floating button, not to the button of the page (measured in the local app, where a button that only development has is above the two). The measuring pass found no other control under it, but each page that puts a control in that corner will have the same fault.
 - **Where:** `frontend/components/shared/TweaksPanel.tsx` (`tsTweaksFab`), `frontend/app/layout.tsx` (it is on every page), the footer of the wizard in `frontend/components/(recruiter)/JobForm.tsx`
 - **Done when:** No control of a page is under the floating button at the end of the scroll, at 1440, 1024 and 768 px. The owner decides how: theme and density move into the user menu and the floating button goes, or the button stays and moves.
 - **Source:** A measuring pass of the screens on 2026-12-18 at 1440, 1024 and 768 px, after a screenshot of the owner.
+- **Fix (2026-12-18):** The floating button and its panel are removed. Theme (Dark, Light) and density (Comfortable, Compact) are in the account menu of the top bar, for a recruiter and for an interviewer. `frontend/components/shared/TweaksPanel.tsx` is now `Tweaks.tsx`: `ApplyTweaks` in the root layout applies the stored values on every page, and `TweaksMenu` is the two controls. Each option says if it is the chosen one (`aria-pressed`). A stored value that is not one of the options is not applied.
+- **Tested:** `frontend/tests/tablet-layout.test.ts`, 4 tests (they read the source). In the local app, in Chrome: the menu at 1440 and 768 px, in the dark and in the light theme. A press on "Light" changes the page behind the open menu and is stored; "Compact" also; the two were set back. The measuring pass finds no fixed element on a control of a page. In WebKit the menu of an interviewer has the two controls.
+- **Limits:** The signed-out pages (landing, sign in, sign up, the link pages) have no switch any more. They still use the stored choice, and a first visitor gets the dark theme. In the local app a button that only development has stays in that corner; production does not have it.
 
 ### SYN-152 · On the candidate page at 1024 px, the score is on the email and the zoom control is cut
-**P3** · Candidates · Cosmetic · Status: **Open** · Found 2026-12-18
+**P3** · Candidates · Cosmetic · Status: **Done** · Found 2026-12-18
 
 - **Problem:** At a width of 1024 px the header of the candidate page does not have room for its two parts. The score ("59 / OVERALL") covers 4 to 13 px of the contact line, where the email is. In the bar above the resume, 15 to 34 px of the zoom control are outside the bar and not drawn. At 1440 px the two are right.
 - **Where:** `frontend/components/(recruiter)/CandidateDetail.tsx` (`.tsCD-header`, the bar above the resume), their rules in `frontend/app/globals.css`
 - **Done when:** At 1024 px no text of the header is under another element, and each control of the resume bar is drawn whole. 1440 px does not change.
 - **Source:** A measuring pass of the screens on 2026-12-18 at 1440, 1024 and 768 px, after a screenshot of the owner.
+- **Fix (2026-12-18):** The header of the candidate page wraps: when the score and the buttons do not fit beside the name, they go on a second row (`.tsCD-header`, `.tsCD-who`, `.tsCD-actions`). The page of a failed upload uses the same header. In the bar above the resume a long file name is shortened with "…" (the whole name is its `title`) and the zoom and download controls keep their size. In the score breakdown a label and its points have 10 px between them and the points stay on one line (`.tsScoreBar-head`, `.tsScoreBar-val`): at 1024 px "Achievements · 16% weight" touched "13.3 pts". That last fault was found by the check after the first fixes.
+- **Tested:** `frontend/tests/tablet-layout.test.ts`, 3 tests (they read the source). The measuring pass of 2026-12-18 on the branch, in Chrome, at 1440, 1366, 1280, 1024 and 768 px: nothing on the candidate page (a PDF and a Word resume, the four tabs, the two dialogs) or on the page of a failed upload. At 1440 px a screenshot before and after is the same but for the name that Chrome gives the PDF in its own toolbar.
+- **Limits:** The tests pin the rules; the proof is the measuring pass.
 
 ### SYN-154 · In the collapsed sidebar, the collapse button is cut
-**P3** · Navigation · Cosmetic · Status: **Open** · Found 2026-12-18
+**P3** · Navigation · Cosmetic · Status: **Done** · Found 2026-12-18
 
 - **Problem:** When the sidebar is collapsed it is 64 px wide. Its collapse button is then at 44 to 70 px from the left, so its last 6 px are outside the sidebar and not drawn, and it is against the logo. It is so at 1440, 1024 and 768 px.
 - **Where:** `frontend/components/shared/Sidebar.tsx`, the rule `.tsSidebar-collapsed .tsSidebar-collapse` in `frontend/app/globals.css`
@@ -1920,6 +1950,9 @@ artifact page, which is no longer updated.
 - **Source:** A measuring pass of the screens on 2026-12-18 at 1440, 1024 and 768 px, after a screenshot of the owner.
 
 ---
+- **Fix (2026-12-18):** In the collapsed sidebar the button is under the logo, not beside it: the two do not fit side by side in 64 px (`.tsSidebar-collapsed .tsSidebar-top`). The button now says what it will do: "Expand sidebar" when the sidebar is collapsed, "Collapse sidebar" when it is open, with `aria-expanded`.
+- **Tested:** `frontend/tests/tablet-layout.test.ts`, 2 tests (they read the source). The measuring pass of 2026-12-18 on the branch, in Chrome, at 1440, 1366, 1280, 1024 and 768 px, with the sidebar collapsed: nothing cut and nothing against the logo.
+- **Limits:** The tests pin the rule and the label; the proof is the measuring pass.
 
 ## Imported from production-readiness.md (2026-10-25)
 
