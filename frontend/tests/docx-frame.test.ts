@@ -384,7 +384,7 @@ describe('docxToFrame — from the file to the page of the frame', () => {
 
   /**
    * The bytes are not the whole of it. `<w:p/>` is 6 bytes and one paragraph for
-   * the page to draw: 3.4 million of them are below the limit of bytes, in a file
+   * the page to draw: 3.48 million of them are below the limit of bytes, in a file
    * of 31 KB, and WebKit did not answer for 11 seconds while it drew them. Each
    * "<" starts a tag, so the tags are counted too.
    */
