@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { sha256Hex } from '../../../src/utils/hash'
+import { hashToken } from '../../../src/middleware/auth'
 
 /**
  * SYN-117 — the hash that says two uploaded files are the same file.
@@ -37,6 +38,15 @@ describe('sha256Hex — boundaries', () => {
     const b = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x01])
     expect(await sha256Hex(a)).toBe(await sha256Hex(new Uint8Array(a)))
     expect(await sha256Hex(a)).not.toBe(await sha256Hex(b))
+  })
+})
+
+// hashToken() is this function now. The refresh tokens, the reset links and the
+// invitations are stored as its result: another result signs every user out.
+describe('hashToken — the hash of a token is the one that is stored', () => {
+  it('is the SHA-256 of the text of the token, as hex', async () => {
+    expect(await hashToken('abc')).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad')
+    expect(await hashToken('ü')).toBe(await sha256Hex(new Uint8Array([0xc3, 0xbc])))
   })
 })
 

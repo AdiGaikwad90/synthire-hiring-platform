@@ -100,6 +100,18 @@ describe('a file that the job already has — positive variants', () => {
     expect(await rows()).toHaveLength(1)
   })
 
+  // Production has the daily upload limit on, and there the row is made by another form of the
+  // INSERT (two conditions). The tests and local development have the limit off.
+  it('is refused where the daily upload limit is on and not reached, as in production', async () => {
+    const LIMITED = { RATE_LIMIT_ENABLED: 'true', UPLOADS_COMPANY_DAILY_LIMIT: '50' } as Partial<Env>
+    expect((await upload(docx(0), { over: LIMITED })).status).toBe(202)
+    const same = await upload(docx(0), { over: LIMITED })
+    expect(same.status).toBe(409)
+    expect(same.body.error).toBe(DUPLICATE_FILE_MESSAGE)
+    expect((await upload(docx(1), { over: LIMITED })).status).toBe(202)
+    expect(await rows()).toHaveLength(2)
+  })
+
   it('is taken on another job of the company', async () => {
     const other = (await createJob(env.DB, makeJobData(companyId, recruiterId, { title: 'Another job' }))).id
     expect((await upload(docx())).status).toBe(202)
