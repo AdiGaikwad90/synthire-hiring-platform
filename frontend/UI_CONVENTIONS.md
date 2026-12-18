@@ -222,8 +222,10 @@ violation before suspecting the code.
   able to get narrower than its content is `minmax(0, 1fr)`, not `1fr`. A row
   whose parts do not all fit lets the least needed part go by the width of its
   list, not of the window (a container query): the list row of a job's
-  candidates, `.tsCandRowFull`, leaves out its score bar and the skills that do
-  not fit. Check a
+  candidates, `.tsCandRowFull`, draws its score bar only in a list of 700 px or
+  more and leaves out the skills that do not fit. Write the narrow form as the
+  first rule and the wide form in the query: a browser without container queries
+  then gets the form that fits. Check a
   new screen at 1440, 1366, 1280, 1024 and 768 px: no text on another, nothing
   cut, no page that scrolls sideways. `tests/tablet-layout.test.ts` keeps the
   rules; it reads the source, so it does not show that a screen is right.

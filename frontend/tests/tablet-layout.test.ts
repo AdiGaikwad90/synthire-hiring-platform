@@ -235,7 +235,7 @@ describe('SYN-158 — the list view of a job\'s candidates', () => {
     // lost a tenth of a pixel and got its "…" beside a skill that was drawn.
     const row = rule('.tsCandRowFull')
     expect(row).toMatch(/display:\s*grid/)
-    expect(row).toMatch(/grid-template-columns:\s*auto minmax\(80px, max-content\) minmax\(0, 1fr\) auto auto auto;/)
+    expect(row).toMatch(/grid-template-columns:\s*auto minmax\(80px, max-content\) minmax\(0, 1fr\) auto auto;/)
     expect(rule('.tsCandRowFull-who > div')).toMatch(/text-overflow:\s*ellipsis/)
     // The whole name is still there for a pointer.
     expect(read('components/(recruiter)/Candidates.tsx')).toMatch(/title=\{c\.name\}>\{c\.name\}/)
@@ -258,12 +258,17 @@ describe('SYN-158 — the list view of a job\'s candidates', () => {
 
   it('the score bar of a row is drawn only when the list is 700 px wide or more: the pill beside it has the score', () => {
     expect(rule('.tsCands-listView')).toMatch(/container-type:\s*inline-size/)
-    const i = css.indexOf('@container (max-width: 699px) {')
-    expect(i, 'the rule for a narrow list').toBeGreaterThan(-1)
-    const narrow = css.slice(i, css.indexOf('\n}', i))
-    expect(narrow).toMatch(/\.tsCandRowFull-bar\s*\{\s*display:\s*none/)
-    // Without the bar the row has five parts: a sixth, empty track would leave a gap at the end.
-    expect(narrow).toMatch(/\.tsCandRowFull\s*\{\s*grid-template-columns:\s*auto minmax\(80px, max-content\) minmax\(0, 1fr\) auto auto;/)
+    // The row without the bar is the rule that every browser reads. A browser that does not know a
+    // container query (Safari 15, on an older iPad) then draws no bar. With the bar as the first
+    // rule, its row needed about 490 px and was wider than the list at 1024 and 768 px.
+    expect(rule('.tsCandRowFull-bar')).toMatch(/display:\s*none/)
+    const i = css.indexOf('@container (min-width: 700px) {')
+    expect(i, 'the rule for a wide list').toBeGreaterThan(-1)
+    const wide = css.slice(i, css.indexOf('\n}', i))
+    expect(wide).toMatch(/\.tsCandRowFull-bar\s*\{\s*display:\s*block/)
+    // With the bar the row has six parts; without it five: a sixth, empty track would leave a gap at the end.
+    expect(wide).toMatch(/\.tsCandRowFull\s*\{\s*grid-template-columns:\s*auto minmax\(80px, max-content\) minmax\(0, 1fr\) auto auto auto;/)
+    expect(css, 'no rule that takes the bar away for a narrow list').not.toContain('@container (max-width')
   })
 
   it('the row uses the three class names', () => {
