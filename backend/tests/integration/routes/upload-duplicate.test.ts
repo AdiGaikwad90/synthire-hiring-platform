@@ -74,6 +74,8 @@ const audits = async () =>
   (await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE company_id = ? AND action = 'candidate_added'").bind(companyId).first<{ n: number }>())!.n
 const setStatus = (id: string, status: string, error: string | null = null) =>
   env.DB.prepare('UPDATE candidates SET processing_status = ?, processing_error = ? WHERE id = ?').bind(status, error, id).run()
+const setStage = (id: string, stage: string) =>
+  env.DB.prepare("UPDATE candidates SET processing_status = 'complete', status = ? WHERE id = ?").bind(stage, id).run()
 const REFUSED = RESUME_REFUSALS.other
 
 describe('a file that the job already has — happy path', () => {
@@ -164,11 +166,51 @@ describe('a file that the job already has — boundaries', () => {
     expect(await rows()).toHaveLength(1)
   })
 
-  // A resume with pictures is more than a megabyte. All of its bytes are in
-  // the hash: two files that differ only in the last byte are two files.
-  it('compares every byte of a file of more than a megabyte', async () => {
+  // The rule reads only whether the earlier upload failed. A candidate who was
+  // rejected or hired is still a candidate of the job, so the file is a copy.
+  it.each(['rejected', 'hired', 'shortlisted'])('is refused when the earlier candidate is "%s"', async (stage) => {
+    const first = await upload(docx())
+    await setStage(first.id, stage)
+    const second = await upload(docx())
+    expect(second.status, stage).toBe(409)
+    expect(second.body.error).toBe(DUPLICATE_FILE_MESSAGE)
+    expect(await rows()).toHaveLength(1)
+  })
+
+  it('is refused when the two uploads say where the candidate came from: a source does not turn the rule off', async () => {
+    const first = await upload(docx(), { fields: { source: 'referral' } })
+    expect(first.status).toBe(202)
+    expect((await rows())[0].file_hash).toBe(await sha256Hex(docx()))
+    expect((await upload(docx(), { fields: { source: 'referral' } })).status).toBe(409)
+    expect((await upload(docx())).status).toBe(409)
+    expect(await rows()).toHaveLength(1)
+  })
+
+  // A PDF or a DOCX is not text. Bytes that are not UTF-8 all become the same
+  // replacement character when a file is read as text, so a hash of the text
+  // would call two different files one file.
+  it('takes two files that differ only in bytes that are not UTF-8 text', async () => {
+    const binary = (...tail: number[]) => new Uint8Array([0x50, 0x4b, 0x03, 0x04, ...tail])
+    expect((await upload(binary(0xff, 0x80))).status).toBe(202)
+    expect((await upload(binary(0xfe, 0x81))).status).toBe(202)
+    expect(await rows()).toHaveLength(2)
+  })
+
+  // The rule has no age: a copy of a file that was added a year ago is a copy.
+  it('is refused when the earlier upload is a year old', async () => {
+    const first = await upload(docx())
+    await env.DB.prepare("UPDATE candidates SET processing_status = 'complete', created_at = ?, updated_at = ? WHERE id = ?")
+      .bind('2025-12-01T09:00:00.000Z', '2025-12-01T09:05:00.000Z', first.id).run()
+    expect((await upload(docx())).status).toBe(409)
+    expect(await rows()).toHaveLength(1)
+  })
+
+  // A resume with pictures is megabytes. All of its bytes are in the hash:
+  // two files of the largest size that the upload takes, which differ only in
+  // the last byte, are two files.
+  it('compares every byte of a file of the largest size that the upload takes', async () => {
     const big = (last: number) => {
-      const b = new Uint8Array(1_100_000)
+      const b = new Uint8Array(Number(env.MAX_UPLOAD_BYTES ?? 10_485_760))
       b.set([0x50, 0x4b, 0x03, 0x04])
       b[b.length - 1] = last
       return b
@@ -199,6 +241,23 @@ describe('a file that the job already has — boundaries', () => {
     expect(other.status).toBe(429)
     expect(other.body.error).toMatch(/1 resumes today/)
     expect(await rows()).toHaveLength(1)
+  })
+})
+
+describe('a file that the job already has — the daily limit and a failed copy', () => {
+  // The reason for a refusal is read with the same rule as the refusal. A
+  // failed copy is not a copy, so at the limit the answer is the limit's.
+  it('at the daily limit, a file whose earlier upload failed gets the answer of the limit, not the duplicate one', async () => {
+    const LIMITED = { RATE_LIMIT_ENABLED: 'true', UPLOADS_COMPANY_DAILY_LIMIT: '2' } as Partial<Env>
+    const failed = await upload(docx(1), { over: LIMITED })
+    expect(failed.status).toBe(202)
+    await setStatus(failed.id, 'error', 'No readable text found in the resume')
+    expect((await upload(docx(2), { over: LIMITED })).status).toBe(202)
+
+    const again = await upload(docx(1), { over: LIMITED })
+    expect(again.status).toBe(429)
+    expect(again.body.error).toMatch(/2 resumes today/)
+    expect(await rows()).toHaveLength(2)
   })
 })
 
@@ -274,6 +333,55 @@ describe('"Add anyway" on a refused upload — the same rule', () => {
     expect(row).toMatchObject({ processing_status: 'error', processing_error: REFUSED })
   })
 
+  // The usual case: the recruiter added the file again, it was processed, and
+  // then they press "Add anyway" on the refused copy.
+  it.each(['queued', 'pending', 'parsing', 'scoring', 'complete'])('is refused while the other row of the file is "%s"', async (status) => {
+    const refused = await upload(docx())
+    await setStatus(refused.id, 'error', REFUSED)
+    const live = await upload(docx())
+    await setStatus(live.id, status)
+
+    const res = await addAnyway(refused.id)
+    expect(res.status, status).toBe(409)
+    expect(res.body.error).toBe(DUPLICATE_FILE_MESSAGE)
+    expect(res.sent).toEqual([])
+  })
+
+  it.each(['rejected', 'hired'])('is refused when the other row of the file is a %s candidate', async (stage) => {
+    const refused = await upload(docx())
+    await setStatus(refused.id, 'error', REFUSED)
+    const live = await upload(docx())
+    await setStage(live.id, stage)
+    const res = await addAnyway(refused.id)
+    expect(res.status, stage).toBe(409)
+    expect(res.body.error).toBe(DUPLICATE_FILE_MESSAGE)
+  })
+
+  it('compares the bytes, not the name: a copy under another name is refused, and another file under the same name is sent on', async () => {
+    const copy = await upload(docx(0), { name: 'first.docx' })
+    await setStatus(copy.id, 'error', REFUSED)
+    expect((await upload(docx(0), { name: 'second.docx' })).status).toBe(202)
+    const refusedCopy = await addAnyway(copy.id)
+    expect(refusedCopy.status).toBe(409)
+    expect(refusedCopy.body.error).toBe(DUPLICATE_FILE_MESSAGE)
+
+    const other = await upload(docx(1), { name: 'second.docx' })
+    await setStatus(other.id, 'error', REFUSED)
+    expect((await addAnyway(other.id)).status).toBe(202)
+  })
+
+  // The row that was just sent on is no refused upload. It is not a copy of
+  // itself: a second press gets the old answer.
+  it('a second press on a row that was just sent on gets the old answer, not the duplicate one', async () => {
+    const refused = await upload(docx())
+    await setStatus(refused.id, 'error', REFUSED)
+    expect((await addAnyway(refused.id)).status).toBe(202)
+    const second = await addAnyway(refused.id)
+    expect(second.status).toBe(409)
+    expect(second.body.error).toBe('Only a file the document check refused can be added anyway')
+    expect(second.sent).toEqual([])
+  })
+
   it('is sent on when only another job of the company has the same file', async () => {
     const other = (await createJob(env.DB, makeJobData(companyId, recruiterId, { title: 'Another job' }))).id
     expect((await upload(docx(), { job: other })).status).toBe(202)
@@ -336,6 +444,12 @@ describe('createCandidate — error contract', () => {
     expect(await createCandidate(env.DB, data(null))).not.toBeNull()
     expect(await createCandidate(env.DB, data(await sha256Hex(docx())), { maxToday: 2 })).toBeNull()
     expect(await rows()).toHaveLength(2)
+  })
+
+  it('takes an empty hash as no hash: two such rows are made, and each has NULL', async () => {
+    expect(await createCandidate(env.DB, data(''))).not.toBeNull()
+    expect(await createCandidate(env.DB, data(''))).not.toBeNull()
+    expect((await rows()).map((r) => r.file_hash)).toEqual([null, null])
   })
 
   it('does not give the hash back with the row it made', async () => {

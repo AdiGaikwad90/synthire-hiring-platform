@@ -2527,9 +2527,171 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "where": "`frontend/components/(recruiter)/CandidateDetail.tsx` (the two `downloadResume()` calls)",
    "done_when": "A download that fails on the candidate page shows a message that says so, as the page of a failed upload does.",
    "source": "Reading the code on 2026-12-18, after a report of the owner."
+  },
+  {
+   "id": "SYN-149",
+   "num": 149,
+   "title": "A resume that the stale sweep marked as failed comes back when its slow run ends",
+   "priority": "P3",
+   "area": "Upload",
+   "type": "Bug",
+   "status": "open",
+   "found": "2026-12-18",
+   "updated": "2026-12-18",
+   "problem": "A row that the stale sweep marked as failed becomes a candidate again when its slow run ends, because the consumer writes with `WHERE id = ?` only. With a second upload of the file in that time, the job has it twice.",
+   "where": "`backend/src/queue/process-resume.ts` (the writes after the parse and after the scoring), `backend/src/db/queries/candidates.ts` (`updateCandidateParsed()`, `updateCandidateScores()`, `setProcessingStatus()`, `failStaleProcessing()`)",
+   "done_when": "A consumer run does not change a row that is `error` or `complete`: its writes have the condition in the statement, and a test has the sweep, a second upload and the late write, and counts one candidate.",
+   "source": "The second claims audit of SYN-117, 2026-12-18."
+  },
+  {
+   "id": "SYN-150",
+   "num": 150,
+   "title": "On Create job, the text \"Upload JD\" touches the \"AI-parsed\" pill",
+   "priority": "P3",
+   "area": "Jobs",
+   "type": "Cosmetic",
+   "status": "open",
+   "found": "2026-12-18",
+   "updated": "2026-12-18",
+   "problem": "The button \"Upload JD\" of Create job has 0 px between its text and the pill \"AI-parsed\". The shared button wraps its content in one span with no gap.",
+   "where": "`frontend/components/ui/button.tsx` (the one `<span>` around the children), `frontend/components/(recruiter)/JobForm.tsx` (the button \"Upload JD\")",
+   "done_when": "The text and the pill have the gap of the button between them at 1440, 1024 and 768 px, and no other button of the app changes its size.",
+   "source": "A screenshot of the owner, 2026-12-18."
+  },
+  {
+   "id": "SYN-151",
+   "num": 151,
+   "title": "The floating theme button covers part of \"Continue\" and \"Create job\"",
+   "priority": "P3",
+   "area": "UX",
+   "type": "Bug",
+   "status": "open",
+   "found": "2026-12-18",
+   "updated": "2026-12-18",
+   "problem": "The round floating button for theme and density covers the right 32 px of \"Continue\" and \"Create job\" at the end of the Create job page, at all three widths.",
+   "where": "`frontend/components/shared/TweaksPanel.tsx` (`tsTweaksFab`), `frontend/app/layout.tsx` (it is on every page), the footer of the wizard in `frontend/components/(recruiter)/JobForm.tsx`",
+   "done_when": "No control of a page is under the floating button at the end of the scroll, at 1440, 1024 and 768 px. The owner decides how: theme and density move into the user menu and the floating button goes, or the button stays and moves.",
+   "source": "A measuring pass of the screens on 2026-12-18 at 1440, 1024 and 768 px, after a screenshot of the owner."
+  },
+  {
+   "id": "SYN-152",
+   "num": 152,
+   "title": "On the candidate page at 1024 px, the score is on the email and the zoom control is cut",
+   "priority": "P3",
+   "area": "Candidates",
+   "type": "Cosmetic",
+   "status": "open",
+   "found": "2026-12-18",
+   "updated": "2026-12-18",
+   "problem": "At 1024 px the score of the candidate page covers part of the email, and part of the zoom control above the resume is not drawn.",
+   "where": "`frontend/components/(recruiter)/CandidateDetail.tsx` (`.tsCD-header`, the bar above the resume), their rules in `frontend/app/globals.css`",
+   "done_when": "At 1024 px no text of the header is under another element, and each control of the resume bar is drawn whole. 1440 px does not change.",
+   "source": "A measuring pass of the screens on 2026-12-18 at 1440, 1024 and 768 px, after a screenshot of the owner."
+  },
+  {
+   "id": "SYN-153",
+   "num": 153,
+   "title": "On the landing page at 1024 and 768 px, the example cards cover the headline",
+   "priority": "P2",
+   "area": "Landing",
+   "type": "Bug",
+   "status": "open",
+   "found": "2026-12-18",
+   "updated": "2026-12-18",
+   "problem": "At 1024 and 768 px the example cards of the landing page cover part of the headline and of the paragraph: a tablet gets the desktop layout.",
+   "where": "`frontend/components/(auth)/Landing.tsx` (the hero), `.tsHeroVis` and the one `@media (max-width: 760px)` rule in `frontend/app/globals.css`",
+   "done_when": "At 1024 and 768 px no card covers the headline or the paragraph, and the page has no sideways scroll. 1440 px does not change.",
+   "source": "A measuring pass of the screens on 2026-12-18 at 1440, 1024 and 768 px, after a screenshot of the owner."
+  },
+  {
+   "id": "SYN-154",
+   "num": 154,
+   "title": "In the collapsed sidebar, the collapse button is cut",
+   "priority": "P3",
+   "area": "Navigation",
+   "type": "Cosmetic",
+   "status": "open",
+   "found": "2026-12-18",
+   "updated": "2026-12-18",
+   "problem": "The button that opens the collapsed sidebar is 6 px outside the sidebar and is cut, at all three widths.",
+   "where": "`frontend/components/shared/Sidebar.tsx`, the rule `.tsSidebar-collapsed .tsSidebar-collapse` in `frontend/app/globals.css`",
+   "done_when": "In the collapsed sidebar the button is drawn whole, inside the 64 px, and does not touch the logo.",
+   "source": "A measuring pass of the screens on 2026-12-18 at 1440, 1024 and 768 px, after a screenshot of the owner."
+  },
+  {
+   "id": "SYN-155",
+   "num": 155,
+   "title": "At 768 px the top bar is cut on every signed-in page and the candidate page cannot be used",
+   "priority": "P2",
+   "area": "UX",
+   "type": "Bug",
+   "status": "open",
+   "found": "2026-12-18",
+   "updated": "2026-12-18",
+   "problem": "At 768 px the sidebar leaves 520 px: the user chip of the top bar is cut on every signed-in page, and on the candidate page the header, the tabs and the parsed resume are on each other.",
+   "where": "`frontend/components/shared/Navigation.tsx` (the top bar), `frontend/components/shared/Sidebar.tsx`, `frontend/components/(recruiter)/CandidateDetail.tsx` (`.tsCD-header`, `.tsCD-body`), `frontend/app/globals.css`",
+   "done_when": "At 768 px nothing of the top bar is outside the screen, and on the candidate page no text or control is under another one or cut. The owner decides the layout: the sidebar collapses by itself at this width and the two panes of the candidate page go one above the other, or another one.",
+   "source": "A measuring pass of the screens on 2026-12-18 at 1440, 1024 and 768 px, after a screenshot of the owner."
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-18T08:45:00.000Z",
+   "text": "SYN-117 after the second claims audit: no fault of high or of middle importance in the code. 17 new tests (29 to 46) fail for 13 faults that passed each test before: a rejected, hired or processed candidate not counted, \"Add anyway\" comparing the name of the file, no hash when the upload has a source, the hash of the file read as text, the first 5 MB only, the last 30 days only. The texts are corrected. A fault that was there before is now SYN-149. No audit has read these last tests and texts.",
+   "ids": [
+    "SYN-117",
+    "SYN-149"
+   ]
+  },
+  {
+   "at": "2026-12-18T08:26:00.000Z",
+   "text": "SYN-155 added: at 768 px the top bar is cut on every signed-in page and the candidate page cannot be used. Found by a measuring pass of the screens.",
+   "ids": [
+    "SYN-155"
+   ]
+  },
+  {
+   "at": "2026-12-18T08:25:00.000Z",
+   "text": "SYN-154 added: in the collapsed sidebar, the collapse button is cut. Found by a measuring pass of the screens.",
+   "ids": [
+    "SYN-154"
+   ]
+  },
+  {
+   "at": "2026-12-18T08:24:00.000Z",
+   "text": "SYN-153 added: on the landing page at 1024 and 768 px, the example cards cover the headline. Found by a measuring pass of the screens.",
+   "ids": [
+    "SYN-153"
+   ]
+  },
+  {
+   "at": "2026-12-18T08:23:00.000Z",
+   "text": "SYN-152 added: on the candidate page at 1024 px, the score is on the email and the zoom control is cut. Found by a measuring pass of the screens.",
+   "ids": [
+    "SYN-152"
+   ]
+  },
+  {
+   "at": "2026-12-18T08:22:00.000Z",
+   "text": "SYN-151 added: the floating theme button covers part of \"Continue\" and \"Create job\" on Create job. Found by a measuring pass of the screens.",
+   "ids": [
+    "SYN-151"
+   ]
+  },
+  {
+   "at": "2026-12-18T08:21:00.000Z",
+   "text": "SYN-150 added: on Create job, the text \"Upload JD\" touches the pill \"AI-parsed\". Reported by the owner with a screenshot.",
+   "ids": [
+    "SYN-150"
+   ]
+  },
+  {
+   "at": "2026-12-18T08:20:00.000Z",
+   "text": "SYN-149 added: a row that the stale sweep marked as failed comes back when its slow run ends. Found by the second claims audit of SYN-117.",
+   "ids": [
+    "SYN-149"
+   ]
+  },
   {
    "at": "2026-12-18T07:58:00.000Z",
    "text": "SYN-117, first claims audit: no fault of high importance. Corrected: the test of hashToken() has a token of 64 characters and a text with a space at each end (a change of case, a cut or a trim passed before); a test has two files of 1.1 MB that differ in the last byte; five sentences of the texts; the limits that the audit found are written down.",
