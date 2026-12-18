@@ -2557,7 +2557,8 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "The button \"Upload JD\" of Create job has 0 px between its text and the pill \"AI-parsed\". The shared button wraps its content in one span with no gap.",
    "where": "`frontend/components/ui/button.tsx` (the one `<span>` around the children), `frontend/components/(recruiter)/JobForm.tsx` (the button \"Upload JD\")",
    "done_when": "The text and the pill have the gap of the button between them at 1440, 1024 and 768 px, and no other button of the app changes its size.",
-   "source": "A screenshot of the owner, 2026-12-18."
+   "source": "A screenshot of the owner, 2026-12-18.",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/120"
   },
   {
    "id": "SYN-151",
@@ -2572,7 +2573,8 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "The round floating button for theme and density covers the right 32 px of \"Continue\" and \"Create job\" at the end of the Create job page, at all three widths.",
    "where": "`frontend/components/shared/TweaksPanel.tsx` (`tsTweaksFab`), `frontend/app/layout.tsx` (it is on every page), the footer of the wizard in `frontend/components/(recruiter)/JobForm.tsx`",
    "done_when": "No control of a page is under the floating button at the end of the scroll, at 1440, 1024 and 768 px. The owner decides how: theme and density move into the user menu and the floating button goes, or the button stays and moves.",
-   "source": "A measuring pass of the screens on 2026-12-18 at 1440, 1024 and 768 px, after a screenshot of the owner."
+   "source": "A measuring pass of the screens on 2026-12-18 at 1440, 1024 and 768 px, after a screenshot of the owner.",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/120"
   },
   {
    "id": "SYN-152",
@@ -2587,7 +2589,8 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "At 1024 px the score of the candidate page covers part of the email, and part of the zoom control above the resume is not drawn.",
    "where": "`frontend/components/(recruiter)/CandidateDetail.tsx` (`.tsCD-header`, the bar above the resume), their rules in `frontend/app/globals.css`",
    "done_when": "At 1024 px no text of the header is under another element, and each control of the resume bar is drawn whole. 1440 px does not change.",
-   "source": "A measuring pass of the screens on 2026-12-18 at 1440, 1024 and 768 px, after a screenshot of the owner."
+   "source": "A measuring pass of the screens on 2026-12-18 at 1440, 1024 and 768 px, after a screenshot of the owner.",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/120"
   },
   {
    "id": "SYN-153",
@@ -2602,7 +2605,8 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "At 1024 and 768 px the example cards of the landing page cover part of the headline and of the paragraph: a tablet gets the desktop layout.",
    "where": "`frontend/components/(auth)/Landing.tsx` (the hero), `.tsHeroVis` and the one `@media (max-width: 760px)` rule in `frontend/app/globals.css`",
    "done_when": "At 1024 and 768 px no card covers the headline or the paragraph, and the page has no sideways scroll. 1440 px does not change.",
-   "source": "A measuring pass of the screens on 2026-12-18 at 1440, 1024 and 768 px, after a screenshot of the owner."
+   "source": "A measuring pass of the screens on 2026-12-18 at 1440, 1024 and 768 px, after a screenshot of the owner.",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/120"
   },
   {
    "id": "SYN-154",
@@ -2617,7 +2621,8 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "The button that opens the collapsed sidebar is 6 px outside the sidebar and is cut, at all three widths.",
    "where": "`frontend/components/shared/Sidebar.tsx`, the rule `.tsSidebar-collapsed .tsSidebar-collapse` in `frontend/app/globals.css`",
    "done_when": "In the collapsed sidebar the button is drawn whole, inside the 64 px, and does not touch the logo.",
-   "source": "A measuring pass of the screens on 2026-12-18 at 1440, 1024 and 768 px, after a screenshot of the owner."
+   "source": "A measuring pass of the screens on 2026-12-18 at 1440, 1024 and 768 px, after a screenshot of the owner.",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/120"
   },
   {
    "id": "SYN-155",
@@ -2632,7 +2637,8 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "At 768 px the sidebar leaves 520 px: the user chip of the top bar is cut on every signed-in page, and on the candidate page the header, the tabs and the parsed resume are on each other.",
    "where": "`frontend/components/shared/Navigation.tsx` (the top bar), `frontend/components/shared/Sidebar.tsx`, `frontend/components/(recruiter)/CandidateDetail.tsx` (`.tsCD-header`, `.tsCD-body`), `frontend/app/globals.css`",
    "done_when": "At 768 px nothing of the top bar is outside the screen, and on the candidate page no text or control is under another one or cut. The owner decides the layout: the sidebar collapses by itself at this width and the two panes of the candidate page go one above the other, or another one.",
-   "source": "A measuring pass of the screens on 2026-12-18 at 1440, 1024 and 768 px, after a screenshot of the owner."
+   "source": "A measuring pass of the screens on 2026-12-18 at 1440, 1024 and 768 px, after a screenshot of the owner.",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/120"
   },
   {
    "id": "SYN-156",
@@ -2647,7 +2653,8 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "The header row of the interview room does not wrap: at 1024 px \"Complete feedback\" is cut for a recruiter, and at 768 px a recruiter cannot reach \"Cancel interview\" and \"Complete feedback\" at all; an interviewer sees \"Complete feedback\" cut at 768 px.",
    "where": "`frontend/components/(interviewer)/InterviewConduct.tsx` (`.tsConduct-head`, `.tsConduct-tabs`), their rules in `frontend/app/globals.css`",
    "done_when": "At 1024 and 768 px each button of the header is on the screen whole, for a recruiter and for an interviewer, and each tab is drawn whole. 1440 px does not change.",
-   "source": "A second measuring pass of the screens on 2026-12-18 (compact density, light theme), then measured in the default look."
+   "source": "A second measuring pass of the screens on 2026-12-18 (compact density, light theme), then measured in the default look.",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/120"
   },
   {
    "id": "SYN-157",
@@ -2662,7 +2669,8 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "At 1024 and 768 px the dashboard and the Candidates tab of a job scroll sideways: the right column of the dashboard and the candidate cards of the job are cut.",
    "where": "`.tsDashGrid` (`frontend/components/(recruiter)/Dashboard.tsx`), `.tsCands-layout` and `.tsJobDetail` (`frontend/components/(recruiter)/Candidates.tsx`), their rules in `frontend/app/globals.css`",
    "done_when": "At 1024 and 768 px no page of the signed-in app scrolls sideways, but the board of the pipeline, which is made to. 1440 px does not change.",
-   "source": "The check after the fixes of SYN-150 to SYN-156 on 2026-12-18: a search of every screen for a part that scrolls sideways."
+   "source": "The check after the fixes of SYN-150 to SYN-156 on 2026-12-18: a search of every screen for a part that scrolls sideways.",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/120"
   },
   {
    "id": "SYN-158",
@@ -2677,7 +2685,8 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "The list view of a job's candidates is wider than its column on every screen up to about 1500 px, so the page scrolls sideways.",
    "where": "`CandidateListRow` and `.tsCands-main` (`frontend/components/(recruiter)/Candidates.tsx`), the rules `.tsCands-main` and `.tsCandRowFull` in `frontend/app/globals.css`",
    "done_when": "In the list view no page scrolls sideways at 1440, 1366, 1280, 1024 and 768 px, every row is inside the list, and no skill is cut.",
-   "source": "The check after the audit of the claims of the layout pull request, 2026-12-18: the list view opened with its own button."
+   "source": "The check after the audit of the claims of the layout pull request, 2026-12-18: the list view opened with its own button.",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/120"
   }
  ],
  "changes": [
