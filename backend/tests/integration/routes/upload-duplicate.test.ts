@@ -259,6 +259,14 @@ describe('"Add anyway" on a refused upload — the same rule', () => {
     expect(row).toMatchObject({ processing_status: 'error', processing_error: REFUSED })
   })
 
+  it('is sent on when only another job of the company has the same file', async () => {
+    const other = (await createJob(env.DB, makeJobData(companyId, recruiterId, { title: 'Another job' }))).id
+    expect((await upload(docx(), { job: other })).status).toBe(202)
+    const refused = await upload(docx())
+    await setStatus(refused.id, 'error', REFUSED)
+    expect((await addAnyway(refused.id)).status).toBe(202)
+  })
+
   it('of two refused copies of one file, the first is sent on and the second is refused', async () => {
     const a = await upload(docx())
     await setStatus(a.id, 'error', REFUSED)

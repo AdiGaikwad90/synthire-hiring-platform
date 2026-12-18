@@ -2047,11 +2047,11 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Upload",
    "type": "Gap",
-   "status": "open",
+   "status": "done",
    "found": "2026-12-14",
-   "updated": "2026-12-16",
+   "updated": "2026-12-18",
    "problem": "Uploading one PDF twice to one job made two candidates (87% and 88%), both in the dashboard's top candidates.",
-   "where": "`POST /api/candidates/upload`.",
+   "where": "`POST /api/candidates/upload` (`backend/src/routes/candidates.ts`), `createCandidate()` and `requeueRefusedUpload()` (`backend/src/db/queries/candidates.ts`).",
    "done_when": "A second upload of the same file to the same job is refused or flagged.",
    "source": "The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-14."
   },
@@ -2549,6 +2549,13 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "text": "SYN-116: the third claims audit (a fresh one, of the corrections after the second) found no fault of high or of middle importance. Corrected after it: the tests of the rule have the character on each side of each range and 15 kinds of white space, the tests of the logs read the five levels of the console, the test with the daily limit on uses a name of 200 characters, and four texts say what the tests show. No audit read these last corrections.",
    "ids": [
     "SYN-116"
+   ]
+  },
+  {
+   "at": "2026-12-18T07:24:00.000Z",
+   "text": "SYN-117 done: the same file is not added to a job twice. The upload stores a hash of the file and refuses a copy with 409 before anything is stored; \"Add anyway\" has the same rule.",
+   "ids": [
+    "SYN-117"
    ]
   },
   {
