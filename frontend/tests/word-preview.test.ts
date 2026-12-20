@@ -140,6 +140,51 @@ describe('the three screens show a Word file as pages, and say so when they cann
 })
 
 /**
+ * SYN-160 — a job description can be a Word file too. The job page offered it
+ * for download only and hid a PDF behind "View"; the interview room put every
+ * file into the frame for a PDF (Chrome: an empty frame and a download by
+ * itself; WebKit: the bytes of the file as text) and named every download
+ * "JobDescription.pdf".
+ */
+describe('the two screens that show the file of a job', () => {
+  it('the job page: the file comes with the page, a PDF into the PDF frame and a Word file as its pages', () => {
+    const jobs = read('components/(recruiter)/Jobs.tsx')
+    // The file is asked for when the card is drawn, as a resume is on the candidate page, and is shown.
+    expect(jobs).toMatch(/React\.useEffect\(\(\) => \{\s*if \(!hasFile\) return;\s*let stale = false;\s*apiFetchBlob\(`\/api\/jobs\/\$\{job\.id\}\/jd`\)\.then\(/)
+    expect(jobs).toContain('const [open, setOpen] = React.useState(true);')
+    // Only a PDF has an address that a frame can show.
+    expect(jobs).toMatch(/\) : file\.ext === "pdf" \? \(\s*<iframe src=\{pdfFrameUrl\(url\)\}/)
+    expect(jobs).toMatch(/<DocxPreview file=\{blob\} title=\{`Job description of \$\{job\.title\}`\} onFail=\{\(\) => setWordFailed\(true\)\}/)
+    // The box of the pages has a height of its own: with none the pages are a strip.
+    expect(jobs).toMatch(/onFail=\{\(\) => setWordFailed\(true\)\}\s*style=\{\{ height: 560, /)
+    // A Word file that cannot be drawn: the note in the place of the pages. "Download" is always there.
+    expect(jobs).toMatch(/\) : wordFailed \? \(\s*<div[^>]*>\{JD_WORD_NOTE\}<\/div>/)
+    expect(jobs).not.toContain('a Word file cannot be shown here')
+    expect(jobs).not.toContain('file.viewable')
+  })
+
+  it('the job page: a file that did not load closes the card, so "View" asks again', () => {
+    const jobs = read('components/(recruiter)/Jobs.tsx')
+    expect(jobs).toMatch(/\(e\) => \{ if \(!stale\) \{ setError\(loadProblem\(e\)\); setOpen\(false\); \} \},/)
+    expect(jobs).toMatch(/return \(\) => \{ stale = true; \};\s*\}, \[job\.id, hasFile\]\);/)
+  })
+
+  it('the interview room: a Word job description never goes into the PDF frame, and a download has the name of the file', () => {
+    const room = read('components/(interviewer)/InterviewConduct.tsx')
+    expect(room).toContain('const file = jdFile(job);')
+    expect(room).toContain("if (file && blobUrl && !loadError && (file.ext === 'pdf' || !wordFailed)) {")
+    expect(room).toMatch(/<DocxPreview file=\{blob\} title="Job Description" onFail=\{\(\) => setWordFailed\(true\)\}/)
+    expect(room).not.toContain('JobDescription.pdf')
+    expect(room.match(/<a href=\{blobUrl\} download=\{file\.filename\}>/g), 'the resume and the job description').toHaveLength(2)
+  })
+
+  it('the interview room: a Word job description that cannot be drawn shows the note, the file and the text of the job', () => {
+    const room = read('components/(interviewer)/InterviewConduct.tsx')
+    expect(room).toMatch(/\{file && wordFailed && blobUrl && \(\s*<div[^>]*>\s*<span>\{JD_WORD_NOTE\}<\/span>\s*<Button [\s\S]{0,140}saveFile\(blobUrl, file\.filename\)[\s\S]{0,20}>Download \.docx<\/Button>/)
+  })
+})
+
+/**
  * SYN-148 — the two download buttons of the candidate page did nothing with a
  * failure: the API did not give the file, nothing showed, the button looked dead.
  */

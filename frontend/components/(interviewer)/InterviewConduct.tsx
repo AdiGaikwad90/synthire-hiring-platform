@@ -11,7 +11,8 @@ import { useParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { formatDate, formatDateTime, joinPresent, plural, uniqueTexts } from "@/lib/utils";
 import { educationDisplay } from "@/lib/education";
-import { WORD_PREVIEW_NOTE, downloadResume, pdfFrameUrl, resumeFile } from "@/lib/resume-file";
+import { WORD_PREVIEW_NOTE, downloadResume, pdfFrameUrl, resumeFile, saveFile } from "@/lib/resume-file";
+import { JD_WORD_NOTE, jdFile } from "@/lib/jd-file";
 import { DocxPreview } from "@/components/shared/DocxPreview";
 import { employmentTypeLabel, interviewStatusLabel } from "@/lib/job-labels";
 import { notesAreUnsent, notesHint, notesCount, feedbackTextProblem, FEEDBACK_TEXT_MAX } from "@/lib/interview-notes";
@@ -405,17 +406,21 @@ function ResumeTab({ candidate, score }: { candidate: any; score: number }) {
 
 // ----- Job Description Tab -----
 function JobDescTab({ job }: { job: any }) {
+  const [blob, setBlob] = useS_ic<Blob | null>(null);
   const [blobUrl, setBlobUrl] = useS_ic<string | null>(null);
   const [loadError, setLoadError] = useS_ic(false);
   const [loading, setLoading] = useS_ic(false);
+  const [wordFailed, setWordFailed] = useS_ic(false);
+  // The type of the file, and its name on disk (SYN-160): a Word file is not a PDF.
+  const file = jdFile(job);
 
   useE_ic(() => {
-    if (!job?.id || !job.jd_url || blobUrl) return;
+    if (!job?.id || !file || blobUrl) return;
     setLoading(true);
     // apiFetchBlob refreshes on 401; raw fetch did not, so this broke
       // silently once the 15-minute access token expired.
       apiFetchBlob(`/api/jobs/${job.id}/jd`)
-        .then(blob => setBlobUrl(URL.createObjectURL(blob)))
+        .then(got => { setBlob(got); setBlobUrl(URL.createObjectURL(got)); })
         .catch(() => setLoadError(true))
         .finally(() => setLoading(false));
   }, [job?.id]);
@@ -434,28 +439,38 @@ function JobDescTab({ job }: { job: any }) {
     </div>
   );
 
-  // PDF viewer
-  if (blobUrl && !loadError) {
+  // The file itself: a PDF in the browser's viewer, a Word file as its pages.
+  if (file && blobUrl && !loadError && (file.ext === 'pdf' || !wordFailed)) {
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: 10, height: "100%" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <span className="h3" style={{ fontWeight: 600 }}>{job.title}</span>
           <span style={{ flex: 1 }}/>
-          <a href={blobUrl} download="JobDescription.pdf">
+          <a href={blobUrl} download={file.filename}>
             <Button variant="ghost" size="sm" icon={<Icon.Download size={12}/>}>Download</Button>
           </a>
         </div>
-        <iframe src={pdfFrameUrl(blobUrl)} style={{ flex: 1, minHeight: 560, border: "1px solid var(--border)", borderRadius: 8, background: "#fff" }} title="Job Description"/>
+        {file.ext === 'pdf'
+          ? <iframe src={pdfFrameUrl(blobUrl)} style={{ flex: 1, minHeight: 560, border: "1px solid var(--border)", borderRadius: 8, background: "#fff" }} title="Job Description"/>
+          : <DocxPreview file={blob} title="Job Description" onFail={() => setWordFailed(true)}
+              style={{ flex: 1, minHeight: 560, height: "auto", border: "1px solid var(--border)", borderRadius: 8 }}/>}
       </div>
     );
   }
 
-  // Fallback: structured data (no JD file uploaded)
+  // Fallback: the text of the job (no file, a file that did not load, or a Word file that could not be drawn)
   const meta = [job.department, job.location, employmentTypeLabel(job.employment_type), job.salary_range].filter(Boolean).join(' · ');
   return (
     <div>
       <div className="h3" style={{ marginBottom: 4, fontWeight: 600 }}>{job.title}</div>
       {meta && <div className="small" style={{ color: "var(--muted)", marginBottom: 18 }}>{meta}</div>}
+      {/* A Word file that could not be drawn: say so, and offer the file. The text of the job is under it. */}
+      {file && wordFailed && blobUrl && (
+        <div className="small" style={{ color: "var(--muted)", marginBottom: 12, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <span>{JD_WORD_NOTE}</span>
+          <Button variant="secondary" size="sm" icon={<Icon.Download size={12}/>} onClick={() => saveFile(blobUrl, file.filename)}>Download .docx</Button>
+        </div>
+      )}
       <div className="tsResume-doc" style={{ background: "var(--surface)", border: "1px solid var(--border)", boxShadow: "none", padding: 22 }}>
         {job.description && (
           <>

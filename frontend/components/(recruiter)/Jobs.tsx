@@ -7,9 +7,10 @@ import { useJobs, useJob, useUpdateJob, useDeleteJob } from "@/hooks/queries/use
 import { ResumeBatchModal } from "./ResumeBatchModal";
 import { Candidates } from "./Candidates";
 import { apiErrorMessage, apiFetchBlob, ApiError, type ApiJob } from "@/lib/api";
-import { jdFile } from "@/lib/jd-file";
+import { JD_WORD_NOTE, jdFile } from "@/lib/jd-file";
 import { pdfFrameUrl, saveFile } from "@/lib/resume-file";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { DocxPreview } from "@/components/shared/DocxPreview";
 import { formatDate, joinPresent, plural, uniqueTexts } from "@/lib/utils";
 import { JOB_STATUSES, employmentTypeLabel, experienceLevelLabel, educationLabel, jobStatusLabel } from "@/lib/job-labels";
 import { ListLoadError } from "@/components/shared/ListLoadError";
@@ -295,24 +296,46 @@ function JobDetail({ jobId }: { jobId: string }) {
 
 // ── Overview tab ──────────────────────────────────────────────────────────────
 
+/** 404: the job has a file on record, but storage no longer holds it. */
+const loadProblem = (e: unknown) => e instanceof ApiError && e.status === 404
+  ? "This file is no longer in storage."
+  : "The file could not be loaded. Try again.";
+
 /**
- * The job description file that was uploaded with the job: view it here (a PDF)
- * or download it. It was kept, but only the interview room could show it
- * (SYN-033). The file is fetched on the first click, not with the page.
+ * The job description file that was uploaded with the job, shown with the page
+ * as a resume is on the candidate page: a PDF in a frame, a Word file as its
+ * pages (SYN-160). "Hide" closes it, "Download" saves it (SYN-033).
  */
 function JobDescriptionFile({ job }: { job: ApiJob }) {
   const file = jdFile(job);
+  const hasFile = file !== null;
+  const [blob, setBlob] = React.useState<Blob | null>(null);
   const [url, setUrl] = React.useState<string | null>(null);
-  const [open, setOpen] = React.useState(false);
+  const [open, setOpen] = React.useState(true);
   const [busy, setBusy] = React.useState<"view" | "download" | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [wordFailed, setWordFailed] = React.useState(false);
 
   // A request that answers after the card is gone must not leave a file in memory.
   const alive = React.useRef(true);
   React.useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   React.useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
 
+  // The card is keyed on the file, so this asks one time for a file. A file that
+  // did not load closes the card: "View" then asks again.
+  React.useEffect(() => {
+    if (!hasFile) return;
+    let stale = false;
+    apiFetchBlob(`/api/jobs/${job.id}/jd`).then(
+      (got) => { if (!stale) { setBlob(got); setUrl(URL.createObjectURL(got)); } },
+      (e) => { if (!stale) { setError(loadProblem(e)); setOpen(false); } },
+    );
+    return () => { stale = true; };
+  }, [job.id, hasFile]);
+
   if (!file) return null;
+  // The first load has no button of its own: nothing is saved before the file is there.
+  const loading = open && !url;
 
   const run = async (what: "view" | "download") => {
     setBusy(what);
@@ -320,18 +343,16 @@ function JobDescriptionFile({ job }: { job: ApiJob }) {
     try {
       let fileUrl = url;
       if (!fileUrl) {
-        const blob = await apiFetchBlob(`/api/jobs/${job.id}/jd`);
+        const got = await apiFetchBlob(`/api/jobs/${job.id}/jd`);
         if (!alive.current) return;
-        fileUrl = URL.createObjectURL(blob);
+        fileUrl = URL.createObjectURL(got);
+        setBlob(got);
         setUrl(fileUrl);
       }
       if (what === "view") { setOpen(true); return; }
       saveFile(fileUrl, file.filename);
     } catch (e) {
-      // 404: the job has a file on record, but storage no longer holds it.
-      setError(e instanceof ApiError && e.status === 404
-        ? "This file is no longer in storage."
-        : "The file could not be loaded. Try again.");
+      setError(loadProblem(e));
     } finally {
       setBusy(null);
     }
@@ -343,19 +364,24 @@ function JobDescriptionFile({ job }: { job: ApiJob }) {
         <Icon.FileText size={18} style={{ color: "var(--text-2)", flexShrink: 0 }}/>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="h4">Job description file</div>
-          <div className="small" style={{ color: "var(--muted)" }}>
-            {file.kind}{file.viewable ? "" : " · a Word file cannot be shown here; download it to read it"}
-          </div>
+          <div className="small" style={{ color: "var(--muted)" }}>{file.kind}</div>
         </div>
-        {file.viewable && (open
+        {open
           ? <Button variant="secondary" size="sm" aria-expanded onClick={() => setOpen(false)}>Hide</Button>
-          : <Button variant="secondary" size="sm" aria-expanded={false} icon={<Icon.Eye size={12}/>} loading={busy === "view"} disabled={busy !== null} onClick={() => run("view")}>View</Button>)}
-        <Button variant="secondary" size="sm" icon={<Icon.Download size={12}/>} loading={busy === "download"} disabled={busy !== null} onClick={() => run("download")}>Download</Button>
+          : <Button variant="secondary" size="sm" aria-expanded={false} icon={<Icon.Eye size={12}/>} loading={busy === "view"} disabled={busy !== null} onClick={() => run("view")}>View</Button>}
+        <Button variant="secondary" size="sm" icon={<Icon.Download size={12}/>} loading={busy === "download"} disabled={busy !== null || loading} onClick={() => run("download")}>Download</Button>
       </div>
       {error && <div className="small" role="alert" style={{ color: "var(--danger)", marginTop: 10 }}>{error}</div>}
-      {open && url && (
+      {!open ? null : !url ? (
+        <div className="small" style={{ color: "var(--muted)", marginTop: 14 }}>Loading the file…</div>
+      ) : file.ext === "pdf" ? (
         <iframe src={pdfFrameUrl(url)} title={`Job description of ${job.title}`}
           style={{ width: "100%", height: 560, marginTop: 14, border: "1px solid var(--border)", borderRadius: 8, background: "#fff" }}/>
+      ) : wordFailed ? (
+        <div className="small" style={{ color: "var(--muted)", marginTop: 14 }}>{JD_WORD_NOTE}</div>
+      ) : (
+        <DocxPreview file={blob} title={`Job description of ${job.title}`} onFail={() => setWordFailed(true)}
+          style={{ height: 560, marginTop: 14, border: "1px solid var(--border)", borderRadius: 8 }}/>
       )}
     </Card>
   );

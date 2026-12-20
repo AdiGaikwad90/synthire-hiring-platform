@@ -1,17 +1,21 @@
 /**
- * The job description file attached to a job, for the job page's "View" and
- * "Download" (SYN-033). The API serves a stored file that ends in `.docx` as a
- * Word document and anything else as a PDF (`GET /api/jobs/:id/jd`); this says
- * the same, and gives the file a name for the disk made from the job's title.
+ * The job description file attached to a job, for the job page and the
+ * interview room (SYN-033). The API serves a stored file that ends in `.docx`
+ * as a Word document and anything else as a PDF (`GET /api/jobs/:id/jd`); this
+ * says the same, and gives the file a name for the disk made from the job's
+ * title. Both types are shown: a PDF in a frame with `pdfFrameUrl()`, a Word
+ * file as its pages by `DocxPreview` (SYN-160). A Word file must never go into
+ * the frame for a PDF: Chrome downloads it, and WebKit shows its bytes as text.
  */
 export interface JdFile {
   ext: 'pdf' | 'docx'
   /** What to call the file's type on screen. */
   kind: 'PDF' | 'Word (.docx)'
-  /** A browser shows a PDF; a Word file can only be downloaded. */
-  viewable: boolean
   filename: string
 }
+
+/** For a Word job description that `DocxPreview` could not draw. The screen offers the file beside it. */
+export const JD_WORD_NOTE = 'This Word file cannot be shown as pages. Download it to read it.'
 
 const TITLE_MAX = 80
 
@@ -39,7 +43,6 @@ export function jdFile(job: { title?: string | null; jd_url?: string | null } | 
   return {
     ext,
     kind: ext === 'pdf' ? 'PDF' : 'Word (.docx)',
-    viewable: ext === 'pdf',
     filename: `${title ? `${title} - job description` : 'Job description'}.${ext}`,
   }
 }

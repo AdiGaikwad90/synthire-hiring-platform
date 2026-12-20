@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { jdFile } from '@/lib/jd-file'
+import { JD_WORD_NOTE, jdFile } from '@/lib/jd-file'
 
 /**
  * SYN-033 — a job description uploaded with a job was kept, but the job page
@@ -7,21 +7,24 @@ import { jdFile } from '@/lib/jd-file'
  * offers the file to view (a PDF) and to download, under a name that says
  * which job it is — and with the right ending: the interview room saves a Word
  * file as "JobDescription.pdf".
+ *
+ * SYN-160 — a Word job description is drawn as its pages on both screens, so the
+ * helper no longer says "cannot be viewed"; the screens ask for the type (`ext`).
  */
 const job = (jd_url: string | null, title: string | null = 'Senior Data Engineer') => ({ title, jd_url })
 
 describe('jdFile — happy path', () => {
-  it('a PDF can be viewed, and is saved under the job\'s name', () => {
+  it('a PDF is named as one, and is saved under the job\'s name', () => {
     expect(jdFile(job('jd/c1/j1.pdf'))).toEqual({
-      ext: 'pdf', kind: 'PDF', viewable: true, filename: 'Senior Data Engineer - job description.pdf',
+      ext: 'pdf', kind: 'PDF', filename: 'Senior Data Engineer - job description.pdf',
     })
   })
 })
 
 describe('jdFile — positive variants', () => {
-  it('a Word file is offered for download only — a browser cannot show it', () => {
+  it('a Word file is named as one and keeps its ending; nothing says that it cannot be viewed', () => {
     expect(jdFile(job('jd/c1/j1.docx'))).toEqual({
-      ext: 'docx', kind: 'Word (.docx)', viewable: false, filename: 'Senior Data Engineer - job description.docx',
+      ext: 'docx', kind: 'Word (.docx)', filename: 'Senior Data Engineer - job description.docx',
     })
   })
 
@@ -97,3 +100,9 @@ describe('jdFile — invalid and hostile input', () => {
 })
 
 // Error contract: N/A — it never throws.
+
+describe('JD_WORD_NOTE — for a Word job description that could not be drawn', () => {
+  it('says what is wrong and what to do, and does not speak of a resume', () => {
+    expect(JD_WORD_NOTE).toBe('This Word file cannot be shown as pages. Download it to read it.')
+  })
+})
