@@ -2758,7 +2758,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P2",
    "area": "Security",
    "type": "Security",
-   "status": "open",
+   "status": "done",
    "found": "2026-12-18",
    "updated": "2026-12-20",
    "problem": "The counts of the Word preview (SYN-159) do not see text that a style adds, or what the library does before it draws. Hand-made files of 3 to 12 KB that no count stops stopped the page of WebKit for 12 to 58 s, and one crashed the tab of Chrome. No data leaves: the frame runs no script and loads nothing. The one who is hit is the recruiter or interviewer who opens that resume.",
@@ -2768,6 +2768,13 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-20T12:29:00.000Z",
+   "ids": [
+    "SYN-163"
+   ],
+   "text": "SYN-163: a Word file whose drawing did not end within 5 seconds is not drawn again in that browser. The browser keeps a mark for the file while the library draws it and while the browser draws its frame for the first time; a file that still has its mark shows the parsed resume with the note. Measured in headless browsers: two of the hand-made files stop the page of WebKit on the first visit only (72 s and 11 s), and the third crashes the tab of Chrome on the first visit only; the second visit shows the note in about half a second. The third file was not checked in WebKit, because its page did not answer the test tool. The first drawing of such a file is not prevented."
+  },
   {
    "at": "2026-12-20T08:44:00.000Z",
    "ids": [
