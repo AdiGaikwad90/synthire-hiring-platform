@@ -35,6 +35,12 @@
  * they do not see what the library does before it draws: a file of 4 KB with
  * 10,000 lists of 10,000 levels crashed the tab of Chrome while the library read
  * it.
+ *
+ * So such a file does that one time only. The browser keeps a mark for a file
+ * while it is drawn (drawDocx(), watchDocxFrame()), and takes the mark off only
+ * when the drawing ended within DOCX_DRAW_LIMIT. A file that still has its mark
+ * is not drawn again in that browser: its tab crashed, or was closed while the
+ * page did not answer, or the drawing was too slow.
  */
 
 /** A link opens a new tab, and that tab is an ordinary one. Nothing else is allowed. */
@@ -69,6 +75,20 @@ export const DOCX_MAX_TAGS = 300_000
 export const DOCX_MAX_WORD = 10_000
 
 const TOO_LARGE = 'The Word file is too large to show.'
+
+/**
+ * The longest that a part of the drawing may take, in ms. There are two parts,
+ * and each has this time: the library reads and draws the file, and then the
+ * browser draws the frame for the first time. A usual resume stops the page for
+ * about 0.1 s, and the worst file that the counts let through stopped WebKit for
+ * 2.5 s. The hand-made files of SYN-163 took 11.8 s and 58 s. A file that is
+ * made to stay below this can still stop the page for this long, each time.
+ */
+export const DOCX_DRAW_LIMIT = 5_000
+
+/** The start of the name of a mark in the store of the browser. The rest is the SHA-256 of the file. */
+const MARK = 'synthire_docx_stopped:'
+const STOPPED = 'The Word file stopped the page when it was drawn before.'
 
 /**
  * The most characters that the page of the frame may have, and that its
@@ -161,6 +181,9 @@ export function pagesWidth(widths: string[]): number {
   return Math.max(0, ...widths.map(px)) || LETTER.width
 }
 
+/** The two libraries. They are loaded when the first Word file is opened: no other page pays for them. */
+const libraries = () => Promise.all([import('docx-preview'), import('jszip')])
+
 /** A part of a ZIP as JSZip gives it. `internalStream` is in JSZip's guide and not in its types. */
 type ZipPart = { internalStream(type: 'uint8array'): import('jszip').JSZipStreamHelper<Uint8Array> }
 
@@ -221,8 +244,7 @@ function longestWord(text: string): number {
  * preview.
  */
 export async function docxToFrame(file: Blob): Promise<{ html: string; width: number }> {
-  // Loaded when the first Word file is opened: no other page pays for the two libraries.
-  const [{ renderAsync, defaultOptions }, { default: JSZip }] = await Promise.all([import('docx-preview'), import('jszip')])
+  const [{ renderAsync, defaultOptions }, { default: JSZip }] = await libraries()
   const largest = await checkUnpacked(file, JSZip)
   const body = document.createElement('div')
   const styles = document.createElement('div')
@@ -275,6 +297,109 @@ export async function docxToFrame(file: Blob): Promise<{ html: string; width: nu
   const html = docxFrameDocument(css, body.innerHTML)
   if (html.length > MAX_PAGE) throw new Error(TOO_LARGE)
   return { html, width: pagesWidth(pages.map((page) => page.style.width)) + 2 * PAD + SCROLLBAR }
+}
+
+/** The store of the browser. null when it cannot be used (it is full): the file is then drawn with no mark. */
+function store<T>(ask: (marks: Storage) => T): T | null {
+  try {
+    return ask(localStorage)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Marks the file `id` as one whose drawing has started. Call the result when the
+ * drawing has ended: it takes the mark off and gives true when that was within
+ * DOCX_DRAW_LIMIT. A drawing that never ends (the tab crashed, or was closed
+ * while the page did not answer) or that ends late leaves the mark.
+ */
+function watchDocxDrawing(id: string): () => boolean {
+  const start = performance.now()
+  store((marks) => marks.setItem(MARK + id, '1'))
+  return () => {
+    const inTime = performance.now() - start <= DOCX_DRAW_LIMIT
+    if (inTime) store((marks) => marks.removeItem(MARK + id))
+    return inTime
+  }
+}
+
+/**
+ * Draws a Word file as docxToFrame() does, but not a file whose drawing did not
+ * end in time before, in this browser (SYN-163). `id` is the SHA-256 of the bytes
+ * of the file: the same file is known again under another candidate. Throws as
+ * docxToFrame() does, and for a file that has its mark or that is drawn too
+ * slowly now. The frame that shows `html` must be watched with watchDocxFrame().
+ */
+export async function drawDocx(file: Blob): Promise<{ html: string; width: number; id: string }> {
+  // Before the time starts: the libraries come at the speed of the network.
+  await libraries()
+  const sum = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
+  const id = Array.from(new Uint8Array(sum), (byte) => byte.toString(16).padStart(2, '0')).join('')
+  if (store((marks) => marks.getItem(MARK + id))) throw new Error(STOPPED)
+  const end = watchDocxDrawing(id)
+  // A file that is refused has ended too. A refusal that came late leaves the mark.
+  const drawn = await docxToFrame(file).catch((refused: unknown) => { end(); throw refused })
+  if (!end()) throw new Error(STOPPED)
+  return { ...drawn, id }
+}
+
+/**
+ * Watches how the browser draws `frame`, which shows the file `id`, for the
+ * first time. Call it when the frame comes into the page, before the browser
+ * draws (a layout effect), and call the result when the frame leaves the page.
+ * The file has its mark from now until the frame has loaded and the browser has
+ * drawn the page two times: a frame callback runs before a drawing, so the
+ * second one is after a whole drawing. `onStopped` is called when that took
+ * longer than DOCX_DRAW_LIMIT, and the mark then stays: the screen takes the
+ * frame away. A tab that is not shown is not watched, because a browser draws
+ * nothing there and calls no frame callback: the watch starts when it is shown.
+ */
+export function watchDocxFrame(id: string, frame: HTMLIFrameElement, onStopped: () => void): () => void {
+  // Of the watch that runs.
+  let end: (() => boolean) | null = null
+  let loaded = false
+  // The frame was drawn in time, or it stopped the page: there is no more to watch.
+  let over = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let paint = 0
+  /** Ends the watch that runs. Not in time: the screen is told. */
+  const close = (inTime: boolean) => {
+    clearTimeout(timer)
+    cancelAnimationFrame(paint)
+    end = null
+    if (inTime) return
+    over = true
+    onStopped()
+  }
+  const finish = () => { if (end) close(end()) }
+  const afterTwoDrawings = () => {
+    paint = requestAnimationFrame(() => { paint = requestAnimationFrame(() => { over = true; finish() }) })
+  }
+  const start = () => {
+    if (over || end || document.visibilityState !== 'visible') return
+    end = watchDocxDrawing(id)
+    // A page that answers while its frame does not load (Chrome draws the frame in another process). This never
+    // takes the mark off: a timer can run a moment early.
+    timer = setTimeout(() => close(false), DOCX_DRAW_LIMIT)
+    if (loaded) afterTwoDrawings()
+  }
+  const onLoad = () => { loaded = true; if (end) afterTwoDrawings() }
+  // The one who looks at a page that does not answer goes to another tab, and the browser says so after the stop:
+  // the time decides, also for a tab that is hidden or left.
+  const onVisibility = () => (document.visibilityState === 'visible' ? start() : finish())
+  frame.addEventListener('load', onLoad)
+  document.addEventListener('visibilitychange', onVisibility)
+  window.addEventListener('pagehide', finish)
+  start()
+  return () => {
+    frame.removeEventListener('load', onLoad)
+    document.removeEventListener('visibilitychange', onVisibility)
+    window.removeEventListener('pagehide', finish)
+    // The frame leaves the page: the mark stays when that is late, and nobody is told.
+    end?.()
+    close(true)
+  }
 }
 
 /**

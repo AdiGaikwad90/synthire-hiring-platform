@@ -1,6 +1,6 @@
 "use client";
 import * as React from "react";
-import { DOCX_FRAME_SANDBOX, docxToFrame, fitDocxFrame } from "@/lib/docx-frame";
+import { DOCX_FRAME_SANDBOX, drawDocx, fitDocxFrame, watchDocxFrame } from "@/lib/docx-frame";
 
 /**
  * A Word file as its own pages (SYN-159), as wide as the box this is in.
@@ -8,7 +8,8 @@ import { DOCX_FRAME_SANDBOX, docxToFrame, fitDocxFrame } from "@/lib/docx-frame"
  *
  * `file` is null while it loads. `zoom` is a percentage; 100 fits the width.
  * `onFail` is called when the file cannot be drawn (not a Word file, damaged,
- * above a limit, empty): the screen then shows what it has for such a file.
+ * above a limit, empty, or one whose drawing stopped the page, now or before:
+ * SYN-163): the screen then shows what it has for such a file.
  */
 export function DocxPreview({ file, zoom = 100, title, onFail, style }: {
   file: Blob | null;
@@ -19,7 +20,8 @@ export function DocxPreview({ file, zoom = 100, title, onFail, style }: {
 }) {
   const el = React.useRef<HTMLDivElement>(null);
   const [box, setBox] = React.useState({ w: 0, h: 0 });
-  const [doc, setDoc] = React.useState<{ html: string; width: number } | null>(null);
+  const frame = React.useRef<HTMLIFrameElement>(null);
+  const [doc, setDoc] = React.useState<{ html: string; width: number; id: string } | null>(null);
   const fail = React.useRef(onFail);
   fail.current = onFail;
 
@@ -37,7 +39,7 @@ export function DocxPreview({ file, zoom = 100, title, onFail, style }: {
     setDoc(null);
     if (!file) return;
     let stale = false;
-    docxToFrame(file).then(
+    drawDocx(file).then(
       (drawn) => { if (!stale) setDoc(drawn); },
       () => { if (!stale) fail.current(); },
     );
@@ -45,6 +47,12 @@ export function DocxPreview({ file, zoom = 100, title, onFail, style }: {
   }, [file]);
 
   const fit = doc && fitDocxFrame(box, doc.width, zoom);
+  const shown = Boolean(doc && fit);
+  // A layout effect: the file has its mark before the browser draws the frame. A frame that stops the page is taken away.
+  React.useLayoutEffect(() => {
+    if (!doc || !frame.current) return;
+    return watchDocxFrame(doc.id, frame.current, () => { setDoc(null); fail.current(); });
+  }, [doc, shown]);
   return (
     <div ref={el} className="tsDocx" style={style}>
       {doc && fit ? (
@@ -54,6 +62,7 @@ export function DocxPreview({ file, zoom = 100, title, onFail, style }: {
             sandbox={DOCX_FRAME_SANDBOX}
             srcDoc={doc.html}
             title={title}
+            ref={frame}
             style={{ width: doc.width, height: fit.frameHeight, border: "none", display: "block", transform: `scale(${fit.scale})`, transformOrigin: "0 0" }}
           />
         </div>

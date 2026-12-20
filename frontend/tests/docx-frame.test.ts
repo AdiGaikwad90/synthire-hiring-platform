@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from 'vitest'
+import { describe, it, expect, vi, beforeAll, beforeEach, afterAll, afterEach } from 'vitest'
 import JSZip from 'jszip'
-import { DOCX_FRAME_SANDBOX, DOCX_MAX_TAGS, DOCX_MAX_UNPACKED, DOCX_MAX_WORD, cleanDocxDom, docxFrameDocument, docxToFrame, pagesWidth, safeHref } from '@/lib/docx-frame'
+import { DOCX_DRAW_LIMIT, DOCX_FRAME_SANDBOX, DOCX_MAX_TAGS, DOCX_MAX_UNPACKED, DOCX_MAX_WORD, cleanDocxDom, docxFrameDocument, docxToFrame, drawDocx, pagesWidth, safeHref, watchDocxFrame } from '@/lib/docx-frame'
 
 /**
  * SYN-159 — a Word resume is shown as its own pages. The file is a stranger's:
@@ -636,5 +636,264 @@ describe('docxToFrame — from the file to the page of the frame', () => {
   it('a file that is not a ZIP is refused before the library reads it', async () => {
     await expect(docxToFrame(new Blob(['%PDF-1.4 not a zip']))).rejects.toThrow()
     expect(lib.calls).toBe(0)
+  })
+
+  /**
+   * SYN-163 — the counts do not see every file that stops the page or crashes its
+   * tab. So the browser keeps a mark for a file while it is drawn, and takes the
+   * mark off only when the drawing ended in time. A file that still has its mark
+   * (the tab crashed, was closed while it did not answer, or the drawing was too
+   * slow) is not drawn again in that browser.
+   */
+  describe('drawDocx — a file whose drawing did not end in time is not drawn again', () => {
+    const marks = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))
+    /** The clock of the drawing: 0 when it starts, `end` at every later reading. */
+    const drawingTakes = (end: number) => {
+      let readings = 0
+      vi.spyOn(performance, 'now').mockImplementation(() => (readings++ ? end : 0))
+    }
+    beforeEach(() => localStorage.clear())
+    afterEach(() => { vi.restoreAllMocks() })
+
+    it('the limit is 5 seconds', () => {
+      expect(DOCX_DRAW_LIMIT).toBe(5_000)
+    })
+
+    it('a file is drawn as docxToFrame draws it, and no mark of it stays', async () => {
+      const drawn = await drawDocx(file)
+      expect(drawn).toEqual({ ...(await docxToFrame(file)), id: expect.stringMatching(/^[0-9a-f]{64}$/) })
+      expect(marks()).toEqual([])
+    })
+
+    it('the mark is in the store of the browser while the library draws', async () => {
+      let during: (string | null)[] = []
+      // The stand-in gives this to the hook while it draws: reading its tag name is "while the library draws".
+      lib.draws = [{ get tagName() { during = marks(); return 'p' } }]
+      const { id } = await drawDocx(file)
+      expect(during).toEqual([`synthire_docx_stopped:${id}`])
+      expect(marks()).toEqual([])
+    })
+
+    it('a file that is drawn too slowly is not shown, and its mark stays', async () => {
+      drawingTakes(DOCX_DRAW_LIMIT + 1)
+      await expect(drawDocx(file)).rejects.toThrow('stopped the page')
+      expect(lib.calls).toBe(1)
+      expect(marks()).toHaveLength(1)
+    })
+
+    it('exactly at the limit is in time', async () => {
+      drawingTakes(DOCX_DRAW_LIMIT)
+      await expect(drawDocx(file)).resolves.toBeTruthy()
+      expect(marks()).toEqual([])
+    })
+
+    it('a file with a mark is not given to the library and keeps its mark; the same bytes in another file too', async () => {
+      drawingTakes(DOCX_DRAW_LIMIT + 1)
+      await expect(drawDocx(file)).rejects.toThrow('stopped the page')
+      vi.restoreAllMocks()
+      lib.calls = 0
+      await expect(drawDocx(file)).rejects.toThrow('stopped the page')
+      await expect(drawDocx(new Blob([await file.arrayBuffer()]))).rejects.toThrow('stopped the page')
+      expect(lib.calls).toBe(0)
+      expect(marks()).toHaveLength(1)
+      // The mark is of one file: another one is drawn.
+      await expect(drawDocx(await docx(p('Sam Okafor')))).resolves.toBeTruthy()
+      expect(lib.calls).toBe(1)
+    })
+
+    it('a file that is refused in time leaves no mark, and the screen gets the refusal', async () => {
+      const refusal = await drawDocx(new Blob(['%PDF-1.4 not a zip'])).catch((e: Error) => e.message)
+      expect(refusal).toMatch(/zip/i)
+      expect(marks()).toEqual([])
+    })
+
+    // Hostile: a file can be made to be refused only after it stopped the page.
+    it('a refusal that came late leaves the mark, under the SHA-256 of the bytes of the file', async () => {
+      drawingTakes(DOCX_DRAW_LIMIT + 1)
+      const refusal = await drawDocx(new Blob(['abc'])).catch((e: Error) => e.message)
+      expect(refusal).toMatch(/zip/i)
+      expect(marks()).toEqual(['synthire_docx_stopped:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'])
+    })
+
+    it('a browser whose store cannot be used still draws the file', async () => {
+      const refuse = vi.fn(() => { throw new Error('QuotaExceededError') })
+      vi.stubGlobal('localStorage', { getItem: refuse, setItem: refuse, removeItem: refuse })
+      try {
+        await expect(drawDocx(file)).resolves.toBeTruthy()
+        // It was asked for the mark, to set it and to take it off.
+        expect(refuse).toHaveBeenCalledTimes(3)
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
+  })
+})
+
+/**
+ * SYN-163 — the library has drawn, and the browser has still to draw the frame.
+ * A hand-made file stopped the page of WebKit for 58 seconds at this point.
+ */
+describe('watchDocxFrame — the first drawing of the frame by the browser', () => {
+  const ID = 'a'.repeat(64)
+  const mark = () => localStorage.getItem(`synthire_docx_stopped:${ID}`)
+  let clock = 0
+  let visible = true
+  let frame: HTMLIFrameElement
+  let stopped: ReturnType<typeof vi.fn<() => void>>
+  /** The tab is shown or hidden, and the browser says so. */
+  const show = (now: boolean) => { visible = now; document.dispatchEvent(new Event('visibilitychange')) }
+  const load = () => frame.dispatchEvent(new Event('load'))
+  /** The browser draws the page `n` times. */
+  const frames = (n = 2) => { vi.advanceTimersByTime(16 * n) }
+
+  beforeEach(() => {
+    localStorage.clear()
+    clock = 0
+    visible = true
+    // Timers and frames by hand; the clock of the watch is `clock`: a page that is stopped runs no timer while the clock goes on.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] })
+    vi.spyOn(performance, 'now').mockImplementation(() => clock)
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (visible ? 'visible' : 'hidden') })
+    frame = document.createElement('iframe')
+    stopped = vi.fn<() => void>()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    delete (document as unknown as Record<string, unknown>).visibilityState
+  })
+
+  it('marks the file when the frame comes into the page, and takes the mark off when the browser drew twice after the frame loaded', () => {
+    const stop = watchDocxFrame(ID, frame, stopped)
+    expect(mark()).toBe('1')
+    // Not loaded yet: drawings of the page alone end nothing.
+    frames()
+    expect(mark()).toBe('1')
+    load()
+    // One drawing is not enough: a frame callback runs before the browser draws.
+    frames(1)
+    expect(mark()).toBe('1')
+    frames(1)
+    expect(mark()).toBeNull()
+    // Nothing more is watched: the tab can go and come back, and the time can pass.
+    show(false)
+    show(true)
+    expect(mark()).toBeNull()
+    vi.advanceTimersByTime(DOCX_DRAW_LIMIT)
+    stop()
+    expect(stopped).not.toHaveBeenCalled()
+  })
+
+  it('a page that stopped while the browser drew the frame: the screen is told, and the mark stays', () => {
+    watchDocxFrame(ID, frame, stopped)
+    load()
+    clock = DOCX_DRAW_LIMIT + 1
+    frames()
+    expect(stopped).toHaveBeenCalledTimes(1)
+    expect(mark()).toBe('1')
+  })
+
+  it('exactly at the limit the frame is in time', () => {
+    watchDocxFrame(ID, frame, stopped)
+    load()
+    clock = DOCX_DRAW_LIMIT
+    frames()
+    expect(stopped).not.toHaveBeenCalled()
+    expect(mark()).toBeNull()
+  })
+
+  it('a frame that has not loaded at the limit: the screen is told once, the mark stays, and nothing takes it off later', () => {
+    watchDocxFrame(ID, frame, stopped)
+    vi.advanceTimersByTime(DOCX_DRAW_LIMIT - 1)
+    expect(stopped).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(stopped).toHaveBeenCalledTimes(1)
+    // The clock of the watch still says "in time": the timer alone must never take the mark off.
+    load()
+    frames()
+    show(false)
+    show(true)
+    frames()
+    window.dispatchEvent(new Event('pagehide'))
+    expect(mark()).toBe('1')
+    expect(stopped).toHaveBeenCalledTimes(1)
+  })
+
+  it('a tab that is not shown is not watched: a browser draws nothing there, and the watch starts when the tab is shown', () => {
+    visible = false
+    watchDocxFrame(ID, frame, stopped)
+    load()
+    vi.advanceTimersByTime(2 * DOCX_DRAW_LIMIT)
+    expect(mark()).toBeNull()
+    show(true)
+    expect(mark()).toBe('1')
+    // The frame loaded while the tab was hidden: two drawings end the watch.
+    frames()
+    expect(mark()).toBeNull()
+    expect(stopped).not.toHaveBeenCalled()
+  })
+
+  it('a tab that is hidden in time loses the mark, and the time starts again when the tab is shown', () => {
+    watchDocxFrame(ID, frame, stopped)
+    load()
+    show(false)
+    expect(mark()).toBeNull()
+    // What the watch that ended had asked for does nothing.
+    frames()
+    vi.advanceTimersByTime(DOCX_DRAW_LIMIT)
+    expect(stopped).not.toHaveBeenCalled()
+    clock = 60_000
+    show(true)
+    expect(mark()).toBe('1')
+    clock = 60_000 + DOCX_DRAW_LIMIT + 1
+    frames()
+    expect(stopped).toHaveBeenCalledTimes(1)
+    expect(mark()).toBe('1')
+  })
+
+  // The one who looks at a page that does not answer goes to another tab. The browser says so only after the stop.
+  it('a tab that is hidden after the page stopped: the screen is told, and the mark stays', () => {
+    watchDocxFrame(ID, frame, stopped)
+    clock = DOCX_DRAW_LIMIT + 1
+    show(false)
+    expect(stopped).toHaveBeenCalledTimes(1)
+    expect(mark()).toBe('1')
+  })
+
+  it('a second "shown" while the watch runs does not start the time again', () => {
+    watchDocxFrame(ID, frame, stopped)
+    clock = DOCX_DRAW_LIMIT
+    show(true)
+    clock = DOCX_DRAW_LIMIT + 1
+    load()
+    frames()
+    expect(stopped).toHaveBeenCalledTimes(1)
+  })
+
+  it('a page that is left in time loses the mark', () => {
+    watchDocxFrame(ID, frame, stopped)
+    window.dispatchEvent(new Event('pagehide'))
+    expect(mark()).toBeNull()
+    expect(stopped).not.toHaveBeenCalled()
+  })
+
+  it('a frame that leaves the page in time loses the mark, and is watched no more', () => {
+    watchDocxFrame(ID, frame, stopped)()
+    expect(mark()).toBeNull()
+    load()
+    show(false)
+    show(true)
+    window.dispatchEvent(new Event('pagehide'))
+    vi.advanceTimersByTime(DOCX_DRAW_LIMIT)
+    expect(mark()).toBeNull()
+    expect(stopped).not.toHaveBeenCalled()
+  })
+
+  it('a frame that leaves the page late keeps the mark, and the screen that took it away is not told', () => {
+    const stop = watchDocxFrame(ID, frame, stopped)
+    clock = DOCX_DRAW_LIMIT + 1
+    stop()
+    expect(mark()).toBe('1')
+    expect(stopped).not.toHaveBeenCalled()
   })
 })

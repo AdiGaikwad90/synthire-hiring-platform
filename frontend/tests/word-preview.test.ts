@@ -57,8 +57,17 @@ describe('DocxPreview — the frame of a Word file', () => {
   })
 
   it('tells the screen when the file cannot be drawn, and not after the file has changed', () => {
-    expect(preview).toMatch(/docxToFrame\(file\)\.then\(\s*\(drawn\) => \{ if \(!stale\) setDoc\(drawn\); \},\s*\(\) => \{ if \(!stale\) fail\.current\(\); \},?\s*\)/)
+    expect(preview).toMatch(/drawDocx\(file\)\.then\(\s*\(drawn\) => \{ if \(!stale\) setDoc\(drawn\); \},\s*\(\) => \{ if \(!stale\) fail\.current\(\); \},?\s*\)/)
     expect(preview).toMatch(/return \(\) => \{ stale = true; \};\s*\}, \[file\]\)/)
+  })
+
+  // SYN-163: a hand-made file can stop the page or crash its tab. Only these two calls keep the mark of a file.
+  it('draws a file only with drawDocx, and watches the frame from before the browser draws it', () => {
+    expect(preview).not.toContain('docxToFrame')
+    // A layout effect runs before the browser draws; an effect can run after.
+    expect(preview).toMatch(/React\.useLayoutEffect\(\(\) => \{\s*if \(!doc \|\| !frame\.current\) return;\s*return watchDocxFrame\(doc\.id, frame\.current, \(\) => \{ setDoc\(null\); fail\.current\(\); \}\);\s*\}, \[doc, shown\]\)/)
+    expect(preview).toMatch(/const shown = Boolean\(doc && fit\);/)
+    expect(preview).toMatch(/title=\{title\}\s+ref=\{frame\}/)
   })
 
   it('fits the pages with fitDocxFrame, from the size of its own box', () => {
