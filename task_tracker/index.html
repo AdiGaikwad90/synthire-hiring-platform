@@ -2764,7 +2764,8 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "The counts of the Word preview (SYN-159) do not see text that a style adds, or what the library does before it draws. Hand-made files of 3 to 12 KB that no count stops stopped the page of WebKit for 12 to 58 s, and one crashed the tab of Chrome. No data leaves: the frame runs no script and loads nothing. The one who is hit is the recruiter or interviewer who opens that resume.",
    "where": "`frontend/lib/docx-frame.ts` (`docxToFrame()`), `frontend/components/shared/DocxPreview.tsx`, the library `docx-preview` 0.4.1",
    "done_when": "The owner has decided how far the preview is made safe against a hand-made file, and the decision is built and tested. The choices, which can be combined: (a) a file whose drawing did not end the last time is not drawn again in that browser, and the parsed resume shows in its place; (b) the style sheet of the library is written again from a list of allowed rules, with a limit on the text that a rule adds; (c) the API makes the pages, and the browser draws no Word file; (d) a Word file is drawn only when the viewer presses a button. With the choice built, each of the three files of the Problem shows the note or the parsed resume, and no tab stops or crashes a second time for the same file.",
-   "source": "Measurements in the work on SYN-159, after the second audit of its claims, 2026-12-18."
+   "source": "Measurements in the work on SYN-159, after the second audit of its claims, 2026-12-18.",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/122"
   }
  ],
  "changes": [
