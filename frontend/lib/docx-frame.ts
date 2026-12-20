@@ -324,6 +324,11 @@ function watchDocxDrawing(id: string): () => boolean {
   }
 }
 
+type Drawn = { html: string; width: number; id: string }
+
+/** The drawings that run in this page, by the id of the file. */
+const drawings = new Map<string, Promise<Drawn>>()
+
 /**
  * Draws a Word file as docxToFrame() does, but not a file whose drawing did not
  * end in time before, in this browser (SYN-163). `id` is the SHA-256 of the bytes
@@ -331,11 +336,22 @@ function watchDocxDrawing(id: string): () => boolean {
  * docxToFrame() does, and for a file that has its mark or that is drawn too
  * slowly now. The frame that shows `html` must be watched with watchDocxFrame().
  */
-export async function drawDocx(file: Blob): Promise<{ html: string; width: number; id: string }> {
+export async function drawDocx(file: Blob): Promise<Drawn> {
   // Before the time starts: the libraries come at the speed of the network.
   await libraries()
   const sum = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
   const id = Array.from(new Uint8Array(sum), (byte) => byte.toString(16).padStart(2, '0')).join('')
+  // One drawing of a file at a time in a page. A second one would find the mark of the first and take the file
+  // for one that stopped the page: React runs an effect two times in development, and a screen can come back.
+  let drawing = drawings.get(id)
+  if (!drawing) {
+    drawing = drawMarked(file, id).finally(() => drawings.delete(id))
+    drawings.set(id, drawing)
+  }
+  return drawing
+}
+
+async function drawMarked(file: Blob, id: string): Promise<Drawn> {
   if (store((marks) => marks.getItem(MARK + id))) throw new Error(STOPPED)
   const end = watchDocxDrawing(id)
   // A file that is refused has ended too. A refusal that came late leaves the mark.

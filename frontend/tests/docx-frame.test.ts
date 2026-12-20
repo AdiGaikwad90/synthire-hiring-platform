@@ -701,6 +701,25 @@ describe('docxToFrame — from the file to the page of the frame', () => {
       expect(lib.calls).toBe(1)
     })
 
+    // React runs an effect two times in development: the second drawing must not find the mark of the first.
+    it('two drawings of one file at the same time are one drawing, and the file is not taken for one that stopped the page', async () => {
+      const [first, second] = await Promise.all([drawDocx(file), drawDocx(new Blob([await file.arrayBuffer()]))])
+      expect(second).toEqual(first)
+      expect(lib.calls).toBe(1)
+      expect(marks()).toEqual([])
+      // It has ended: the next one is a drawing of its own.
+      await drawDocx(file)
+      expect(lib.calls).toBe(2)
+    })
+
+    it('a drawing that failed is not kept: the next one asks the store again', async () => {
+      drawingTakes(DOCX_DRAW_LIMIT + 1)
+      await expect(drawDocx(file)).rejects.toThrow('stopped the page')
+      vi.restoreAllMocks()
+      localStorage.clear()
+      await expect(drawDocx(file)).resolves.toBeTruthy()
+    })
+
     it('a file that is refused in time leaves no mark, and the screen gets the refusal', async () => {
       const refusal = await drawDocx(new Blob(['%PDF-1.4 not a zip'])).catch((e: Error) => e.message)
       expect(refusal).toMatch(/zip/i)
