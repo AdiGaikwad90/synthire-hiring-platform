@@ -2719,7 +2719,8 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "In the interview room, the tab \"Job description\" puts a Word file into the frame for a PDF: Chrome shows an empty frame and downloads the file by itself, the engine of Safari shows its bytes as text, and the download link names it `JobDescription.pdf`. The job page offers the download only. `DocxPreview` (SYN-159) is used on neither screen.",
    "where": "`frontend/components/(interviewer)/InterviewConduct.tsx` (`JobDescTab`), `frontend/components/(recruiter)/Jobs.tsx` (`JobDescriptionFile`), `frontend/lib/jd-file.ts`",
    "done_when": "In the interview room a Word job description never goes into the frame for a PDF: it is drawn as its pages by `DocxPreview`, and its download link saves it with its own ending. On the job page a Word job description is drawn as its pages too. A file that cannot be drawn shows the text of the job or the download, and says so.",
-   "source": "The work on SYN-159 and the audit of its claims, 2026-12-18."
+   "source": "The work on SYN-159 and the audit of its claims, 2026-12-18.",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/123"
   },
   {
    "id": "SYN-161",
