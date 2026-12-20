@@ -2697,7 +2697,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "type": "Gap",
    "status": "done",
    "found": "2026-12-18",
-   "updated": "2026-12-18",
+   "updated": "2026-12-20",
    "problem": "A Word resume is shown as the parsed text with a note; to see the file as the candidate made it, a recruiter must download it and open it in Word. The owner asked for the pages of the file.",
    "where": "`frontend/components/(recruiter)/CandidateDetail.tsx` (the resume pane), `frontend/components/(recruiter)/FailedUploadView.tsx`, `frontend/components/(interviewer)/InterviewConduct.tsx` (`ResumeTab`), `frontend/lib/resume-file.ts`",
    "done_when": "On the candidate page, the page of a failed upload and the interview room, a Word resume is drawn as its pages, fitted to the width of its pane, and the zoom control of the candidate page works on it. What is in the file cannot run a script, read the session or load anything from an outside address. A file that cannot be drawn shows what the screen showed before, and says so.",
@@ -2747,9 +2747,38 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "where": "`frontend/lib/docx-frame.ts` (`DOCX_FRAME_SANDBOX`, `cleanDocxDom()`, `safeHref()`), `frontend/components/shared/DocxPreview.tsx`",
    "done_when": "The owner has decided what a link of a Word preview does: (a) it stays as it is; (b) it cannot be pressed in the preview, and the addresses of the file are listed beside it; or (c) it opens a page of Synthire that shows the address before the visitor leaves. The decision is built and tested.",
    "source": "The audit of the claims of SYN-159 and the browser check after it, 2026-12-18."
+  },
+  {
+   "id": "SYN-163",
+   "num": 163,
+   "title": "A hand-made Word file can still stop the page that draws it, or crash its tab",
+   "priority": "P2",
+   "area": "Security",
+   "type": "Security",
+   "status": "open",
+   "found": "2026-12-18",
+   "updated": "2026-12-20",
+   "problem": "The counts of the Word preview (SYN-159) do not see text that a style adds, or what the library does before it draws. Hand-made files of 3 to 12 KB that no count stops stopped the page of WebKit for 12 to 58 s, and one crashed the tab of Chrome. No data leaves: the frame runs no script and loads nothing. The one who is hit is the recruiter or interviewer who opens that resume.",
+   "where": "`frontend/lib/docx-frame.ts` (`docxToFrame()`), `frontend/components/shared/DocxPreview.tsx`, the library `docx-preview` 0.4.1",
+   "done_when": "The owner has decided how far the preview is made safe against a hand-made file, and the decision is built and tested. The choices, which can be combined: (a) a file whose drawing did not end the last time is not drawn again in that browser, and the parsed resume shows in its place; (b) the style sheet of the library is written again from a list of allowed rules, with a limit on the text that a rule adds; (c) the API makes the pages, and the browser draws no Word file; (d) a Word file is drawn only when the viewer presses a button. With the choice built, each of the three files of the Problem shows the note or the parsed resume, and no tab stops or crashes a second time for the same file.",
+   "source": "Measurements in the work on SYN-159, after the second audit of its claims, 2026-12-18."
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-20T08:44:00.000Z",
+   "ids": [
+    "SYN-159"
+   ],
+   "text": "SYN-159: what the library draws from a Word file is counted while it draws (each node, each string, each place of a picture), and the result is measured before it goes into the frame. A header on thousands of pages, one picture at hundreds of places and megabytes of text in an attribute or a style crashed the tab before; each shows the note now. The counts are not a full defence (SYN-163). The texts of SYN-147, SYN-148 and SYN-162 are corrected in three places."
+  },
+  {
+   "at": "2026-12-20T08:43:00.000Z",
+   "text": "SYN-163 added: a hand-made Word file that no count of the preview stops can still stop the page (58 s in WebKit) or crash the tab of Chrome. No data leaves the frame. The owner chooses the defence.",
+   "ids": [
+    "SYN-163"
+   ]
+  },
   {
    "at": "2026-12-18T13:36:00.000Z",
    "text": "SYN-148 done: a resume download that fails on the candidate page shows a message. One function, `saveFile()`, saves a file on the candidate page and the job page, with a link that is in the page. The download report of the owner is still not reproduced.",
@@ -2766,7 +2795,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   },
   {
    "at": "2026-12-18T13:34:00.000Z",
-   "text": "SYN-159 done: a Word resume is drawn as its own pages on the candidate page, the page of a failed upload and the interview room, in a frame that runs no script and loads nothing. Three limits stop a file that was made to stop the page. A file that cannot be drawn shows the parsed resume with a note.",
+   "text": "SYN-159 done: a Word resume is drawn as its own pages on the candidate page, the page of a failed upload and the interview room, in a frame that runs no script and loads nothing. A file above a limit is not drawn. A file that cannot be drawn shows the parsed resume with a note.",
    "ids": [
     "SYN-159"
    ]

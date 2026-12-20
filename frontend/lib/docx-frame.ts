@@ -266,7 +266,8 @@ export async function docxToFrame(file: Blob): Promise<{ html: string; width: nu
   const pages = Array.from(body.querySelectorAll<HTMLElement>('section.docx'))
   if (!pages.some((page) => page.textContent?.trim() || page.querySelector('img, svg, table'))) throw new Error('The Word file has nothing to show.')
   // The hook does not see an attribute that the library sets after it made the element (a VML drawing), and a
-  // picture is read later. Chrome and WebKit crashed when a page with 2.5 GB of attributes was written out as text.
+  // picture is read later. Chrome and WebKit crashed with a file that put 2.5 GB of text into attributes that the
+  // hook sees. The same amount in attributes that it does not see was not tried without this count.
   let attrs = 0
   for (const el of Array.from(body.querySelectorAll('*'))) {
     for (const name of el.getAttributeNames()) if ((attrs += (el.getAttribute(name) as string).length) > MAX_PAGE) throw new Error(TOO_LARGE)

@@ -469,8 +469,8 @@ describe('docxToFrame — from the file to the page of the frame', () => {
   /**
    * A file can have the library draw far more than the file holds. A header is
    * drawn again on each page: a file of 3 KB (a header of 3,000 paragraphs, 3,000
-   * page breaks) is below the limit of tags and made 9 million paragraphs, and
-   * the tab of Chrome crashed. A picture is read from the file again for each
+   * page breaks) is below the limit of tags and asks for 9 million paragraphs,
+   * and the tab of Chrome crashed. A picture is read from the file again for each
    * place that shows it. So what the library draws is counted while it draws:
    * it makes each node with the hook `h`, and gives it each piece of text.
    */
@@ -516,8 +516,9 @@ describe('docxToFrame — from the file to the page of the frame', () => {
   })
 
   /**
-   * Text is not only in a text. A header with one bookmark of 5 MB in its name,
-   * or with one font name of 5 MB, on 501 pages crashed Chrome and WebKit: the
+   * Text is not only in a text. A header with one bookmark whose name has 5 million
+   * characters, or with one font name of that length, on 501 pages crashed
+   * Chrome and WebKit: the
    * name is an attribute of an element, the font a value of its style. So each
    * string that the library gives to the hook is counted.
    */
@@ -590,8 +591,10 @@ describe('docxToFrame — from the file to the page of the frame', () => {
   /**
    * The hook does not see an attribute that the library sets after it made the
    * element (a VML drawing), and a picture is read later. Chrome and WebKit
-   * crashed when a page with 2.5 GB of attributes was written out as text. So
-   * the attributes are measured first, and a page above the limit is not written.
+   * crashed with a file that put 2.5 GB of text into attributes that the hook
+   * sees; the same amount in attributes that it does not see was not tried
+   * without this count. So the attributes are measured first, and a page above
+   * the limit is not written out as text.
    */
   it('a page with more characters in its attributes than twice the limit of bytes is not written out as text', async () => {
     let proto = Object.getPrototypeOf(document.createElement('div'))
