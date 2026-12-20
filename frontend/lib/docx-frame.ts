@@ -31,7 +31,7 @@
  * The counts are not a full defence (SYN-163). They do not see the text that a
  * style adds to the page: the number of a list item, or CSS that a hand-made
  * file brings (the library writes its style sheet from the values of the file as
- * they are). In WebKit such a file of 12 KB stopped the page for 55 seconds. And
+ * they are). In WebKit such a file of 12 KB stopped the page for 58 seconds. And
  * they do not see what the library does before it draws: a file of 4 KB with
  * 10,000 lists of 10,000 levels crashed the tab of Chrome while the library read
  * it.

@@ -2512,7 +2512,8 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "The PDF viewer of Chrome opens its panel of page pictures in the app's narrow frame, so only a part of a resume can be seen (about 125 px of it on the candidate page at 1440).",
    "where": "`frontend/components/(recruiter)/CandidateDetail.tsx` (the resume frame), `frontend/components/(recruiter)/FailedUploadView.tsx`, `frontend/components/(interviewer)/InterviewConduct.tsx` (the resume and the job description), `frontend/components/(recruiter)/Jobs.tsx` (the job description)",
    "done_when": "In Chrome, each of the five frames shows the PDF with no panel of page pictures, and the page fits the width of the frame. Safari still shows the file. The zoom control of the candidate page still makes the page larger and smaller.",
-   "source": "A report of the owner on 2026-12-18, confirmed in the local app in Chrome."
+   "source": "A report of the owner on 2026-12-18, confirmed in the local app in Chrome.",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/121"
   },
   {
    "id": "SYN-148",
@@ -2527,7 +2528,8 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "On the candidate page, a resume download that fails shows nothing: the two buttons do nothing with the failure.",
    "where": "`frontend/components/(recruiter)/CandidateDetail.tsx` (the two `downloadResume()` calls)",
    "done_when": "A download that fails on the candidate page shows a message that says so, as the page of a failed upload does.",
-   "source": "Reading the code on 2026-12-18, after a report of the owner."
+   "source": "Reading the code on 2026-12-18, after a report of the owner.",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/121"
   },
   {
    "id": "SYN-149",
@@ -2701,7 +2703,8 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "A Word resume is shown as the parsed text with a note; to see the file as the candidate made it, a recruiter must download it and open it in Word. The owner asked for the pages of the file.",
    "where": "`frontend/components/(recruiter)/CandidateDetail.tsx` (the resume pane), `frontend/components/(recruiter)/FailedUploadView.tsx`, `frontend/components/(interviewer)/InterviewConduct.tsx` (`ResumeTab`), `frontend/lib/resume-file.ts`",
    "done_when": "On the candidate page, the page of a failed upload and the interview room, a Word resume is drawn as its pages, fitted to the width of its pane, and the zoom control of the candidate page works on it. What is in the file cannot run a script, read the session or load anything from an outside address. A file that cannot be drawn shows what the screen showed before, and says so.",
-   "source": "A request of the owner on 2026-12-18, with a screenshot of the candidate page."
+   "source": "A request of the owner on 2026-12-18, with a screenshot of the candidate page.",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/121"
   },
   {
    "id": "SYN-160",
