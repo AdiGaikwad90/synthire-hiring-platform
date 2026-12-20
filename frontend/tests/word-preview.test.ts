@@ -163,6 +163,14 @@ describe('the two screens that show the file of a job', () => {
     expect(jobs).not.toContain('file.viewable')
   })
 
+  it('the job page: the two columns become one when there is no room for two, so the pages stay readable on a tablet', () => {
+    const jobs = read('components/(recruiter)/Jobs.tsx')
+    // With "1fr 1fr" a column is never narrower than what is in it. The pages have the width that their box had, so
+    // a window that got narrower kept the left column wide and left 145 px for the skills (seen at 1024 px).
+    expect(jobs).toContain('gridTemplateColumns: "repeat(auto-fit, minmax(min(420px, 100%), 1fr))"')
+    expect(jobs.slice(jobs.indexOf('function JobOverviewTab')), 'the overview has no grid of two fixed halves').not.toMatch(/gridTemplateColumns: "1fr 1fr", gap: 20/)
+  })
+
   it('the job page: a file that did not load closes the card, so "View" asks again', () => {
     const jobs = read('components/(recruiter)/Jobs.tsx')
     expect(jobs).toMatch(/\(e\) => \{ if \(!stale\) \{ setError\(loadProblem\(e\)\); setOpen\(false\); \} \},/)

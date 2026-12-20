@@ -400,7 +400,9 @@ function JobOverviewTab({ job }: { job: ApiJob }) {
   ].filter(r => r.value);
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
+    // Two columns when each has 420 px, else one: a column of "1fr" is never narrower than what is in it, and the
+    // pages of a Word file have the width that their box had, so a narrower window could not make them smaller (SYN-160).
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(420px, 100%), 1fr))", gap: 20 }}>
       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <Card padded>
           <div className="h3" style={{ marginBottom: 14 }}>Job details</div>
