@@ -187,7 +187,8 @@ function InterviewConduct({ interviewId }: { interviewId?: string }) {
           </div>
           <div className="tsConduct-tabBody">
             {tab === "resume" && <ResumeTab candidate={candidate} score={c.score}/>}
-            {tab === "jd" && <JobDescTab job={job}/>}
+            {/* Keyed on the file, as the card of the job page: a file that was replaced is fetched again, with its own type. */}
+            {tab === "jd" && <JobDescTab key={`${job?.jd_url}|${job?.updated_at}`} job={job}/>}
             {tab === "ai" && <AIQuestionsTab candidateId={c.id} candidateName={c.name}/>}
             {tab === "prev" && <PrevFeedbackTab feedback={existingFeedback ?? null}/>}
           </div>
@@ -416,13 +417,15 @@ function JobDescTab({ job }: { job: any }) {
 
   useE_ic(() => {
     if (!job?.id || !file || blobUrl) return;
+    let stale = false;
     setLoading(true);
     // apiFetchBlob refreshes on 401; raw fetch did not, so this broke
       // silently once the 15-minute access token expired.
       apiFetchBlob(`/api/jobs/${job.id}/jd`)
-        .then(got => { setBlob(got); setBlobUrl(URL.createObjectURL(got)); })
-        .catch(() => setLoadError(true))
-        .finally(() => setLoading(false));
+        .then(got => { if (!stale) { setBlob(got); setBlobUrl(URL.createObjectURL(got)); } })
+        .catch(() => { if (!stale) setLoadError(true); })
+        .finally(() => { if (!stale) setLoading(false); });
+    return () => { stale = true; };
   }, [job?.id]);
 
   useE_ic(() => () => { if (blobUrl) URL.revokeObjectURL(blobUrl); }, [blobUrl]);

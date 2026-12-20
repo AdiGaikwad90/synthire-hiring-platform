@@ -186,6 +186,15 @@ describe('the two screens that show the file of a job', () => {
     expect(room.match(/<a href=\{blobUrl\} download=\{file\.filename\}>/g), 'the resume and the job description').toHaveLength(2)
   })
 
+  it('the interview room: a file that is replaced while the room is open is fetched again, and a late answer is dropped', () => {
+    const room = read('components/(interviewer)/InterviewConduct.tsx')
+    // The type comes from the job, the bytes from one request: with no key a job that got a PDF in the place of
+    // its Word file put the old Word file into the frame for a PDF. The card of the job page has the same key.
+    expect(room).toContain('{tab === "jd" && <JobDescTab key={`${job?.jd_url}|${job?.updated_at}`} job={job}/>}')
+    // An answer that comes after the tab was left makes no address that nothing takes back.
+    expect(room).toMatch(/\.then\(got => \{ if \(!stale\) \{ setBlob\(got\); setBlobUrl\(URL\.createObjectURL\(got\)\); \} \}\)/)
+  })
+
   it('the interview room: a Word job description that cannot be drawn shows the note, the file and the text of the job', () => {
     const room = read('components/(interviewer)/InterviewConduct.tsx')
     expect(room).toMatch(/\{file && wordFailed && blobUrl && \(\s*<div[^>]*>\s*<span>\{JD_WORD_NOTE\}<\/span>\s*<Button [\s\S]{0,140}saveFile\(blobUrl, file\.filename\)[\s\S]{0,20}>Download \.docx<\/Button>/)
