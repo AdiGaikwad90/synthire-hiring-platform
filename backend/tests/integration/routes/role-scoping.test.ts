@@ -476,6 +476,17 @@ describe('unknown role (fail-closed)', () => {
       expect((await call('GET', path, token)).status, path).toBe(403)
     }
   })
+
+  // The team router refuses before it routes: a path added later, or one that
+  // does not exist, is a 403 for a role without team.read, never a 404 (SYN-166).
+  it('403s an interviewer on a path not registered under /api/team, where a recruiter gets 404', async () => {
+    const res = await call('GET', '/api/team/nothing-here', await tokenFor(w.interviewer, 'interviewer'))
+    expect(res.status).toBe(403)
+    const json = await res.json<{ success: boolean; data: unknown; error: string }>()
+    expect(json.success).toBe(false)
+    expect(json.error).toMatch(/forbidden/i)
+    expect((await call('GET', '/api/team/nothing-here', await tokenFor(w.recruiter, 'recruiter'))).status).toBe(404)
+  })
 })
 
 describe('PATCH /api/interviews/:id — validation (recruiter)', () => {

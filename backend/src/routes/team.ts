@@ -11,8 +11,10 @@ import { dropUnsentInviteEmails, inviteToTeam } from '../services/team/invite'
 const router = new Hono<{ Bindings: Env }>()
 
 router.use('*', authMiddleware)
-// Each route asks for its own permission (team.read, team.invite_interviewer), first on the route.
-// A new route here needs a guard of its own: none is inherited.
+// After authMiddleware: c.get('user') is empty before it. The floor of the router: a new
+// route, and a path that is not one, is refused to a role without team.read. A route that
+// needs more asks for it too, first on the route (team.invite_interviewer below).
+router.use('*', permit('team.read'))
 
 const inviteSchema = z.object({
   // No whitespace inside: a line break in an address is a header-injection attempt, not a typo.
@@ -20,7 +22,7 @@ const inviteSchema = z.object({
 })
 
 // GET /api/team — members and pending invitations
-router.get('/', permit('team.read'), async (c) => {
+router.get('/', async (c) => {
   const user = c.get('user')
   const members = await c.env.DB
     .prepare('SELECT id, name, email, role, created_at FROM users WHERE company_id = ? ORDER BY created_at, id')
