@@ -1,6 +1,8 @@
-import { describe, it, expect, beforeEach } from 'vitest'
-import { SELF, env } from 'cloudflare:test'
-import { app } from '../../../src/index'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { SELF, env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test'
+import worker, { app } from '../../../src/index'
+import type { Env } from '../../../src/types/bindings'
+import { stubAi } from '../../setup/ai-stub'
 import {
   seedCompanyAndRecruiter,
   seedUser,
@@ -146,15 +148,18 @@ let w: World
 const tokenFor = (sub: string, role: JWTPayload['role'], company = w.co) =>
   signTestToken(env.JWT_SECRET, { sub, role, company_id: company })
 
-const call = async (method: string, path: string, token: string, body?: unknown) => {
+const requestInit = (method: string, token: string, body?: unknown): RequestInit => {
   const init: RequestInit = { method, headers: authHeader(token) }
   if (body instanceof FormData) init.body = body
   else if (body !== undefined) {
     init.body = JSON.stringify(body)
     init.headers = { ...authHeader(token), 'Content-Type': 'application/json' }
   }
-  return SELF.fetch(`${BASE}${path}`, init)
+  return init
 }
+
+const call = async (method: string, path: string, token: string, body?: unknown) =>
+  SELF.fetch(`${BASE}${path}`, requestInit(method, token, body))
 
 beforeEach(async () => {
   const { companyId: co, recruiterId: recruiter } = await seedCompanyAndRecruiter(env.DB)
@@ -312,8 +317,55 @@ describe('every role — refused routes (error contract)', () => {
     const refused = ROLES.flatMap(refusedRoutes)
     // The loops above are skipped for a role refused nowhere: they must not all be.
     expect(refused.length, 'no role is refused any route').toBeGreaterThan(0)
-    for (const route of refused) expect(() => validRequest(route), route).not.toThrow()
+    for (const route of refused) {
+      expect(() => validRequest(route), route).not.toThrow()
+      // Else the block below would test the route with no role at all, and say nothing.
+      expect(ROLES.some((r) => allowed(r, ACCESS[route])), `${route} is refused to every role`).toBe(true)
+    }
   })
+})
+
+/**
+ * The refusal tests above mean something only if each request would really
+ * succeed: a request that fails for everyone "writes nothing" with or without
+ * a guard. Two had already stopped being valid unseen (a delete of a job with
+ * candidates, a JD with no text). So each refused route's request is sent as
+ * every role ACCESS lets in: 2xx, and a write that snapshot() sees. This also
+ * catches a guard that refuses a role ACCESS says is allowed.
+ *
+ * One test per (route, role), so each request gets a fresh world from
+ * beforeEach and no request (a delete) spoils the next.
+ */
+describe('every role — a refused route\'s request works for a role it permits', () => {
+  let fetchSpy: ReturnType<typeof vi.spyOn>
+  beforeEach(() => {
+    // The interview routes drain the email queue in waitUntil, to @test.local users: never real email.
+    fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ id: 'stub' }), { status: 200 }))
+  })
+  afterEach(() => fetchSpy.mockRestore())
+
+  // The worker itself rather than SELF: the env carries a stub AI (the JD parse runs its
+  // document check and parse in waitUntil), and the test waits for that background work.
+  const send = async (method: string, path: string, token: string, body?: unknown) => {
+    const ai = stubAi({ kind: { type: 'job_description' }, parse: { title: 'Planted JD', required_skills: ['Go'] } }).ai
+    const ctx = createExecutionContext()
+    const res = await worker.fetch(new Request(`${BASE}${path}`, requestInit(method, token, body)), { ...env, AI: ai } as unknown as Env, ctx)
+    await waitOnExecutionContext(ctx)
+    return res
+  }
+
+  for (const route of [...new Set(ROLES.flatMap(refusedRoutes))]) {
+    const method = route.split(' ')[0]
+    for (const role of ROLES.filter((r) => allowed(r, ACCESS[route]))) {
+      it(`${role}: ${route} answers 2xx${method === 'GET' ? '' : ' and writes'}`, async () => {
+        const before = await snapshot()
+        const [path, body] = validRequest(route)
+        const res = await send(method, path, await tokenFor(userOf(role), role), body)
+        expect(res.ok, `${role} ${route} answered ${res.status}`).toBe(true)
+        if (method !== 'GET') expect(await snapshot(), `${role} ${route} changed nothing snapshot() sees`).not.toBe(before)
+      })
+    }
+  }
 })
 
 describe('interviewer — refused routes (error contract)', () => {
