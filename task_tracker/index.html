@@ -2767,9 +2767,31 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "done_when": "The owner has decided how far the preview is made safe against a hand-made file, and the decision is built and tested. The choices, which can be combined: (a) a file whose drawing did not end the last time is not drawn again in that browser, and the parsed resume shows in its place; (b) the style sheet of the library is written again from a list of allowed rules, with a limit on the text that a rule adds; (c) the API makes the pages, and the browser draws no Word file; (d) a Word file is drawn only when the viewer presses a button. With the choice built, each of the three files of the Problem shows the note or the parsed resume, and no tab stops or crashes a second time for the same file.",
    "source": "Measurements in the work on SYN-159, after the second audit of its claims, 2026-12-18.",
    "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/122"
+  },
+  {
+   "id": "SYN-164",
+   "num": 164,
+   "title": "The schedule form looks filled when the hour is empty, and \"Schedule\" is off with no reason beside it",
+   "priority": "P2",
+   "area": "Scheduling",
+   "type": "UX",
+   "status": "open",
+   "found": "2026-12-21",
+   "updated": "2026-12-21",
+   "problem": "In the schedule form an empty hour box shows the word \"Hour\" in the colour of a chosen value, beside the minutes and the time zone, so the row looks filled. The button \"Schedule\" stays off until a day and an hour are picked, and nothing beside it says why. The owner got stuck on it.",
+   "where": "`frontend/components/(recruiter)/ScheduleModal.tsx`, `frontend/components/ui/select.tsx`, `frontend/app/globals.css` (`.tsField-select select`), `frontend/app/providers.tsx` (the developer tool)",
+   "done_when": "An empty hour shows \"Pick hour\" in the muted colour. The line under the boxes and a line beside \"Schedule\" name what is missing: \"Pick an hour.\", \"Pick a day.\" or \"Pick a day and an hour.\", or that the time has passed. The button of the developer tool does not cover \"Schedule\" in the local app.",
+   "source": "A report of the owner on 2026-12-21, with two screenshots; checked the same day in headless Chrome and WebKit."
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-21T08:05:00.000Z",
+   "ids": [
+    "SYN-164"
+   ],
+   "text": "SYN-164 added (P2, open): the schedule form looks filled when the hour is empty, and \"Schedule\" is off with no reason beside it. The owner approved the solution; it is built later."
+  },
   {
    "at": "2026-12-20T15:14:00.000Z",
    "ids": [
