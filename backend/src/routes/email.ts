@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { zValidator } from '@hono/zod-validator'
 import { z } from 'zod'
 import type { Env } from '../types/bindings'
-import { recruiterOnly } from '../middleware/authorize'
+import { permit } from '../middleware/authorize'
 import { apiResponse, paginatedResponse, updateEmailPreferencesSchema, zv } from '../types/api'
 import { authMiddleware } from '../middleware/auth'
 import {
@@ -235,7 +235,7 @@ router.use('/preferences', authMiddleware)
 // GET /api/email/logs
 router.get(
   '/logs',
-  recruiterOnly,
+  permit('email.activity'),
   zv(
     'query',
     z.object({

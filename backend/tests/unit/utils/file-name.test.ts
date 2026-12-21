@@ -187,7 +187,7 @@ describe('uploadedFileName — where the upload route uses the name', () => {
 
   it('reads the stored name in one place: the answer of GET /:id', () => {
     expect(route.match(/\.file_name/g)).toHaveLength(1)
-    expect(route).toContain("const file_name = payload.role === 'interviewer' ? null : candidate.file_name")
+    expect(route).toContain("const file_name = hasCompanyScope(payload, 'candidates.read') ? candidate.file_name : null")
   })
 })
 

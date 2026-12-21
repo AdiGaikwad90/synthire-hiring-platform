@@ -34,7 +34,8 @@ import { isResumeRefusal } from '../services/ai/prompts/document-kind'
 import { getJob } from '../db/queries/jobs'
 import { auditCandidate } from '../db/queries/audit'
 import { authMiddleware } from '../middleware/auth'
-import { recruiterOnly, requireInterviewAccess } from '../middleware/authorize'
+import { hasCompanyScope, permit, requireInterviewAccess } from '../middleware/authorize'
+import type { Permission } from '../middleware/permissions'
 import { hasAssignedInterview } from '../db/queries/interviews'
 import type { ResumeQueueMessage } from '../queue/messages'
 import { purgeCandidateArtifacts } from '../services/candidates/purge'
@@ -48,15 +49,15 @@ router.use('*', authMiddleware)
 
 // Interviewers may read a candidate only from an interview assigned to them.
 // Runs after the company-scoped fetch: another company's id stays a 404.
-function requireCandidateAccess(c: Context<{ Bindings: Env }>, candidateId: string) {
+function requireCandidateAccess(c: Context<{ Bindings: Env }>, permission: Permission, candidateId: string) {
   const user = c.get('user')
-  return requireInterviewAccess(user, () =>
+  return requireInterviewAccess(user, permission, () =>
     hasAssignedInterview(c.env.DB, user.company_id, user.sub, { candidateId }))
 }
 
 // ── POST /upload — async candidate processing (returns candidateId immediately, client polls) ──
 
-router.post('/upload', recruiterOnly, async (c) => {
+router.post('/upload', permit('candidates.write'), async (c) => {
   const payload = c.get('user')
   const companyId = payload.company_id
 
@@ -177,7 +178,7 @@ router.post('/upload', recruiterOnly, async (c) => {
 
 // ── GET / — list candidates ───────────────────────────────────────────────────
 
-router.get('/', recruiterOnly, zv('query', listCandidatesSchema), async (c) => {
+router.get('/', permit('candidates.read'), zv('query', listCandidatesSchema), async (c) => {
   const payload = c.get('user')
   const { job_id, status, min_score, search, page, limit } = c.req.valid('query')
 
@@ -198,7 +199,7 @@ router.get('/', recruiterOnly, zv('query', listCandidatesSchema), async (c) => {
 // One read for all the files an upload dialog follows. Registered before /:id,
 // which would answer "processing" as a candidate id.
 
-router.get('/processing', recruiterOnly, zv('query', processingStatusSchema), async (c) => {
+router.get('/processing', permit('candidates.write'), zv('query', processingStatusSchema), async (c) => {
   const { ids } = c.req.valid('query') as { ids: string[] }
   return c.json(apiResponse({ items: await listProcessingStatus(c.env.DB, c.get('user').company_id, ids) }))
 })
@@ -213,20 +214,21 @@ router.get('/:id', async (c) => {
   if (!candidate) {
     return c.json({ success: false, error: 'Candidate not found' }, 404)
   }
-  await requireCandidateAccess(c, id)
+  await requireCandidateAccess(c, 'candidates.read', id)
 
   const skill_matches = await listSkillMatches(c.env.DB, id, payload.company_id)
   // The rule of `requeueRefusedUpload()`: the page of a failed upload offers "Add anyway" only where the POST takes it (SYN-128).
   // Not looked for here: a copy of the file on the job. The POST refuses that one with its reason (SYN-117).
   const can_add_anyway = candidate.processing_status === 'error' && Boolean(candidate.resume_url) && isResumeRefusal(candidate.processing_error)
-  // The name the file had is the recruiter's own text, for a failed upload: an interviewer is not given it (SYN-116).
-  const file_name = payload.role === 'interviewer' ? null : candidate.file_name
+  // The name the file had is the recruiter's own text, for a failed upload: only the company scope is given it,
+  // not an interviewer who may open the candidate of their interview (SYN-116).
+  const file_name = hasCompanyScope(payload, 'candidates.read') ? candidate.file_name : null
   return c.json(apiResponse({ ...candidate, file_name, skill_matches, can_add_anyway }))
 })
 
 // ── PATCH /:id — update candidate status ──────────────────────────────────────
 
-router.patch('/:id', recruiterOnly, zValidator('json', updateCandidateSchema), async (c) => {
+router.patch('/:id', permit('candidates.move'), zValidator('json', updateCandidateSchema), async (c) => {
   const payload = c.get('user')
   const id = c.req.param('id')
   const { status } = c.req.valid('json')
@@ -265,7 +267,7 @@ router.get('/:id/resume', async (c) => {
     return c.json({ success: false, error: 'Resume not found' }, 404)
   }
   // Before the resume check, so a refused caller can't learn whether one exists.
-  await requireCandidateAccess(c, id)
+  await requireCandidateAccess(c, 'candidates.read', id)
   if (!candidate.resume_url) {
     return c.json({ success: false, error: 'Resume not found' }, 404)
   }
@@ -320,7 +322,7 @@ router.post('/:id/questions', async (c) => {
     return c.json({ success: false, error: 'Candidate not found' }, 404)
   }
   // Before the cache and the model call: a refusal must cost no Neurons.
-  await requireCandidateAccess(c, id)
+  await requireCandidateAccess(c, 'questions.generate', id)
 
   // Read by hand: every existing client posts with no body at all.
   const raw = await c.req.text()
@@ -380,7 +382,7 @@ router.post('/:id/questions', async (c) => {
 
 // The check (SYN-106) can be wrong about a real resume; the recruiter, who has
 // seen the file, decides. Only a refused upload with its stored file qualifies.
-router.post('/:id/add-anyway', recruiterOnly, async (c) => {
+router.post('/:id/add-anyway', permit('candidates.write'), async (c) => {
   const user = c.get('user')
   const id = c.req.param('id')
   const candidate = await getCandidate(c.env.DB, id, user.company_id)
@@ -410,7 +412,7 @@ router.post('/:id/add-anyway', recruiterOnly, async (c) => {
 
 // ── DELETE /:id — delete candidate + R2 ──────────────────────────────────────
 
-router.delete('/:id', recruiterOnly, async (c) => {
+router.delete('/:id', permit('candidates.write'), async (c) => {
   const payload = c.get('user')
   const id = c.req.param('id')
 

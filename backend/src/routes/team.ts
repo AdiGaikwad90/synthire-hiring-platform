@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { Env } from '../types/bindings'
 import { AppError, apiResponse, zv } from '../types/api'
 import { authMiddleware } from '../middleware/auth'
-import { recruiterOnly } from '../middleware/authorize'
+import { permit } from '../middleware/authorize'
 import { listPendingInvitations, revokeInvitation, toPublicInvitation } from '../db/queries/invitations'
 import { dropUnsentInviteEmails, inviteToTeam } from '../services/team/invite'
 
@@ -11,8 +11,8 @@ import { dropUnsentInviteEmails, inviteToTeam } from '../services/team/invite'
 const router = new Hono<{ Bindings: Env }>()
 
 router.use('*', authMiddleware)
-// After authMiddleware: c.get('user') is empty before it. A new route inherits the guard.
-router.use('*', recruiterOnly)
+// Each route asks for its own permission (team.read, team.invite_interviewer), first on the route.
+// A new route here needs a guard of its own: none is inherited.
 
 const inviteSchema = z.object({
   // No whitespace inside: a line break in an address is a header-injection attempt, not a typo.
@@ -20,7 +20,7 @@ const inviteSchema = z.object({
 })
 
 // GET /api/team — members and pending invitations
-router.get('/', async (c) => {
+router.get('/', permit('team.read'), async (c) => {
   const user = c.get('user')
   const members = await c.env.DB
     .prepare('SELECT id, name, email, role, created_at FROM users WHERE company_id = ? ORDER BY created_at, id')
@@ -33,7 +33,7 @@ router.get('/', async (c) => {
 })
 
 // POST /api/team/invitations — invite an interviewer by email (again = a new link)
-router.post('/invitations', zv('json', inviteSchema), async (c) => {
+router.post('/invitations', permit('team.invite_interviewer'), zv('json', inviteSchema), async (c) => {
   const user = c.get('user')
   const { email } = c.req.valid('json')
   const company = await c.env.DB.prepare('SELECT name FROM companies WHERE id = ?').bind(user.company_id).first<{ name: string }>()
@@ -49,7 +49,7 @@ router.post('/invitations', zv('json', inviteSchema), async (c) => {
 })
 
 // DELETE /api/team/invitations/:id — withdraw a pending invitation; its link stops working
-router.delete('/invitations/:id', async (c) => {
+router.delete('/invitations/:id', permit('team.invite_interviewer'), async (c) => {
   const user = c.get('user')
   const id = c.req.param('id')
   if (!(await revokeInvitation(c.env.DB, id, user.company_id))) throw new AppError('Invitation not found', 404)

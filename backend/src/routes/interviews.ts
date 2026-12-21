@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono'
 import { zv } from '../types/api'
 import { z } from 'zod'
 import type { Env } from '../types/bindings'
-import { recruiterOnly, requireOwnInterview } from '../middleware/authorize'
+import { can, hasCompanyScope, permit, requireOwnInterview } from '../middleware/authorize'
 import {
   createInterviewSchema,
   updateInterviewSchema,
@@ -104,11 +104,16 @@ async function queueReminders(
 router.use('*', authMiddleware)
 
 // GET /api/interviews — list interviews for the company
-router.get('/', zv('query', listInterviewsQuerySchema), async (c) => {
+// Any scope of interviews.read reads the list (checked before the validator, like permit);
+// the company scope gets the company's, any other only the caller's own interviews.
+router.get('/', async (c, next) => {
+  if (!can(c.get('user'), 'interviews.read')) throw new AppError('Forbidden: insufficient permissions', 403)
+  await next()
+}, zv('query', listInterviewsQuerySchema), async (c) => {
   const { status, from, to, page, limit } = c.req.valid('query')
   const user = c.get('user')
 
-  const interviewerId = user.role === 'interviewer' ? user.sub : undefined
+  const interviewerId = hasCompanyScope(user, 'interviews.read') ? undefined : user.sub
 
   const { items, total } = await listInterviews(c.env.DB, user.company_id, {
     interviewerId,
@@ -123,7 +128,7 @@ router.get('/', zv('query', listInterviewsQuerySchema), async (c) => {
 })
 
 // POST /api/interviews — create a new interview
-router.post('/', recruiterOnly, zv('json', createInterviewSchema), async (c) => {
+router.post('/', permit('interviews.schedule'), zv('json', createInterviewSchema), async (c) => {
   const body = c.req.valid('json')
   const user = c.get('user')
   const db = c.env.DB
@@ -327,7 +332,7 @@ router.get('/:id', async (c) => {
     throw new AppError('Interview not found', 404)
   }
 
-  requireOwnInterview(user, interview.interviewer_id)
+  requireOwnInterview(user, 'interviews.read', interview.interviewer_id)
 
   return c.json(apiResponse(interview))
 })
@@ -335,7 +340,7 @@ router.get('/:id', async (c) => {
 // PATCH /api/interviews/:id — update status or meeting notes
 router.patch(
   '/:id',
-  recruiterOnly,
+  permit('interviews.schedule'),
   zv('json', updateInterviewSchema),
   async (c) => {
     const body = c.req.valid('json')
@@ -416,7 +421,7 @@ function tellOfChange(
 }
 
 // POST /api/interviews/:id/cancel
-router.post('/:id/cancel', recruiterOnly, async (c) => {
+router.post('/:id/cancel', permit('interviews.schedule'), async (c) => {
   const before = await scheduledInterview(c)
   const cancelled = await cancelInterview(c.env.DB, before.id, c.get('user').company_id)
   if (!cancelled) throw new AppError(STATE_CHANGED, 409)
@@ -425,7 +430,7 @@ router.post('/:id/cancel', recruiterOnly, async (c) => {
 })
 
 // POST /api/interviews/:id/reschedule
-router.post('/:id/reschedule', recruiterOnly, zv('json', rescheduleInterviewSchema), async (c) => {
+router.post('/:id/reschedule', permit('interviews.schedule'), zv('json', rescheduleInterviewSchema), async (c) => {
   const body = c.req.valid('json')
   const before = await scheduledInterview(c)
   const moved = await rescheduleInterview(c.env.DB, before.id, c.get('user').company_id, before.scheduled_at, body)
@@ -440,7 +445,7 @@ router.get('/:id/feedback', async (c) => {
   const interviewId = c.req.param('id')
   const interview = await getInterview(c.env.DB, interviewId, user.company_id)
   if (!interview) throw new AppError('Interview not found', 404)
-  requireOwnInterview(user, interview.interviewer_id)
+  requireOwnInterview(user, 'interviews.read', interview.interviewer_id)
   const feedback = await getFeedback(c.env.DB, interviewId)
   return c.json(apiResponse(feedback))
 })
@@ -458,7 +463,7 @@ router.post('/:id/feedback', zv('json', submitFeedbackSchema), async (c) => {
   }
 
   // Interviewers can only submit feedback for their own interviews
-  requireOwnInterview(user, interview.interviewer_id)
+  requireOwnInterview(user, 'feedback.write', interview.interviewer_id)
 
   const feedback = await createFeedback(db, {
     interview_id: interviewId,

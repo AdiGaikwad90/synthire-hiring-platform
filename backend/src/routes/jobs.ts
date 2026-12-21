@@ -20,7 +20,7 @@ import {
 } from '../db/queries/jobs'
 import { getJobSkillGaps } from '../db/queries/skill-matches'
 import { authMiddleware } from '../middleware/auth'
-import { recruiterOnly, requireInterviewAccess } from '../middleware/authorize'
+import { hasCompanyScope, permit, requireInterviewAccess } from '../middleware/authorize'
 import { hasAssignedInterview } from '../db/queries/interviews'
 import { detectFileType, getExtension, getContentType } from '../services/parsing/detector'
 import { coerceYears } from '../utils/numbers'
@@ -112,12 +112,12 @@ router.use('*', authMiddleware)
 // Runs after the company-scoped fetch: another company's id stays a 404.
 function requireJobAccess(c: Context<{ Bindings: Env }>, jobId: string) {
   const user = c.get('user')
-  return requireInterviewAccess(user, () =>
+  return requireInterviewAccess(user, 'jobs.read', () =>
     hasAssignedInterview(c.env.DB, user.company_id, user.sub, { jobId }))
 }
 
 // GET /api/jobs — list jobs for the authenticated user's company
-router.get('/', recruiterOnly, zv('query', listJobsSchema), async (c) => {
+router.get('/', permit('jobs.read'), zv('query', listJobsSchema), async (c) => {
   const { status, search, page, limit } = c.req.valid('query')
   const user = c.get('user')
   const { items, total } = await listJobs(c.env.DB, user.company_id, { status, search, page, limit })
@@ -125,7 +125,7 @@ router.get('/', recruiterOnly, zv('query', listJobsSchema), async (c) => {
 })
 
 // POST /api/jobs — create a new job
-router.post('/', recruiterOnly, zv('json', createJobSchema), async (c) => {
+router.post('/', permit('jobs.write'), zv('json', createJobSchema), async (c) => {
   const { jd_parse_id, ...body } = c.req.valid('json')
   const user = c.get('user')
   // Validate before inserting, so a bad parse ID creates nothing.
@@ -154,7 +154,7 @@ router.post('/', recruiterOnly, zv('json', createJobSchema), async (c) => {
 })
 
 // POST /api/jobs/parse-jd — start async JD parse; returns parseId immediately (202)
-router.post('/parse-jd', recruiterOnly, async (c) => {
+router.post('/parse-jd', permit('jobs.write'), async (c) => {
   const maxUploadBytes = parseInt(c.env.MAX_UPLOAD_BYTES ?? '10485760', 10)
 
   let formData: FormData
@@ -257,7 +257,7 @@ router.post('/parse-jd', recruiterOnly, async (c) => {
 })
 
 // GET /api/jobs/parse-jd/:parseId — poll for async JD parse result
-router.get('/parse-jd/:parseId', recruiterOnly, async (c) => {
+router.get('/parse-jd/:parseId', permit('jobs.write'), async (c) => {
   const user = c.get('user')
   const record = await readJdParse(c.env.KV_CACHE, c.req.param('parseId'))
   // Unknown, malformed or another tenant's parse all look like "still processing".
@@ -301,7 +301,7 @@ router.get('/:id/jd', async (c) => {
 })
 
 // GET /api/jobs/:id/skill-gaps — per-skill verdict counts across scored applicants
-router.get('/:id/skill-gaps', recruiterOnly, async (c) => {
+router.get('/:id/skill-gaps', permit('candidates.read'), async (c) => {
   const user = c.get('user')
   const jobId = c.req.param('id')
   if (!(await getJob(c.env.DB, jobId, user.company_id))) throw new AppError('Job not found', 404)
@@ -316,14 +316,14 @@ router.get('/:id', async (c) => {
     throw new AppError('Job not found', 404)
   }
   await requireJobAccess(c, job.id)
-  // The job page's count, as the list gives it (SYN-069). Not for an interviewer:
-  // they may open the job of their interview, not learn about its other candidates.
-  if (user.role === 'interviewer') return c.json(apiResponse(job))
+  // The job page's count, as the list gives it (SYN-069). Only for the company scope, not an
+  // interviewer: they may open the job of their interview, not learn about its other candidates.
+  if (!hasCompanyScope(user, 'jobs.read')) return c.json(apiResponse(job))
   return c.json(apiResponse({ ...job, candidate_count: await countJobCandidates(c.env.DB, job.id, user.company_id) }))
 })
 
 // PATCH /api/jobs/:id — partial update
-router.patch('/:id', recruiterOnly, zv('json', updateJobSchema), async (c) => {
+router.patch('/:id', permit('jobs.write'), zv('json', updateJobSchema), async (c) => {
   const { jd_parse_id, ...body } = c.req.valid('json')
   const user = c.get('user')
   const jdParse = jd_parse_id ? await resolveJdParse(c.env.KV_CACHE, jd_parse_id, user.company_id) : null
@@ -347,7 +347,7 @@ router.patch('/:id', recruiterOnly, zv('json', updateJobSchema), async (c) => {
 })
 
 // DELETE /api/jobs/:id — delete a job that has no candidates (to stop hiring, set its status)
-router.delete('/:id', recruiterOnly, async (c) => {
+router.delete('/:id', permit('jobs.write'), async (c) => {
   const user = c.get('user')
   const id = c.req.param('id')
   const result = await deleteJob(c.env.DB, id, user.company_id)

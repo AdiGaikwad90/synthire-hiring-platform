@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import type { Env } from '../types/bindings'
-import { recruiterOnly } from '../middleware/authorize'
+import { permit } from '../middleware/authorize'
 import { apiResponse } from '../types/api'
 import { authMiddleware } from '../middleware/auth'
 import {
@@ -24,11 +24,11 @@ const router = new Hono<{ Bindings: Env }>()
 router.use('*', authMiddleware)
 
 // ...and every one of them reports company-wide hiring data, so the whole
-// router is recruiter/admin only. MUST come after authMiddleware — c.get('user')
+// router asks for analytics.read. MUST come after authMiddleware — c.get('user')
 // is not populated before it. Guarding the router rather than each route is why
 // /funnel, /time-to-hire, /summary, /activity and /sources cannot be missed
 // again: a new endpoint added below inherits the guard automatically.
-router.use('*', recruiterOnly)
+router.use('*', permit('analytics.read'))
 
 // GET /api/analytics/funnel
 router.get('/funnel', async (c) => {
@@ -83,7 +83,7 @@ router.get('/r2-usage', async (c) => {
 
 // GET /api/analytics/quota-usage  (recruiter/admin only — D1 + KV daily quotas)
 router.get('/quota-usage', async (c) => {
-  // No per-route guard needed — the router-level recruiterOnly covers it.
+  // No per-route guard needed — the router-level permit('analytics.read') covers it.
   const snapshot = await getQuotaSnapshot(c.env.DB, buildQuotaConfig(c.env))
   return c.json(apiResponse(snapshot))
 })

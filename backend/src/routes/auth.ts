@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { zValidator } from '@hono/zod-validator'
 import { hash, compare } from 'bcryptjs'
 import type { Env } from '../types/bindings'
+import type { Role } from '../types/auth'
 import { loginSchema, signupSchema, apiResponse, AppError, zv } from '../types/api'
 import { findInvitationByTokenHash, invitationProblem } from '../db/queries/invitations'
 import { queueEmailStatement } from '../db/queries/email'
@@ -60,7 +61,7 @@ async function startSession(
 ): Promise<string> {
   const accessExpiry = parseInt(c.env.JWT_EXPIRY_SECONDS, 10)
   const accessToken = await signToken(
-    { sub: user.id, email: user.email, name: user.name, role: user.role as 'recruiter' | 'interviewer' | 'admin', company_id: user.company_id },
+    { sub: user.id, email: user.email, name: user.name, role: user.role as Role, company_id: user.company_id },
     c.env.JWT_SECRET,
     accessExpiry
   )
@@ -383,7 +384,7 @@ router.post('/login', zValidator('json', loginSchema), async (c) => {
       sub: user.id,
       email: user.email,
       name: user.name,
-      role: user.role as 'recruiter' | 'interviewer' | 'admin',
+      role: user.role as Role,
       company_id: user.company_id,
     },
     c.env.JWT_SECRET,
@@ -505,7 +506,7 @@ router.post('/refresh', async (c) => {
       sub: user.id,
       email: user.email,
       name: user.name,
-      role: user.role as 'recruiter' | 'interviewer' | 'admin',
+      role: user.role as Role,
       company_id: user.company_id,
     },
     c.env.JWT_SECRET,

@@ -14,27 +14,28 @@ import { createJob, updateJob } from '../../../src/db/queries/jobs'
 import { setCandidateResumeUrl } from '../../../src/db/queries/candidates'
 import { RESUME_REFUSALS } from '../../../src/services/ai/prompts/document-kind'
 import { createInterview, createInterviewType } from '../../../src/db/queries/interviews'
-import type { JWTPayload } from '../../../src/types/auth'
+import { scopeOf, type Permission } from '../../../src/middleware/permissions'
+import { ROLES, type JWTPayload, type Role } from '../../../src/types/auth'
 
 /**
- * SYN-043 — role scoping for every route (Tier B auth matrix).
+ * SYN-043, SYN-166 — role scoping for every route (Tier B auth matrix).
  *
  * An interviewer may run their own interviews and nothing else: read the
  * candidate and job of an interview assigned to them, generate questions and
- * submit feedback. Before this, every write route skipped the role check, so
+ * submit feedback. Before SYN-043, every write route skipped the role check, so
  * an interviewer could create, edit and delete jobs, candidates and interview
  * rounds, list every candidate, and change any interview's status.
  *
- * ACCESS is the contract. The first test fails when a route is added without
- * being classified here, so nothing can ship unguarded by accident.
+ * ACCESS is the contract: the permission each route asks the permission map
+ * for (`src/middleware/permissions.ts`). The first test fails when a route is
+ * added without being classified here, so nothing can ship unguarded by
+ * accident. Every role is then sent to every route its permissions refuse.
  */
 
 type Access =
-  | 'public'     // no token needed
-  | 'any'        // any signed-in role, scoped to the caller themselves
-  | 'own'        // interviewers: only their own interviews (requireOwnInterview / filtered list)
-  | 'assigned'   // interviewers: only a candidate or job from one of their interviews
-  | 'recruiter'  // recruiters and admins only
+  | 'public'                 // no token needed
+  | Permission               // any scope of it: an interview scope reaches only the caller's own interviews
+  | `${Permission}@company`  // the company scope is required; the interview scope is not enough
 
 const ACCESS: Record<string, Access> = {
   'POST /api/auth/signup': 'public',
@@ -46,68 +47,74 @@ const ACCESS: Record<string, Access> = {
   'POST /api/auth/forgot-password': 'public',
   'POST /api/auth/reset-password/check': 'public',
   'POST /api/auth/reset-password': 'public',
-  'GET /api/auth/me': 'any',
-  'PATCH /api/auth/me': 'any',
-  'POST /api/auth/email-change': 'any',
+  'GET /api/auth/me': 'account.self',
+  'PATCH /api/auth/me': 'account.self',
+  'POST /api/auth/email-change': 'account.self',
   'POST /api/auth/email-change/confirm': 'public',
 
-  'GET /api/jobs': 'recruiter',
-  'POST /api/jobs': 'recruiter',
-  'POST /api/jobs/parse-jd': 'recruiter',
-  'GET /api/jobs/parse-jd/:parseId': 'recruiter',
-  'GET /api/jobs/:id/jd': 'assigned',
-  'GET /api/jobs/:id/skill-gaps': 'recruiter',
-  'GET /api/jobs/:id': 'assigned',
-  'PATCH /api/jobs/:id': 'recruiter',
-  'DELETE /api/jobs/:id': 'recruiter',
+  'GET /api/jobs': 'jobs.read@company',
+  'POST /api/jobs': 'jobs.write',
+  'POST /api/jobs/parse-jd': 'jobs.write',
+  'GET /api/jobs/parse-jd/:parseId': 'jobs.write',
+  'GET /api/jobs/:id/jd': 'jobs.read',
+  'GET /api/jobs/:id/skill-gaps': 'candidates.read@company',
+  'GET /api/jobs/:id': 'jobs.read',
+  'PATCH /api/jobs/:id': 'jobs.write',
+  'DELETE /api/jobs/:id': 'jobs.write',
 
-  'POST /api/candidates/upload': 'recruiter',
-  'GET /api/candidates': 'recruiter',
-  'GET /api/candidates/processing': 'recruiter',
-  'GET /api/candidates/:id': 'assigned',
-  'PATCH /api/candidates/:id': 'recruiter',
-  'GET /api/candidates/:id/resume': 'assigned',
-  'POST /api/candidates/:id/questions': 'assigned',
-  'DELETE /api/candidates/:id': 'recruiter',
-  'POST /api/candidates/:id/add-anyway': 'recruiter',
+  'POST /api/candidates/upload': 'candidates.write',
+  'GET /api/candidates': 'candidates.read@company',
+  'GET /api/candidates/processing': 'candidates.write',
+  'GET /api/candidates/:id': 'candidates.read',
+  'PATCH /api/candidates/:id': 'candidates.move',
+  'GET /api/candidates/:id/resume': 'candidates.read',
+  'POST /api/candidates/:id/questions': 'questions.generate',
+  'DELETE /api/candidates/:id': 'candidates.write',
+  'POST /api/candidates/:id/add-anyway': 'candidates.write',
 
-  'GET /api/interviews': 'own',
-  'POST /api/interviews': 'recruiter',
-  'GET /api/interviews/:id': 'own',
-  'PATCH /api/interviews/:id': 'recruiter',
-  'POST /api/interviews/:id/cancel': 'recruiter',
-  'POST /api/interviews/:id/reschedule': 'recruiter',
-  'GET /api/interviews/:id/feedback': 'own',
-  'POST /api/interviews/:id/feedback': 'own',
+  'GET /api/interviews': 'interviews.read',
+  'POST /api/interviews': 'interviews.schedule',
+  'GET /api/interviews/:id': 'interviews.read',
+  'PATCH /api/interviews/:id': 'interviews.schedule',
+  'POST /api/interviews/:id/cancel': 'interviews.schedule',
+  'POST /api/interviews/:id/reschedule': 'interviews.schedule',
+  'GET /api/interviews/:id/feedback': 'interviews.read',
+  'POST /api/interviews/:id/feedback': 'feedback.write',
 
-  'GET /api/interview-types': 'recruiter',
-  'POST /api/interview-types': 'recruiter',
-  'PATCH /api/interview-types/:id': 'recruiter',
-  'DELETE /api/interview-types/:id': 'recruiter',
+  'GET /api/interview-types': 'settings.rounds',
+  'POST /api/interview-types': 'settings.rounds',
+  'PATCH /api/interview-types/:id': 'settings.rounds',
+  'DELETE /api/interview-types/:id': 'settings.rounds',
 
-  'GET /api/analytics/funnel': 'recruiter',
-  'GET /api/analytics/time-to-hire': 'recruiter',
-  'GET /api/analytics/summary': 'recruiter',
-  'GET /api/analytics/activity': 'recruiter',
-  'GET /api/analytics/email-stats': 'recruiter',
-  'GET /api/analytics/sources': 'recruiter',
-  'GET /api/analytics/rounds': 'recruiter',
-  'GET /api/analytics/r2-usage': 'recruiter',
-  'GET /api/analytics/quota-usage': 'recruiter',
-  'GET /api/analytics/ai-usage': 'recruiter',
+  'GET /api/analytics/funnel': 'analytics.read',
+  'GET /api/analytics/time-to-hire': 'analytics.read',
+  'GET /api/analytics/summary': 'analytics.read',
+  'GET /api/analytics/activity': 'analytics.read',
+  'GET /api/analytics/email-stats': 'analytics.read',
+  'GET /api/analytics/sources': 'analytics.read',
+  'GET /api/analytics/rounds': 'analytics.read',
+  'GET /api/analytics/r2-usage': 'analytics.read',
+  'GET /api/analytics/quota-usage': 'analytics.read',
+  'GET /api/analytics/ai-usage': 'analytics.read',
 
   'POST /api/email/resend-callback': 'public',
   'GET /api/email/unsubscribe': 'public',
   'POST /api/email/unsubscribe': 'public',
-  'GET /api/email/logs': 'recruiter',
-  'GET /api/team': 'recruiter',
-  'POST /api/team/invitations': 'recruiter',
-  'DELETE /api/team/invitations/:id': 'recruiter',
-  'GET /api/email/preferences': 'any',
-  'PATCH /api/email/preferences': 'any',
+  'GET /api/email/logs': 'email.activity',
+  'GET /api/team': 'team.read',
+  'POST /api/team/invitations': 'team.invite_interviewer',
+  'DELETE /api/team/invitations/:id': 'team.invite_interviewer',
+  'GET /api/email/preferences': 'account.self',
+  'PATCH /api/email/preferences': 'account.self',
 
   'GET /health': 'public',
 }
+
+/** Whether a role gets past a route's guard. A route it is refused must answer 403. */
+const allowed = (role: Role, access: Access) => access === 'public' || (access.endsWith('@company')
+  ? scopeOf(role, access.slice(0, -8) as Permission) === 'company'
+  : scopeOf(role, access as Permission) !== null)
+const refusedRoutes = (role: Role) => Object.keys(ACCESS).filter((r) => !allowed(role, ACCESS[r]))
 
 // 863-byte blank one-page PDF — passes the magic-byte check, so an unguarded
 // upload would get as far as creating a row and storing the file.
@@ -124,6 +131,7 @@ interface World {
   job: string
   candidate: string         // has a resume file, a cached question set, an interview
   otherJob: string          // same company, nobody's interview
+  emptyJob: string          // same company, no candidate rows: a delete really goes through
   otherCandidate: string    // same company, no resume, no interview
   refused: string           // an upload the document check refused (SYN-106)
   foreignJob: string        // another company
@@ -156,6 +164,7 @@ beforeEach(async () => {
 
   const job = (await createJob(env.DB, makeJobData(co, recruiter, { title: 'Assigned job' }))).id
   const otherJob = (await createJob(env.DB, makeJobData(co, recruiter, { title: 'Other job' }))).id
+  const emptyJob = (await createJob(env.DB, makeJobData(co, recruiter, { title: 'Empty job' }))).id
   const candidate = await insertCandidate(env.DB, co, job, 'Assigned Candidate')
   const otherCandidate = await insertCandidate(env.DB, co, otherJob, 'Other Candidate')
   // An upload the document check refused (SYN-106), so "Add anyway" has something to act on.
@@ -184,21 +193,27 @@ beforeEach(async () => {
   const foreignJob = (await createJob(env.DB, makeJobData(foreign.companyId, foreign.recruiterId))).id
   const foreignCandidate = await insertCandidate(env.DB, foreign.companyId, foreignJob)
 
-  w = { co, recruiter, admin, interviewer, bystander, job, candidate, otherJob, otherCandidate, refused,
+  w = { co, recruiter, admin, interviewer, bystander, job, candidate, otherJob, emptyJob, otherCandidate, refused,
     foreignJob, foreignCandidate, interview, roundType, invitation }
 })
 
-/** A VALID request for every recruiter-only route — so a missing guard would really write. */
-function recruiterOnlyRequest(route: string): [string, unknown?] {
+/** The user of the world who has each role. */
+const userOf = (role: Role) => ({ admin: w.admin, recruiter: w.recruiter, interviewer: w.interviewer })[role]
+
+/** A VALID request for every route some role is refused — so a missing guard would really write. */
+function validRequest(route: string): [string, unknown?] {
   const upload = () => {
     const form = new FormData()
     form.append('jobId', w.job)
     form.append('file', new File([BLANK_PDF], 'resume.pdf', { type: 'application/pdf' }))
     return form
   }
+  // A DOCX, not the blank PDF: the blank PDF has no text, so the route answers 422
+  // before it writes anything. The mammoth stub reads any DOCX as one line of text,
+  // so an unguarded parse would get as far as writing its KV record.
   const jd = () => {
     const form = new FormData()
-    form.append('file', new File([BLANK_PDF], 'jd.pdf', { type: 'application/pdf' }))
+    form.append('file', new File([new Uint8Array([0x50, 0x4b, 0x03, 0x04])], 'jd.docx'))
     return form
   }
   const requests: Record<string, () => [string, unknown?]> = {
@@ -208,7 +223,8 @@ function recruiterOnlyRequest(route: string): [string, unknown?] {
     'GET /api/jobs/parse-jd/:parseId': () => ['/api/jobs/parse-jd/00000000-0000-4000-8000-000000000000'],
     'GET /api/jobs/:id/skill-gaps': () => [`/api/jobs/${w.job}/skill-gaps`],
     'PATCH /api/jobs/:id': () => [`/api/jobs/${w.job}`, { title: 'Hijacked' }],
-    'DELETE /api/jobs/:id': () => [`/api/jobs/${w.otherJob}`],
+    // A job with candidates is refused with 409 even for a recruiter, and nothing is written.
+    'DELETE /api/jobs/:id': () => [`/api/jobs/${w.emptyJob}`],
     'POST /api/candidates/upload': () => ['/api/candidates/upload', upload()],
     'GET /api/candidates': () => ['/api/candidates'],
     'GET /api/candidates/processing': () => [`/api/candidates/processing?ids=${w.candidate}`],
@@ -233,7 +249,7 @@ function recruiterOnlyRequest(route: string): [string, unknown?] {
     'DELETE /api/team/invitations/:id': () => [`/api/team/invitations/${w.invitation}`],
   }
   const build = requests[route] ?? (route.startsWith('GET /api/analytics/') ? () => [route.slice(4)] as [string] : undefined)
-  if (!build) throw new Error(`no test request for recruiter-only route ${route} — add one`)
+  if (!build) throw new Error(`no test request for refused route ${route} — add one`)
   return build()
 }
 
@@ -248,12 +264,13 @@ async function snapshot() {
     rounds: await rows('SELECT id, name, duration_minutes FROM interview_types WHERE company_id = ? ORDER BY id'),
     invitations: await rows('SELECT id, email, token_hash, revoked_at, accepted_at FROM invitations WHERE company_id = ? ORDER BY id'),
     audit: await rows('SELECT id, action, candidate_id FROM audit_log WHERE company_id = ? ORDER BY id'),
+    users: await rows('SELECT id, role, name, email, password_hash FROM users WHERE company_id = ? ORDER BY id'),
+    refreshTokens: await rows('SELECT t.id, t.revoked_at FROM refresh_tokens t JOIN users u ON u.id = t.user_id WHERE u.company_id = ? ORDER BY t.id'),
+    emailQueue: await rows('SELECT id, status FROM email_queue WHERE company_id = ? ORDER BY id'),
     files: [...await keys(`resumes/${w.co}/`), ...await keys(`jd-pending/${w.co}/`), ...await keys(`jd/${w.co}/`)],
     jdParses: (await env.KV_CACHE.list({ prefix: 'jdparse:' })).keys.map((k) => k.name),
   })
 }
-
-const routesWith = (access: Access) => Object.keys(ACCESS).filter((r) => ACCESS[r] === access)
 
 describe('route access table', () => {
   it('classifies every route the API registers, and nothing it does not', () => {
@@ -264,29 +281,42 @@ describe('route access table', () => {
   })
 })
 
-describe('interviewer — recruiter-only routes (error contract)', () => {
-  it('403s every recruiter-only route with the standard error body', async () => {
-    const token = await tokenFor(w.interviewer, 'interviewer')
-    for (const route of routesWith('recruiter')) {
-      const [path, body] = recruiterOnlyRequest(route)
-      const res = await call(route.split(' ')[0], path, token, body)
-      expect(res.status, `${route} must refuse an interviewer`).toBe(403)
-      const json = await res.json<{ success: boolean; data: unknown; error: string }>()
-      expect(json.success, route).toBe(false)
-      expect(json.error, route).toMatch(/forbidden/i)
-    }
-  })
+describe('every role — refused routes (error contract)', () => {
+  for (const role of ROLES) {
+    if (refusedRoutes(role).length === 0) continue   // an admin is refused nowhere
 
-  it('writes nothing — no row, file, queue-bound candidate or JD parse — while refusing', async () => {
-    const token = await tokenFor(w.interviewer, 'interviewer')
-    const before = await snapshot()
-    for (const route of routesWith('recruiter')) {
-      const [path, body] = recruiterOnlyRequest(route)
-      await call(route.split(' ')[0], path, token, body)
-    }
-    expect(await snapshot()).toBe(before)
-  })
+    it(`${role}: 403 with the standard error body on every route its role is refused`, async () => {
+      const token = await tokenFor(userOf(role), role)
+      for (const route of refusedRoutes(role)) {
+        const [path, body] = validRequest(route)
+        const res = await call(route.split(' ')[0], path, token, body)
+        expect(res.status, `${route} must refuse a ${role}`).toBe(403)
+        const json = await res.json<{ success: boolean; data: unknown; error: string }>()
+        expect(json.success, route).toBe(false)
+        expect(json.error, route).toMatch(/forbidden/i)
+      }
+    })
 
+    it(`${role}: a refused request writes nothing`, async () => {
+      const token = await tokenFor(userOf(role), role)
+      const before = await snapshot()
+      for (const route of refusedRoutes(role)) {
+        const [path, body] = validRequest(route)
+        await call(route.split(' ')[0], path, token, body)
+      }
+      expect(await snapshot()).toBe(before)
+    })
+  }
+
+  it('every refused route has a valid test request', () => {
+    const refused = ROLES.flatMap(refusedRoutes)
+    // The loops above are skipped for a role refused nowhere: they must not all be.
+    expect(refused.length, 'no role is refused any route').toBeGreaterThan(0)
+    for (const route of refused) expect(() => validRequest(route), route).not.toThrow()
+  })
+})
+
+describe('interviewer — refused routes (error contract)', () => {
   // The role check runs before validation: a refused caller never learns the
   // request schema from a 422.
   it('403s a malformed body instead of returning a validation error', async () => {
