@@ -2782,9 +2782,31 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "where": "`frontend/components/(recruiter)/ScheduleModal.tsx`, `frontend/components/ui/select.tsx`, `frontend/app/globals.css` (`.tsField-select select`), `frontend/app/providers.tsx` (the developer tool)",
    "done_when": "An empty hour shows \"Pick hour\" in the muted colour. The line under the boxes and a line beside \"Schedule\" name what is missing: \"Pick an hour.\", \"Pick a day.\" or \"Pick a day and an hour.\", or that the time has passed. The button of the developer tool does not cover \"Schedule\" in the local app.",
    "source": "A report of the owner on 2026-12-21, with two screenshots; checked the same day in headless Chrome and WebKit."
+  },
+  {
+   "id": "SYN-165",
+   "num": 165,
+   "title": "The interview feedback form is the same for every company; a company cannot set its own criteria",
+   "priority": "P2",
+   "area": "Interviews",
+   "type": "Gap",
+   "status": "open",
+   "found": "2026-12-21",
+   "updated": "2026-12-21",
+   "problem": "Every company gets one fixed feedback form: four ratings from 1 to 5, three texts and an overall recommendation. A company cannot add, rename or remove a criterion, and the API refuses feedback without all four ratings. The owner wants each company to set its own form in Settings, with the permission for an admin only.",
+   "where": "`backend/src/types/api.ts` (`submitFeedbackSchema`), the table `interview_feedback`, `backend/src/db/queries/interviews.ts`, `backend/src/routes/interviews.ts`, `backend/src/db/queries/analytics.ts`, `frontend/components/(interviewer)/InterviewConduct.tsx` (`FeedbackForm`), `frontend/components/(recruiter)/Settings.tsx`, `backend/src/middleware/authorize.ts` (`requireAdmin`)",
+   "done_when": "An admin changes the form in Settings and the next feedback of that company asks for exactly those criteria; the API refuses a feedback that does not fit the form. A recruiter and an interviewer cannot change the form. Feedback sent before a change is shown as it was sent, the round pass rate still counts each feedback, and a company that changed nothing sees the form of today. Before the build the owner decides who is an admin: on 2026-12-21 no code gives that role.",
+   "source": "A request of the owner on 2026-12-21."
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-21T09:25:00.000Z",
+   "ids": [
+    "SYN-165"
+   ],
+   "text": "SYN-165 added (P2, open): the interview feedback form is the same for every company. The owner wants each company to set its own criteria in Settings, with the permission for an admin only. The solution is proposed, not approved; no code gives the role admin today, so who is an admin is decided first."
+  },
   {
    "at": "2026-12-21T08:05:00.000Z",
    "ids": [
