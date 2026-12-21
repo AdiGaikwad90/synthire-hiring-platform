@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeAll } from 'vitest'
 import { SELF, env } from 'cloudflare:test'
-import { seedCompanyAndRecruiter, signTestToken, authHeader, makeJobData, testId } from '../../setup/factories'
+import { hash } from 'bcryptjs'
+import { seedCompanyAndRecruiter, seedUser, signTestToken, authHeader, makeJobData, testId } from '../../setup/factories'
+import { permissionsOf } from '../../../src/middleware/permissions'
 import { createJob } from '../../../src/db/queries/jobs'
 
 /**
@@ -209,5 +211,45 @@ describe('role scoping', () => {
       const res = await SELF.fetch(`https://test.local${path}`, { headers: authHeader(recruiterToken) })
       expect(res.status, `${path} broke for recruiters`).toBe(200)
     }
+  })
+})
+
+describe('the public user carries the caller\'s permissions', () => {
+  const PASSWORD = 'permissions password 123'
+  const post = (path: string, init: RequestInit) => SELF.fetch(`https://test.local${path}`, { method: 'POST', ...init })
+
+  async function signedIn(role: 'admin' | 'recruiter' | 'interviewer') {
+    const id = await seedUser(env.DB, companyId, role)
+    await env.DB.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(await hash(PASSWORD, 4), id).run()
+    const res = await post('/api/auth/login', {
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: `${id}@test.local`, password: PASSWORD }),
+    })
+    expect(res.status).toBe(200)
+    const cookie = /synthire_refresh=[^;]+/.exec(res.headers.get('Set-Cookie') ?? '')![0]
+    const body = await res.json<{ data: { user: { permissions: unknown }; token: string } }>()
+    return { login: body.data.user.permissions, token: body.data.token, cookie }
+  }
+
+  for (const role of ['admin', 'recruiter', 'interviewer'] as const) {
+    it(`login, refresh and GET /api/auth/me carry the ${role}'s permissions, equal to permissionsOf(role)`, async () => {
+      const s = await signedIn(role)
+      const want = permissionsOf(role)
+      expect(s.login).toEqual(want)
+
+      const refreshed = await post('/api/auth/refresh', { headers: { Cookie: s.cookie } })
+      expect(refreshed.status).toBe(200)
+      expect((await refreshed.json<{ data: { user: { permissions: unknown } } }>()).data.user.permissions).toEqual(want)
+
+      const me = await SELF.fetch('https://test.local/api/auth/me', { headers: authHeader(s.token) })
+      expect((await me.json<{ data: { permissions: unknown } }>()).data.permissions).toEqual(want)
+    })
+  }
+
+  it('an admin\'s answer has team.manage and a recruiter\'s does not', async () => {
+    const admin = (await signedIn('admin')).login as Record<string, string>
+    const recruiter = (await signedIn('recruiter')).login as Record<string, string>
+    expect(admin['team.manage']).toBe('company')
+    expect(recruiter).not.toHaveProperty('team.manage')
   })
 })

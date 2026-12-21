@@ -1,5 +1,6 @@
 "use client";
 import { jobTabHref } from "@/lib/job-tab";
+import { can } from "@/lib/permissions";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/lib/icons";
@@ -153,15 +154,17 @@ function CandidateDetail({ candidateId }: { candidateId?: string }) {
             <div className="tiny">Overall</div>
           </div>
           <div className="tsCD-divider"/>
-          {user?.role === 'recruiter' && shown.state === 'ready' && (
+          {can(user, 'candidates.move') && shown.state === 'ready' && (
             <>
               <Button variant="ghost" icon={<Icon.X size={14}/>} onClick={() => moveTo('rejected', 'Candidate rejected')}>Reject</Button>
               <Button variant="secondary" icon={<Icon.Check size={14} stroke={3}/>} onClick={() => moveTo('shortlisted', 'Candidate shortlisted')}>Shortlist</Button>
-              <Button variant="primary" icon={<Icon.Calendar size={14}/>} onClick={() => setShowSchedule(true)}>Schedule interview</Button>
             </>
           )}
+          {can(user, 'interviews.schedule') && shown.state === 'ready' && (
+            <Button variant="primary" icon={<Icon.Calendar size={14}/>} onClick={() => setShowSchedule(true)}>Schedule interview</Button>
+          )}
           {/* Also while processing: a stuck upload is exactly what needs removing. */}
-          {user && user.role !== 'interviewer' && (
+          {can(user, 'candidates.write') && (
             <IconButton icon={<Icon.Trash size={15}/>} label="Delete candidate" onClick={() => { setDeleteError(null); setConfirmDelete(true); }} />
           )}
         </div>

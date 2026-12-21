@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { Icon } from "@/lib/icons";
 import { Button, Input } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
+import { hasCompanyScope } from "@/lib/permissions";
 import { useInvitation } from "@/hooks/queries/useTeam";
 import { apiErrorMessage } from "@/lib/api";
 
@@ -33,7 +34,7 @@ export function AcceptInvite() {
     try {
       const user = await acceptInvite(token, name.trim(), password);
       // A full navigation: every screen then starts from the new session.
-      window.location.replace(user.role === "interviewer" ? "/interviewer" : "/dashboard");
+      window.location.replace(hasCompanyScope(user, "candidates.read") ? "/dashboard" : "/interviewer");
     } catch (err) {
       setSubmitError(apiErrorMessage(err, "The invitation could not be accepted. Try again."));
       setSubmitting(false);

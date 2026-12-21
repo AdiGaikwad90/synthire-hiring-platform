@@ -242,7 +242,7 @@ describe('SYN-128 — a failed upload has a page of its own', () => {
     expect(view).toMatch(new RegExp(String.raw`\{canAct && upload\.can_add_anyway && \(\s*${inTag}onClick=\{addAnyway\}`))
     expect(view).toMatch(new RegExp(String.raw`\{canAct && \(\s*${inTag}onClick=\{\(\) => \{ setRemoveError`))
     expect(view.match(/addAnyway\b/g), 'one caller of addAnyway').toHaveLength(2)
-    expect(view).toContain("const canAct = !!user && user.role !== 'interviewer';")
+    expect(view).toContain("const canAct = can(user, 'candidates.write');")
   })
 
   it('the file is shown in a frame, offered for download, or said to be missing', () => {
@@ -341,6 +341,6 @@ describe('SYN-128 — a failed upload has a page of its own', () => {
   })
 
   it('a row that is still in processing keeps the Delete button of the candidate page, for a recruiter and an admin', () => {
-    expect(detail).toMatch(/\{user && user\.role !== 'interviewer' && \(\s+<IconButton icon=\{<Icon\.Trash size=\{15\}\/>\} label="Delete candidate" onClick=\{\(\) => \{ setDeleteError\(null\); setConfirmDelete\(true\); \}\} \/>\s+\)\}/)
+    expect(detail).toMatch(/\{can\(user, 'candidates\.write'\) && \(\s+<IconButton icon=\{<Icon\.Trash size=\{15\}\/>\} label="Delete candidate" onClick=\{\(\) => \{ setDeleteError\(null\); setConfirmDelete\(true\); \}\} \/>\s+\)\}/)
   })
 })

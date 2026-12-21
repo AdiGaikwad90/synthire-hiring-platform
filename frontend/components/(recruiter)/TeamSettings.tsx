@@ -6,9 +6,9 @@ import { useTeam, useInviteMember, useRevokeInvitation } from "@/hooks/queries/u
 import { ListLoadError } from "@/components/shared/ListLoadError";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { apiErrorMessage } from "@/lib/api";
+import { roleBadgeVariant, roleLabel } from "@/lib/roles";
 import { formatDate, formatRelative, guardedBy } from "@/lib/utils";
 
-const ROLE_LABEL: Record<string, string> = { recruiter: "Recruiter", interviewer: "Interviewer", admin: "Admin" };
 
 /**
  * Settings → Team members (SYN-003): who is in the company, who has been
@@ -104,7 +104,7 @@ export function TeamSettings() {
                     <div className="small mono" style={{ color: "var(--muted)", overflowWrap: "anywhere" }}>{m.email}</div>
                   </div>
                   <span className="small" style={{ color: "var(--muted)" }}>Joined {formatDate(m.created_at)}</span>
-                  <Badge variant={m.role === "interviewer" ? "neutral" : "primary"}>{ROLE_LABEL[m.role] ?? m.role}</Badge>
+                  <Badge variant={roleBadgeVariant(m.role)}>{roleLabel(m.role)}</Badge>
                 </div>
               ))}
             </div>
