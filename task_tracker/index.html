@@ -2811,6 +2811,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "Sign-up always makes a new company with one recruiter, and an invitation always makes an interviewer. So a company has exactly one recruiter: a second recruiter gets a company of their own or an interviewer's account. Nothing changes a role or removes a member, so a person who leaves the company can still sign in. No code uses the email domain to choose or match a company.",
    "where": "`backend/src/routes/auth.ts` (sign-up, `accept-invite`), `backend/src/services/team/invite.ts`, `backend/src/routes/team.ts`, `backend/src/db/migrations/0001_initial.sql`, `backend/src/db/migrations/0012_invitations.sql`, `frontend/components/(recruiter)/TeamSettings.tsx`, `frontend/hooks/queries/useTeam.ts`",
    "done_when": "A person invited as a recruiter lands in the company as a recruiter. A changed role applies in at most 15 minutes in production. A removed member cannot sign in or renew a session. The last recruiter cannot be removed or made an interviewer. An interviewer can do none of these, and a member of another company is a 404.",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/127",
    "source": "Found on 2026-12-21, when the owner asked how the users of one company are kept together. The limits were written under SYN-003 (done); no open issue held them."
   },
   {
