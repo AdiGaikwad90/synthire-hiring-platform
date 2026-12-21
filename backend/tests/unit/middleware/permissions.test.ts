@@ -1,0 +1,76 @@
+import { describe, it, expect } from 'vitest'
+import { PERMISSIONS, scopeOf, permissionsOf } from '../../../src/middleware/permissions'
+
+/**
+ * Tier A. The permission map is hand-written here a second time, so a wrong
+ * edit to GRANTS fails the suite. Unknown roles get nothing (fail-closed).
+ */
+
+const ROLE_ORDER = ['admin', 'recruiter', 'interviewer'] as const
+
+const EXPECTED: Record<string, [admin: string | null, recruiter: string | null, interviewer: string | null]> = {
+  'team.read': ['company', 'company', null],
+  'team.invite_interviewer': ['company', 'company', null],
+  'team.manage': ['company', null, null],
+  'audit.read': ['company', null, null],
+  'settings.rounds': ['company', 'company', null],
+  'email.activity': ['company', 'company', null],
+  'analytics.read': ['company', 'company', null],
+  'jobs.read': ['company', 'company', 'interview'],
+  'jobs.write': ['company', 'company', null],
+  'candidates.read': ['company', 'company', 'interview'],
+  'candidates.write': ['company', 'company', null],
+  'candidates.move': ['company', 'company', null],
+  'questions.generate': ['company', 'company', 'interview'],
+  'interviews.read': ['company', 'company', 'interview'],
+  'interviews.schedule': ['company', 'company', null],
+  'feedback.write': ['company', 'company', 'interview'],
+  'account.self': ['self', 'self', 'self'],
+}
+
+describe('PERMISSIONS — happy path', () => {
+  it('holds exactly the permissions of the table', () => {
+    expect([...PERMISSIONS].sort()).toEqual(Object.keys(EXPECTED).sort())
+  })
+})
+
+describe('scopeOf — happy path and variants', () => {
+  it('gives each role the scope of the table, for every permission', () => {
+    for (const p of PERMISSIONS)
+      ROLE_ORDER.forEach((role, i) => expect(scopeOf(role, p), `${role} ${p}`).toBe(EXPECTED[p][i]))
+  })
+})
+
+describe('scopeOf — invalid input', () => {
+  it('gives nothing to what is not a role', () => {
+    for (const role of ['guest', 'ADMIN', 'hiring_manager', '', null, undefined, 42, {}, ['admin'], '__proto__', 'constructor', 'toString'])
+      for (const p of PERMISSIONS) expect(scopeOf(role, p), `${String(role)} ${p}`).toBeNull()
+  })
+})
+
+describe('permissionsOf', () => {
+  it("lists a role's permissions with their scopes", () => {
+    expect(permissionsOf('interviewer')).toEqual({
+      'jobs.read': 'interview',
+      'candidates.read': 'interview',
+      'questions.generate': 'interview',
+      'interviews.read': 'interview',
+      'feedback.write': 'interview',
+      'account.self': 'self',
+    })
+  })
+
+  it('gives {} for what is not a role', () => {
+    for (const role of ['guest', '', null, undefined, 42, {}, ['admin'], '__proto__', 'constructor'])
+      expect(permissionsOf(role), String(role)).toEqual({})
+  })
+})
+
+describe('GRANTS — admin is never narrower than recruiter', () => {
+  it('no permission is held by an admin less widely than by a recruiter', () => {
+    for (const p of PERMISSIONS) {
+      const recruiter = scopeOf('recruiter', p)
+      if (recruiter !== null) expect(scopeOf('admin', p), p).toBe(recruiter)
+    }
+  })
+})
