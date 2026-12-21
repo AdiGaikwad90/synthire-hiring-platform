@@ -2812,9 +2812,133 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "where": "`backend/src/routes/auth.ts` (sign-up, `accept-invite`), `backend/src/services/team/invite.ts`, `backend/src/routes/team.ts`, `backend/src/db/migrations/0001_initial.sql`, `backend/src/db/migrations/0012_invitations.sql`, `frontend/components/(recruiter)/TeamSettings.tsx`, `frontend/hooks/queries/useTeam.ts`",
    "done_when": "A person invited as a recruiter lands in the company as a recruiter. A changed role applies in at most 15 minutes in production. A removed member cannot sign in or renew a session. The last recruiter cannot be removed or made an interviewer. An interviewer can do none of these, and a member of another company is a 404.",
    "source": "Found on 2026-12-21, when the owner asked how the users of one company are kept together. The limits were written under SYN-003 (done); no open issue held them."
+  },
+  {
+   "id": "SYN-167",
+   "num": 167,
+   "title": "An interviewer keeps access to a candidate for good, and gets the whole record",
+   "priority": "P2",
+   "area": "Security",
+   "type": "Gap",
+   "status": "open",
+   "found": "2026-12-21",
+   "updated": "2026-12-21",
+   "problem": "An interviewer may read the candidate and the job of an interview that is assigned to them. The check, `hasAssignedInterview()`, accepts an interview of any status and any age. So one interview, also one that was cancelled or that was held a year ago, lets the interviewer open that candidate and download the resume for as long as the account exists. And `GET /api/candidates/:id` sends an interviewer the same record as a recruiter, with one field left out (the name the file had): the contact details, the overall score and the six scores, the AI analysis and the skill verdicts. An interviewer who reads the AI's score before the interview does not judge the candidate alone.",
+   "where": "`backend/src/db/queries/interviews.ts` (`hasAssignedInterview()`), `backend/src/routes/candidates.ts` (`requireCandidateAccess()`; `GET /:id`, `GET /:id/resume`, `POST /:id/questions`), `backend/src/routes/jobs.ts` (`GET /:id`, `GET /:id/jd`), `frontend/components/(interviewer)/InterviewConduct.tsx`",
+   "done_when": "An interviewer reads the candidate, the resume and the job while the interview is scheduled and for the set days after it ended; later the same requests answer 403. Before their feedback is sent the answer has no score, analysis or verdict, and after it has them. No answer to an interviewer has the contact details. A recruiter and an admin get what they get today. `role-scoping.test.ts` covers each case, and `backend/CLAUDE.md` says what an interviewer can reach.",
+   "source": "The review of roles and access of 2026-12-21. Read from the code; not checked in the running app."
+  },
+  {
+   "id": "SYN-168",
+   "num": 168,
+   "title": "A recruiter of any company can read the usage totals of the whole service",
+   "priority": "P3",
+   "area": "Security",
+   "type": "Bug",
+   "status": "open",
+   "found": "2026-12-21",
+   "updated": "2026-12-21",
+   "problem": "`GET /api/analytics/quota-usage` (the D1 rows read and written and the KV reads and writes of the day) and `GET /api/analytics/r2-usage` (the bytes stored and the uploads of the month) answer with the totals of the service, for all companies together, to a recruiter or an admin of any company. No screen of the app calls them: the sidebar meter calls `ai-usage`, which is the company's own count. The numbers hold no data of another company, but they tell each customer how much the service is used and how near it is to its limits.",
+   "where": "`backend/src/routes/analytics.ts` (`/quota-usage`, `/r2-usage`), `backend/src/services/budget/quotas.ts` (`getQuotaSnapshot()`), `backend/src/services/storage/r2-limits.ts` (`getR2Usage()`)",
+   "done_when": "A token of a company user gets no service total from the API. An operator reads the same numbers on the operator's routes. `ACCESS` in `role-scoping.test.ts` and `backend/CLAUDE.md` say where the two routes are.",
+   "source": "The review of roles and access of 2026-12-21. Read from the code; not checked in the running app."
+  },
+  {
+   "id": "SYN-169",
+   "num": 169,
+   "title": "The feedback of an interview is read as one row, but more than one person can send feedback",
+   "priority": "P2",
+   "area": "Interviews",
+   "type": "Bug",
+   "status": "open",
+   "found": "2026-12-21",
+   "updated": "2026-12-21",
+   "problem": "`interview_feedback` is unique on the interview and the person, so a recruiter and the interviewer can each send feedback for one interview (SYN-090). `GET /api/interviews/:id/feedback` reads it with `getFeedback()`: `SELECT * FROM interview_feedback WHERE interview_id = ? LIMIT 1`, with no order and no person. The answer is one of the rows, and the others are shown nowhere. So a recruiter can see one feedback where there are two, and an interviewer can be shown another person's ratings as the feedback of the interview, in place of their own.",
+   "where": "`backend/src/db/queries/interviews.ts` (`getFeedback()`), `backend/src/routes/interviews.ts` (`GET /:id/feedback`), `frontend/hooks/queries/useInterviews.ts` (`useInterviewFeedback`), `frontend/components/(interviewer)/InterviewConduct.tsx`",
+   "done_when": "With two feedbacks on one interview, a recruiter sees both, each with its sender, and the interviewer sees their own and not the other. With one feedback the page looks as it does today. A test with two rows fails before the change.",
+   "source": "The review of roles and access of 2026-12-21. Read from the code; not checked in the running app."
+  },
+  {
+   "id": "SYN-170",
+   "num": 170,
+   "title": "There is no operator (super admin) view, and a limit cannot be set for one company",
+   "priority": "P2",
+   "area": "Operations",
+   "type": "Gap",
+   "status": "open",
+   "found": "2026-12-21",
+   "updated": "2026-12-21",
+   "problem": "The service has limits for all companies together (10,000 Neurons a day, and the D1, KV and R2 limits) and one allowance that is the same for each company (`NEURONS_COMPANY_DAILY_LIMIT`, 5,000 a day; `UPLOADS_COMPANY_DAILY_LIMIT`, 200 a day). A company sees its own AI usage. Nobody has a view above the companies: which companies there are, how much each one uses, how near the service is to its limits, which emails and resumes failed. The operator reads this today from the Cloudflare dashboard, Sentry, `/health` and SQL on the database. A limit cannot be set for one company (each is one value in `wrangler.toml`), `companies.plan` is `free` for every company and no code reads it, and a company cannot be suspended.",
+   "where": "`backend/wrangler.toml` (the limits), `backend/src/services/budget/neurons.ts` (the company allowance comes from the env), `backend/src/routes/candidates.ts` (the upload limit, also from the env), the tables `ai_usage` (one row for each company and day: the data for a view of each company is there), `quota_usage`, `r2_usage` and `companies` (`plan`). There is no route for an operator.",
+   "done_when": "An operator signs in with the second factor and sees each company with its usage, and the service totals against their limits, without a query on the database. A limit set for one company applies to its next AI call and upload, and the other companies keep the default. A suspended company cannot sign in or renew a session. A company token gets 401 on every operator route and an operator token 401 on every company route. No operator route answers with a candidate, a resume or feedback. Each change is in the operator audit log. `backend/CLAUDE.md`, `frontend/CLAUDE.md` and the root `CLAUDE.md` say what is built.",
+   "source": "A request of the owner on 2026-12-21: a company sees its AI budget, and nobody sees the 10,000 of the service."
+  },
+  {
+   "id": "SYN-171",
+   "num": 171,
+   "title": "There is no hiring manager: a person gets all of the company or one interview",
+   "priority": "P2",
+   "area": "Auth",
+   "type": "Gap",
+   "status": "open",
+   "found": "2026-12-21",
+   "updated": "2026-12-21",
+   "problem": "Access has two sizes. A recruiter or an admin reads and changes everything of the company. An interviewer reaches their own interviews, one candidate at a time, with no list. A manager who hires for one job needs the candidates of that job, to move them and to read the feedback, and no role fits: as a recruiter they can change every job, as an interviewer they see too little. The rule of who may do what is also kept in more than one place: the API has its guards, and each screen has its own test of the role. They already differ: the candidate page offers Reject, Shortlist and Schedule only when the role is `recruiter`, so not to an admin, whom the API allows.",
+   "where": "`backend/src/types/auth.ts` (`ROLES`), `backend/src/middleware/authorize.ts`, `backend/tests/integration/routes/role-scoping.test.ts` (`ACCESS`), the lists in `backend/src/db/queries/candidates.ts`, `jobs.ts` and `interviews.ts`, `frontend/middleware.ts`, `frontend/app/(interviewer)/layout.tsx`, `frontend/components/(recruiter)/CandidateDetail.tsx`, `frontend/components/shared/Navigation.tsx`",
+   "done_when": "A hiring manager lists and opens the jobs they are a member of and the candidates of those jobs, moves a stage and sends feedback there; a job they are not a member of is 403 and is in no list of theirs. Every other write answers 403 and writes nothing. An admin sees every button a recruiter sees. Each route is in `ACCESS` with its rule for the new role, and `backend/CLAUDE.md`, `frontend/CLAUDE.md` and the root `CLAUDE.md` say what is built.",
+   "source": "A request of the owner on 2026-12-21, after the review of roles and access of the same day."
+  },
+  {
+   "id": "SYN-172",
+   "num": 172,
+   "title": "The audit log records actions on a candidate only",
+   "priority": "P3",
+   "area": "Data",
+   "type": "Gap",
+   "status": "open",
+   "found": "2026-12-21",
+   "updated": "2026-12-21",
+   "problem": "`audit_log` has five actions, each on a candidate: added, stage changed, interview scheduled, feedback sent, deleted. Not recorded: a sign-in, an invitation sent, accepted or withdrawn, a job created, changed or deleted, an interview cancelled or moved (SYN-110, Limits), a resume opened or downloaded, and, when they exist, a role change and a removed member (SYN-166). No screen lists the log: the dashboard's feed shows the newest 20 rows. A customer who is asked who opened a resume or who removed a person cannot answer.",
+   "where": "`backend/src/db/migrations/0019_audit_log.sql` (the CHECK on `action`: a new value needs a rebuild of the table), `backend/src/db/queries/audit.ts` (`auditCandidate()`), `backend/src/db/queries/analytics.ts` (`getRecentActivity()`)",
+   "done_when": "Each team, job and interview change writes a row with the actor and the time. An admin reads the log of the company page by page, and a recruiter and an interviewer cannot (403). The dashboard's feed shows what it shows today. `backend/CLAUDE.md` lists the actions.",
+   "source": "The review of roles and access of 2026-12-21. Read from the code; not checked in the running app."
+  },
+  {
+   "id": "SYN-173",
+   "num": 173,
+   "title": "Anyone can make a company with the public sign-up; a company should be made only by the operator's invitation",
+   "priority": "P2",
+   "area": "Auth",
+   "type": "Gap",
+   "status": "open",
+   "found": "2026-12-21",
+   "updated": "2026-12-21",
+   "problem": "`POST /api/auth/signup` is public. It makes a company and its first user for any name and any address, with no proof that the person owns the address (SYN-129), and the account is live at once. So nobody decides which companies use the service, an address can be taken by a person who does not own it (its owner can then not be invited to their own company: 409), and each new company gets the daily AI allowance with no check. The owner wants the way into the service to be secured and managed.",
+   "where": "`backend/src/routes/auth.ts` (`POST /signup`, `signupRateLimit`), `frontend/components/(auth)/SignupForm.tsx` and the page `/signup`, the sign-up buttons of `frontend/components/(auth)/Landing.tsx`, `frontend/app/api/auth/[...path]/route.ts` (the forwarder passes sign-up)",
+   "done_when": "No public route makes a company or a user without an invitation. An operator makes a company and its first admin gets the link. Before the link is used nobody can sign in to the company and it holds no data; after it, the admin is signed in with the role `admin` and the company is active. A link works once and not after its time. The page `/signup` is gone and no screen links to it. The companies that existed work as before. `ACCESS` in `role-scoping.test.ts`, `backend/CLAUDE.md`, `frontend/CLAUDE.md` and the root `CLAUDE.md` (Auth: \"Signup always creates a new company\") say what is built.",
+   "source": "A decision of the owner on 2026-12-21, in the discussion of the roles and access proposal of that day."
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-21T13:08:00.000Z",
+   "ids": [
+    "SYN-173"
+   ],
+   "text": "SYN-173 added (P2, open): anyone can make a company with the public sign-up. The owner decided on 2026-12-21 that the sign-up is fully closed: the operator invites the first admin of a company, and that admin invites the team. A note on SYN-129 says that its sign-up half ends with SYN-173. Nothing is built."
+  },
+  {
+   "at": "2026-12-21T12:24:00.000Z",
+   "ids": [
+    "SYN-167",
+    "SYN-168",
+    "SYN-169",
+    "SYN-170",
+    "SYN-171",
+    "SYN-172"
+   ],
+   "text": "SYN-167 to SYN-172 added (open), from the review of roles and access of 2026-12-21 and the owner's requests of that day: an interviewer keeps access to a candidate for good and gets the whole record (SYN-167, P2); a recruiter of any company can read the usage totals of the whole service (SYN-168, P3); the feedback of an interview is read as one row (SYN-169, P2); there is no operator (super admin) view and no limit for one company (SYN-170, P2); there is no hiring manager role (SYN-171, P2); the audit log records actions on a candidate only (SYN-172, P3). Nothing is fixed."
+  },
   {
    "at": "2026-12-21T12:20:00.000Z",
    "ids": [
