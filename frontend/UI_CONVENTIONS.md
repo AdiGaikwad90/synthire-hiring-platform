@@ -137,7 +137,7 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
 **Who sees a control?** A screen shows a button, a menu item or a link with
 `can(user, 'candidates.move')` or `hasCompanyScope(user, 'candidates.read')`
 (`@/lib/permissions`, `user` from `useAuth()`), never with `user.role === …`:
-`tests/permissions.test.ts` fails when a file under `components/` or `app/`
+`tests/permissions.test.ts` fails when a `.tsx` file under `components/` or `app/`
 has `.role ===` or `.role !==` (it reads the text, so write no other form of
 the comparison either). The names are the API's (`backend/src/middleware/permissions.ts`),
 and the same test fails when the two lists differ. A user with no `permissions`

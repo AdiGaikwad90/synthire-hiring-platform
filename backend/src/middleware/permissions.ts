@@ -28,7 +28,9 @@ export type Permission = keyof typeof GRANTS
 
 export const PERMISSIONS = Object.keys(GRANTS) as readonly Permission[]
 
-const isRole = (role: unknown): role is Role => ROLES.includes(role as Role)
+export function isRole(value: unknown): value is Role {
+  return typeof value === 'string' && (ROLES as readonly string[]).includes(value)
+}
 
 /** The scope a role holds a permission in. Null for a role without it, for anything that is not a role, and for a name not in the map. */
 export function scopeOf(role: unknown, permission: Permission): Scope | null {

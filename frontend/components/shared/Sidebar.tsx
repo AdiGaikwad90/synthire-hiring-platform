@@ -38,7 +38,7 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
   // Recruiter and admin only at the API; an interviewer also gets this sidebar on /interviews.
   // Asked only once the session is confirmed: the cached user can be out of date.
   const { user, isLoading: authLoading } = useAuth();
-  const { data: aiUsage, isError: aiUsageFailed } = useAiUsage(!authLoading && !!user && can(user, "analytics.read"));
+  const { data: aiUsage, isError: aiUsageFailed } = useAiUsage(!authLoading && can(user, "analytics.read"));
   const meter = aiUsageFailed ? null : aiBudgetMeter(aiUsage);
 
   const counts: Record<string, number | undefined> = {

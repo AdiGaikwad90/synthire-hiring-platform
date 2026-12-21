@@ -1,6 +1,6 @@
 import type { MiddlewareHandler } from 'hono'
 import { AppError } from '../types/api'
-import { ROLES, type JWTPayload, type Role } from '../types/auth'
+import type { JWTPayload } from '../types/auth'
 import { scopeOf, type Permission } from './permissions'
 
 /**
@@ -32,9 +32,7 @@ import { scopeOf, type Permission } from './permissions'
 
 type Who = { role: unknown }
 
-export function isRole(value: unknown): value is Role {
-  return typeof value === 'string' && (ROLES as readonly string[]).includes(value)
-}
+export { isRole } from './permissions'
 
 /** True when the role holds the permission, in any scope. */
 export function can(who: Who, permission: Permission): boolean {

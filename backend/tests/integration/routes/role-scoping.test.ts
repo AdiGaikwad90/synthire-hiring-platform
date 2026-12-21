@@ -288,7 +288,7 @@ describe('route access table', () => {
 
 describe('every role — refused routes (error contract)', () => {
   for (const role of ROLES) {
-    if (refusedRoutes(role).length === 0) continue   // an admin is refused nowhere
+    if (refusedRoutes(role).length === 0) continue   // an admin and a recruiter are refused nowhere today
 
     it(`${role}: 403 with the standard error body on every route its role is refused`, async () => {
       const token = await tokenFor(userOf(role), role)
