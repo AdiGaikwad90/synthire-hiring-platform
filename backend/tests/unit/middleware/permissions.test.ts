@@ -48,6 +48,13 @@ describe('scopeOf — invalid input', () => {
   })
 })
 
+describe('scopeOf — unknown permission name', () => {
+  it('is null, not a throw, for a name the map does not have (a 403 upstream, not a 500)', () => {
+    for (const name of ['invented.permission', '__proto__', 'constructor', 'toString'])
+      expect(scopeOf('admin', name as never), name).toBeNull()
+  })
+})
+
 describe('permissionsOf', () => {
   it("lists a role's permissions with their scopes", () => {
     expect(permissionsOf('interviewer')).toEqual({

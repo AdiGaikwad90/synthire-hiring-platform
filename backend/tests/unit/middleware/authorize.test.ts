@@ -38,8 +38,8 @@ const user = (over: Partial<JWTPayload> = {}): JWTPayload =>
     ...over,
   }) as JWTPayload
 
-// Every role, and one that is not a role. A cast: the guards take any token claim.
-const ROLE_VALUES = [...ROLES, 'guest'] as JWTPayload['role'][]
+// Every role, and values that are not a role (wrong case, empty, invented). A cast: the guards take any token claim.
+const ROLE_VALUES = [...ROLES, 'guest', '', 'Recruiter', 'ADMIN', 'Interviewer', 'superuser'] as JWTPayload['role'][]
 
 /** Every (role, permission) pair, with the scope the map gives it. */
 const pairs = ROLE_VALUES.flatMap((role) => PERMISSIONS.map((p) => ({ role, p, scope: scopeOf(role, p) })))

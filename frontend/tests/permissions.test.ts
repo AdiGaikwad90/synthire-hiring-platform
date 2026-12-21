@@ -52,6 +52,19 @@ describe('can and hasCompanyScope — invalid and empty input', () => {
   })
 })
 
+describe('can and hasCompanyScope — a held value that is not a scope', () => {
+  it('are false when the value is not a non-empty string, and true for the three scopes', () => {
+    for (const v of [false, undefined, null, 0, '', {}, true]) {
+      const h = { permissions: { 'jobs.read': v } } as never
+      expect(can(h, 'jobs.read'), `can ${JSON.stringify(v)}`).toBe(false)
+      expect(hasCompanyScope(h, 'jobs.read'), `hasCompanyScope ${JSON.stringify(v)}`).toBe(false)
+    }
+    for (const v of ['company', 'interview', 'self'])
+      expect(can({ permissions: { 'jobs.read': v } }, 'jobs.read'), v).toBe(true)
+    expect(hasCompanyScope({ permissions: { 'jobs.read': 'company' } }, 'jobs.read')).toBe(true)
+  })
+})
+
 describe('PERMISSIONS', () => {
   it('lists 17 names, and they are the API\'s', () => {
     expect(PERMISSIONS).toHaveLength(17)

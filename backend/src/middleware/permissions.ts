@@ -26,13 +26,13 @@ export const GRANTS = {
 
 export type Permission = keyof typeof GRANTS
 
-export const PERMISSIONS = Object.keys(GRANTS) as Permission[]
+export const PERMISSIONS = Object.keys(GRANTS) as readonly Permission[]
 
 const isRole = (role: unknown): role is Role => ROLES.includes(role as Role)
 
-/** The scope a role holds a permission in. Null for a role without it, and for anything that is not a role. */
+/** The scope a role holds a permission in. Null for a role without it, for anything that is not a role, and for a name not in the map. */
 export function scopeOf(role: unknown, permission: Permission): Scope | null {
-  if (!isRole(role)) return null
+  if (!isRole(role) || !Object.hasOwn(GRANTS, permission)) return null
   const grant: Partial<Record<Role, Scope>> = GRANTS[permission]
   return Object.hasOwn(grant, role) ? (grant as Record<Role, Scope>)[role] : null
 }

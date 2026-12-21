@@ -472,6 +472,18 @@ describe('interviewer — candidate and job reads (scoping)', () => {
     }
   })
 
+  it('403s an interviewer who is not on the interview, on the interview and its feedback', async () => {
+    const token = await tokenFor(w.bystander, 'interviewer')
+    for (const path of [`/api/interviews/${w.interview}`, `/api/interviews/${w.interview}/feedback`]) {
+      const res = await call('GET', path, token)
+      expect(res.status, path).toBe(403)
+      expect(await res.json(), path).toMatchObject({
+        success: false,
+        error: 'Forbidden: you can only access your own interviews',
+      })
+    }
+  })
+
   it('403s an assigned interviewer on a different candidate and job in the same company', async () => {
     const token = await tokenFor(w.interviewer, 'interviewer')
     for (const [method, path] of reads(w.otherCandidate, w.otherJob)) {

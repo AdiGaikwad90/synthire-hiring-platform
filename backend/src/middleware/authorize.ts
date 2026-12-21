@@ -13,6 +13,9 @@ import { scopeOf, type Permission } from './permissions'
  * map; no route or service compares a role name
  * (`tests/unit/middleware/no-role-names.test.ts` fails if one does).
  *
+ * A `self` grant narrows nothing here: `requirePermission` passes it as it is,
+ * so the handler of such a route must key on `user.sub`.
+ *
  * Every guard is fail-closed: a permission the role does not hold, and any value
  * that is not a role, is refused with 403.
  *

@@ -35,7 +35,8 @@ type Holder = { permissions?: Record<string, string> | null } | null | undefined
 
 const scopeOf = (user: Holder, permission: Permission): string | null => {
   const held = user?.permissions
-  return held && Object.hasOwn(held, permission) ? held[permission] : null
+  const scope = held && Object.hasOwn(held, permission) ? held[permission] : null
+  return typeof scope === 'string' && scope !== '' ? scope : null
 }
 
 /** The user holds the permission, in any scope. */
