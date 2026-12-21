@@ -2917,15 +2917,37 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "where": "`backend/src/routes/auth.ts` (`POST /signup`, `signupRateLimit`), `frontend/components/(auth)/SignupForm.tsx` and the page `/signup`, the sign-up buttons of `frontend/components/(auth)/Landing.tsx`, `frontend/app/api/auth/[...path]/route.ts` (the forwarder passes sign-up)",
    "done_when": "No public route makes a company or a user without an invitation. An operator makes a company and its first admin gets the link. Before the link is used nobody can sign in to the company and it holds no data; after it, the admin is signed in with the role `admin` and the company is active. A link works once and not after its time. The page `/signup` is gone and no screen links to it. The companies that existed work as before. `ACCESS` in `role-scoping.test.ts`, `backend/CLAUDE.md`, `frontend/CLAUDE.md` and the root `CLAUDE.md` (Auth: \"Signup always creates a new company\") say what is built.",
    "source": "A decision of the owner on 2026-12-21, in the discussion of the roles and access proposal of that day."
+  },
+  {
+   "id": "SYN-174",
+   "num": 174,
+   "title": "An interviewer who sends malformed feedback for another person's interview gets the form's errors, not a refusal",
+   "priority": "P3",
+   "area": "Security",
+   "type": "Gap",
+   "status": "open",
+   "found": "2026-12-22",
+   "updated": "2026-12-22",
+   "problem": "`POST /api/interviews/:id/feedback` checks the body before it checks who is asking. An interviewer who sends a body that is not valid, for an interview that is not theirs, gets 422 with the list of fields that are wrong, not 403. Every other route puts its guard first, so a refused caller never sees the request's shape (`backend/CLAUDE.md` → Auth). Nothing is written and nothing of the interview is shown: the fields are the ones every interviewer fills in for their own interviews. So this is an order of answers that is not the documented one, not a leak. With a valid body the same caller gets 403.",
+   "where": "`backend/src/routes/interviews.ts` (`router.post('/:id/feedback', zv('json', submitFeedbackSchema), …)`: the validator is first, `requireOwnInterview()` runs after the interview is read)",
+   "done_when": "An interviewer who sends any body, valid or not, for an interview that is not theirs gets 403 and nothing is written. Their own interview with a malformed body is still a 422 that names the field. A recruiter and an admin get what they get today.",
+   "source": "The review of the branch of SYN-166's first pull request, 2026-12-22. Read from the code; the order was the same before that branch."
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-21T19:55:00.000Z",
+   "ids": [
+    "SYN-174"
+   ],
+   "text": "SYN-174 added (P3, open): POST /api/interviews/:id/feedback checks the body before it checks who is asking, so an interviewer with a malformed body for another person's interview gets 422, not 403. Nothing is written or shown. Found in the review of SYN-166's first pull request; the order is older than that branch."
+  },
   {
    "at": "2026-12-21T19:20:00.000Z",
    "ids": [
     "SYN-166"
    ],
-   "text": "SYN-166 in progress: the design for roles and access was approved on 2026-12-21, and step 1 is built in five pull requests. Pull request A: one permission map on the API; every guard, route and screen asks it, not the role name. Access is the same as before for the three roles; an admin now sees Reject, Shortlist and Schedule interview on the candidate page."
+   "text": "SYN-166 in progress: the design for roles and access was approved on 2026-12-21, and step 1 is built in five pull requests. Pull request A: one permission map on the API; every guard, route and screen asks it, not the role name. Access is the same as before for the three roles. Two changes on the screen, both for an admin: Reject, Shortlist and Schedule interview show on the candidate page, and /interviewer leads to /dashboard, as for a recruiter."
   },
   {
    "at": "2026-12-21T13:08:00.000Z",

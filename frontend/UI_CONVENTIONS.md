@@ -138,7 +138,8 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
 `can(user, 'candidates.move')` or `hasCompanyScope(user, 'candidates.read')`
 (`@/lib/permissions`, `user` from `useAuth()`), never with `user.role === …`:
 `tests/permissions.test.ts` fails when a file under `components/` or `app/`
-compares a role name. The names are the API's (`backend/src/middleware/permissions.ts`),
+has `.role ===` or `.role !==` (it reads the text, so write no other form of
+the comparison either). The names are the API's (`backend/src/middleware/permissions.ts`),
 and the same test fails when the two lists differ. A user with no `permissions`
 (saved in the browser before the API sent them) holds nothing, so the control is
 not shown. This is what the screen shows, not the rule: the API refuses the
