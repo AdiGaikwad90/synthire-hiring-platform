@@ -89,6 +89,8 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
 └── lib/
     ├── api.ts                # typed client — components never import this directly
     ├── auth.ts               # token storage, the route-gate cookie (role only), postLoginPath() (tested)
+    ├── permissions.ts        # can(user, permission), hasCompanyScope(user, permission): what the signed-in user may do, from the `permissions` the API sends with the user; PERMISSIONS, the API's names (pure, tested)
+    ├── roles.ts              # roleLabel(): a role's name for the screen; roleBadgeVariant() (pure, tested)
     ├── types.ts              # domain types
     ├── screen.ts             # NARROW_SCREEN: the media query of a narrow screen (900 px and less) — the same width as the `@media (max-width: 900px)` block of globals.css
     ├── tweaks.ts             # parseTweaks(raw): the theme and the density in the text that localStorage holds — only an option that exists, else the default; TWEAKS_KEY, DEFAULT_TWEAKS
@@ -131,6 +133,17 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
 - Used by more than one role, knows about Synthire → `components/shared/`
 - Belongs to one screen → the role folder, in the screen file
 - Fetches data → it needs a hook from `hooks/queries/`, not `apiFetch`
+
+**Who sees a control?** A screen shows a button, a menu item or a link with
+`can(user, 'candidates.move')` or `hasCompanyScope(user, 'candidates.read')`
+(`@/lib/permissions`, `user` from `useAuth()`), never with `user.role === …`:
+`tests/permissions.test.ts` fails when a file under `components/` or `app/`
+compares a role name. The names are the API's (`backend/src/middleware/permissions.ts`),
+and the same test fails when the two lists differ. A user with no `permissions`
+(saved in the browser before the API sent them) holds nothing, so the control is
+not shown. This is what the screen shows, not the rule: the API refuses the
+request whatever the screen shows. A role's name on the screen is `roleLabel(role)`
+(`@/lib/roles`).
 
 ---
 
