@@ -2797,9 +2797,31 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "where": "`backend/src/types/api.ts` (`submitFeedbackSchema`), the table `interview_feedback`, `backend/src/db/queries/interviews.ts`, `backend/src/routes/interviews.ts`, `backend/src/db/queries/analytics.ts`, `frontend/components/(interviewer)/InterviewConduct.tsx` (`FeedbackForm`), `frontend/components/(recruiter)/Settings.tsx`, `backend/src/middleware/authorize.ts` (`requireAdmin`)",
    "done_when": "An admin changes the form in Settings and the next feedback of that company asks for exactly those criteria; the API refuses a feedback that does not fit the form. A recruiter and an interviewer cannot change the form. Feedback sent before a change is shown as it was sent, the round pass rate still counts each feedback, and a company that changed nothing sees the form of today. Before the build the owner decides who is an admin: on 2026-12-21 no code gives that role.",
    "source": "A request of the owner on 2026-12-21."
+  },
+  {
+   "id": "SYN-166",
+   "num": 166,
+   "title": "A company can have only one recruiter, and a team member cannot be removed",
+   "priority": "P2",
+   "area": "Settings",
+   "type": "Gap",
+   "status": "open",
+   "found": "2026-12-21",
+   "updated": "2026-12-21",
+   "problem": "Sign-up always makes a new company with one recruiter, and an invitation always makes an interviewer. So a company has exactly one recruiter: a second recruiter gets a company of their own or an interviewer's account. Nothing changes a role or removes a member, so a person who leaves the company can still sign in. No code uses the email domain to choose or match a company.",
+   "where": "`backend/src/routes/auth.ts` (sign-up, `accept-invite`), `backend/src/services/team/invite.ts`, `backend/src/routes/team.ts`, `backend/src/db/migrations/0001_initial.sql`, `backend/src/db/migrations/0012_invitations.sql`, `frontend/components/(recruiter)/TeamSettings.tsx`, `frontend/hooks/queries/useTeam.ts`",
+   "done_when": "A person invited as a recruiter lands in the company as a recruiter. A changed role applies in at most 15 minutes in production. A removed member cannot sign in or renew a session. The last recruiter cannot be removed or made an interviewer. An interviewer can do none of these, and a member of another company is a 404.",
+   "source": "Found on 2026-12-21, when the owner asked how the users of one company are kept together. The limits were written under SYN-003 (done); no open issue held them."
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-21T12:20:00.000Z",
+   "ids": [
+    "SYN-166"
+   ],
+   "text": "SYN-166 added (P2, open): a company can have only one recruiter, and a team member cannot be removed or get another role. Found when the owner asked how the users of one company are kept together. The solution is proposed, not approved; who may do these things is decided first, with SYN-165."
+  },
   {
    "at": "2026-12-21T09:25:00.000Z",
    "ids": [
