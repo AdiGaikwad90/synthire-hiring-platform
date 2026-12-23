@@ -2,8 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test'
 import worker from '../../../src/index'
 import { createJob, getJob } from '../../../src/db/queries/jobs'
-import type { Context } from 'hono'
-import { auditAfter, auditEvent, auditCandidate, FEED_ACTIONS } from '../../../src/db/queries/audit'
+import { auditEvent, auditCandidate, FEED_ACTIONS } from '../../../src/db/queries/audit'
 import type { Env } from '../../../src/types/bindings'
 import {
   seedCompanyAndRecruiter, makeJobData, signTestToken, authHeader, insertCandidate, insertInterview, seedUser, insertAuditEntry, testId,
@@ -313,16 +312,17 @@ describe('auditEvent and the feed (SYN-172)', () => {
 /**
  * SYN-172 — rows for what exists: jobs, interview changes and invitations.
  *
- * A job made, changed or deleted and an interview cancelled or moved write
- * their row right after the change (P8): a failed write is reported, the change
- * stands. An invitation's rows are in the batch of the invitation's own write,
- * so of two requests at once only the one whose change happened has a row.
+ * Every row is in the batch of its change, before it, on the change's own
+ * condition: the row exists if and only if the change happened. So of two
+ * requests at once only the one whose change happened has a row, and a row
+ * that cannot be written fails the change with it.
  *
  * Case matrix: happy — one test per action; variants — an invitation made by
- * scheduling, an invitation sent again; boundary — a PATCH that changes
- * nothing; invalid — a refused delete, cancel or second withdrawal writes no
- * row; error contract — a failed write after the change is reported, not
- * answered; tenant and 401/403 — role-scoping.test.ts and auth-matrix.test.ts.
+ * scheduling, an invitation sent again, fields and a JD file in one PATCH;
+ * boundary — a PATCH that changes nothing; invalid — a refused delete, cancel
+ * or second withdrawal, and a change that loses a race, writes no row; error
+ * contract — a row that cannot be written is a 500 and no change; tenant and
+ * 401/403 — role-scoping.test.ts and auth-matrix.test.ts.
  */
 describe('audit_log — jobs, interview changes and invitations (SYN-172)', () => {
   type Row = { company_id: string; actor_id: string | null; action: string; target_type: string | null; target_id: string | null; candidate_id: string | null; job_id: string | null; detail: unknown }
@@ -382,28 +382,9 @@ describe('audit_log — jobs, interview changes and invitations (SYN-172)', () =
       expect(await rowsAbout(jobId)).toEqual(changed('jd'))
     })
 
-    it('a field and a new file: one row, the field first, then "jd"', async () => {
+    it('a field and a new file: two changes, two rows — the fields, then "jd"', async () => {
       expect(await patch({ jd_parse_id: await pendingJd('11111111-2222-4333-8444-000000000002'), title: 'Staff Platform Engineer' })).toBe(true)
-      expect(await rowsAbout(jobId)).toEqual(changed('title,jd'))
-    })
-
-    it('a step after the attach that fails (500) still leaves the row: the change is saved by then', async () => {
-      const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
-      const kv = new Proxy(env.KV_CACHE, {
-        get(target, prop) {
-          if (prop === 'delete') return async () => { throw new Error('KV down') }
-          const value = Reflect.get(target, prop)
-          return typeof value === 'function' ? value.bind(target) : value
-        },
-      })
-      try {
-        const res = await call('PATCH', `/api/jobs/${jobId}`, { jd_parse_id: await pendingJd('11111111-2222-4333-8444-000000000004'), title: 'Staff Platform Engineer' },
-          token, { KV_CACHE: kv as unknown as KVNamespace })
-        expect(res.status).toBe(500)
-      } finally {
-        errors.mockRestore()
-      }
-      expect(await rowsAbout(jobId)).toEqual(changed('title,jd'))
+      expect(await rowsAbout(jobId)).toEqual([...changed('title'), ...changed('jd')])
     })
 
     it('a pending file that expired, and nothing else changed: no row', async () => {
@@ -475,6 +456,39 @@ describe('audit_log — jobs, interview changes and invitations (SYN-172)', () =
     const over = await insertInterview(env.DB, { companyId, jobId, candidateId, interviewerId: recruiterId }, { status: 'cancelled' })
     expect((await call('POST', `/api/interviews/${over}/cancel`)).status).toBe(409)
     expect(await total()).toBe(before)
+  })
+
+  // The row is in the batch of its change, on the change's own condition: a change that loses
+  // to another request landing between the route's read and its batch writes no row.
+  it('a cancel that loses to another cancel is 409, and the interview has one row', async () => {
+    const id = await insertInterview(env.DB, { companyId, jobId, candidateId, interviewerId: recruiterId })
+    const res = await call('POST', `/api/interviews/${id}/cancel`, undefined, token,
+      racing(async () => expect((await call('POST', `/api/interviews/${id}/cancel`)).status).toBe(200)))
+    expect(res.status).toBe(409)
+    expect((await rowsAbout(id)).map((r) => r.action)).toEqual(['interview_cancelled'])
+  })
+
+  it('a move that loses to another move is 409, and the interview has one row', async () => {
+    const id = await insertInterview(env.DB, { companyId, jobId, candidateId, interviewerId: recruiterId })
+    const res = await call('POST', `/api/interviews/${id}/reschedule`, { scheduled_at: FUTURE }, token,
+      racing(async () => expect((await call('POST', `/api/interviews/${id}/reschedule`, { scheduled_at: '2030-07-01T09:00:00.000Z' })).status).toBe(200)))
+    expect(res.status).toBe(409)
+    expect((await rowsAbout(id)).map((r) => r.action)).toEqual(['interview_moved'])
+  })
+
+  it('a delete that loses to an upload landing before its batch is 409, and writes no row', async () => {
+    const empty = (await createJob(env.DB, makeJobData(companyId, recruiterId))).id
+    const res = await call('DELETE', `/api/jobs/${empty}`, undefined, token, racing(() => insertCandidate(env.DB, companyId, empty)))
+    expect(res.status).toBe(409)
+    expect(await rowsAbout(empty)).toEqual([])
+  })
+
+  it('a PATCH on a job deleted between the read and the batch is 404, and writes no row', async () => {
+    const empty = (await createJob(env.DB, makeJobData(companyId, recruiterId))).id
+    const res = await call('PATCH', `/api/jobs/${empty}`, { title: 'Renamed' }, token,
+      racing(() => env.DB.prepare('DELETE FROM jobs WHERE id = ?').bind(empty).run()))
+    expect(res.status).toBe(404)
+    expect(await rowsAbout(empty)).toEqual([])
   })
 
   it('a withdrawn invitation that was withdrawn already (404) writes no second row', async () => {
@@ -557,41 +571,33 @@ describe('audit_log — jobs, interview changes and invitations (SYN-172)', () =
     expect(text).not.toContain('/invite/')
   })
 
-  it('a job or interview change whose row cannot be written still succeeds, and the failure is reported', async () => {
+  it('a job or interview change whose row cannot be written fails (500), and the change did not happen', async () => {
+    const empty = (await createJob(env.DB, makeJobData(companyId, recruiterId))).id
+    const a = await insertInterview(env.DB, { companyId, jobId, candidateId, interviewerId: recruiterId })
+    const b = await insertInterview(env.DB, { companyId, jobId, candidateId, interviewerId: recruiterId })
+    const interview = (id: string) => env.DB.prepare('SELECT status, scheduled_at FROM interviews WHERE id = ?').bind(id).first()
+    const [beforeA, beforeB] = [await interview(a), await interview(b)]
+    const jobs = async () => (await env.DB.prepare('SELECT COUNT(*) AS n FROM jobs WHERE company_id = ?').bind(companyId).first<number>('n'))!
+    const jobCount = await jobs()
+    const title = (await getJob(env.DB, jobId, companyId))!.title
+
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
-    let lines: string[] = []
     await env.DB.prepare("CREATE TRIGGER fail_audit BEFORE INSERT ON audit_log BEGIN SELECT RAISE(ABORT, 'simulated audit failure'); END").run()
     try {
-      const created = await call('POST', '/api/jobs', { title: 'Data Engineer' })
-      expect(created.status).toBe(201)
-      const id = await idOf(created)
-      expect((await call('PATCH', `/api/jobs/${id}`, { title: 'Senior Data Engineer' })).status).toBe(200)
-      expect((await call('DELETE', `/api/jobs/${id}`)).status).toBe(200)
-      const a = await insertInterview(env.DB, { companyId, jobId, candidateId, interviewerId: recruiterId })
-      const b = await insertInterview(env.DB, { companyId, jobId, candidateId, interviewerId: recruiterId })
-      expect((await call('POST', `/api/interviews/${a}/cancel`)).status).toBe(200)
-      expect((await call('POST', `/api/interviews/${b}/reschedule`, { scheduled_at: FUTURE })).status).toBe(200)
-      expect(await getJob(env.DB, id, companyId)).toBeNull()
+      expect((await call('POST', '/api/jobs', { title: 'Data Engineer' })).status, 'POST /api/jobs').toBe(500)
+      expect((await call('PATCH', `/api/jobs/${jobId}`, { title: 'Senior Data Engineer' })).status, 'PATCH').toBe(500)
+      expect((await call('DELETE', `/api/jobs/${empty}`)).status, 'DELETE').toBe(500)
+      expect((await call('POST', `/api/interviews/${a}/cancel`)).status, 'cancel').toBe(500)
+      expect((await call('POST', `/api/interviews/${b}/reschedule`, { scheduled_at: FUTURE })).status, 'reschedule').toBe(500)
     } finally {
       await env.DB.prepare('DROP TRIGGER fail_audit').run()
-      lines = errors.mock.calls.map(([line]) => String(line))
       errors.mockRestore()
     }
-    const reported = lines.filter((line) => line.includes('simulated audit failure')).map((line) => JSON.parse(line))
-    expect(reported.map((r) => r.action)).toEqual(['job_created', 'job_changed', 'job_deleted', 'interview_cancelled', 'interview_moved'])
-    for (const r of reported) expect(r).toMatchObject({ level: 'error', where: 'fetch', companyId, doing: 'recording an audit row' })
-  })
-
-  it('auditAfter never throws: a failure before the write (here, a context with no user) is reported too', async () => {
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const c = { get: () => undefined, env, executionCtx: createExecutionContext(), req: { method: 'POST', path: '/api/jobs' } } as unknown as Context<{ Bindings: Env }>
-    try {
-      await expect(auditAfter(c, { action: 'job_created', target: { type: 'job', id: jobId } })).resolves.toBeUndefined()
-      const [line] = errors.mock.calls.map(([l]) => JSON.parse(String(l)))
-      expect(line).toMatchObject({ level: 'error', name: 'TypeError', doing: 'recording an audit row', action: 'job_created', targetId: jobId })
-    } finally {
-      errors.mockRestore()
-    }
+    expect(await jobs(), 'a job was created').toBe(jobCount)
+    expect((await getJob(env.DB, jobId, companyId))!.title, 'the job was changed').toBe(title)
+    expect(await getJob(env.DB, empty, companyId), 'the job was deleted').not.toBeNull()
+    expect(await interview(a), 'the interview was cancelled').toEqual(beforeA)
+    expect(await interview(b), 'the interview was moved').toEqual(beforeB)
   })
 })
 
@@ -736,6 +742,14 @@ describe('GET /api/audit-log — an admin reads the log (SYN-172)', () => {
     // Demoted after the token was signed: the token still says admin for up to 15 minutes.
     await env.DB.prepare("UPDATE users SET role = 'recruiter' WHERE id = ?").bind(adminId).run()
     for (const query of ['', '?limit=0']) await refused(await get(query), 403, FORBIDDEN)
+  })
+
+  it('a token that says recruiter for a user whose row says admin is 200 with the rows (P1)', async () => {
+    const id = await aRow()
+    await refused(await get('', token), 403, FORBIDDEN)
+    // Promoted after the token was signed — the deploy-day case: migration 0025 made the oldest recruiter admin.
+    await env.DB.prepare("UPDATE users SET role = 'admin' WHERE id = ?").bind(recruiterId).run()
+    expect((await page('', token)).items.map((i) => i.id)).toEqual([id])
   })
 
   it('a token of an admin whose row is removed is 401 (P1)', async () => {

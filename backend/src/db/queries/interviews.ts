@@ -1,5 +1,6 @@
-import type { D1Database } from '@cloudflare/workers-types'
+import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types'
 import { nanoid } from 'nanoid'
+import { runWithAudit, type When } from './audit'
 import type { InterviewRow, InterviewTypeRow, InterviewFeedbackRow } from '../../types/db'
 import { AppError } from '../../types/api'
 
@@ -326,13 +327,22 @@ export async function updateInterview(
  * Cancels a scheduled interview, or moves it (SYN-110). One statement each,
  * and only from the state the caller read — still `scheduled`, still at
  * `from` — so of two requests at once one changes it and the other gets null.
- * Null also for another company's interview.
+ * Null also for another company's interview. With `audit`, its row is built on
+ * the UPDATE's own condition and goes in the UPDATE's batch (SYN-172).
  */
-export async function cancelInterview(db: D1Database, id: string, companyId: string): Promise<InterviewRow | null> {
-  return db
-    .prepare(`UPDATE interviews SET status = 'cancelled' WHERE id = ? AND company_id = ? AND status = 'scheduled' RETURNING *`)
-    .bind(id, companyId)
-    .first<InterviewRow>()
+export async function cancelInterview(
+  db: D1Database,
+  id: string,
+  companyId: string,
+  audit?: (when: When) => D1PreparedStatement,
+): Promise<InterviewRow | null> {
+  const scheduled = "id = ? AND company_id = ? AND status = 'scheduled'"
+  const res = await runWithAudit<InterviewRow>(
+    db,
+    db.prepare(`UPDATE interviews SET status = 'cancelled' WHERE ${scheduled} RETURNING *`).bind(id, companyId),
+    audit?.({ sql: `EXISTS (SELECT 1 FROM interviews WHERE ${scheduled})`, binds: [id, companyId] }),
+  )
+  return res.results[0] ?? null
 }
 
 export async function rescheduleInterview(
@@ -341,16 +351,20 @@ export async function rescheduleInterview(
   companyId: string,
   from: string,
   to: { scheduled_at: string; timezone?: string; duration_minutes?: number },
+  audit?: (when: When) => D1PreparedStatement,
 ): Promise<InterviewRow | null> {
-  return db
-    .prepare(
+  const atFrom = "id = ? AND company_id = ? AND status = 'scheduled' AND scheduled_at = ?"
+  const res = await runWithAudit<InterviewRow>(
+    db,
+    db.prepare(
       `UPDATE interviews
           SET scheduled_at = ?, timezone = COALESCE(?, timezone), duration_minutes = COALESCE(?, duration_minutes)
-        WHERE id = ? AND company_id = ? AND status = 'scheduled' AND scheduled_at = ?
+        WHERE ${atFrom}
        RETURNING *`,
-    )
-    .bind(to.scheduled_at, to.timezone ?? null, to.duration_minutes ?? null, id, companyId, from)
-    .first<InterviewRow>()
+    ).bind(to.scheduled_at, to.timezone ?? null, to.duration_minutes ?? null, id, companyId, from),
+    audit?.({ sql: `EXISTS (SELECT 1 FROM interviews WHERE ${atFrom})`, binds: [id, companyId, from] }),
+  )
+  return res.results[0] ?? null
 }
 
 // ── Interview Feedback ────────────────────────────────────────────────────────

@@ -42,7 +42,7 @@ import {
 } from '../services/jd/attachment'
 import { reportError, shouldReport } from '../services/observability/report'
 import { normalizeScoringDimensions } from '../services/scoring/dimensions'
-import { auditAfter } from '../db/queries/audit'
+import { auditEvent, type When } from '../db/queries/audit'
 
 // ── JD parse schema ───────────────────────────────────────────────────────────
 
@@ -118,6 +118,10 @@ function changedJobFields(stored: NonNullable<Awaited<ReturnType<typeof getJob>>
     sent[field] !== undefined && asStored(field, sent[field]) !== JSON.stringify((stored as Record<string, unknown>)[field]))
 }
 
+/** The caller's row about a job, for the batch of its change (SYN-172). */
+const jobRow = (c: Context<{ Bindings: Env }>, jobId: string, action: 'job_created' | 'job_changed' | 'job_deleted', detail?: Record<string, string>, when?: When) =>
+  auditEvent(c.env.DB, { companyId: c.get('user').company_id, actorId: c.get('user').sub, action, target: { type: 'job', id: jobId }, jobId, detail }, when)
+
 const router = new Hono<{ Bindings: Env }>()
 
 router.use('*', authMiddleware)
@@ -149,8 +153,7 @@ router.post('/', permit('jobs.write'), zv('json', createJobSchema), async (c) =>
     ...body,
     company_id: user.company_id,
     recruiter_id: user.sub,
-  })
-  await auditAfter(c, { action: 'job_created', target: { type: 'job', id: job.id }, jobId: job.id })
+  }, (id) => jobRow(c, id, 'job_created'))
   if (!jdParse) return c.json(apiResponse(job), 201)
 
   let jdUrl: string | null = null
@@ -344,38 +347,34 @@ router.patch('/:id', permit('jobs.write'), zv('json', updateJobSchema), async (c
   const jdParse = jd_parse_id ? await resolveJdParse(c.env.KV_CACHE, jd_parse_id, user.company_id) : null
   const stored = await getJob(c.env.DB, c.req.param('id'), user.company_id)
   if (!stored) throw new AppError('Job not found', 404)
-  let job = await updateJob(c.env.DB, stored.id, user.company_id, body)
-  if (!job) throw new AppError('Job not found', 404)
-  // One job_changed row (SYN-172): the fields that differ, then `jd` when a new file was attached.
-  // In `finally`: written after the attach, and also when a later step throws — the update is saved by then.
+  // A job_changed row with the fields that really differ, none when nothing does (SYN-172).
   const fields = changedJobFields(stored, body)
-  try {
-    if (!jdParse) return c.json(apiResponse(job))
+  let job = await updateJob(c.env.DB, stored.id, user.company_id, body,
+    fields.length > 0 ? (when) => jobRow(c, stored.id, 'job_changed', { fields: fields.join(',') }, when) : undefined)
+  if (!job) throw new AppError('Job not found', 404)
+  if (!jdParse) return c.json(apiResponse(job))
 
-    const previous = job.jd_url
-    let jdUrl: string | null = null
-    try {
-      jdUrl = await attachJd(c.env, jdParse, user.company_id, job.id)
-    } catch (err) {
-      console.error('[jobs] attaching the JD failed', { jobId: job.id, error: err instanceof Error ? err.message : String(err) })
-    }
-    if (jdUrl) {
-      job = (await updateJob(c.env.DB, job.id, user.company_id, { jd_url: jdUrl })) ?? job
-      fields.push('jd')
-      if (previous && previous !== jdUrl) await deleteFromR2(c.env, previous).catch(() => {})
-      await c.env.KV_CACHE.delete(jdParseKvKey(jd_parse_id as string))
-    }
-    return c.json(apiResponse({ ...job, jd_attached: jdUrl !== null }))
-  } finally {
-    if (fields.length > 0) await auditAfter(c, { action: 'job_changed', target: { type: 'job', id: stored.id }, jobId: stored.id, detail: { fields: fields.join(',') } })
+  const previous = job.jd_url
+  let jdUrl: string | null = null
+  try {
+    jdUrl = await attachJd(c.env, jdParse, user.company_id, job.id)
+  } catch (err) {
+    console.error('[jobs] attaching the JD failed', { jobId: job.id, error: err instanceof Error ? err.message : String(err) })
   }
+  if (jdUrl) {
+    // The attach is a change of its own: its row, `jd`, in its batch.
+    job = (await updateJob(c.env.DB, job.id, user.company_id, { jd_url: jdUrl }, (when) => jobRow(c, stored.id, 'job_changed', { fields: 'jd' }, when))) ?? job
+    if (previous && previous !== jdUrl) await deleteFromR2(c.env, previous).catch(() => {})
+    await c.env.KV_CACHE.delete(jdParseKvKey(jd_parse_id as string))
+  }
+  return c.json(apiResponse({ ...job, jd_attached: jdUrl !== null }))
 })
 
 // DELETE /api/jobs/:id — delete a job that has no candidates (to stop hiring, set its status)
 router.delete('/:id', permit('jobs.write'), async (c) => {
   const user = c.get('user')
   const id = c.req.param('id')
-  const result = await deleteJob(c.env.DB, id, user.company_id)
+  const result = await deleteJob(c.env.DB, id, user.company_id, (when, title) => jobRow(c, id, 'job_deleted', { title }, when))
   if (!result.deleted) {
     if (result.reason === 'not_found') throw new AppError('Job not found', 404)
     // Candidates and failed uploads apart: the first number is the one the job's tab shows (SYN-122).
@@ -386,7 +385,6 @@ router.delete('/:id', permit('jobs.write'), async (c) => {
     const one = result.candidates + result.failedUploads === 1
     throw new AppError(`This job has ${what.join(' and ')}. Remove ${one ? 'it' : 'them'} first, or close the job instead.`, 409)
   }
-  await auditAfter(c, { action: 'job_deleted', target: { type: 'job', id }, jobId: id, detail: { title: result.title } })
 
   // The row is gone (source of truth). A JD file left behind is storage, not a
   // dangling reference — log it rather than fail a delete that already happened.

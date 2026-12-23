@@ -1,8 +1,9 @@
 import { nanoid } from 'nanoid'
-import type { D1Database } from '@cloudflare/workers-types'
+import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types'
 import type { JobRow } from '../../types/db'
 import { AppError } from '../../types/api'
 import { NOT_A_FAILED_UPLOAD, containsText } from './candidates'
+import { runWithAudit, type When } from './audit'
 import {
   normalizeScoringDimensions,
   DEFAULT_SCORING_DIMENSIONS,
@@ -117,14 +118,16 @@ export type CreateJobData = {
   jd_url?: string | null
 }
 
+/** With `audit`, the row it builds for the new job's id goes in the insert's batch (SYN-172). */
 export async function createJob(
   db: D1Database,
-  data: CreateJobData
+  data: CreateJobData,
+  audit?: (jobId: string) => D1PreparedStatement,
 ): Promise<ReturnType<typeof toJob>> {
   const id = nanoid()
   const now = new Date().toISOString()
 
-  await db
+  const insert = db
     .prepare(
       `INSERT INTO jobs (
         id, company_id, recruiter_id, title, description, department, location,
@@ -152,7 +155,7 @@ export async function createJob(
       now,
       now
     )
-    .run()
+  await runWithAudit(db, insert, audit?.(id))
 
   const row = await db
     .prepare('SELECT * FROM jobs WHERE id = ?')
@@ -189,11 +192,16 @@ export async function countJobCandidates(db: D1Database, jobId: string, companyI
 
 // ── Update job ────────────────────────────────────────────────────────────────
 
+/**
+ * With `audit`, its row is built on the UPDATE's own condition — the job is
+ * still there — and goes in the UPDATE's batch (SYN-172). No field, no UPDATE, no row.
+ */
 export async function updateJob(
   db: D1Database,
   id: string,
   companyId: string,
-  data: Partial<CreateJobData>
+  data: Partial<CreateJobData>,
+  audit?: (when: When) => D1PreparedStatement,
 ): Promise<ReturnType<typeof toJob> | null> {
   const setClauses: string[] = []
   const params: unknown[] = []
@@ -222,10 +230,11 @@ export async function updateJob(
 
   params.push(id, companyId)
 
-  await db
-    .prepare(`UPDATE jobs SET ${setClauses.join(', ')} WHERE id = ? AND company_id = ?`)
-    .bind(...params)
-    .run()
+  await runWithAudit(
+    db,
+    db.prepare(`UPDATE jobs SET ${setClauses.join(', ')} WHERE id = ? AND company_id = ?`).bind(...params),
+    audit?.({ sql: 'EXISTS (SELECT 1 FROM jobs WHERE id = ? AND company_id = ?)', binds: [id, companyId] }),
+  )
 
   return getJob(db, id, companyId)
 }
@@ -233,7 +242,7 @@ export async function updateJob(
 // ── Delete job  ──────────────────────────────────────────────────
 
 export type DeleteJobResult =
-  | { deleted: true; jdUrl: string | null; title: string }
+  | { deleted: true; jdUrl: string | null }
   | { deleted: false; reason: 'not_found' }
   | { deleted: false; reason: 'has_candidates'; candidates: number; failedUploads: number }
 
@@ -244,8 +253,15 @@ export type DeleteJobResult =
  * resume uploaded between the count and the delete is not swept away (SYN-017).
  * A refusal counts failed uploads apart: no list calls them candidates, so one
  * number for both did not match the job's tab (SYN-122).
+ * With `audit`, its row is built on the DELETE's own condition and goes in the
+ * DELETE's batch (SYN-172); it gets the title the count read.
  */
-export async function deleteJob(db: D1Database, id: string, companyId: string): Promise<DeleteJobResult> {
+export async function deleteJob(
+  db: D1Database,
+  id: string,
+  companyId: string,
+  audit?: (when: When, title: string) => D1PreparedStatement,
+): Promise<DeleteJobResult> {
   const count = () =>
     db
       .prepare(
@@ -263,14 +279,13 @@ export async function deleteJob(db: D1Database, id: string, companyId: string): 
   if (!job) return { deleted: false, reason: 'not_found' }
   if (job.candidates + job.failed_uploads > 0) return refused(job)
 
-  const result = await db
-    .prepare(
-      `DELETE FROM jobs WHERE id = ? AND company_id = ?
-          AND NOT EXISTS (SELECT 1 FROM candidates c WHERE c.job_id = jobs.id)`,
-    )
-    .bind(id, companyId)
-    .run()
-  if ((result.meta?.changes ?? 0) > 0) return { deleted: true, jdUrl: job.jd_url, title: job.title }
+  const deletable = 'id = ? AND company_id = ? AND NOT EXISTS (SELECT 1 FROM candidates c WHERE c.job_id = jobs.id)'
+  const result = await runWithAudit(
+    db,
+    db.prepare(`DELETE FROM jobs WHERE ${deletable}`).bind(id, companyId),
+    audit?.({ sql: `EXISTS (SELECT 1 FROM jobs WHERE ${deletable})`, binds: [id, companyId] }, job.title),
+  )
+  if ((result.meta?.changes ?? 0) > 0) return { deleted: true, jdUrl: job.jd_url }
 
   // Lost a race: a candidate arrived, or someone else deleted the job.
   const now = await count()

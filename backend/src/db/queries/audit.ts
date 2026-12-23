@@ -1,8 +1,5 @@
-import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types'
-import type { Context } from 'hono'
+import type { D1Database, D1PreparedStatement, D1Result } from '@cloudflare/workers-types'
 import { nanoid } from 'nanoid'
-import type { Env } from '../../types/bindings'
-import { reportError } from '../../services/observability/report'
 
 export const AUDIT_ACTIONS = ['candidate_added', 'stage_changed', 'interview_scheduled', 'feedback_submitted', 'candidate_deleted',
   'job_created', 'job_changed', 'job_deleted', 'interview_cancelled', 'interview_moved', 'interviewer_assigned',
@@ -49,25 +46,14 @@ export function auditEvent(
 }
 
 /**
- * The caller's row about a change already saved (P8: a job made, changed or
- * deleted; an interview cancelled or moved). Call it only after the change
- * succeeded. The change stands either way, so a failure — building the row
- * included — is reported and never answered, as the upload does with its row
- * (SYN-056). It never throws.
+ * Runs a change in one batch with its audit row, the row first (SYN-172). Build
+ * the row with the change's own condition: then it is written if and only if
+ * the change happens, and a row that cannot be written fails the change with it.
+ * Without a row, the change alone. Returns the change's result.
  */
-export async function auditAfter(
-  c: Context<{ Bindings: Env }>,
-  e: Omit<Parameters<typeof auditEvent>[1], 'companyId' | 'actorId'>,
-): Promise<void> {
-  try {
-    const { sub, company_id: companyId } = c.get('user')
-    await auditEvent(c.env.DB, { ...e, companyId, actorId: sub }).run()
-  } catch (err) {
-    reportError(c.env, c.executionCtx, err, {
-      where: 'fetch', method: c.req.method, path: c.req.path, companyId: c.get('user')?.company_id,
-      extra: { doing: 'recording an audit row', action: e.action, targetId: e.target.id },
-    })
-  }
+export async function runWithAudit<T = unknown>(db: D1Database, change: D1PreparedStatement, audit?: D1PreparedStatement): Promise<D1Result<T>> {
+  const results = await db.batch<T>(audit ? [audit, change] : [change])
+  return results[results.length - 1]
 }
 
 /** One row of `GET /api/audit-log` (SYN-172). A name is null when its row is gone or is not of the company. */
