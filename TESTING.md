@@ -141,6 +141,16 @@ loudly in one place instead of in ten test files. `makeJobData()` exists because
   the status explicitly when a test needs an upload in progress or failed.
 - Use `insertRawJob()` when you deliberately need a malformed row — that is the
   only sanctioned way to bypass the query helpers.
+- `seedUser(db, companyId, role, over?)` makes a user of any role; `over` sets
+  the status (`removed`), the address, the name, the password hash or
+  `createdAt` (who is the oldest). `seedCompany()` makes a company with no user.
+- A migration that changes rows has its own test in `tests/integration/db/`:
+  it takes the migration's statements from `env.TEST_MIGRATIONS` by the file's
+  number and runs them over rows shaped like production's — see
+  `migration-0025.test.ts` and, for a table rebuild, `migration-0026.test.ts`.
+- For a change that lands between what a route read and what it writes, pass
+  `racing(before)` (`tests/setup/racing.ts`) as the request's env: it runs
+  `before()` once, just ahead of the request's first `batch`.
 - IDs come from `testId()`: deterministic within a run, unique across calls. No
   `Math.random()`, no `Date.now()` in an ID.
 

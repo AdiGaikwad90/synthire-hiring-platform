@@ -2807,7 +2807,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "type": "Gap",
    "status": "in_progress",
    "found": "2026-12-21",
-   "updated": "2026-12-22",
+   "updated": "2026-12-23",
    "problem": "Sign-up always makes a new company with one recruiter, and an invitation always makes an interviewer. So a company has exactly one recruiter: a second recruiter gets a company of their own or an interviewer's account. Nothing changes a role or removes a member, so a person who leaves the company can still sign in. No code uses the email domain to choose or match a company.",
    "where": "`backend/src/routes/auth.ts` (sign-up, `accept-invite`), `backend/src/services/team/invite.ts`, `backend/src/routes/team.ts`, `backend/src/db/migrations/0001_initial.sql`, `backend/src/db/migrations/0012_invitations.sql`, `frontend/components/(recruiter)/TeamSettings.tsx`, `frontend/hooks/queries/useTeam.ts`",
    "done_when": "A person invited as a recruiter lands in the company as a recruiter. A changed role applies in at most 15 minutes in production. A removed member cannot sign in or renew a session. The last recruiter cannot be removed or made an interviewer. An interviewer can do none of these, and a member of another company is a 404.",
@@ -2896,9 +2896,9 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Data",
    "type": "Gap",
-   "status": "open",
+   "status": "in_progress",
    "found": "2026-12-21",
-   "updated": "2026-12-21",
+   "updated": "2026-12-23",
    "problem": "`audit_log` has five actions, each on a candidate: added, stage changed, interview scheduled, feedback sent, deleted. Not recorded: a sign-in, an invitation sent, accepted or withdrawn, a job created, changed or deleted, an interview cancelled or moved (SYN-110, Limits), a resume opened or downloaded, and, when they exist, a role change and a removed member (SYN-166). No screen lists the log: the dashboard's feed shows the newest 20 rows. A customer who is asked who opened a resume or who removed a person cannot answer.",
    "where": "`backend/src/db/migrations/0019_audit_log.sql` (the CHECK on `action`: a new value needs a rebuild of the table), `backend/src/db/queries/audit.ts` (`auditCandidate()`), `backend/src/db/queries/analytics.ts` (`getRecentActivity()`)",
    "done_when": "Each team, job and interview change writes a row with the actor and the time. An admin reads the log of the company page by page, and a recruiter and an interviewer cannot (403). The dashboard's feed shows what it shows today. `backend/CLAUDE.md` lists the actions.",
@@ -2996,6 +2996,14 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-23T12:00:00.000Z",
+   "ids": [
+    "SYN-166",
+    "SYN-172"
+   ],
+   "text": "SYN-166: pull request A (#127) was merged and deployed on 2026-12-23. Pull request B is built: each user has a status, the oldest recruiter of each company that had no admin becomes its admin, and a new sign-up makes an admin. SYN-172 in progress, in the same pull request: the audit log is rebuilt and also records jobs made, changed and deleted, interviews cancelled and moved, and invitations sent, withdrawn and accepted; an admin reads it in Settings → Audit log. Rows for a role change, a removal and a password change come with pull requests C to E."
+  },
   {
    "at": "2026-12-22T13:13:00.000Z",
    "ids": [
