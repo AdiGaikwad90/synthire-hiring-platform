@@ -110,12 +110,14 @@ function validateParsedJd(data: unknown): data is ParsedJd {
  * The names of the fields a PATCH really changes (SYN-172): sent, and not equal
  * to the stored value, in the order updateJobSchema lists them. The stored
  * scoring dimensions are read back normalized, so the sent ones are compared
- * normalized too. `jd_parse_id` is not a stored field: the caller leaves it out.
+ * normalized too. An empty value (null, "") equals a missing one. `jd_parse_id` is not a stored field: the caller leaves it out.
  */
 function changedJobFields(stored: NonNullable<Awaited<ReturnType<typeof getJob>>>, sent: Record<string, unknown>): string[] {
-  const asStored = (field: string, value: unknown) => JSON.stringify(field === 'scoring_dimensions' ? normalizeScoringDimensions(value) : value)
+  // null, undefined and "" are all "nothing": the edit form sends "" for a field the job does not have.
+  const asStored = (field: string, value: unknown) =>
+    value == null || value === '' ? undefined : JSON.stringify(field === 'scoring_dimensions' ? normalizeScoringDimensions(value) : value)
   return Object.keys(updateJobSchema.shape).filter((field) =>
-    sent[field] !== undefined && asStored(field, sent[field]) !== JSON.stringify((stored as Record<string, unknown>)[field]))
+    sent[field] !== undefined && asStored(field, sent[field]) !== asStored(field, (stored as Record<string, unknown>)[field]))
 }
 
 /** The caller's row about a job, for the batch of its change (SYN-172). */

@@ -362,6 +362,41 @@ describe('audit_log — jobs, interview changes and invitations (SYN-172)', () =
     expect(await rowsAbout(jobId)).toEqual([{ ...about('job', jobId), actor_id: recruiterId, action: 'job_changed', candidate_id: null, job_id: jobId, detail: { fields: 'title,status' } }])
   })
 
+  describe('a PATCH that sends an empty text for a field the job does not have (the edit form does)', () => {
+    const bare = async () => (await createJob(env.DB, makeJobData(companyId, recruiterId, { title: 'Bare Opening', location: 'Oslo' }))).id
+    const row = (id: string, fields: string) => [{ ...about('job', id), actor_id: recruiterId, action: 'job_changed', candidate_id: null, job_id: id, detail: { fields } }]
+
+    it('names only the fields that changed', async () => {
+      const id = await bare()
+      const res = await call('PATCH', `/api/jobs/${id}`, { title: 'Renamed Opening', location: 'Bergen', description: '', salary_range: '' })
+      expect(res.status).toBe(200)
+      expect(await rowsAbout(id)).toEqual(row(id, 'title,location'))
+    })
+
+    it('empty against nothing and nothing else: no row', async () => {
+      const id = await bare()
+      const before = await total()
+      expect((await call('PATCH', `/api/jobs/${id}`, { description: '', salary_range: '' })).status).toBe(200)
+      expect(await total()).toBe(before)
+    })
+
+    it('text cleared to empty is still a change', async () => {
+      const id = (await createJob(env.DB, makeJobData(companyId, recruiterId, { description: 'Build things' }))).id
+      expect((await call('PATCH', `/api/jobs/${id}`, { description: '' })).status).toBe(200)
+      expect(await rowsAbout(id)).toEqual(row(id, 'description'))
+    })
+
+    it('education_requirement null: a change against a stored value, none against a stored null', async () => {
+      const set = (await createJob(env.DB, makeJobData(companyId, recruiterId, { education_requirement: 'masters' }))).id
+      expect((await call('PATCH', `/api/jobs/${set}`, { education_requirement: null })).status).toBe(200)
+      expect(await rowsAbout(set)).toEqual(row(set, 'education_requirement'))
+      const none = await bare()
+      const before = await total()
+      expect((await call('PATCH', `/api/jobs/${none}`, { education_requirement: null })).status).toBe(200)
+      expect(await total()).toBe(before)
+    })
+  })
+
   describe('a PATCH that attaches a job description file', () => {
     /** A parsed JD upload of this company, as POST /api/jobs/parse-jd leaves it; without its file when `file` is false (expired). */
     const pendingJd = async (parseId: string, file = true) => {
