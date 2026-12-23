@@ -106,6 +106,7 @@ const ACCESS: Record<string, Access> = {
   'GET /api/team': 'team.read',
   'POST /api/team/invitations': 'team.invite_interviewer',
   'DELETE /api/team/invitations/:id': 'team.invite_interviewer',
+  'GET /api/audit-log': 'audit.read',
   'GET /api/email/preferences': 'account.self',
   'PATCH /api/email/preferences': 'account.self',
 
@@ -252,6 +253,7 @@ function validRequest(route: string): [string, unknown?] {
     'GET /api/team': () => ['/api/team'],
     'POST /api/team/invitations': () => ['/api/team/invitations', { email: 'planted@example.com' }],
     'DELETE /api/team/invitations/:id': () => [`/api/team/invitations/${w.invitation}`],
+    'GET /api/audit-log': () => ['/api/audit-log'],
   }
   const build = requests[route] ?? (route.startsWith('GET /api/analytics/') ? () => [route.slice(4)] as [string] : undefined)
   if (!build) throw new Error(`no test request for refused route ${route} — add one`)
@@ -288,7 +290,7 @@ describe('route access table', () => {
 
 describe('every role — refused routes (error contract)', () => {
   for (const role of ROLES) {
-    if (refusedRoutes(role).length === 0) continue   // an admin and a recruiter are refused nowhere today
+    if (refusedRoutes(role).length === 0) continue   // an admin is refused nowhere today
 
     it(`${role}: 403 with the standard error body on every route its role is refused`, async () => {
       const token = await tokenFor(userOf(role), role)

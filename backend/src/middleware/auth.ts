@@ -4,6 +4,7 @@ import { jwtVerify, SignJWT } from 'jose'
 import { nanoid } from 'nanoid'
 import type { Env } from '../types/bindings'
 import type { JWTPayload } from '../types/auth'
+import type { UserRow } from '../types/db'
 import { AppError } from '../types/api'
 import { isRole } from './authorize'
 
@@ -11,6 +12,8 @@ import { isRole } from './authorize'
 declare module 'hono' {
   interface ContextVariableMap {
     user: JWTPayload
+    /** The caller's own row, read on the request (P1): set by the routers that decide from it, `liveActor()`. */
+    actor: UserRow
   }
 }
 

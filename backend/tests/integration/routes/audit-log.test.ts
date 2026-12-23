@@ -594,3 +594,216 @@ describe('audit_log — jobs, interview changes and invitations (SYN-172)', () =
     }
   })
 })
+
+/**
+ * SYN-172 — an admin reads the audit log: GET /api/audit-log.
+ *
+ * The route decides from the caller's ROW, not from the token (P1): an admin
+ * removed or demoted is refused at the next request, not when the token runs
+ * out. Order of answers: no token 401 → a row gone, removed or of another
+ * company 401 → a stored role without audit.read 403 → the query's 422.
+ *
+ * Case matrix: happy — the rows with their names joined; variants — a user, an
+ * invitation and a candidate target, a detail; boundary — limit=1, limit=100,
+ * three rows at one time, a page past the end, page=10000; invalid — 422 with
+ * Zod detail; empty — a company with no row; error contract — 401 and 403 with
+ * the error body, before the validator; tenant — another company's rows and
+ * names. Review Focus 4 — a target gone, a detail that is not a JSON object, an
+ * action this code does not know.
+ */
+describe('GET /api/audit-log — an admin reads the log (SYN-172)', () => {
+  type AuditItem = {
+    id: string; action: string; actorId: string | null; actorName: string | null
+    targetType: string | null; targetId: string | null; targetName: string | null
+    candidateId: string | null; candidateName: string | null; jobId: string | null; jobTitle: string | null
+    fromStage: string | null; toStage: string | null; detail: Record<string, unknown> | null; createdAt: string
+  }
+  type Page = { items: AuditItem[]; pagination: { total: number; page: number; limit: number; pages: number; has_more: boolean } }
+
+  const ENDED = 'Your session has ended. Sign in again.'
+  const FORBIDDEN = 'Forbidden: insufficient permissions'
+
+  let adminId: string
+  let adminToken: string
+  beforeEach(async () => {
+    adminId = await seedUser(env.DB, companyId, 'admin', { name: 'Sam Lee' })
+    adminToken = await signTestToken(env.JWT_SECRET, { sub: adminId, company_id: companyId, role: 'admin' })
+  })
+
+  const get = (query = '', bearer = adminToken) => call('GET', `/api/audit-log${query}`, undefined, bearer)
+  const page = async (query = '', bearer = adminToken) => {
+    const res = await get(query, bearer)
+    expect(res.status, query).toBe(200)
+    return ((await res.json()) as { data: Page }).data
+  }
+  /** A refusal: the status and the standard error body, with no data. */
+  const refused = async (res: Response, status: number, error: string) => {
+    expect(res.status).toBe(status)
+    expect(await res.json()).toMatchObject({ success: false, data: null, error })
+  }
+  const aRow = () => insertAuditEntry(env.DB, { companyId, actorId: recruiterId, action: 'job_created', targetType: 'job', targetId: jobId, jobId })
+
+  it('an admin gets the company\'s rows, newest first, with names joined', async () => {
+    const memberId = await seedUser(env.DB, companyId, 'interviewer', { name: 'Ana Ruiz' })
+    await insertAuditEntry(env.DB, {
+      companyId, actorId: recruiterId, action: 'stage_changed', targetType: 'candidate', targetId: candidateId, candidateId, jobId,
+      fromStage: 'new', toStage: 'shortlisted', createdAt: '2026-12-01T09:00:00.000Z',
+    })
+    await insertAuditEntry(env.DB, {
+      companyId, actorId: adminId, action: 'role_changed', targetType: 'user', targetId: memberId,
+      detail: JSON.stringify({ from: 'interviewer', to: 'recruiter' }), createdAt: '2026-12-01T10:00:00.000Z',
+    })
+    const invited = await insertAuditEntry(env.DB, {
+      companyId, actorId: adminId, action: 'invitation_sent', targetType: 'invitation', targetId: 'inv-1',
+      detail: JSON.stringify({ email: 'a@b.co', role: 'admin' }), createdAt: '2026-12-01T11:00:00.000Z',
+    })
+
+    const data = await page()
+    expect(data.pagination).toEqual({ total: 3, page: 1, limit: 50, pages: 1, has_more: false })
+    expect(data.items.map((i) => [i.action, i.actorName, i.targetName, i.candidateName, i.jobTitle, i.fromStage, i.toStage, i.detail])).toEqual([
+      ['invitation_sent', 'Sam Lee', null, null, null, null, null, { email: 'a@b.co', role: 'admin' }],
+      ['role_changed', 'Sam Lee', 'Ana Ruiz', null, null, null, null, { from: 'interviewer', to: 'recruiter' }],
+      ['stage_changed', 'Priya Shah', null, 'Dana Cho', 'Platform Engineer', 'new', 'shortlisted', null],
+    ])
+    // Every field of the contract, on one row.
+    expect(data.items[0]).toEqual({
+      id: invited, action: 'invitation_sent', actorId: adminId, actorName: 'Sam Lee', targetType: 'invitation', targetId: 'inv-1', targetName: null,
+      candidateId: null, candidateName: null, jobId: null, jobTitle: null, fromStage: null, toStage: null,
+      detail: { email: 'a@b.co', role: 'admin' }, createdAt: '2026-12-01T11:00:00.000Z',
+    })
+  })
+
+  it('limit=1 and limit=100 page cleanly; a row is never on two pages; total counts all', async () => {
+    // Three rows at one time: rowid breaks the tie, so every request has the same order.
+    const ids: string[] = []
+    for (const at of ['2026-12-01T09:00:00.000Z', '2026-12-01T10:00:00.000Z', '2026-12-01T10:00:00.000Z', '2026-12-01T10:00:00.000Z', '2026-12-01T11:00:00.000Z']) {
+      ids.push(await insertAuditEntry(env.DB, { companyId, actorId: adminId, action: 'job_created', targetType: 'job', targetId: jobId, jobId, createdAt: at }))
+    }
+    const newestFirst = [ids[4], ids[3], ids[2], ids[1], ids[0]]
+
+    const all = await page('?limit=100')
+    expect(all.items.map((i) => i.id)).toEqual(newestFirst)
+    expect(all.pagination).toEqual({ total: 5, page: 1, limit: 100, pages: 1, has_more: false })
+
+    const seen: string[] = []
+    for (let n = 1; n <= 5; n++) {
+      const one = await page(`?limit=1&page=${n}`)
+      expect(one.pagination).toEqual({ total: 5, page: n, limit: 1, pages: 5, has_more: n < 5 })
+      seen.push(...one.items.map((i) => i.id))
+    }
+    expect(seen).toEqual(newestFirst)
+
+    // Past the end, up to the last page the route takes: no row, the same total.
+    for (const p of [6, 10_000]) expect(await page(`?limit=1&page=${p}`)).toMatchObject({ items: [], pagination: { total: 5, page: p, has_more: false } })
+  })
+
+  it('an empty log answers 200 with no items', async () => {
+    expect(await page()).toEqual({ items: [], pagination: { total: 0, page: 1, limit: 50, pages: 0, has_more: false } })
+  })
+
+  it('limit=0, limit=101, page=0 and page=abc are 422', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})   // zv logs each 422
+    try {
+      for (const [query, field] of [['?limit=0', 'limit'], ['?limit=101', 'limit'], ['?page=0', 'page'], ['?page=abc', 'page']]) {
+        const res = await get(query)
+        expect(res.status, query).toBe(422)
+        const body = (await res.json()) as { success: boolean; data: unknown; error: string; details: { fieldErrors: Record<string, string[]> } }
+        expect(body, query).toMatchObject({ success: false, data: null, error: 'Validation failed' })
+        expect(Object.keys(body.details.fieldErrors), query).toEqual([field])
+      }
+    } finally {
+      errors.mockRestore()
+    }
+  })
+
+  it('a recruiter and an interviewer are 403; no token is 401', async () => {
+    await aRow()
+    const interviewer = await seedUser(env.DB, companyId, 'interviewer')
+    const theirs = await signTestToken(env.JWT_SECRET, { sub: interviewer, company_id: companyId, role: 'interviewer' })
+    for (const bearer of [token, theirs]) {
+      // Refused before the validator: a malformed query is a 403 too, never a 422 that shows the schema.
+      for (const query of ['', '?limit=0']) await refused(await get(query, bearer), 403, FORBIDDEN)
+    }
+    const ctx = createExecutionContext()
+    const res = await worker.fetch(new Request('https://test.local/api/audit-log'), env as unknown as Env, ctx)
+    await waitOnExecutionContext(ctx)
+    await refused(res, 401, 'Missing authorization token')
+  })
+
+  it('a token that says admin for a user whose row says recruiter is 403 (P1)', async () => {
+    await aRow()
+    expect((await get()).status).toBe(200)
+    // Demoted after the token was signed: the token still says admin for up to 15 minutes.
+    await env.DB.prepare("UPDATE users SET role = 'recruiter' WHERE id = ?").bind(adminId).run()
+    for (const query of ['', '?limit=0']) await refused(await get(query), 403, FORBIDDEN)
+  })
+
+  it('a token of an admin whose row is removed is 401 (P1)', async () => {
+    await aRow()
+    expect((await get()).status).toBe(200)
+    await env.DB.prepare("UPDATE users SET status = 'removed', removed_at = ? WHERE id = ?").bind(new Date().toISOString(), adminId).run()
+    for (const query of ['', '?limit=0']) await refused(await get(query), 401, ENDED)
+  })
+
+  it('a token whose user is gone, or whose company is not the row\'s, is 401 (P1)', async () => {
+    await aRow()
+    const other = await seedCompanyAndRecruiter(env.DB)
+    const elsewhere = await seedUser(env.DB, other.companyId, 'admin')
+    // No such user; a user of B with a token that says A; a user of A with a token that says B.
+    for (const [sub, co] of [['no-such-user', companyId], [elsewhere, companyId], [adminId, other.companyId]]) {
+      const stale = await signTestToken(env.JWT_SECRET, { sub, company_id: co, role: 'admin' })
+      await refused(await get('', stale), 401, ENDED)
+    }
+  })
+
+  it('the floor is the router\'s: a path not registered under it is 403 for a recruiter and 404 for an admin', async () => {
+    await refused(await get('/anything', token), 403, FORBIDDEN)
+    expect((await get('/anything')).status).toBe(404)
+  })
+
+  it('another company\'s rows are never in the answer, and a name is never joined from another company', async () => {
+    const other = await seedCompanyAndRecruiter(env.DB)
+    const otherJob = (await createJob(env.DB, makeJobData(other.companyId, other.recruiterId, { title: 'B Secret Role' }))).id
+    const theirCandidate = await insertCandidate(env.DB, other.companyId, otherJob, 'B Secret Person')
+    const theirMember = await seedUser(env.DB, other.companyId, 'interviewer', { name: 'B Secret Member' })
+    const theirAdmin = await seedUser(env.DB, other.companyId, 'admin', { name: 'B Secret Actor' })
+    const intoB = { actorId: theirAdmin, action: 'role_changed', targetType: 'user', targetId: theirMember, candidateId: theirCandidate, jobId: otherJob }
+    await insertAuditEntry(env.DB, { ...intoB, companyId: other.companyId, detail: JSON.stringify({ from: 'interviewer', to: 'admin' }) })
+    // A row of A whose every id points into B: no name or title of B comes back.
+    const ours = await insertAuditEntry(env.DB, { ...intoB, companyId })
+
+    const data = await page()
+    expect(data.pagination.total).toBe(1)
+    expect(data.items.map((i) => i.id)).toEqual([ours])
+    expect(data.items[0]).toMatchObject({ actorName: null, targetName: null, candidateName: null, jobTitle: null, detail: null })
+    expect(JSON.stringify(data)).not.toContain('B Secret')
+
+    // B's admin reads B's row only.
+    const theirToken = await signTestToken(env.JWT_SECRET, { sub: theirAdmin, company_id: other.companyId, role: 'admin' })
+    expect((await page('', theirToken)).items.map((i) => [i.actorName, i.targetName, i.candidateName, i.jobTitle]))
+      .toEqual([['B Secret Actor', 'B Secret Member', 'B Secret Person', 'B Secret Role']])
+  })
+
+  it('a row whose target is gone, and one whose detail is not JSON, are listed with nulls (Review Focus 4)', async () => {
+    await insertAuditEntry(env.DB, {
+      companyId, actorId: 'gone-user', action: 'member_removed', targetType: 'user', targetId: 'gone-member',
+      candidateId: 'gone-candidate', jobId: 'gone-job', createdAt: '2026-12-01T09:00:00.000Z',
+    })
+    // Not a JSON object: invalid JSON, a string, an array, a number, null, a boolean, cut JSON.
+    const odd = ['not json', '"a string"', '[1,2]', '42', 'null', 'true', '{"from":']
+    for (const [i, detail] of odd.entries()) {
+      await insertAuditEntry(env.DB, { companyId, actorId: adminId, action: 'role_changed', targetType: 'user', targetId: adminId, detail, createdAt: `2026-12-01T10:00:0${i}.000Z` })
+    }
+    // An action this release does not know: a later one wrote it.
+    await insertAuditEntry(env.DB, { companyId, action: 'something_new', createdAt: '2026-12-01T11:00:00.000Z' })
+
+    const data = await page()
+    expect(data.pagination.total).toBe(odd.length + 2)
+    expect(data.items[0]).toMatchObject({ action: 'something_new', actorId: null, actorName: null, targetType: null, targetId: null, targetName: null, detail: null })
+    expect(data.items.slice(1, -1).map((i) => i.detail)).toEqual(odd.map(() => null))
+    expect(data.items.at(-1)).toMatchObject({
+      action: 'member_removed', actorId: 'gone-user', actorName: null, targetId: 'gone-member', targetName: null,
+      candidateId: 'gone-candidate', candidateName: null, jobId: 'gone-job', jobTitle: null,
+    })
+  })
+})

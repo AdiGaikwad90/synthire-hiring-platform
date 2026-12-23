@@ -70,6 +70,59 @@ export async function auditAfter(
   }
 }
 
+/** One row of `GET /api/audit-log` (SYN-172). A name is null when its row is gone or is not of the company. */
+export interface AuditItem {
+  id: string; action: string; actorId: string | null; actorName: string | null
+  targetType: string | null; targetId: string | null; targetName: string | null
+  candidateId: string | null; candidateName: string | null; jobId: string | null; jobTitle: string | null
+  fromStage: string | null; toStage: string | null; detail: Record<string, unknown> | null; createdAt: string
+}
+
+/** A stored `detail`: a JSON object, or null for anything else (invalid JSON, a string, an array, a number). */
+function toDetail(text: string | null): Record<string, unknown> | null {
+  if (text === null) return null
+  try {
+    const value: unknown = JSON.parse(text)
+    return value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * One page of the company's audit log, newest first, and the count of all its
+ * rows. `rowid` breaks a tie on `created_at`, so a row is never on two pages.
+ * Every name is joined at read time from a row of the same company (SYN-092);
+ * `targetName` is a member's name, for a `user` target only. The count and the
+ * page are one batch, so they agree.
+ */
+export async function listAuditLog(
+  db: D1Database,
+  companyId: string,
+  opts: { page: number; limit: number },
+): Promise<{ items: AuditItem[]; total: number }> {
+  const [count, rows] = await db.batch([
+    db.prepare('SELECT COUNT(*) AS total FROM audit_log WHERE company_id = ?').bind(companyId),
+    db.prepare(
+      `SELECT a.id, a.action, a.actor_id AS actorId, u.name AS actorName,
+              a.target_type AS targetType, a.target_id AS targetId, m.name AS targetName,
+              a.candidate_id AS candidateId, c.name AS candidateName, a.job_id AS jobId, j.title AS jobTitle,
+              a.from_stage AS fromStage, a.to_stage AS toStage, a.detail, a.created_at AS createdAt
+         FROM audit_log a
+         LEFT JOIN users u ON u.id = a.actor_id AND u.company_id = a.company_id
+         LEFT JOIN users m ON a.target_type = 'user' AND m.id = a.target_id AND m.company_id = a.company_id
+         LEFT JOIN candidates c ON c.id = a.candidate_id AND c.company_id = a.company_id
+         LEFT JOIN jobs j ON j.id = a.job_id AND j.company_id = a.company_id
+        WHERE a.company_id = ?
+        ORDER BY a.created_at DESC, a.rowid DESC
+        LIMIT ? OFFSET ?`,
+    ).bind(companyId, opts.limit, (opts.page - 1) * opts.limit),
+  ])
+  const total = (count.results[0] as { total: number } | undefined)?.total ?? 0
+  const items = (rows.results as (Omit<AuditItem, 'detail'> & { detail: string | null })[]).map((r) => ({ ...r, detail: toDetail(r.detail) }))
+  return { items, total }
+}
+
 /**
  * One `audit_log` row about a candidate (SYN-056), as a statement to batch with
  * the action itself, so the row and the action commit together. It copies the
