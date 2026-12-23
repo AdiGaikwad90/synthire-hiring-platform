@@ -2,12 +2,14 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test'
 import worker from '../../../src/index'
 import { createJob, getJob } from '../../../src/db/queries/jobs'
-import { auditEvent, auditCandidate, FEED_ACTIONS } from '../../../src/db/queries/audit'
+import type { Context } from 'hono'
+import { auditAfter, auditEvent, auditCandidate, FEED_ACTIONS } from '../../../src/db/queries/audit'
 import type { Env } from '../../../src/types/bindings'
 import {
   seedCompanyAndRecruiter, makeJobData, signTestToken, authHeader, insertCandidate, insertInterview, seedUser, insertAuditEntry, testId,
 } from '../../setup/factories'
 import { racing } from '../../setup/racing'
+import { jdParseKvKey, pendingJdKey, type JdParseRecord } from '../../../src/services/jd/attachment'
 
 /**
  * SYN-056 — an audit log.
@@ -360,6 +362,57 @@ describe('audit_log — jobs, interview changes and invitations (SYN-172)', () =
     expect(await rowsAbout(jobId)).toEqual([{ ...about('job', jobId), actor_id: recruiterId, action: 'job_changed', candidate_id: null, job_id: jobId, detail: { fields: 'title,status' } }])
   })
 
+  describe('a PATCH that attaches a job description file', () => {
+    /** A parsed JD upload of this company, as POST /api/jobs/parse-jd leaves it; without its file when `file` is false (expired). */
+    const pendingJd = async (parseId: string, file = true) => {
+      const pendingKey = pendingJdKey(companyId, parseId, 'pdf')
+      if (file) await env.RESUME_BUCKET.put(pendingKey, new Uint8Array([0x25, 0x50, 0x44, 0x46]), { httpMetadata: { contentType: 'application/pdf' } })
+      await env.KV_CACHE.put(jdParseKvKey(parseId), JSON.stringify({ status: 'done', companyId, pendingKey, ext: 'pdf' } satisfies JdParseRecord))
+      return parseId
+    }
+    const changed = (fields: string) => [{ ...about('job', jobId), actor_id: recruiterId, action: 'job_changed', candidate_id: null, job_id: jobId, detail: { fields } }]
+    const patch = async (body: Record<string, unknown>) => {
+      const res = await call('PATCH', `/api/jobs/${jobId}`, body)
+      expect(res.status).toBe(200)
+      return ((await res.json()) as { data: { jd_attached: boolean } }).data.jd_attached
+    }
+
+    it('a new file and nothing else: one row, with the field "jd"', async () => {
+      expect(await patch({ jd_parse_id: await pendingJd('11111111-2222-4333-8444-000000000001') })).toBe(true)
+      expect(await rowsAbout(jobId)).toEqual(changed('jd'))
+    })
+
+    it('a field and a new file: one row, the field first, then "jd"', async () => {
+      expect(await patch({ jd_parse_id: await pendingJd('11111111-2222-4333-8444-000000000002'), title: 'Staff Platform Engineer' })).toBe(true)
+      expect(await rowsAbout(jobId)).toEqual(changed('title,jd'))
+    })
+
+    it('a step after the attach that fails (500) still leaves the row: the change is saved by then', async () => {
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const kv = new Proxy(env.KV_CACHE, {
+        get(target, prop) {
+          if (prop === 'delete') return async () => { throw new Error('KV down') }
+          const value = Reflect.get(target, prop)
+          return typeof value === 'function' ? value.bind(target) : value
+        },
+      })
+      try {
+        const res = await call('PATCH', `/api/jobs/${jobId}`, { jd_parse_id: await pendingJd('11111111-2222-4333-8444-000000000004'), title: 'Staff Platform Engineer' },
+          token, { KV_CACHE: kv as unknown as KVNamespace })
+        expect(res.status).toBe(500)
+      } finally {
+        errors.mockRestore()
+      }
+      expect(await rowsAbout(jobId)).toEqual(changed('title,jd'))
+    })
+
+    it('a pending file that expired, and nothing else changed: no row', async () => {
+      const before = await total()
+      expect(await patch({ jd_parse_id: await pendingJd('11111111-2222-4333-8444-000000000003', false) })).toBe(false)
+      expect(await total()).toBe(before)
+    })
+  })
+
   it('DELETE /api/jobs/:id records job_deleted with the title the job had', async () => {
     const empty = (await createJob(env.DB, makeJobData(companyId, recruiterId, { title: 'Old Opening' }))).id
     expect((await call('DELETE', `/api/jobs/${empty}`)).status).toBe(200)
@@ -469,6 +522,19 @@ describe('audit_log — jobs, interview changes and invitations (SYN-172)', () =
     expect(await rowsAbout(id)).toEqual([sent, sent])
   })
 
+  it('two first invitations of one address at once: both rows name the one invitation that exists', async () => {
+    // Both requests find no invitation; the other one writes first, and this one's upsert replaces its row.
+    const email = newAddress()
+    let first: Response | undefined
+    const second = await call('POST', '/api/team/invitations', { email }, token, racing(async () => { first = await inviteVia(email) }))
+    expect([first!.status, second.status]).toEqual([201, 201])
+    const ids = (await env.DB.prepare('SELECT id FROM invitations WHERE company_id = ? AND email = ?').bind(companyId, email).all<{ id: string }>()).results.map((r) => r.id)
+    expect(ids).toHaveLength(1)
+    expect([await idOf(first!), await idOf(second)]).toEqual([ids[0], ids[0]])
+    const sent = (await env.DB.prepare("SELECT target_id FROM audit_log WHERE company_id = ? AND action = 'invitation_sent'").bind(companyId).all<{ target_id: string }>()).results
+    expect(sent.map((r) => r.target_id)).toEqual([ids[0], ids[0]])
+  })
+
   it('a row never holds the invitation token or its hash', async () => {
     const email = newAddress()
     const secrets: string[] = []
@@ -514,5 +580,17 @@ describe('audit_log — jobs, interview changes and invitations (SYN-172)', () =
     const reported = lines.filter((line) => line.includes('simulated audit failure')).map((line) => JSON.parse(line))
     expect(reported.map((r) => r.action)).toEqual(['job_created', 'job_changed', 'job_deleted', 'interview_cancelled', 'interview_moved'])
     for (const r of reported) expect(r).toMatchObject({ level: 'error', where: 'fetch', companyId, doing: 'recording an audit row' })
+  })
+
+  it('auditAfter never throws: a failure before the write (here, a context with no user) is reported too', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const c = { get: () => undefined, env, executionCtx: createExecutionContext(), req: { method: 'POST', path: '/api/jobs' } } as unknown as Context<{ Bindings: Env }>
+    try {
+      await expect(auditAfter(c, { action: 'job_created', target: { type: 'job', id: jobId } })).resolves.toBeUndefined()
+      const [line] = errors.mock.calls.map(([l]) => JSON.parse(String(l)))
+      expect(line).toMatchObject({ level: 'error', name: 'TypeError', doing: 'recording an audit row', action: 'job_created', targetId: jobId })
+    } finally {
+      errors.mockRestore()
+    }
   })
 })

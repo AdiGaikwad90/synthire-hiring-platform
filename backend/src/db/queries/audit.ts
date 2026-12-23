@@ -51,18 +51,23 @@ export function auditEvent(
 /**
  * The caller's row about a change already saved (P8: a job made, changed or
  * deleted; an interview cancelled or moved). Call it only after the change
- * succeeded. The change stands either way, so a failed write is reported and
- * never answered — as the upload does with its row (SYN-056).
+ * succeeded. The change stands either way, so a failure — building the row
+ * included — is reported and never answered, as the upload does with its row
+ * (SYN-056). It never throws.
  */
 export async function auditAfter(
   c: Context<{ Bindings: Env }>,
   e: Omit<Parameters<typeof auditEvent>[1], 'companyId' | 'actorId'>,
 ): Promise<void> {
-  const { sub, company_id: companyId } = c.get('user')
-  await auditEvent(c.env.DB, { ...e, companyId, actorId: sub }).run().catch((err) =>
+  try {
+    const { sub, company_id: companyId } = c.get('user')
+    await auditEvent(c.env.DB, { ...e, companyId, actorId: sub }).run()
+  } catch (err) {
     reportError(c.env, c.executionCtx, err, {
-      where: 'fetch', method: c.req.method, path: c.req.path, companyId, extra: { doing: 'recording an audit row', action: e.action, targetId: e.target.id },
-    }))
+      where: 'fetch', method: c.req.method, path: c.req.path, companyId: c.get('user')?.company_id,
+      extra: { doing: 'recording an audit row', action: e.action, targetId: e.target.id },
+    })
+  }
 }
 
 /**

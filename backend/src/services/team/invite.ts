@@ -4,8 +4,7 @@ import { AppError } from '../../types/api'
 import { generateRefreshToken, hashToken } from '../../middleware/auth'
 import { queueEmail } from '../../db/queries/email'
 import { findUserByEmail } from '../../db/queries/users'
-import { auditEvent } from '../../db/queries/audit'
-import { countPendingInvitations, findInvitation, upsertInvitationStatement, type InvitationRow } from '../../db/queries/invitations'
+import { countPendingInvitations, findInvitation, invitationSentStatement, upsertInvitationStatement, type InvitationRow } from '../../db/queries/invitations'
 
 /** How long an invitation link works. */
 export const INVITE_EXPIRY_DAYS = 7
@@ -57,14 +56,11 @@ export async function inviteToTeam(
 
   const token = generateRefreshToken()
   const role = 'interviewer'
-  // Sent again, it is the same invitation: its id, so both rows are about one target. Two first
-  // invitations of one address at the same moment can leave the later row about an id the upsert
-  // did not keep (it keeps the row already there) — accepted: the window is one round trip.
-  const id = existing?.id ?? nanoid()
-  // The invitation and its audit row (SYN-172) commit together.
+  // The invitation and its audit row (SYN-172) commit together. A replaced invitation keeps its id,
+  // and the row reads it from the invitation itself.
   const [upserted] = await db.batch([
     upsertInvitationStatement(db, {
-      id,
+      id: nanoid(),
       company_id: opts.companyId,
       email,
       role,
@@ -72,9 +68,7 @@ export async function inviteToTeam(
       invited_by: opts.invitedBy.id,
       expires_at: new Date(Date.now() + INVITE_EXPIRY_DAYS * 24 * 3600 * 1000).toISOString(),
     }),
-    auditEvent(db, {
-      companyId: opts.companyId, actorId: opts.invitedBy.id, action: 'invitation_sent', target: { type: 'invitation', id }, detail: { email, role },
-    }),
+    invitationSentStatement(db, { company_id: opts.companyId, email, role, actor_id: opts.invitedBy.id }),
   ])
   const invitation = upserted.results[0] as InvitationRow
 

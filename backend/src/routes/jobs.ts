@@ -346,23 +346,29 @@ router.patch('/:id', permit('jobs.write'), zv('json', updateJobSchema), async (c
   if (!stored) throw new AppError('Job not found', 404)
   let job = await updateJob(c.env.DB, stored.id, user.company_id, body)
   if (!job) throw new AppError('Job not found', 404)
+  // One job_changed row (SYN-172): the fields that differ, then `jd` when a new file was attached.
+  // In `finally`: written after the attach, and also when a later step throws — the update is saved by then.
   const fields = changedJobFields(stored, body)
-  if (fields.length > 0) await auditAfter(c, { action: 'job_changed', target: { type: 'job', id: job.id }, jobId: job.id, detail: { fields: fields.join(',') } })
-  if (!jdParse) return c.json(apiResponse(job))
-
-  const previous = job.jd_url
-  let jdUrl: string | null = null
   try {
-    jdUrl = await attachJd(c.env, jdParse, user.company_id, job.id)
-  } catch (err) {
-    console.error('[jobs] attaching the JD failed', { jobId: job.id, error: err instanceof Error ? err.message : String(err) })
+    if (!jdParse) return c.json(apiResponse(job))
+
+    const previous = job.jd_url
+    let jdUrl: string | null = null
+    try {
+      jdUrl = await attachJd(c.env, jdParse, user.company_id, job.id)
+    } catch (err) {
+      console.error('[jobs] attaching the JD failed', { jobId: job.id, error: err instanceof Error ? err.message : String(err) })
+    }
+    if (jdUrl) {
+      job = (await updateJob(c.env.DB, job.id, user.company_id, { jd_url: jdUrl })) ?? job
+      fields.push('jd')
+      if (previous && previous !== jdUrl) await deleteFromR2(c.env, previous).catch(() => {})
+      await c.env.KV_CACHE.delete(jdParseKvKey(jd_parse_id as string))
+    }
+    return c.json(apiResponse({ ...job, jd_attached: jdUrl !== null }))
+  } finally {
+    if (fields.length > 0) await auditAfter(c, { action: 'job_changed', target: { type: 'job', id: stored.id }, jobId: stored.id, detail: { fields: fields.join(',') } })
   }
-  if (jdUrl) {
-    job = (await updateJob(c.env.DB, job.id, user.company_id, { jd_url: jdUrl })) ?? job
-    if (previous && previous !== jdUrl) await deleteFromR2(c.env, previous).catch(() => {})
-    await c.env.KV_CACHE.delete(jdParseKvKey(jd_parse_id as string))
-  }
-  return c.json(apiResponse({ ...job, jd_attached: jdUrl !== null }))
 })
 
 // DELETE /api/jobs/:id — delete a job that has no candidates (to stop hiring, set its status)

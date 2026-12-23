@@ -1,6 +1,6 @@
 import { nanoid } from 'nanoid'
 import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types'
-import type { When } from './audit'
+import type { AuditAction, When } from './audit'
 
 export interface InvitationRow {
   id: string
@@ -40,15 +40,16 @@ export async function findInvitation(db: D1Database, companyId: string, email: s
   return db.prepare('SELECT * FROM invitations WHERE company_id = ? AND email = ?').bind(companyId, email).first<InvitationRow>()
 }
 
-type InvitationData = { company_id: string; email: string; role: string; token_hash: string; invited_by: string; expires_at: string }
-
 /**
  * Creates the invitation for (company, address), or replaces the one there:
  * new token, new expiry, pending again. The old link stops working because its
  * hash is gone. As a statement, for a batch; it answers the row (RETURNING *).
  * `id` is the id of a new row: a replaced row keeps its own.
  */
-export function upsertInvitationStatement(db: D1Database, data: InvitationData & { id: string }): D1PreparedStatement {
+export function upsertInvitationStatement(
+  db: D1Database,
+  data: { id: string; company_id: string; email: string; role: string; token_hash: string; invited_by: string; expires_at: string },
+): D1PreparedStatement {
   return db
     .prepare(
       `INSERT INTO invitations (id, company_id, email, role, token_hash, invited_by, created_at, expires_at)
@@ -61,8 +62,21 @@ export function upsertInvitationStatement(db: D1Database, data: InvitationData &
     .bind(data.id, data.company_id, data.email, data.role, data.token_hash, data.invited_by, new Date().toISOString(), data.expires_at)
 }
 
-export async function upsertInvitation(db: D1Database, data: InvitationData): Promise<InvitationRow> {
-  return (await upsertInvitationStatement(db, { ...data, id: nanoid() }).first<InvitationRow>()) as InvitationRow
+/**
+ * The `invitation_sent` audit row (SYN-172), for the upsert's batch, after it. Its target is the
+ * invitation of (company, address) as the upsert left it, so two first invitations of one address at
+ * once both name the one row that exists. The address and the role only — never the token or its hash.
+ */
+export function invitationSentStatement(
+  db: D1Database,
+  e: { company_id: string; email: string; role: string; actor_id: string },
+): D1PreparedStatement {
+  return db
+    .prepare(
+      `INSERT INTO audit_log (id, company_id, actor_id, action, target_type, target_id, detail, created_at)
+       SELECT ?, company_id, ?, ?, 'invitation', id, ?, ? FROM invitations WHERE company_id = ? AND email = ?`,
+    )
+    .bind(nanoid(), e.actor_id, 'invitation_sent' satisfies AuditAction, JSON.stringify({ email: e.email, role: e.role }), new Date().toISOString(), e.company_id, e.email)
 }
 
 export async function listPendingInvitations(db: D1Database, companyId: string) {
@@ -90,12 +104,6 @@ export const stillPending = (id: string, companyId: string): When =>
 /** Revokes a pending invitation of this company, as a statement; it changes no row when there is none. */
 export function revokeInvitationStatement(db: D1Database, id: string, companyId: string, now: string): D1PreparedStatement {
   return db.prepare(`UPDATE invitations SET revoked_at = ? WHERE id = ? AND company_id = ? AND ${PENDING}`).bind(now, id, companyId)
-}
-
-/** True when a pending invitation of this company was revoked. */
-export async function revokeInvitation(db: D1Database, id: string, companyId: string): Promise<boolean> {
-  const result = await revokeInvitationStatement(db, id, companyId, new Date().toISOString()).run()
-  return (result.meta?.changes ?? 0) > 0
 }
 
 export async function findInvitationByTokenHash(db: D1Database, tokenHash: string) {
