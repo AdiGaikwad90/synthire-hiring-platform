@@ -35,7 +35,7 @@ export function auditSentence(item: AuditItem): string {
   const member = text(item.targetName) ?? 'a member'
   const job = text(item.jobTitle)
   const inJob = (word: string) => (job ? ` ${word} ${job}` : '')
-  const theJob = job ? `the job ${job}` : 'a deleted job'
+  const theJob = job ? `the job ${job}` : 'a job since deleted'
   const email = text(d.email)
   const role = text(d.role) ? ` as ${roleLabel(text(d.role))}` : ''
   const invitation = email ? `the invitation for ${email}` : 'an invitation'
