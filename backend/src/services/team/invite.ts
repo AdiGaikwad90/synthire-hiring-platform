@@ -2,6 +2,8 @@ import type { D1Database } from '@cloudflare/workers-types'
 import { nanoid } from 'nanoid'
 import { AppError } from '../../types/api'
 import { generateRefreshToken, hashToken } from '../../middleware/auth'
+import { canInvite } from '../../middleware/authorize'
+import type { Role } from '../../types/auth'
 import { queueEmail } from '../../db/queries/email'
 import { findUserByEmail } from '../../db/queries/users'
 import { countPendingInvitations, findInvitation, invitationSentStatement, upsertInvitationStatement, type InvitationRow } from '../../db/queries/invitations'
@@ -15,24 +17,30 @@ export interface InviteOptions {
   companyId: string
   companyName: string
   email: string
-  invitedBy: { id: string; name: string }
+  role: Role
+  /** `role` is the inviter's stored role (the token's, on the schedule route). */
+  invitedBy: { id: string; name: string; role: string }
   frontendUrl: string
   /** The interview this person is being asked to run, when the invitation comes from scheduling one. */
   interview?: { candidateName: string; jobTitle: string; scheduledAt: string; timeZone?: string | null; durationMinutes: number; /** What the recruiter wrote for the interviewer (SYN-071). */ notes?: string }
 }
 
 /** Why an address cannot be invited: who already holds it. */
-export type InviteConflict = 'on_team' | 'other_company'
+export type InviteConflict = 'on_team' | 'removed' | 'other_company'
 
 /** Who already holds an address, or null when it is free to invite. */
 export async function inviteConflict(db: D1Database, companyId: string, email: string): Promise<InviteConflict | null> {
   const user = await findUserByEmail(db, email)
   if (!user) return null
-  return user.company_id === companyId ? 'on_team' : 'other_company'
+  if (user.company_id !== companyId) return 'other_company'
+  return user.status === 'removed' ? 'removed' : 'on_team'
 }
 
+/** How each role reads in the invitation email: "as an admin". */
+export const ROLE_NAME: Record<Role, string> = { admin: 'an admin', recruiter: 'a recruiter', interviewer: 'an interviewer' }
+
 /**
- * Invites an address into a company as an interviewer: creates (or replaces)
+ * Invites an address into a company with a role: creates (or replaces)
  * the invitation and queues the email with the one-time link. The token exists
  * in that link only; the database keeps its hash. Throws 409 when the address
  * already has an account, or when the company is at its pending limit (SYN-003).
@@ -43,19 +51,26 @@ export async function inviteToTeam(
 ): Promise<InvitationRow> {
   const email = opts.email.trim().toLowerCase()
 
+  if (!canInvite(opts.invitedBy, opts.role)) throw new AppError('Only an admin can invite a recruiter or an admin.', 403)
+
   const conflict = await inviteConflict(db, opts.companyId, email)
   if (conflict === 'on_team') throw new AppError(`${email} is already on your team.`, 409)
+  if (conflict === 'removed') throw new AppError(`${email} was removed from your team. An admin can bring them back.`, 409)
   if (conflict === 'other_company') throw new AppError(`${email} already has a Synthire account with another company.`, 409)
 
   // A new address needs a free slot; sending again to one already invited does not.
   const existing = await findInvitation(db, opts.companyId, email)
   const isPending = existing && !existing.accepted_at && !existing.revoked_at
+  // P3: an invitation the caller could not have sent is not theirs to replace (expired ones count: they are still pending).
+  if (isPending && !canInvite(opts.invitedBy, existing.role)) {
+    throw new AppError(`This address has an invitation as ${existing.role} from an admin. Only an admin can send it again.`, 403)
+  }
   if (!isPending && (await countPendingInvitations(db, opts.companyId)) >= MAX_PENDING_INVITATIONS) {
     throw new AppError(`Your team has ${MAX_PENDING_INVITATIONS} pending invitations. Withdraw some before inviting more.`, 409)
   }
 
   const token = generateRefreshToken()
-  const role = 'interviewer'
+  const { role } = opts
   // The invitation and its audit row (SYN-172) commit together. A replaced invitation keeps its id,
   // and the row reads it from the invitation itself.
   const [upserted] = await db.batch([
@@ -84,6 +99,7 @@ export async function inviteToTeam(
       companyName: opts.companyName,
       inviterName: opts.invitedBy.name,
       expiresInDays: INVITE_EXPIRY_DAYS,
+      roleName: ROLE_NAME[role],
       ...(opts.interview ? { interview: opts.interview } : {}),
     },
   })

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { PERMISSIONS, scopeOf, permissionsOf } from '../../../src/middleware/permissions'
+import { INVITE_NEEDS, PERMISSIONS, scopeOf, permissionsOf } from '../../../src/middleware/permissions'
 
 /**
  * Tier A. The permission map is hand-written here a second time, so a wrong
@@ -79,5 +79,11 @@ describe('GRANTS — admin is never narrower than recruiter', () => {
       const recruiter = scopeOf('recruiter', p)
       if (recruiter !== null) expect(scopeOf('admin', p), p).toBe(recruiter)
     }
+  })
+})
+
+describe('INVITE_NEEDS', () => {
+  it('asks team.invite_interviewer for an interviewer and team.manage for a recruiter and an admin', () => {
+    expect(INVITE_NEEDS).toEqual({ interviewer: 'team.invite_interviewer', recruiter: 'team.manage', admin: 'team.manage' })
   })
 })

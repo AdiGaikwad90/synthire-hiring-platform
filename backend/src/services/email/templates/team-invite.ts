@@ -29,8 +29,7 @@ export function renderTeamInvite(data: TeamInviteTemplateData): { subject: strin
   <div style="padding: 32px;">
     <h2 style="color: #111827; font-size: 22px; margin: 0 0 8px;">Join ${escapeHtml(data.companyName)}</h2>
     <p style="color: #374151; font-size: 15px; line-height: 1.6; margin: 0 0 16px;">
-      ${escapeHtml(data.inviterName)} invited you to join <strong>${escapeHtml(data.companyName)}</strong> on Synthire as an interviewer.
-      You will see the interviews assigned to you, with each candidate's resume, and record your feedback there.
+      ${escapeHtml(data.inviterName)} invited you to join <strong>${escapeHtml(data.companyName)}</strong> on Synthire as ${escapeHtml(data.roleName ?? 'an interviewer')}.
     </p>
     ${interviewSection}
     <a href="${inviteUrl}" style="display: inline-block; background: #6366F1; color: #ffffff; padding: 12px 24px; border-radius: 6px; text-decoration: none; font-weight: 600; margin: 8px 0 16px;">Accept invitation</a>

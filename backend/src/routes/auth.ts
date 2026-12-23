@@ -22,6 +22,7 @@ import {
   toPublicUser,
 } from '../db/queries/users'
 import { nanoid } from 'nanoid'
+import { isRole } from '../middleware/authorize'
 import { signupRateLimit } from '../middleware/rate-limit'
 import { reportError } from '../services/observability/report'
 
@@ -134,6 +135,8 @@ async function usableInvitation(db: Env['DB'], token: string) {
   if (!invitation) throw new AppError('This invitation link is not valid.', 404)
   const problem = invitationProblem(invitation)
   if (problem) throw new AppError(problem, 410)
+  // A stored role the product does not have (a bad row): no account is made from it.
+  if (!isRole(invitation.role)) throw new AppError('This invitation can no longer be used. Ask for a new one.', 410)
   return invitation
 }
 

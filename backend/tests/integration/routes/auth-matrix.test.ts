@@ -131,6 +131,7 @@ describe('POST /api/auth/signup — the first user of a new company is its admin
     const { user } = ((await res.json()) as { data: { user: { role: string; permissions: Record<string, string> } } }).data
     expect(user.role).toBe('admin')
     expect(Object.keys(user.permissions)).toContain('team.manage')
+    expect(user.permissions).toEqual(permissionsOf('admin'))
     const row = await env.DB.prepare('SELECT role, status FROM users WHERE email = ?').bind(email).first()
     expect(row).toEqual({ role: 'admin', status: 'active' })
   })

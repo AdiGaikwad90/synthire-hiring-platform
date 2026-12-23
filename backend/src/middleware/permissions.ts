@@ -26,6 +26,13 @@ export const GRANTS = {
 
 export type Permission = keyof typeof GRANTS
 
+/** The permission a caller needs to send, send again or withdraw an invitation for a role (P3). */
+export const INVITE_NEEDS: Record<Role, Permission> = {
+  interviewer: 'team.invite_interviewer',
+  recruiter: 'team.manage',
+  admin: 'team.manage',
+}
+
 export const PERMISSIONS = Object.keys(GRANTS) as readonly Permission[]
 
 export function isRole(value: unknown): value is Role {

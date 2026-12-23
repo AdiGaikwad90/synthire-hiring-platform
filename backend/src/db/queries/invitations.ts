@@ -25,6 +25,7 @@ export function toPublicInvitation(row: InvitationRow & { invited_by_name?: stri
     expires_at: row.expires_at,
     expired: Date.parse(row.expires_at) <= Date.now(),
     invited_by_name: row.invited_by_name ?? null,
+    invited_by_id: row.invited_by,
   }
 }
 
