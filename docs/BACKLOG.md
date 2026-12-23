@@ -224,6 +224,7 @@ artifact page, which is no longer updated.
 | SYN-178 | P3 | Open | Scheduling | The schedule dialog shows an empty highlighted bar for a round with no description |
 | SYN-179 | P3 | Open | Jobs | After "Delete job" the page asks once more for the job that is gone |
 | SYN-180 | P3 | Open | Data | A job's audit row can name the wrong fields when two people edit the job at once |
+| SYN-181 | P3 | Open | Jobs | A new JD file can replace the old one while the write that records it fails |
 
 ---
 
@@ -2217,6 +2218,15 @@ artifact page, which is no longer updated.
 - **Proposed solution:** Make the update conditional on the state the route read, as cancel and reschedule of an interview do: the `UPDATE` matches only while `updated_at` is the value read, and the audit row has the same condition. An edit that lost answers 409 "This job was changed by someone else. Reload and try again." and writes nothing. For the delete, take the title in the audit statement itself (`INSERT … SELECT title FROM jobs`).
 - **Done when:** Of two edits of one job sent at once, one is written with a row that names what it changed, and the other answers 409 and writes no row. A `job_deleted` row holds the title the job had when it was deleted. A test with `racing()` covers each.
 - **Source:** Found on 2026-12-23 by the reviews of SYN-172 (pull request B of SYN-166). Confirmed in the code. Not seen in use.
+
+### SYN-181 · A new JD file can replace the old one while the write that records it fails
+**P3** · Jobs · Bug · Status: **Open** · Found 2026-12-23
+
+- **Problem:** `PATCH /api/jobs/:id` with a new JD file first moves the file to the job's key in storage and deletes the pending upload. Only then does it write `jd_url` and the `job_changed` audit row, in one batch. When that batch fails, the request answers 500 and `jd_url` is as it was. But the new file is already stored. When it has the same type as the old file (PDF over PDF), it has the same key, so it has replaced the old JD: the job shows the new file, and no audit row says so. When the type differs, the new file is stored and nothing points at it. A second try answers `jd_attached: false`, because the pending upload is gone. It needs a database failure at that moment, so it is rare.
+- **Where:** `backend/src/services/jd/attachment.ts` (`attachJd()`: `uploadToR2` to `jobJdKey()`, then `deleteFromR2` of the pending key) and `backend/src/routes/jobs.ts` (~362–370: the attach, then the batch with `jd_url` and the row). `POST /api/jobs` has the same order for a new job.
+- **Proposed solution:** Give each attached file its own key (the parse id in the name), so a new file never has the old file's key. Write `jd_url` and the audit row in one batch. Delete the old file and the pending upload only after the batch succeeded. When the batch fails, delete the new file (best effort) and keep the pending upload, so a second try works.
+- **Done when:** With the batch made to fail, the job still shows its old JD file, the pending upload is still there, and a second try attaches the file and writes one row. A test covers a file of the same type and a file of another type.
+- **Source:** Found on 2026-12-23 by the check of the description of SYN-172's pull request (pull request B of SYN-166). Confirmed in the code. The order of the two writes is older than that work. Not seen in use.
 
 ---
 

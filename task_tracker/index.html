@@ -3023,9 +3023,31 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "where": "`backend/src/routes/jobs.ts` (`changedJobFields()` ~115 and its call ~353: `stored` is read before the batch; the delete route's `title`)",
    "done_when": "Of two edits of one job sent at once, one is written with a row that names what it changed, and the other answers 409 and writes no row. A `job_deleted` row holds the title the job had when it was deleted. A test with `racing()` covers each.",
    "source": "Found on 2026-12-23 by the reviews of SYN-172 (pull request B of SYN-166). Confirmed in the code. Not seen in use."
+  },
+  {
+   "id": "SYN-181",
+   "num": 181,
+   "title": "A new JD file can replace the old one while the write that records it fails",
+   "priority": "P3",
+   "area": "Jobs",
+   "type": "Bug",
+   "status": "open",
+   "found": "2026-12-23",
+   "updated": "2026-12-23",
+   "problem": "`PATCH /api/jobs/:id` with a new JD file first moves the file to the job's key in storage and deletes the pending upload. Only then does it write `jd_url` and the `job_changed` audit row, in one batch. When that batch fails, the request answers 500 and `jd_url` is as it was. But the new file is already stored. When it has the same type as the old file (PDF over PDF), it has the same key, so it has replaced the old JD: the job shows the new file, and no audit row says so. When the type differs, the new file is stored and nothing points at it. A second try answers `jd_attached: false`, because the pending upload is gone. It needs a database failure at that moment, so it is rare.",
+   "where": "`backend/src/services/jd/attachment.ts` (`attachJd()`: `uploadToR2` to `jobJdKey()`, then `deleteFromR2` of the pending key) and `backend/src/routes/jobs.ts` (~362–370: the attach, then the batch with `jd_url` and the row). `POST /api/jobs` has the same order for a new job.",
+   "done_when": "With the batch made to fail, the job still shows its old JD file, the pending upload is still there, and a second try attaches the file and writes one row. A test covers a file of the same type and a file of another type.",
+   "source": "Found on 2026-12-23 by the check of the description of SYN-172's pull request (pull request B of SYN-166). Confirmed in the code. The order of the two writes is older than that work. Not seen in use."
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-23T15:00:00.000Z",
+   "ids": [
+    "SYN-181"
+   ],
+   "text": "SYN-181 found by the check of pull request B's description, P3 and open: a PATCH with a new JD file stores the file before it writes `jd_url` and the audit row, so a failed write leaves the new file in place of the old one with no row."
+  },
   {
    "at": "2026-12-23T14:00:00.000Z",
    "ids": [
