@@ -1,7 +1,43 @@
 import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types'
 import { nanoid } from 'nanoid'
 
-export type AuditAction = 'candidate_added' | 'stage_changed' | 'interview_scheduled' | 'feedback_submitted' | 'candidate_deleted'
+export const AUDIT_ACTIONS = ['candidate_added', 'stage_changed', 'interview_scheduled', 'feedback_submitted', 'candidate_deleted',
+  'job_created', 'job_changed', 'job_deleted', 'interview_cancelled', 'interview_moved', 'interviewer_assigned',
+  'invitation_sent', 'invitation_accepted', 'invitation_withdrawn', 'role_changed', 'member_removed', 'member_restored',
+  'password_changed', 'signed_out_everywhere'] as const
+export type AuditAction = (typeof AUDIT_ACTIONS)[number]
+
+/** What the dashboard's feed shows: the five actions on a candidate. */
+export const FEED_ACTIONS: readonly AuditAction[] = AUDIT_ACTIONS.slice(0, 5)
+
+/** A condition for a statement of a batch: `sql` is a boolean SQL expression, `binds` its values. */
+export type When = { sql: string; binds: unknown[] }
+
+/**
+ * One audit row as a statement. With `when`, the row is written only while the
+ * condition holds: give it the condition of the change itself and put this
+ * statement BEFORE the change in the batch.
+ */
+export function auditEvent(
+  db: D1Database,
+  e: {
+    companyId: string; actorId: string | null; action: AuditAction
+    target: { type: 'job' | 'interview' | 'user' | 'invitation'; id: string }
+    candidateId?: string | null; jobId?: string | null
+    detail?: Record<string, string | number | null>
+  },
+  when?: When,
+): D1PreparedStatement {
+  const binds = [
+    nanoid(), e.companyId, e.actorId, e.action, e.target.type, e.target.id, e.candidateId ?? null, e.jobId ?? null,
+    e.detail ? JSON.stringify(e.detail) : null, new Date().toISOString(),
+  ]
+  const cols = 'id, company_id, actor_id, action, target_type, target_id, candidate_id, job_id, detail, created_at'
+  const sql = when
+    ? `INSERT INTO audit_log (${cols}) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${when.sql}`
+    : `INSERT INTO audit_log (${cols}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  return db.prepare(sql).bind(...binds, ...(when?.binds ?? []))
+}
 
 /**
  * One `audit_log` row about a candidate (SYN-056), as a statement to batch with
@@ -20,8 +56,8 @@ export function auditCandidate(
   const fromIn = !move ? '' : move.from ? ` AND status IN (${move.from.map(() => '?').join(', ')})` : ' AND status <> ?'
   return db
     .prepare(
-      `INSERT INTO audit_log (id, company_id, actor_id, action, candidate_id, job_id, from_stage, to_stage, created_at)
-       SELECT ?, company_id, ?, ?, id, job_id, ${move ? 'status' : 'NULL'}, ?, ?
+      `INSERT INTO audit_log (id, company_id, actor_id, action, target_type, target_id, candidate_id, job_id, from_stage, to_stage, created_at)
+       SELECT ?, company_id, ?, ?, 'candidate', id, id, job_id, ${move ? 'status' : 'NULL'}, ?, ?
          FROM candidates WHERE id = ? AND company_id = ?${fromIn}`,
     )
     .bind(nanoid(), e.actorId, action, move?.to ?? null, new Date().toISOString(), e.candidateId, e.companyId, ...(!move ? [] : move.from ?? [move.to]))

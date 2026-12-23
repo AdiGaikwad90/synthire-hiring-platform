@@ -242,13 +242,14 @@ export async function setNeuronsUsedToday(db: D1Database, companyId: string, neu
 /** One `audit_log` row (SYN-056), for a feed test that needs rows the routes would not write. */
 export async function insertAuditEntry(
   db: D1Database,
-  e: { companyId: string; action: string; actorId?: string; candidateId?: string; jobId?: string; fromStage?: string; toStage?: string; createdAt?: string },
+  e: { companyId: string; action: string; actorId?: string; candidateId?: string; jobId?: string; fromStage?: string; toStage?: string; createdAt?: string
+    targetType?: string; targetId?: string; detail?: string },
 ): Promise<string> {
   const id = testId('audit')
   await db.prepare(
-    `INSERT INTO audit_log (id, company_id, actor_id, action, candidate_id, job_id, from_stage, to_stage, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).bind(id, e.companyId, e.actorId ?? null, e.action, e.candidateId ?? null, e.jobId ?? null, e.fromStage ?? null, e.toStage ?? null,
-    e.createdAt ?? new Date().toISOString()).run()
+    `INSERT INTO audit_log (id, company_id, actor_id, action, target_type, target_id, detail, candidate_id, job_id, from_stage, to_stage, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).bind(id, e.companyId, e.actorId ?? null, e.action, e.targetType ?? null, e.targetId ?? null, e.detail ?? null,
+    e.candidateId ?? null, e.jobId ?? null, e.fromStage ?? null, e.toStage ?? null, e.createdAt ?? new Date().toISOString()).run()
   return id
 }

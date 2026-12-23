@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test'
 import worker from '../../../src/index'
 import { createJob } from '../../../src/db/queries/jobs'
+import { auditEvent, auditCandidate } from '../../../src/db/queries/audit'
 import type { Env } from '../../../src/types/bindings'
 import {
   seedCompanyAndRecruiter, makeJobData, signTestToken, authHeader, insertCandidate, insertInterview, seedUser, insertAuditEntry,
@@ -259,5 +260,44 @@ describe('migration 0019 — the feed does not start empty', () => {
     ])
     expect(of(fresh).map((r) => r[0])).toEqual(['candidate_added'])
     expect(of(failed)).toEqual([])
+  })
+})
+
+describe('auditEvent and the feed (SYN-172)', () => {
+  const row = (id: string) => env.DB.prepare('SELECT * FROM audit_log WHERE target_id = ?').bind(id).all<Record<string, unknown>>().then((r) => r.results)
+
+  it('auditEvent without a condition writes the row with its target and its detail as JSON', async () => {
+    await auditEvent(env.DB, {
+      companyId, actorId: recruiterId, action: 'job_changed', target: { type: 'job', id: jobId }, jobId, detail: { field: 'title', n: 2, gone: null },
+    }).run()
+    const [r] = await row(jobId)
+    expect(r).toMatchObject({ company_id: companyId, actor_id: recruiterId, action: 'job_changed', target_type: 'job', target_id: jobId, job_id: jobId, candidate_id: null })
+    expect(JSON.parse(r.detail as string)).toEqual({ field: 'title', n: 2, gone: null })
+    // No detail given: NULL, not "null" or "{}".
+    await auditEvent(env.DB, { companyId, actorId: null, action: 'job_deleted', target: { type: 'job', id: 'j-no-detail' } }).run()
+    const [n] = await row('j-no-detail')
+    expect(n).toMatchObject({ actor_id: null, detail: null })
+  })
+
+  it('auditEvent with a condition that holds writes the row; with one that does not, nothing', async () => {
+    const e = (id: string) => ({ companyId, actorId: recruiterId, action: 'role_changed' as const, target: { type: 'user' as const, id } })
+    await auditEvent(env.DB, e('u-holds'), { sql: 'EXISTS (SELECT 1 FROM users WHERE id = ? AND company_id = ?)', binds: [recruiterId, companyId] }).run()
+    await auditEvent(env.DB, e('u-fails'), { sql: 'EXISTS (SELECT 1 FROM users WHERE id = ? AND company_id = ?)', binds: [recruiterId, 'other-company'] }).run()
+    expect(await row('u-holds')).toHaveLength(1)
+    expect(await row('u-fails')).toHaveLength(0)
+  })
+
+  it('the dashboard feed shows the five candidate actions only: a role_changed row is not in it', async () => {
+    await insertAuditEntry(env.DB, { companyId, action: 'role_changed', actorId: recruiterId, targetType: 'user', targetId: recruiterId })
+    await insertAuditEntry(env.DB, { companyId, action: 'job_created', actorId: recruiterId, jobId, targetType: 'job', targetId: jobId })
+    await insertAuditEntry(env.DB, { companyId, action: 'feedback_submitted', actorId: recruiterId, candidateId, jobId })
+    expect((await feed()).map((i) => i.action)).toEqual(['feedback_submitted'])
+  })
+
+  it('auditCandidate still writes the row the feed reads, now with its target', async () => {
+    await auditCandidate(env.DB, 'feedback_submitted', { companyId, actorId: recruiterId, candidateId }).run()
+    const [r] = await row(candidateId)
+    expect(r).toMatchObject({ action: 'feedback_submitted', target_type: 'candidate', target_id: candidateId, candidate_id: candidateId, job_id: jobId })
+    expect((await feed()).map((i) => [i.action, i.candidateName])).toEqual([['feedback_submitted', 'Dana Cho']])
   })
 })

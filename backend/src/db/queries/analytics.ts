@@ -1,6 +1,6 @@
 import type { D1Database } from '@cloudflare/workers-types'
 import { NOT_A_FAILED_UPLOAD } from './candidates'
-import type { AuditAction } from './audit'
+import { FEED_ACTIONS, type AuditAction } from './audit'
 
 // Funnel: candidate counts per status for a company
 export async function getFunnelData(
@@ -140,11 +140,12 @@ export async function getRecentActivity(db: D1Database, companyId: string): Prom
          LEFT JOIN users u ON u.id = a.actor_id AND u.company_id = a.company_id
          LEFT JOIN candidates c ON c.id = a.candidate_id AND c.company_id = a.company_id
          LEFT JOIN jobs j ON j.id = a.job_id AND j.company_id = a.company_id
-        WHERE a.company_id = ? AND (a.action <> 'candidate_added' OR c.processing_status = 'complete' OR c.id IS NULL)
+        WHERE a.company_id = ? AND a.action IN (${FEED_ACTIONS.map(() => '?').join(', ')})
+          AND (a.action <> 'candidate_added' OR c.processing_status = 'complete' OR c.id IS NULL)
         ORDER BY a.created_at DESC, a.rowid DESC
         LIMIT 20`
     )
-    .bind(companyId)
+    .bind(companyId, ...FEED_ACTIONS)
     .all<ActivityItem>()
 
   return result.results
