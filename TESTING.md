@@ -72,7 +72,7 @@ Chasing 1:1 produces assertion-free filler. Every source file sits in a tier:
 | **A — Exhaustive** | `services/scoring/**`, `services/budget/**`, `services/parsing/detector.ts`, `middleware/auth.ts`, `middleware/authorize.ts`, `middleware/permissions.ts`, `middleware/cors.ts`, `services/ai/prompts/untrusted.ts`, `services/observability/report.ts`, `utils/**` | Every branch and boundary. New code needs tests in the same PR. |
 | **B — Contract** | `routes/**`, `db/queries/**`, `services/email/**` | Happy path + the auth/tenant matrix + at least one malformed-input case |
 | **C — Smoke** | `middleware/logger.ts`, email templates | Runs without throwing |
-| **D — Exempt** | `types/**`, barrel files, `db/migrations/**`, `frontend` `.tsx` components, `frontend/lib/data.ts` | No test. Listed explicitly so it is a decision, not an oversight. |
+| **D — Exempt** | `types/**`, barrel files, `db/migrations/**` (but a migration that changes rows: §4), `frontend` `.tsx` components, `frontend/lib/data.ts` | No test. Listed explicitly so it is a decision, not an oversight. |
 
 Tier A files carry per-file coverage thresholds in `vitest.config.mts`.
 
@@ -144,7 +144,9 @@ loudly in one place instead of in ten test files. `makeJobData()` exists because
 - `seedUser(db, companyId, role, over?)` makes a user of any role; `over` sets
   the status (`removed`), the address, the name, the password hash or
   `createdAt` (who is the oldest). `seedCompany()` makes a company with no user.
-- A migration that changes rows has its own test in `tests/integration/db/`:
+- A migration that changes rows has its own test in `tests/integration/db/`
+  (the one exception to Tier D, which exempts the migrations that only add a
+  column or a table):
   it takes the migration's statements from `env.TEST_MIGRATIONS` by the file's
   number and runs them over rows shaped like production's — see
   `migration-0025.test.ts` and, for a table rebuild, `migration-0026.test.ts`.
