@@ -2,8 +2,9 @@ import type { D1Database } from '@cloudflare/workers-types'
 import { nanoid } from 'nanoid'
 import { AppError } from '../../types/api'
 import { generateRefreshToken, hashToken } from '../../middleware/auth'
-import { canInvite, deniedInviteRoles } from '../../middleware/authorize'
-import type { Role } from '../../types/auth'
+import { canInvite, invitableRoles } from '../../middleware/authorize'
+import { ROLE_NAME, type Role } from '../../types/auth'
+import { isRole } from '../../middleware/permissions'
 import { queueEmail } from '../../db/queries/email'
 import { findUserByEmail } from '../../db/queries/users'
 import { countPendingInvitations, findInvitation, invitationSentStatement, upsertInvitationStatement, type InvitationRow } from '../../db/queries/invitations'
@@ -59,7 +60,7 @@ export async function inviteToTeam(
   const existing = await findInvitation(db, opts.companyId, email)
   const isPending = existing && !existing.accepted_at && !existing.revoked_at
   // P3: an invitation the caller could not have sent is not theirs to replace (expired ones count: they are still pending).
-  const refusedP3 = (role: string) => new AppError(`This address has an invitation as ${role} from an admin. Only an admin can send it again.`, 403)
+  const refusedP3 = (role: string) => new AppError(`This address has an invitation as ${isRole(role) ? ROLE_NAME[role] : role} from an admin. Only an admin can send it again.`, 403)
   if (isPending && !canInvite(opts.invitedBy, existing.role)) throw refusedP3(existing.role)
   if (!isPending && (await countPendingInvitations(db, opts.companyId)) >= MAX_PENDING_INVITATIONS) {
     throw new AppError(`Your team has ${MAX_PENDING_INVITATIONS} pending invitations. Withdraw some before inviting more.`, 409)
@@ -79,7 +80,7 @@ export async function inviteToTeam(
       token_hash: tokenHash,
       invited_by: opts.invitedBy.id,
       expires_at: new Date(Date.now() + INVITE_EXPIRY_DAYS * 24 * 3600 * 1000).toISOString(),
-    }, deniedInviteRoles(opts.invitedBy)),
+    }, invitableRoles(opts.invitedBy)),
     invitationSentStatement(db, { company_id: opts.companyId, email, role, actor_id: opts.invitedBy.id, token_hash: tokenHash }),
   ])
   const invitation = upserted.results[0] as InvitationRow | undefined

@@ -4,12 +4,14 @@ import worker from '../../../src/index'
 import { createJob } from '../../../src/db/queries/jobs'
 import { renderTemplate } from '../../../src/services/email/templates'
 import { hashToken } from '../../../src/middleware/auth'
+import { invitableRoles } from '../../../src/middleware/authorize'
+import { revokeInvitationStatement, upsertInvitationStatement } from '../../../src/db/queries/invitations'
 import { permissionsOf } from '../../../src/middleware/permissions'
 import type { Env } from '../../../src/types/bindings'
 import type { Role } from '../../../src/types/auth'
 import type { TemplateData } from '../../../src/types/email'
 import { racing } from '../../setup/racing'
-import { seedCompanyAndRecruiter, seedUser, makeJobData, insertCandidate, insertInterview, signTestToken, authHeader, testId } from '../../setup/factories'
+import { seedCompanyAndRecruiter, seedUser, makeJobData, insertCandidate, insertInterview, signTestToken, authHeader, testId, insertInvitation } from '../../setup/factories'
 
 /**
  * SYN-166. An admin invites with a role; a recruiter still invites interviewers only.
@@ -169,7 +171,7 @@ describe('POST /api/team/invitations — a role', () => {
   it('error: a recruiter cannot send an admin\'s recruiter invitation again (403); the link and the role stay', async () => {
     const email = addr('p3')
     await invite({ email, role: 'recruiter' })
-    await refused(() => invite({ email }, recruiter), 403, /This address has an invitation as recruiter from an admin\. Only an admin can send it again\./)
+    await refused(() => invite({ email }, recruiter), 403, /This address has an invitation as a recruiter from an admin\. Only an admin can send it again\./)
     expect(await queued(email)).toHaveLength(1)
     expect((await rowOf(email))?.role).toBe('recruiter')
   })
@@ -304,7 +306,7 @@ describe('the schedule form', () => {
     const email = `exp.${testId('a')}@synthire-mail-test.dev`
     await invite({ email, role: 'admin' })
     await env.DB.prepare('UPDATE invitations SET expires_at = ? WHERE company_id = ? AND email = ?').bind('2020-01-01T00:00:00.000Z', companyId, email).run()
-    await refused(() => schedule(email), 403, /invitation as admin from an admin/)
+    await refused(() => schedule(email), 403, /invitation as an admin from an admin\. Only an admin can send it again\./)
     expect(await interviews()).toBe(0)
     expect((await rowOf(email))?.role).toBe('admin')
   })
@@ -378,6 +380,8 @@ describe('GET /api/team', () => {
   })
 })
 
+// TESTING.md §3: happy is the 403 of each race; variants are POST and DELETE; boundaries, invalid input and empty are N/A
+// (the request is valid, the change lands between the read and the write); error contract is the 403 text plus the unchanged rows.
 describe('P3 under a race — the role rule is in the statements', () => {
   /** The admin's stronger invitation lands between the route's read and its write. */
   const adminSendsAs = (email: string, role: Role) => racing(async () => { expect((await invite({ email, role })).status).toBe(201) })
@@ -390,7 +394,7 @@ describe('P3 under a race — the role rule is in the statements', () => {
     const res = await call('POST', '/api/team/invitations', { email }, recruiter, adminSendsAs(email, 'recruiter'))
     expect(res.status).toBe(403)
     expect(res.body).toMatchObject({ success: false })
-    expect(res.body.error).toMatch(/This address has an invitation as recruiter from an admin\. Only an admin can send it again\./)
+    expect(res.body.error).toMatch(/This address has an invitation as a recruiter from an admin\. Only an admin can send it again\./)
     const mails = await queued(email)
     expect(mails).toHaveLength(1) // the admin's; it replaced the first send, and the recruiter's queued nothing
     expect(await rowOf(email)).toMatchObject({ role: 'recruiter', invited_by: adminId, token_hash: await hashToken(mails[0].token) })
@@ -408,5 +412,19 @@ describe('P3 under a race — the role rule is in the statements', () => {
     expect(await rowOf(email)).toMatchObject({ id, role: 'recruiter', revoked_at: null })
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM email_queue WHERE recipient_email = ? AND status = 'pending'").bind(email).first()).toEqual({ n: 1 })
     expect(await auditActions('invitation_withdrawn')).toEqual([])
+  })
+
+  it('a recruiter\'s statements do not touch a pending row whose stored role is not a role (the SQL fails closed as canInvite does)', async () => {
+    const id = await insertInvitation(env.DB, companyId, adminId)
+    await env.DB.prepare('UPDATE invitations SET role = ? WHERE id = ?').bind('hiring_manager', id).run()
+    const email = (await env.DB.prepare('SELECT email FROM invitations WHERE id = ?').bind(id).first<{ email: string }>())!.email
+    const handle = invitableRoles({ role: 'recruiter' })
+    const [revoked] = await env.DB.batch([revokeInvitationStatement(env.DB, id, companyId, new Date().toISOString(), handle)])
+    expect(revoked.meta.changes).toBe(0)
+    const [upserted] = await env.DB.batch([
+      upsertInvitationStatement(env.DB, { id: 'x', company_id: companyId, email, role: 'interviewer', token_hash: 'h', invited_by: recruiterId, expires_at: '2099-01-01T00:00:00.000Z' }, handle),
+    ])
+    expect(upserted.results).toHaveLength(0)
+    expect(await env.DB.prepare('SELECT role, revoked_at, token_hash FROM invitations WHERE id = ?').bind(id).first()).toEqual({ role: 'hiring_manager', revoked_at: null, token_hash: `hash-${id}` })
   })
 })

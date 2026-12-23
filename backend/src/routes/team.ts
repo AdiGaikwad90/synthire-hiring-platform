@@ -4,7 +4,7 @@ import type { Env } from '../types/bindings'
 import { AppError, apiResponse, zv } from '../types/api'
 import { ROLES } from '../types/auth'
 import { authMiddleware } from '../middleware/auth'
-import { canInvite, deniedInviteRoles, requirePermission } from '../middleware/authorize'
+import { canInvite, invitableRoles, requirePermission } from '../middleware/authorize'
 import type { Permission } from '../middleware/permissions'
 import { findPendingInvitation, listPendingInvitations, revokeInvitationStatement, stillPending, toPublicInvitation } from '../db/queries/invitations'
 import { listMembers } from '../db/queries/team'
@@ -75,12 +75,12 @@ router.delete('/invitations/:id', needs('team.invite_interviewer'), async (c) =>
   // The row only while it is still pending, so of two withdrawals at once only the one that withdraws it has a row (SYN-172).
   // Both statements also hold only while the role is one the caller may handle (P3), so a role
   // that an admin changed after the read above stops the withdrawal instead of being withdrawn.
-  const denied = deniedInviteRoles(actor)
+  const handle = invitableRoles(actor)
   const [, revoked] = await db.batch([
     auditEvent(db, {
       companyId: actor.company_id, actorId: actor.id, action: 'invitation_withdrawn', target: { type: 'invitation', id }, detail: { email: invitation.email },
-    }, stillPending(id, actor.company_id, denied)),
-    revokeInvitationStatement(db, id, actor.company_id, new Date().toISOString(), denied),
+    }, stillPending(id, actor.company_id, handle)),
+    revokeInvitationStatement(db, id, actor.company_id, new Date().toISOString(), handle),
   ])
   if ((revoked.meta?.changes ?? 0) === 0) {
     const now = await findPendingInvitation(db, id, actor.company_id)

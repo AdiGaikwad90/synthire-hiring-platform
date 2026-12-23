@@ -1,7 +1,7 @@
 import type { MiddlewareHandler } from 'hono'
 import { AppError } from '../types/api'
 import type { JWTPayload } from '../types/auth'
-import { ROLES } from '../types/auth'
+import { ROLES, type Role } from '../types/auth'
 import { INVITE_NEEDS, isRole, scopeOf, type Permission } from './permissions'
 
 /**
@@ -45,8 +45,15 @@ export function canInvite(who: Who, invitedRole: unknown): boolean {
   return can(who, isRole(invitedRole) ? INVITE_NEEDS[invitedRole] : 'team.manage')
 }
 
-/** The roles this caller may NOT send, send again or withdraw an invitation for: bound as values in the statements that must not write for them. */
-export const deniedInviteRoles = (who: Who) => ROLES.filter((r) => !canInvite(who, r))
+/**
+ * The roles this caller may send, send again or withdraw an invitation for, bound as values in the
+ * statements that must not write for anyone else (P3). Null when it is every role: no clause then.
+ * A stored value that is not a role is in no list, so the SQL refuses it as `canInvite` does.
+ */
+export function invitableRoles(who: Who): Role[] | null {
+  const roles = ROLES.filter((r) => canInvite(who, r))
+  return roles.length === ROLES.length ? null : roles
+}
 
 /** True when the role holds the permission for the whole company. */
 export function hasCompanyScope(who: Who, permission: Permission): boolean {

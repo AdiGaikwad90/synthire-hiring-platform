@@ -3,7 +3,7 @@ import type { Context } from 'hono'
 import {
   can,
   canInvite,
-  deniedInviteRoles,
+  invitableRoles,
   hasCompanyScope,
   isRole,
   permit,
@@ -173,12 +173,14 @@ describe('canInvite', () => {
   })
 })
 
-describe('deniedInviteRoles', () => {
-  it('lists the roles a caller may not invite: none for an admin, recruiter and admin for a recruiter, every role for an interviewer and for what is not a role', () => {
-    expect(deniedInviteRoles({ role: 'admin' })).toEqual([])
-    expect(deniedInviteRoles({ role: 'recruiter' }).sort()).toEqual(['admin', 'recruiter'])
-    expect(deniedInviteRoles({ role: 'interviewer' }).sort()).toEqual(['admin', 'interviewer', 'recruiter'])
-    expect(deniedInviteRoles({ role: 'guest' }).sort()).toEqual(['admin', 'interviewer', 'recruiter'])
+// invitableRoles, TESTING.md §3: happy and variants are the roles; invalid input is a caller that is not a role; empty is the interviewer's empty list;
+// boundaries (all roles = null, no clause) are the admin row; error contract is N/A (it answers a list, never throws).
+describe('invitableRoles', () => {
+  it('lists the roles a caller may invite: null (all) for an admin, interviewer for a recruiter, none for an interviewer and for what is not a role', () => {
+    expect(invitableRoles({ role: 'admin' })).toBeNull()
+    expect(invitableRoles({ role: 'recruiter' })).toEqual(['interviewer'])
+    expect(invitableRoles({ role: 'interviewer' })).toEqual([])
+    expect(invitableRoles({ role: 'guest' })).toEqual([])
   })
 })
 
