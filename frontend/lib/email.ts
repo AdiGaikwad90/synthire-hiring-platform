@@ -16,6 +16,7 @@ const TYPE_LABELS: Record<string, string> = {
   password_reset: 'Password reset',
   email_change: 'New address confirmation',
   email_changed: 'Address changed notice',
+  team_change: 'Team change notice',
 }
 
 

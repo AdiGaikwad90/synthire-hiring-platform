@@ -8,11 +8,12 @@ import { useAuth } from "@/context/AuthContext";
 import { hasCompanyScope } from "@/lib/permissions";
 import { useInvitation } from "@/hooks/queries/useTeam";
 import { apiErrorMessage } from "@/lib/api";
+import { roleName } from "@/lib/roles";
 
 /**
  * The page an invitation link opens (SYN-003). The invitee has no account
- * yet: they choose a name and a password here and are signed in as an
- * interviewer of the inviting company. The email address is the invitation's
+ * yet: they choose a name and a password here and are signed in with the
+ * role of the invitation, in the inviting company. The email address is the invitation's
  * and cannot be changed.
  */
 export function AcceptInvite() {
@@ -61,7 +62,7 @@ export function AcceptInvite() {
     <form className="tsLogin-form" onSubmit={submit}>
       <div className="tsLogin-formH">Join {invitation.company_name}</div>
       <div className="tsLogin-formSub">
-        {invitation.invited_by ? `${invitation.invited_by} invited you` : "You are invited"} to join as an interviewer.
+        {invitation.invited_by ? `${invitation.invited_by} invited you` : "You are invited"} to join as {roleName(invitation.role)}.
       </div>
 
       {/* Someone else's session in this browser: say what accepting will do to it. */}

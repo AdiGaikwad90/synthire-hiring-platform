@@ -13,6 +13,7 @@ import {
   setStoredUser,
   SESSION_NOTE,
   SESSION_MAX_AGE,
+  tokenIsStale,
 } from '@/lib/auth'
 import type { StoredUser } from '@/lib/auth'
 import { readFileSync } from 'node:fs'
@@ -199,5 +200,23 @@ describe('SESSION_NOTE', () => {
     const lifetimes = [...wrangler.matchAll(/^REFRESH_TOKEN_EXPIRY_SECONDS = "(\d+)"/gm)].map((m) => Number(m[1]))
     expect(lifetimes.length).toBeGreaterThanOrEqual(3) // dev, staging, production
     for (const seconds of lifetimes) expect(seconds).toBe(SESSION_MAX_AGE)
+  })
+})
+
+/** The token's role claim is old once the stored role (from /api/auth/me) differs (SYN-166). */
+describe('tokenIsStale', () => {
+  it('is false for the same role and true for a different one', () => {
+    expect(tokenIsStale(jwt({ role: 'recruiter' }), 'recruiter')).toBe(false)
+    expect(tokenIsStale(jwt({ role: 'interviewer' }), 'recruiter')).toBe(true)
+    expect(tokenIsStale(jwt({ role: 'recruiter' }), 'admin')).toBe(true)
+  })
+  it('is false with no token or one that cannot be read (nothing to renew from)', () => {
+    for (const t of [null, undefined, '', 'garbage', 'a.b.c', jwt({}), jwt({ role: 'owner' })])
+      expect(tokenIsStale(t as string, 'admin'), String(t)).toBe(false)
+  })
+  it('the app renews the token before it writes the user and the gate from /me', () => {
+    const src = readFileSync(resolve(process.cwd(), 'context', 'AuthContext.tsx'), 'utf8')
+    expect(src).toMatch(/tokenIsStale\(/)
+    expect(src).toMatch(/reloadUser/)
   })
 })

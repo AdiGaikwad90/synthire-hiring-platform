@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { can, hasCompanyScope, PERMISSIONS } from '@/lib/permissions'
-import { roleLabel, roleBadgeVariant } from '@/lib/roles'
+import { can, hasCompanyScope, PERMISSIONS, INVITE_NEEDS } from '@/lib/permissions'
+import { roleLabel, roleBadgeVariant, roleName, roleChangeNote, ROLES } from '@/lib/roles'
 import { ROOT, sourceFiles } from './source-files'
 
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8')
@@ -72,11 +72,52 @@ describe('PERMISSIONS', () => {
   })
 })
 
+/**
+ * Same pattern as backend/tests/unit/middleware/no-role-names.test.ts (without its guard names).
+ * Limitation, pinned here rather than endorsed: not caught are a role destructured into a plain
+ * variable (`role === 'admin'`), bracket access (`user['role'] === 'admin'`) and a call result
+ * written the other way round or in `switch` / `.includes`. There is no pattern on role literals
+ * alone: `previewTab === 'interviewer'` in ScheduleModal.tsx is not a decision about a user's role.
+ */
+const ROLE_DECISION = /\??\.role\s*[!=]==?|[!=]==?\s*[\w.?]*\.role\b|switch\s*\(\s*[\w.?]*\.role\s*\)|\.includes\(\s*[\w.?]*\.role\s*\)/
+
 describe('no screen decides by a role name', () => {
-  it('finds no `.role ===` or `.role !==` in components or app', () => {
-    const files = [...sourceFiles('components'), ...sourceFiles('app')]
+  it('finds no comparison of a role in components, app or hooks', () => {
+    for (const old of [
+      "user.role === 'admin'", "user.role !== 'admin'", "'admin' === user.role", "'x' !== user.role", "user?.role === 'admin'",
+      "user.role == 'admin'", "user.role != 'admin'", "'admin' == user.role", "'admin' === user?.role", 'switch (user?.role) {',
+      "['admin'].includes(user?.role)", 'switch (user.role) {', "['admin'].includes(user.role)",
+    ]) expect(old, `the pattern must catch ${old}`).toMatch(ROLE_DECISION)
+    expect("previewTab === 'interviewer'").not.toMatch(ROLE_DECISION)
+    const files = ['components', 'app', 'hooks'].flatMap((d) => sourceFiles(d, ['.ts', '.tsx']))
     expect(files.length).toBeGreaterThan(0)
-    for (const f of files) expect(read(f), f).not.toMatch(/\.role\s*[!=]==/)
+    for (const f of files) expect(read(f), f).not.toMatch(ROLE_DECISION)
+  })
+})
+
+describe('INVITE_NEEDS', () => {
+  it('has the API\'s three entries', () => {
+    const body = /export const INVITE_NEEDS[^{]*\{([\s\S]*?)\n\}/.exec(read('../backend/src/middleware/permissions.ts'))?.[1] ?? ''
+    const api = Object.fromEntries([...body.matchAll(/(\w+):\s*'([a-z_.]+)'/g)].map((m) => [m[1], m[2]]))
+    expect(Object.keys(api)).toHaveLength(3)
+    expect(INVITE_NEEDS).toEqual(api)
+    expect([...ROLES].sort()).toEqual(Object.keys(api).sort())
+    for (const p of Object.values(INVITE_NEEDS)) expect(PERMISSIONS).toContain(p)
+  })
+})
+
+describe('roleName and roleChangeNote', () => {
+  it('roleName is the API\'s wording, and gives an unknown value back', () => {
+    const api = read('../backend/src/types/auth.ts')
+    for (const r of ROLES) expect(api, r).toContain(`${r}: '${roleName(r)}'`)
+    expect(roleName('owner')).toBe('owner')
+    expect(roleName('')).toBe('')
+    expect(roleName(null)).toBe('')
+  })
+  it('roleChangeNote has one sentence a role, and none for an unknown value', () => {
+    for (const r of ROLES) expect(roleChangeNote(r), r).toMatch(/\.$/)
+    expect(roleChangeNote('admin')).toBe('An admin can invite members with any role and change the role of every member.')
+    expect(roleChangeNote('owner')).toBe('')
   })
 })
 

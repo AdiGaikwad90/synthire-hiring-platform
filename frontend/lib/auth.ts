@@ -41,13 +41,19 @@ export const SESSION_NOTE = `You stay signed in on this browser for ${SESSION_MA
 const LEGACY_GATE_COOKIE = 'synthire_token'
 
 /** The role claim of a JWT, unverified — used only to label the gate cookie. */
-function roleOf(token: string): SessionRole | null {
+export function roleOf(token: string): SessionRole | null {
   try {
     const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
     return isSessionRole(payload?.role) ? payload.role : null
   } catch {
     return null
   }
+}
+
+/** The token says another role than /api/auth/me does (it was changed since the token was issued): it must be renewed. */
+export function tokenIsStale(token: string | null | undefined, storedRole: string): boolean {
+  const claimed = token ? roleOf(token) : null
+  return claimed !== null && claimed !== storedRole
 }
 
 export function getToken(): string | null {

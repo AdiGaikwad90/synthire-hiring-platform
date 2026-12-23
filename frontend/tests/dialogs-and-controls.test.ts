@@ -48,7 +48,8 @@ describe('SYN-130 — withdrawing an invitation asks first', () => {
   // text: a rewrite that keeps the behaviour must change them with the code.
   it('only the confirm button sends, and it sends the invitation that was clicked', () => {
     // `withdraw` is named twice: where it is made, and as the dialog's onConfirm. Nothing else calls it.
-    expect(team.match(/\bwithdraw\b/g)).toHaveLength(2)
+    // (`act.withdraw`, the permission of the row's button, is a property, not this function.)
+    expect(team.match(/(?<!\.)\bwithdraw\b/g)).toHaveLength(2)
     expect(team).toContain('onClick={() => { setWithdrawError(null); setWithdrawing(inv); }}>Withdraw</Button>')
     expect(team).toContain('const { id, email: address } = withdrawing;')
     expect(team).toContain('revoke.mutate(id, guardedBy(withdrawingNow, {')
@@ -74,17 +75,17 @@ describe('SYN-130 — withdrawing an invitation asks first', () => {
   // button that is off or hidden, a dialog that is drawn only sometimes, a
   // sentence added to it, a retry that keeps the old error, the ref under a
   // second name.
-  it('each pending invitation has the Withdraw button, always on, after Send again', () => {
+  // SYN-166: shown when lib/team.ts's invitationActions allows it for the invitation's role.
+  it('each pending invitation has the Withdraw button, on, after Send again, when the viewer may withdraw it', () => {
     expect(team).toContain(
-      '<Button variant="secondary" size="sm" disabled={invite.isPending} onClick={() => send(inv.email, true)}>Send again</Button>\n' +
-      '                  <Button variant="ghost" size="sm" onClick={() => { setWithdrawError(null); setWithdrawing(inv); }}>Withdraw</Button>\n' +
+      '{act.sendAgain && <Button variant="secondary" size="sm" disabled={invite.isPending} onClick={() => send(inv.email, inv.role, true)}>Send again</Button>}\n' +
+      '                  {act.withdraw && <Button variant="ghost" size="sm" onClick={() => { setWithdrawError(null); setWithdrawing(inv); }}>Withdraw</Button>}\n' +
       '                </div>\n',
     )
   })
 
   it('the dialog is always part of the page, and these are all its lines', () => {
     expect(team).toContain(
-      '      )}\n\n' +
       '      <ConfirmDialog\n' +
       '        open={!!withdrawing}\n' +
       '        title={`Withdraw the invitation for ${withdrawing?.email ?? ""}?`}\n' +
