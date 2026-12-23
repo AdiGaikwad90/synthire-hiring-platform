@@ -222,6 +222,8 @@ artifact page, which is no longer updated.
 | SYN-176 | P3 | Open | Candidates | The points of the score breakdown can add up to more than the overall score |
 | SYN-177 | P3 | Open | Candidates | The "was added as a candidate" row of a candidate's Activity tab has an X icon |
 | SYN-178 | P3 | Open | Scheduling | The schedule dialog shows an empty highlighted bar for a round with no description |
+| SYN-179 | P3 | Open | Jobs | After "Delete job" the page asks once more for the job that is gone |
+| SYN-180 | P3 | Open | Data | A job's audit row can name the wrong fields when two people edit the job at once |
 
 ---
 
@@ -2197,6 +2199,24 @@ artifact page, which is no longer updated.
 - **Proposed solution:** Draw the note only when the description has text (`selRound?.description?.trim()`).
 - **Done when:** A picked round without a description leaves no bar. A round with a description shows it as today. A test covers both.
 - **Source:** Seen on production on 2026-12-22 (Chromium) while the schedule dialog was captured for the demo film. Confirmed in the code.
+
+### SYN-179 · After "Delete job" the page asks once more for the job that is gone
+**P3** · Jobs · Bug · Status: **Open** · Found 2026-12-23
+
+- **Problem:** A recruiter deletes a job on its page. The delete succeeds, the message shows and the app goes to the job list. Between the two, the page sends one more `GET /api/jobs/<id>` for the deleted job. The API answers 404, and the browser console shows the failed request. The user sees no error. The request is wasted, and the 404 looks like a fault to someone who reads the console or the request log.
+- **Where:** `frontend/hooks/queries/useJobs.ts` (`useDeleteJob`: `onSuccess` calls `removeQueries` on the job's own key) and `frontend/components/(recruiter)/Jobs.tsx` (~198, the job page still reads `useJob(jobId)` when the key is removed; ~240, it leaves the page only after that)
+- **Proposed solution:** The likely cause, not yet confirmed with a test: the hook removes the job's query while the job page is still shown, so the page's `useJob` starts the query again. Leave the page first and remove the query after, or stop the page's read once the delete has succeeded (`enabled: false`). Keep the rule that Back must not show a job that is gone.
+- **Done when:** After a job is deleted on its page, no request for that job follows and the console has no 404. Back from the job list does not show the deleted job. A test covers both.
+- **Source:** Seen on 2026-12-23 in the live pass of SYN-172 (headless Chrome, local servers): one `404 GET /api/jobs/<id>` in the console after "Delete job". Older than that work: `Jobs.tsx` and `useDeleteJob` were not changed by it.
+
+### SYN-180 · A job's audit row can name the wrong fields when two people edit the job at once
+**P3** · Data · Bug · Status: **Open** · Found 2026-12-23
+
+- **Problem:** `PATCH /api/jobs/:id` reads the job, compares it with the request and puts the names of the changed fields in the `job_changed` audit row. The read is before the batch that writes the update and the row. When two edits of one job arrive at the same moment, each compares with the job as it was before both. So a row can name a field that the other edit had already set to the same value, or miss that its edit put a value back. `DELETE /api/jobs/:id` takes the title of its `job_deleted` row from the same kind of read, so a title changed at that moment is the old one. The job itself is written correctly. Only the text of the audit row can be wrong, and only for edits within the same instant.
+- **Where:** `backend/src/routes/jobs.ts` (`changedJobFields()` ~115 and its call ~353: `stored` is read before the batch; the delete route's `title`)
+- **Proposed solution:** Make the update conditional on the state the route read, as cancel and reschedule of an interview do: the `UPDATE` matches only while `updated_at` is the value read, and the audit row has the same condition. An edit that lost answers 409 "This job was changed by someone else. Reload and try again." and writes nothing. For the delete, take the title in the audit statement itself (`INSERT … SELECT title FROM jobs`).
+- **Done when:** Of two edits of one job sent at once, one is written with a row that names what it changed, and the other answers 409 and writes no row. A `job_deleted` row holds the title the job had when it was deleted. A test with `racing()` covers each.
+- **Source:** Found on 2026-12-23 by the reviews of SYN-172 (pull request B of SYN-166). Confirmed in the code. Not seen in use.
 
 ---
 

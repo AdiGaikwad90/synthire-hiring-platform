@@ -2993,9 +2993,47 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "where": "`frontend/components/(recruiter)/ScheduleModal.tsx` (the block `{selRound && …{selRound.description}…}`, ~189–193)",
    "done_when": "A picked round without a description leaves no bar. A round with a description shows it as today. A test covers both.",
    "source": "Seen on production on 2026-12-22 (Chromium) while the schedule dialog was captured for the demo film. Confirmed in the code."
+  },
+  {
+   "id": "SYN-179",
+   "num": 179,
+   "title": "After \"Delete job\" the page asks once more for the job that is gone",
+   "priority": "P3",
+   "area": "Jobs",
+   "type": "Bug",
+   "status": "open",
+   "found": "2026-12-23",
+   "updated": "2026-12-23",
+   "problem": "A recruiter deletes a job on its page. The delete succeeds, the message shows and the app goes to the job list. Between the two, the page sends one more `GET /api/jobs/<id>` for the deleted job. The API answers 404, and the browser console shows the failed request. The user sees no error. The request is wasted, and the 404 looks like a fault to someone who reads the console or the request log.",
+   "where": "`frontend/hooks/queries/useJobs.ts` (`useDeleteJob`: `onSuccess` calls `removeQueries` on the job's own key) and `frontend/components/(recruiter)/Jobs.tsx` (~198, the job page still reads `useJob(jobId)` when the key is removed; ~240, it leaves the page only after that)",
+   "done_when": "After a job is deleted on its page, no request for that job follows and the console has no 404. Back from the job list does not show the deleted job. A test covers both.",
+   "source": "Seen on 2026-12-23 in the live pass of SYN-172 (headless Chrome, local servers): one `404 GET /api/jobs/<id>` in the console after \"Delete job\". Older than that work: `Jobs.tsx` and `useDeleteJob` were not changed by it."
+  },
+  {
+   "id": "SYN-180",
+   "num": 180,
+   "title": "A job's audit row can name the wrong fields when two people edit the job at once",
+   "priority": "P3",
+   "area": "Data",
+   "type": "Bug",
+   "status": "open",
+   "found": "2026-12-23",
+   "updated": "2026-12-23",
+   "problem": "`PATCH /api/jobs/:id` reads the job, compares it with the request and puts the names of the changed fields in the `job_changed` audit row. The read is before the batch that writes the update and the row. When two edits of one job arrive at the same moment, each compares with the job as it was before both. So a row can name a field that the other edit had already set to the same value, or miss that its edit put a value back. `DELETE /api/jobs/:id` takes the title of its `job_deleted` row from the same kind of read, so a title changed at that moment is the old one. The job itself is written correctly. Only the text of the audit row can be wrong, and only for edits within the same instant.",
+   "where": "`backend/src/routes/jobs.ts` (`changedJobFields()` ~115 and its call ~353: `stored` is read before the batch; the delete route's `title`)",
+   "done_when": "Of two edits of one job sent at once, one is written with a row that names what it changed, and the other answers 409 and writes no row. A `job_deleted` row holds the title the job had when it was deleted. A test with `racing()` covers each.",
+   "source": "Found on 2026-12-23 by the reviews of SYN-172 (pull request B of SYN-166). Confirmed in the code. Not seen in use."
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-23T14:00:00.000Z",
+   "ids": [
+    "SYN-179",
+    "SYN-180"
+   ],
+   "text": "Two issues found while SYN-172 was built and checked, both P3 and open. SYN-179: after \"Delete job\" the page asks once more for the deleted job (a 404 in the console; the user sees no error). SYN-180: a job's audit row takes the names of the changed fields from a read made before the write, so two edits at the same moment can name the wrong fields."
+  },
   {
    "at": "2026-12-23T12:00:00.000Z",
    "ids": [
