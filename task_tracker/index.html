@@ -2902,6 +2902,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "problem": "`audit_log` has five actions, each on a candidate: added, stage changed, interview scheduled, feedback sent, deleted. Not recorded: a sign-in, an invitation sent, accepted or withdrawn, a job created, changed or deleted, an interview cancelled or moved (SYN-110, Limits), a resume opened or downloaded, and, when they exist, a role change and a removed member (SYN-166). No screen lists the log: the dashboard's feed shows the newest 20 rows. A customer who is asked who opened a resume or who removed a person cannot answer.",
    "where": "`backend/src/db/migrations/0019_audit_log.sql` (the CHECK on `action`: a new value needs a rebuild of the table), `backend/src/db/queries/audit.ts` (`auditCandidate()`), `backend/src/db/queries/analytics.ts` (`getRecentActivity()`)",
    "done_when": "Each team, job and interview change writes a row with the actor and the time. An admin reads the log of the company page by page, and a recruiter and an interviewer cannot (403). The dashboard's feed shows what it shows today. `backend/CLAUDE.md` lists the actions.",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/128",
    "source": "The review of roles and access of 2026-12-21. Read from the code; not checked in the running app."
   },
   {
@@ -3041,6 +3042,14 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-23T16:00:00.000Z",
+   "ids": [
+    "SYN-166",
+    "SYN-172"
+   ],
+   "text": "Pull request B of the roles work is open as #128: each company gets an admin (migration 0025), and the audit log is rebuilt (migration 0026) and records jobs, interview changes and invitations, with a Settings tab for the admin. It waits for the owner's merge, which applies both migrations to production."
+  },
   {
    "at": "2026-12-23T15:00:00.000Z",
    "ids": [
