@@ -82,6 +82,7 @@ describe('GRANTS — admin is never narrower than recruiter', () => {
   })
 })
 
+// INVITE_NEEDS is a constant table: happy is the whole table; variants, boundaries, invalid input, empty and error are N/A (nothing computes or throws; the use of it is tested in authorize.test.ts, canInvite).
 describe('INVITE_NEEDS', () => {
   it('asks team.invite_interviewer for an interviewer and team.manage for a recruiter and an admin', () => {
     expect(INVITE_NEEDS).toEqual({ interviewer: 'team.invite_interviewer', recruiter: 'team.manage', admin: 'team.manage' })

@@ -1,6 +1,7 @@
 import type { MiddlewareHandler } from 'hono'
 import { AppError } from '../types/api'
 import type { JWTPayload } from '../types/auth'
+import { ROLES } from '../types/auth'
 import { INVITE_NEEDS, isRole, scopeOf, type Permission } from './permissions'
 
 /**
@@ -43,6 +44,9 @@ export function can(who: Who, permission: Permission): boolean {
 export function canInvite(who: Who, invitedRole: unknown): boolean {
   return can(who, isRole(invitedRole) ? INVITE_NEEDS[invitedRole] : 'team.manage')
 }
+
+/** The roles this caller may NOT send, send again or withdraw an invitation for: bound as values in the statements that must not write for them. */
+export const deniedInviteRoles = (who: Who) => ROLES.filter((r) => !canInvite(who, r))
 
 /** True when the role holds the permission for the whole company. */
 export function hasCompanyScope(who: Who, permission: Permission): boolean {

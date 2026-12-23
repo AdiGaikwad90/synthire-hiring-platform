@@ -2,7 +2,7 @@ import type { D1Database } from '@cloudflare/workers-types'
 import { nanoid } from 'nanoid'
 import { AppError } from '../../types/api'
 import { generateRefreshToken, hashToken } from '../../middleware/auth'
-import { canInvite } from '../../middleware/authorize'
+import { canInvite, deniedInviteRoles } from '../../middleware/authorize'
 import type { Role } from '../../types/auth'
 import { queueEmail } from '../../db/queries/email'
 import { findUserByEmail } from '../../db/queries/users'
@@ -36,9 +36,6 @@ export async function inviteConflict(db: D1Database, companyId: string, email: s
   return user.status === 'removed' ? 'removed' : 'on_team'
 }
 
-/** How each role reads in the invitation email: "as an admin". */
-export const ROLE_NAME: Record<Role, string> = { admin: 'an admin', recruiter: 'a recruiter', interviewer: 'an interviewer' }
-
 /**
  * Invites an address into a company with a role: creates (or replaces)
  * the invitation and queues the email with the one-time link. The token exists
@@ -62,9 +59,8 @@ export async function inviteToTeam(
   const existing = await findInvitation(db, opts.companyId, email)
   const isPending = existing && !existing.accepted_at && !existing.revoked_at
   // P3: an invitation the caller could not have sent is not theirs to replace (expired ones count: they are still pending).
-  if (isPending && !canInvite(opts.invitedBy, existing.role)) {
-    throw new AppError(`This address has an invitation as ${existing.role} from an admin. Only an admin can send it again.`, 403)
-  }
+  const refusedP3 = (role: string) => new AppError(`This address has an invitation as ${role} from an admin. Only an admin can send it again.`, 403)
+  if (isPending && !canInvite(opts.invitedBy, existing.role)) throw refusedP3(existing.role)
   if (!isPending && (await countPendingInvitations(db, opts.companyId)) >= MAX_PENDING_INVITATIONS) {
     throw new AppError(`Your team has ${MAX_PENDING_INVITATIONS} pending invitations. Withdraw some before inviting more.`, 409)
   }
@@ -73,19 +69,24 @@ export async function inviteToTeam(
   const { role } = opts
   // The invitation and its audit row (SYN-172) commit together. A replaced invitation keeps its id,
   // and the row reads it from the invitation itself.
+  const tokenHash = await hashToken(token)
   const [upserted] = await db.batch([
     upsertInvitationStatement(db, {
       id: nanoid(),
       company_id: opts.companyId,
       email,
       role,
-      token_hash: await hashToken(token),
+      token_hash: tokenHash,
       invited_by: opts.invitedBy.id,
       expires_at: new Date(Date.now() + INVITE_EXPIRY_DAYS * 24 * 3600 * 1000).toISOString(),
-    }),
-    invitationSentStatement(db, { company_id: opts.companyId, email, role, actor_id: opts.invitedBy.id }),
+    }, deniedInviteRoles(opts.invitedBy)),
+    invitationSentStatement(db, { company_id: opts.companyId, email, role, actor_id: opts.invitedBy.id, token_hash: tokenHash }),
   ])
-  const invitation = upserted.results[0] as InvitationRow
+  const invitation = upserted.results[0] as InvitationRow | undefined
+  if (!invitation) {
+    // An invitation the caller may not replace landed after the read above: nothing was written.
+    throw refusedP3((await findInvitation(db, opts.companyId, email))?.role ?? 'another role')
+  }
 
   // An earlier email for this invitation that has not gone out carries a link that just stopped working.
   await dropUnsentInviteEmails(db, invitation.id)
@@ -99,7 +100,7 @@ export async function inviteToTeam(
       companyName: opts.companyName,
       inviterName: opts.invitedBy.name,
       expiresInDays: INVITE_EXPIRY_DAYS,
-      roleName: ROLE_NAME[role],
+      roleName: role,
       ...(opts.interview ? { interview: opts.interview } : {}),
     },
   })

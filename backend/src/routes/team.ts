@@ -4,7 +4,7 @@ import type { Env } from '../types/bindings'
 import { AppError, apiResponse, zv } from '../types/api'
 import { ROLES } from '../types/auth'
 import { authMiddleware } from '../middleware/auth'
-import { canInvite, requirePermission } from '../middleware/authorize'
+import { canInvite, deniedInviteRoles, requirePermission } from '../middleware/authorize'
 import type { Permission } from '../middleware/permissions'
 import { findPendingInvitation, listPendingInvitations, revokeInvitationStatement, stillPending, toPublicInvitation } from '../db/queries/invitations'
 import { listMembers } from '../db/queries/team'
@@ -25,6 +25,7 @@ router.use('*', async (c, next) => {
   requirePermission({ role: actor.role }, 'team.read')
   await next()
 })
+const WITHDRAW_REFUSED = 'Only an admin can withdraw an invitation for a recruiter or an admin.'
 const needs = (permission: Permission): MiddlewareHandler => async (c, next) => {
   requirePermission({ role: c.get('actor').role }, permission)
   await next()
@@ -70,15 +71,22 @@ router.delete('/invitations/:id', needs('team.invite_interviewer'), async (c) =>
   const db = c.env.DB
   const invitation = await findPendingInvitation(db, id, actor.company_id)
   if (!invitation) throw new AppError('Invitation not found', 404)
-  if (!canInvite(actor, invitation.role)) throw new AppError('Only an admin can withdraw an invitation for a recruiter or an admin.', 403)
+  if (!canInvite(actor, invitation.role)) throw new AppError(WITHDRAW_REFUSED, 403)
   // The row only while it is still pending, so of two withdrawals at once only the one that withdraws it has a row (SYN-172).
+  // Both statements also hold only while the role is one the caller may handle (P3), so a role
+  // that an admin changed after the read above stops the withdrawal instead of being withdrawn.
+  const denied = deniedInviteRoles(actor)
   const [, revoked] = await db.batch([
     auditEvent(db, {
       companyId: actor.company_id, actorId: actor.id, action: 'invitation_withdrawn', target: { type: 'invitation', id }, detail: { email: invitation.email },
-    }, stillPending(id, actor.company_id)),
-    revokeInvitationStatement(db, id, actor.company_id, new Date().toISOString()),
+    }, stillPending(id, actor.company_id, denied)),
+    revokeInvitationStatement(db, id, actor.company_id, new Date().toISOString(), denied),
   ])
-  if ((revoked.meta?.changes ?? 0) === 0) throw new AppError('Invitation not found', 404)
+  if ((revoked.meta?.changes ?? 0) === 0) {
+    const now = await findPendingInvitation(db, id, actor.company_id)
+    if (now && !canInvite(actor, now.role)) throw new AppError(WITHDRAW_REFUSED, 403)
+    throw new AppError('Invitation not found', 404)
+  }
   await dropUnsentInviteEmails(db, id)
   return c.json(apiResponse({ revoked: true, id }))
 })

@@ -1,3 +1,5 @@
+import type { Role } from './auth'
+
 export type EmailType =
   | 'magic_link'
   | 'resume_uploaded'
@@ -123,8 +125,8 @@ export interface TeamInviteTemplateData {
   companyName: string
   inviterName: string
   expiresInDays: number
-  /** "an admin", "a recruiter", "an interviewer". Absent: an email queued before roles, so an interviewer. */
-  roleName?: string
+  /** The role invited. Absent: an email queued before roles, so an interviewer. */
+  roleName?: Role
   /** Set when the invitation comes from scheduling an interview with this person: what they are asked to do. */
   interview?: { candidateName: string; jobTitle: string; scheduledAt: string; timeZone?: string | null; durationMinutes: number; /** What the recruiter wrote for the interviewer (SYN-071). */ notes?: string }
 }

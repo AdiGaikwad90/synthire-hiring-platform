@@ -3,6 +3,7 @@ import type { Context } from 'hono'
 import {
   can,
   canInvite,
+  deniedInviteRoles,
   hasCompanyScope,
   isRole,
   permit,
@@ -146,6 +147,8 @@ describe('can and hasCompanyScope', () => {
   })
 })
 
+// canInvite, TESTING.md §3: happy and variants are the three roles against the three invited roles; invalid input is a value that is
+// not a role on either side; boundaries and empty are N/A (no range, no collection); error contract is N/A (it answers a boolean, the 403 is thrown by the callers).
 describe('canInvite', () => {
   // Hand-written: who may send, send again or withdraw an invitation for which role.
   const EXPECTED: Record<string, Record<string, boolean>> = {
@@ -167,6 +170,15 @@ describe('canInvite', () => {
     }
     for (const who of ['guest', '', null, undefined, 1, {}])
       for (const invited of ['interviewer', 'admin', 'guest']) expect(canInvite({ role: who }, invited), `${JSON.stringify(who)} invites ${invited}`).toBe(false)
+  })
+})
+
+describe('deniedInviteRoles', () => {
+  it('lists the roles a caller may not invite: none for an admin, recruiter and admin for a recruiter, every role for an interviewer and for what is not a role', () => {
+    expect(deniedInviteRoles({ role: 'admin' })).toEqual([])
+    expect(deniedInviteRoles({ role: 'recruiter' }).sort()).toEqual(['admin', 'recruiter'])
+    expect(deniedInviteRoles({ role: 'interviewer' }).sort()).toEqual(['admin', 'interviewer', 'recruiter'])
+    expect(deniedInviteRoles({ role: 'guest' }).sort()).toEqual(['admin', 'interviewer', 'recruiter'])
   })
 })
 

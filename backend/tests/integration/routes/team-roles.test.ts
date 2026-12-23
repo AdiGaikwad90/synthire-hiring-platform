@@ -3,10 +3,12 @@ import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:
 import worker from '../../../src/index'
 import { createJob } from '../../../src/db/queries/jobs'
 import { renderTemplate } from '../../../src/services/email/templates'
+import { hashToken } from '../../../src/middleware/auth'
 import { permissionsOf } from '../../../src/middleware/permissions'
 import type { Env } from '../../../src/types/bindings'
 import type { Role } from '../../../src/types/auth'
 import type { TemplateData } from '../../../src/types/email'
+import { racing } from '../../setup/racing'
 import { seedCompanyAndRecruiter, seedUser, makeJobData, insertCandidate, insertInterview, signTestToken, authHeader, testId } from '../../setup/factories'
 
 /**
@@ -74,11 +76,17 @@ async function snapshot() {
     audit: await n('SELECT COUNT(*) AS n FROM audit_log WHERE company_id = ?'),
   }
 }
-async function refused(run: () => Promise<{ status: number; body: Json }>, status: number, message?: RegExp) {
+/** A refusal: the status, the error shape (`{ success: false, error }`, and for a 422 the Zod detail naming the field) and nothing written. */
+async function refused(run: () => Promise<{ status: number; body: Json }>, status: number, expected: RegExp | { field: string }) {
   const before = await snapshot()
   const res = await run()
   expect(res.status).toBe(status)
-  if (message) expect(res.body.error).toMatch(message)
+  expect(res.body).toMatchObject({ success: false, error: expect.any(String) })
+  if (expected instanceof RegExp) expect(res.body.error).toMatch(expected)
+  else {
+    expect(res.body.error).toBe('Validation failed')
+    expect(Object.keys((res.body.details as { fieldErrors: object }).fieldErrors)).toContain(expected.field)
+  }
   expect(await snapshot()).toEqual(before)
 }
 
@@ -91,7 +99,7 @@ describe('POST /api/team/invitations — a role', () => {
     expect((await rowOf(email))?.role).toBe('recruiter')
     const mails = await queued(email)
     expect(mails).toHaveLength(1)
-    expect(mails[0].data.roleName).toBe('a recruiter')
+    expect(mails[0].data.roleName).toBe('recruiter')
     expect(mails[0].html).toContain('as a recruiter')
     expect(await auditActions('invitation_sent')).toContainEqual({ email, role: 'recruiter' })
   })
@@ -130,9 +138,15 @@ describe('POST /api/team/invitations — a role', () => {
     expect((await invite({ email, role: 'admin' })).status).toBe(201)
   })
 
+  it('boundaries: an invitation that expired and was not withdrawn still counts toward the 25 (decision 6)', async () => {
+    for (let i = 0; i < 25; i++) expect((await invite({ email: addr(`e${i}`) })).status, String(i)).toBe(201)
+    await env.DB.prepare('UPDATE invitations SET expires_at = ? WHERE company_id = ?').bind('2020-01-01T00:00:00.000Z', companyId).run()
+    await refused(() => invite({ email: addr('e25') }), 409, /25 pending/)
+  })
+
   it('invalid: role "owner", "Admin", "", 5, ["admin"], null and "hiring_manager" are 422 and nothing is written', async () => {
     for (const role of ['owner', 'Admin', '', 5, ['admin'], null, 'hiring_manager']) {
-      await refused(() => invite({ email: addr('bad'), role }), 422)
+      await refused(() => invite({ email: addr('bad'), role }), 422, { field: 'role' })
     }
   })
 
@@ -178,7 +192,7 @@ describe('POST /api/team/invitations — a role', () => {
     const res = await call('POST', '/api/team/invitations', { email, role: 'admin' }, await tokenFor(otherAdmin, 'admin', other.companyId))
     expect(res.status).toBe(201)
     const id = res.body.data.id
-    await refused(() => call('DELETE', `/api/team/invitations/${id}`, undefined, admin), 404)
+    await refused(() => call('DELETE', `/api/team/invitations/${id}`, undefined, admin), 404, /Invitation not found/)
   })
 
   it('error: the address of a removed member is 409 and says an admin can bring them back', async () => {
@@ -198,9 +212,9 @@ describe('POST /api/team/invitations — a role', () => {
   })
 
   it('error: 401 without a token; 403 for an interviewer before the validator (no 422)', async () => {
-    await refused(() => invite({ email: addr('x') }, null), 401)
+    await refused(() => invite({ email: addr('x') }, null), 401, /Missing authorization token/)
     const interviewerId = await seedUser(env.DB, companyId, 'interviewer')
-    await refused(async () => invite({ email: 'not an address', role: 5 }, await tokenFor(interviewerId, 'interviewer')), 403)
+    await refused(async () => invite({ email: 'not an address', role: 5 }, await tokenFor(interviewerId, 'interviewer')), 403, /Forbidden: insufficient permissions/)
   })
 
   it('address forms: upper case and spaces around it are one address; a second invitation replaces the first (Review Focus 5)', async () => {
@@ -213,14 +227,16 @@ describe('POST /api/team/invitations — a role', () => {
   it('P1: a token that says admin for a user whose row says recruiter cannot invite a recruiter (403)', async () => {
     const forged = await tokenFor(recruiterId, 'admin')
     await refused(() => invite({ email: addr('p1'), role: 'recruiter' }, forged), 403, /Only an admin/)
-    await refused(() => invite({ email: addr('p1b'), role: 'admin' }, forged), 403)
+    await refused(() => invite({ email: addr('p1b'), role: 'admin' }, forged), 403, /Only an admin can invite a recruiter or an admin\./)
   })
 
-  it('P1: a removed user\'s token is 401 on every team route', async () => {
+  it('P1: a removed user\'s token is 401 on every team route (GET, POST and DELETE)', async () => {
     const gone = await seedUser(env.DB, companyId, 'admin', { status: 'removed' })
     const t = await tokenFor(gone, 'admin')
     await refused(() => call('GET', '/api/team', undefined, t), 401, /Your session has ended/)
-    await refused(() => invite({ email: addr('rm') }, t), 401)
+    await refused(() => invite({ email: addr('rm') }, t), 401, /Your session has ended/)
+    const some = await invite({ email: addr('some') })
+    await refused(() => call('DELETE', `/api/team/invitations/${some.body.data.id}`, undefined, t), 401, /Your session has ended/)
   })
 })
 
@@ -242,7 +258,10 @@ describe('accepting an invitation with a role', () => {
     await invite({ email })
     const res = await accept((await queued(email))[0].token, { role: 'admin', company_id: 'elsewhere', id: 'chosen' })
     expect(res.status).toBe(201)
-    expect(await env.DB.prepare('SELECT id, role, company_id FROM users WHERE email = ?').bind(email).first()).toMatchObject({ role: 'interviewer', company_id: companyId })
+    const row = await env.DB.prepare('SELECT id, role, company_id FROM users WHERE email = ?').bind(email).first<{ id: string }>()
+    expect(row).toMatchObject({ role: 'interviewer', company_id: companyId })
+    expect(row!.id).not.toBe('chosen')
+    expect(res.body.data.user.id).toBe(row!.id)
   })
 
   it('an invitation whose stored role is not a role is 410 and makes no user', async () => {
@@ -254,6 +273,9 @@ describe('accepting an invitation with a role', () => {
     expect(res.status).toBe(410)
     expect(res.body.error).toBe('This invitation can no longer be used. Ask for a new one.')
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM users WHERE email = ?').bind(email).first()).toEqual({ n: 0 })
+    const page = await call('GET', `/api/auth/invitations/${token}`, undefined, null)
+    expect(page.status).toBe(410)
+    expect(page.body.error).toBe('This invitation can no longer be used. Ask for a new one.')
     expect((await rowOf(email)) as unknown as { accepted_at: string | null }).toMatchObject({ accepted_at: null })
   })
 
@@ -288,12 +310,16 @@ describe('the schedule form', () => {
   })
 
   it('an unexpired invitation of any role is left alone and the interview is made', async () => {
-    const email = `live.${testId('a')}@synthire-mail-test.dev`
-    await invite({ email, role: 'admin' })
-    const before = await rowOf(email)
-    expect((await schedule(email)).status).toBe(201)
-    expect(await interviews()).toBe(1)
-    expect(await rowOf(email)).toEqual(before)
+    let made = 0
+    for (const role of ['admin', 'recruiter', 'interviewer'] as const) {
+      const email = `live${role}.${testId('a')}@synthire-mail-test.dev`
+      await invite({ email, role })
+      const before = await rowOf(email)
+      expect((await schedule(email)).status, role).toBe(201)
+      expect(await interviews(), role).toBe(++made)
+      expect(await rowOf(email), role).toEqual(before)
+      expect(await queued(email), role).toHaveLength(1)
+    }
   })
 
   it('an address with no invitation is invited as an interviewer', async () => {
@@ -311,6 +337,10 @@ describe('GET /api/team', () => {
     const res = await call('GET', '/api/team')
     expect(res.status).toBe(200)
     expect(res.body.data.you).toBe(adminId)
+    await invite({ email: addr('listed'), role: 'recruiter' })
+    await invite({ email: addr('listed2') }, recruiter)
+    const listed = (await call('GET', '/api/team')).body.data.invitations as { invited_by_id: string }[]
+    expect(listed.map((i) => i.invited_by_id).sort()).toEqual([adminId, recruiterId].sort())
     const members = res.body.data.members as { id: string; status: string; removed_at: string | null; scheduled_interviews: number }[]
     const ids = members.map((m) => m.id)
     // Active members first (oldest first), removed ones after, even when the removed one is older.
@@ -345,5 +375,38 @@ describe('GET /api/team', () => {
     expect((await call('GET', '/api/team', undefined, await tokenFor(interviewerId, 'interviewer'))).status).toBe(403)
     expect((await call('GET', '/api/team/nothing', undefined, await tokenFor(interviewerId, 'interviewer'))).status).toBe(403)
     expect((await call('GET', '/api/team/nothing', undefined, recruiter)).status).toBe(404)
+  })
+})
+
+describe('P3 under a race — the role rule is in the statements', () => {
+  /** The admin's stronger invitation lands between the route's read and its write. */
+  const adminSendsAs = (email: string, role: Role) => racing(async () => { expect((await invite({ email, role })).status).toBe(201) })
+  const sentRows = async (email: string) =>
+    (await auditActions('invitation_sent')).filter((d) => d.email === email)
+
+  it('POST: a recruiter\'s send is 403 when an admin made the invitation a recruiter\'s one after the read; the admin\'s link, row, email and audit rows stay', async () => {
+    const email = addr('race')
+    await invite({ email })
+    const res = await call('POST', '/api/team/invitations', { email }, recruiter, adminSendsAs(email, 'recruiter'))
+    expect(res.status).toBe(403)
+    expect(res.body).toMatchObject({ success: false })
+    expect(res.body.error).toMatch(/This address has an invitation as recruiter from an admin\. Only an admin can send it again\./)
+    const mails = await queued(email)
+    expect(mails).toHaveLength(1) // the admin's; it replaced the first send, and the recruiter's queued nothing
+    expect(await rowOf(email)).toMatchObject({ role: 'recruiter', invited_by: adminId, token_hash: await hashToken(mails[0].token) })
+    expect(await sentRows(email)).toEqual([{ email, role: 'interviewer' }, { email, role: 'recruiter' }])
+  })
+
+  it('DELETE: a recruiter\'s withdrawal is 403 when an admin made the invitation a recruiter\'s one after the read; it stays pending, its email stays, no audit row', async () => {
+    const email = addr('racedel')
+    await invite({ email })
+    const id = (await rowOf(email))!.id
+    const res = await call('DELETE', `/api/team/invitations/${id}`, undefined, recruiter, adminSendsAs(email, 'recruiter'))
+    expect(res.status).toBe(403)
+    expect(res.body).toMatchObject({ success: false })
+    expect(res.body.error).toMatch(/Only an admin can withdraw/)
+    expect(await rowOf(email)).toMatchObject({ id, role: 'recruiter', revoked_at: null })
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM email_queue WHERE recipient_email = ? AND status = 'pending'").bind(email).first()).toEqual({ n: 1 })
+    expect(await auditActions('invitation_withdrawn')).toEqual([])
   })
 })

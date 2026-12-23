@@ -1,10 +1,19 @@
 import type { TeamInviteTemplateData } from '../../../types/email'
 import { escapeHtml, safeHref } from '../../../utils/html'
 import { formatInterviewTime } from '../../../utils/dates'
+import { isRole } from '../../../middleware/permissions'
+import { ROLE_NAME, type Role } from '../../../types/auth'
+
+/** What a role is told it will do. A role without a line gets none. */
+const ROLE_BLURB: Partial<Record<Role, string>> = {
+  interviewer: "You will see the interviews assigned to you, with each candidate's resume, and record your feedback there.",
+}
 
 export function renderTeamInvite(data: TeamInviteTemplateData): { subject: string; html: string } {
   const subject = `${data.inviterName} invited you to join ${data.companyName} on Synthire`
   const inviteUrl = safeHref(data.inviteUrl)
+  // No role in the data: an email queued before roles existed, which was always for an interviewer.
+  const role: Role = isRole(data.roleName) ? data.roleName : 'interviewer'
 
   // Sent in place of the interview email, so it has to carry the interview's facts.
   const interviewSection = data.interview
@@ -29,7 +38,8 @@ export function renderTeamInvite(data: TeamInviteTemplateData): { subject: strin
   <div style="padding: 32px;">
     <h2 style="color: #111827; font-size: 22px; margin: 0 0 8px;">Join ${escapeHtml(data.companyName)}</h2>
     <p style="color: #374151; font-size: 15px; line-height: 1.6; margin: 0 0 16px;">
-      ${escapeHtml(data.inviterName)} invited you to join <strong>${escapeHtml(data.companyName)}</strong> on Synthire as ${escapeHtml(data.roleName ?? 'an interviewer')}.
+      ${escapeHtml(data.inviterName)} invited you to join <strong>${escapeHtml(data.companyName)}</strong> on Synthire as ${ROLE_NAME[role]}.
+      ${ROLE_BLURB[role] ?? ''}
     </p>
     ${interviewSection}
     <a href="${inviteUrl}" style="display: inline-block; background: #6366F1; color: #ffffff; padding: 12px 24px; border-radius: 6px; text-decoration: none; font-weight: 600; margin: 8px 0 16px;">Accept invitation</a>

@@ -29,6 +29,8 @@ export function toPublicInvitation(row: InvitationRow & { invited_by_name?: stri
   }
 }
 
+const placeholders = (values: readonly unknown[]) => values.map(() => '?').join(',')
+
 /** Not accepted and not revoked. An expired one is still listed, marked `expired`, so it can be sent again. */
 const PENDING = 'accepted_at IS NULL AND revoked_at IS NULL'
 
@@ -45,11 +47,14 @@ export async function findInvitation(db: D1Database, companyId: string, email: s
  * Creates the invitation for (company, address), or replaces the one there:
  * new token, new expiry, pending again. The old link stops working because its
  * hash is gone. As a statement, for a batch; it answers the row (RETURNING *).
+ * `denied`: roles the inviter may not replace (P3): a PENDING invitation of one of them is left
+ * as it is and the statement answers no row, so the check and the write cannot come apart.
  * `id` is the id of a new row: a replaced row keeps its own.
  */
 export function upsertInvitationStatement(
   db: D1Database,
   data: { id: string; company_id: string; email: string; role: string; token_hash: string; invited_by: string; expires_at: string },
+  denied: readonly string[] = [],
 ): D1PreparedStatement {
   return db
     .prepare(
@@ -58,26 +63,28 @@ export function upsertInvitationStatement(
        ON CONFLICT (company_id, email) DO UPDATE SET
          role = excluded.role, token_hash = excluded.token_hash, invited_by = excluded.invited_by,
          created_at = excluded.created_at, expires_at = excluded.expires_at, accepted_at = NULL, revoked_at = NULL
+       ${denied.length ? `WHERE invitations.accepted_at IS NOT NULL OR invitations.revoked_at IS NOT NULL OR invitations.role NOT IN (${placeholders(denied)})` : ''}
        RETURNING *`,
     )
-    .bind(data.id, data.company_id, data.email, data.role, data.token_hash, data.invited_by, new Date().toISOString(), data.expires_at)
+    .bind(data.id, data.company_id, data.email, data.role, data.token_hash, data.invited_by, new Date().toISOString(), data.expires_at, ...denied)
 }
 
 /**
  * The `invitation_sent` audit row (SYN-172), for the upsert's batch, after it. Its target is the
  * invitation of (company, address) as the upsert left it, so two first invitations of one address at
- * once both name the one row that exists. The address and the role only — never the token or its hash.
+ * once both name the one row that exists. Only while the row still holds `token_hash` (this
+ * upsert wrote it: when P3 left the row alone there is nothing to record). The address and the role only — never the token or its hash.
  */
 export function invitationSentStatement(
   db: D1Database,
-  e: { company_id: string; email: string; role: string; actor_id: string },
+  e: { company_id: string; email: string; role: string; actor_id: string; token_hash: string },
 ): D1PreparedStatement {
   return db
     .prepare(
       `INSERT INTO audit_log (id, company_id, actor_id, action, target_type, target_id, detail, created_at)
-       SELECT ?, company_id, ?, ?, 'invitation', id, ?, ? FROM invitations WHERE company_id = ? AND email = ?`,
+       SELECT ?, company_id, ?, ?, 'invitation', id, ?, ? FROM invitations WHERE company_id = ? AND email = ? AND token_hash = ?`,
     )
-    .bind(nanoid(), e.actor_id, 'invitation_sent' satisfies AuditAction, JSON.stringify({ email: e.email, role: e.role }), new Date().toISOString(), e.company_id, e.email)
+    .bind(nanoid(), e.actor_id, 'invitation_sent' satisfies AuditAction, JSON.stringify({ email: e.email, role: e.role }), new Date().toISOString(), e.company_id, e.email, e.token_hash)
 }
 
 export async function listPendingInvitations(db: D1Database, companyId: string) {
@@ -98,13 +105,16 @@ export async function findPendingInvitation(db: D1Database, id: string, companyI
   return db.prepare(`SELECT * FROM invitations WHERE id = ? AND company_id = ? AND ${PENDING}`).bind(id, companyId).first<InvitationRow>()
 }
 
+/** `denied`: roles the caller may not handle (P3), so a role that changed after the read stops the statement. */
+const roleNotIn = (denied: readonly string[]) => (denied.length ? ` AND role NOT IN (${placeholders(denied)})` : '')
+
 /** The condition "this invitation of this company is still pending", for a statement of a batch. */
-export const stillPending = (id: string, companyId: string): When =>
-  ({ sql: `EXISTS (SELECT 1 FROM invitations WHERE id = ? AND company_id = ? AND ${PENDING})`, binds: [id, companyId] })
+export const stillPending = (id: string, companyId: string, denied: readonly string[] = []): When =>
+  ({ sql: `EXISTS (SELECT 1 FROM invitations WHERE id = ? AND company_id = ? AND ${PENDING}${roleNotIn(denied)})`, binds: [id, companyId, ...denied] })
 
 /** Revokes a pending invitation of this company, as a statement; it changes no row when there is none. */
-export function revokeInvitationStatement(db: D1Database, id: string, companyId: string, now: string): D1PreparedStatement {
-  return db.prepare(`UPDATE invitations SET revoked_at = ? WHERE id = ? AND company_id = ? AND ${PENDING}`).bind(now, id, companyId)
+export function revokeInvitationStatement(db: D1Database, id: string, companyId: string, now: string, denied: readonly string[] = []): D1PreparedStatement {
+  return db.prepare(`UPDATE invitations SET revoked_at = ? WHERE id = ? AND company_id = ? AND ${PENDING}${roleNotIn(denied)}`).bind(now, id, companyId, ...denied)
 }
 
 export async function findInvitationByTokenHash(db: D1Database, tokenHash: string) {
