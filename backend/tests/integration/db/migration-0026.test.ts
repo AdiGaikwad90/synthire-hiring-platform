@@ -63,7 +63,7 @@ describe('migration 0026 — the audit log is rebuilt', () => {
   it('accepts an action the old CHECK refused', async () => {
     await expect(env.DB.prepare(
       "INSERT INTO audit_log (id, company_id, action, created_at) VALUES ('x-old', ?, 'role_changed', '2026-12-01T00:00:00.000Z')",
-    ).bind(companyId).run()).rejects.toThrow()
+    ).bind(companyId).run()).rejects.toThrow(/CHECK/)
     await runMigration()
     await env.DB.prepare(
       "INSERT INTO audit_log (id, company_id, action, target_type, target_id, detail, created_at) VALUES ('x-new', ?, 'role_changed', 'user', 'u1', '{}', '2026-12-01T00:00:00.000Z')",

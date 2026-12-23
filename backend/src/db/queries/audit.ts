@@ -7,16 +7,22 @@ export const AUDIT_ACTIONS = ['candidate_added', 'stage_changed', 'interview_sch
   'password_changed', 'signed_out_everywhere'] as const
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]
 
-/** What the dashboard's feed shows: the five actions on a candidate. */
-export const FEED_ACTIONS: readonly AuditAction[] = AUDIT_ACTIONS.slice(0, 5)
+/** What the dashboard's feed shows: the five actions on a candidate. Written out, not a slice of AUDIT_ACTIONS. */
+export const FEED_ACTIONS = ['candidate_added', 'stage_changed', 'interview_scheduled', 'feedback_submitted', 'candidate_deleted'] as const satisfies readonly AuditAction[]
+export type FeedAction = (typeof FEED_ACTIONS)[number]
 
-/** A condition for a statement of a batch: `sql` is a boolean SQL expression, `binds` its values. */
+/**
+ * A condition for a statement of a batch: `sql` is a boolean SQL expression, `binds` its values.
+ * `sql` is fixed text written in the code, never built from a request value: every value goes in `binds`.
+ */
 export type When = { sql: string; binds: unknown[] }
 
 /**
  * One audit row as a statement. With `when`, the row is written only while the
  * condition holds: give it the condition of the change itself and put this
- * statement BEFORE the change in the batch.
+ * statement BEFORE the change in the batch. `when.sql` goes into the statement
+ * as it is, so it is fixed SQL written in the code, never built from a request
+ * value; every value goes in `when.binds`.
  */
 export function auditEvent(
   db: D1Database,
@@ -49,7 +55,7 @@ export function auditEvent(
  */
 export function auditCandidate(
   db: D1Database,
-  action: AuditAction,
+  action: FeedAction,
   e: { companyId: string; actorId: string; candidateId: string },
   move?: { to: string; from?: readonly string[] },
 ): D1PreparedStatement {

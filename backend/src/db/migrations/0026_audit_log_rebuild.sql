@@ -27,9 +27,10 @@ CREATE TABLE audit_log_new (
   created_at   TEXT NOT NULL
 );
 
+-- In rowid order: the activity feed breaks ties on created_at by rowid.
 INSERT INTO audit_log_new (id, company_id, actor_id, action, target_type, target_id, candidate_id, job_id, from_stage, to_stage, detail, created_at)
   SELECT id, company_id, actor_id, action, 'candidate', candidate_id, candidate_id, job_id, from_stage, to_stage, NULL, created_at
-  FROM audit_log;
+  FROM audit_log ORDER BY rowid;
 
 DROP TABLE audit_log;
 ALTER TABLE audit_log_new RENAME TO audit_log;

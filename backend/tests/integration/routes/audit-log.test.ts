@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test'
 import worker from '../../../src/index'
 import { createJob } from '../../../src/db/queries/jobs'
-import { auditEvent, auditCandidate } from '../../../src/db/queries/audit'
+import { auditEvent, auditCandidate, FEED_ACTIONS } from '../../../src/db/queries/audit'
 import type { Env } from '../../../src/types/bindings'
 import {
   seedCompanyAndRecruiter, makeJobData, signTestToken, authHeader, insertCandidate, insertInterview, seedUser, insertAuditEntry,
@@ -285,6 +285,11 @@ describe('auditEvent and the feed (SYN-172)', () => {
     await auditEvent(env.DB, e('u-fails'), { sql: 'EXISTS (SELECT 1 FROM users WHERE id = ? AND company_id = ?)', binds: [recruiterId, 'other-company'] }).run()
     expect(await row('u-holds')).toHaveLength(1)
     expect(await row('u-fails')).toHaveLength(0)
+  })
+
+  it('the feed actions are exactly the five actions on a candidate, written out', () => {
+    // Not a slice of AUDIT_ACTIONS: a name added to that list at the front must not slip into the feed.
+    expect(FEED_ACTIONS).toEqual(['candidate_added', 'stage_changed', 'interview_scheduled', 'feedback_submitted', 'candidate_deleted'])
   })
 
   it('the dashboard feed shows the five candidate actions only: a role_changed row is not in it', async () => {
