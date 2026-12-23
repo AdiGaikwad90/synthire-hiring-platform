@@ -6,6 +6,8 @@ export interface StoredUser {
   name: string
   role: 'recruiter' | 'interviewer' | 'admin'
   company_id: string
+  /** Absent on a user saved before the API sent it. */
+  permissions?: Record<string, string>
 }
 
 const TOKEN_KEY = 'synthire_token'

@@ -11,6 +11,7 @@ import { useAiUsage } from "@/hooks/queries/useAnalytics";
 import { aiBudgetMeter } from "@/lib/insights";
 import { formatTime } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
+import { can } from "@/lib/permissions";
 
 export const NAV_ITEMS = [
   { href: "/dashboard",  label: "Dashboard",  icon: <Icon.Home size={17} /> },
@@ -37,7 +38,7 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
   // Recruiter and admin only at the API; an interviewer also gets this sidebar on /interviews.
   // Asked only once the session is confirmed: the cached user can be out of date.
   const { user, isLoading: authLoading } = useAuth();
-  const { data: aiUsage, isError: aiUsageFailed } = useAiUsage(!authLoading && !!user && user.role !== "interviewer");
+  const { data: aiUsage, isError: aiUsageFailed } = useAiUsage(!authLoading && can(user, "analytics.read"));
   const meter = aiUsageFailed ? null : aiBudgetMeter(aiUsage);
 
   const counts: Record<string, number | undefined> = {

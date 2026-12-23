@@ -9,6 +9,7 @@ import { useCandidate, useGenerateQuestions, useInterviewQuestions } from "@/hoo
 import { useJob } from "@/hooks/queries/useJobs";
 import { useParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { can } from "@/lib/permissions";
 import { formatDate, formatDateTime, joinPresent, plural, uniqueTexts } from "@/lib/utils";
 import { educationDisplay } from "@/lib/education";
 import { WORD_PREVIEW_NOTE, downloadResume, pdfFrameUrl, resumeFile, saveFile } from "@/lib/resume-file";
@@ -143,7 +144,7 @@ function InterviewConduct({ interviewId }: { interviewId?: string }) {
         )}
 
         {/* SYN-110: a recruiter cancels or moves an interview that is still scheduled. */}
-        {user && user.role !== 'interviewer' && interview.status === 'scheduled' && <InterviewChangeButtons interview={interview} />}
+        {can(user, 'interviews.schedule') && interview.status === 'scheduled' && <InterviewChangeButtons interview={interview} />}
 
         <Button
           variant="primary"

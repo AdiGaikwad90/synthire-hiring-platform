@@ -76,7 +76,7 @@ describe('every Settings tab has a page (SYN-037)', () => {
   // An interviewer is sent away from /settings (middleware): the item was a link to nowhere for them.
   it('the top bar offers Settings only to a role that can open it', () => {
     const source = read('components/shared/Navigation.tsx')
-    expect(source).toContain('const canOpenSettings = user?.role === "recruiter" || user?.role === "admin"')
+    expect(source).toContain('const canOpenSettings = can(user, "team.read") || can(user, "settings.rounds")')
     expect(source).toMatch(/\{canOpenSettings && \(\s*<>\s*<button onClick=\{\(\) => \{ setMenuOpen\(false\); router\.push\('\/settings'\); \}\}/)
   })
 

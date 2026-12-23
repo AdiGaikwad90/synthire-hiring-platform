@@ -1,19 +1,29 @@
 import { describe, it, expect, vi } from 'vitest'
 import type { Context } from 'hono'
 import {
-  requireRecruiter,
-  requireAdmin,
-  requireOwnInterview,
-  requireInterviewAccess,
-  recruiterOnly,
+  can,
+  hasCompanyScope,
   isRole,
+  permit,
+  requireInterviewAccess,
+  requireOwnInterview,
+  requirePermission,
 } from '../../../src/middleware/authorize'
-import type { JWTPayload } from '../../../src/types/auth'
+import { PERMISSIONS, scopeOf } from '../../../src/middleware/permissions'
+import { ROLES, type JWTPayload } from '../../../src/types/auth'
 
 /**
- * Tier A. These are the authorization rules for the whole API, so they get the
- * full matrix — including that an unexpected role value is DENIED rather than
- * allowed through (fail-closed).
+ * Tier A. These are the authorization rules for the whole API, so every guard
+ * is run against every permission and every role, plus 'guest' — a validly
+ * shaped value the product does not have, which must be DENIED (fail-closed).
+ * The expectation of each case comes from the permission map (`scopeOf`), so
+ * the guards are tested against the map, not against a second copy of it.
+ *
+ * Case matrix (TESTING.md §3): happy and variants are the company / self /
+ * interview scopes; boundaries are the caller's own id against another id and
+ * null; invalid input is an unknown role and non-string role values; the error
+ * contract is the 403 with its message. Empty / zero: N/A — a guard has no
+ * collection input.
  */
 
 const user = (over: Partial<JWTPayload> = {}): JWTPayload =>
@@ -28,136 +38,109 @@ const user = (over: Partial<JWTPayload> = {}): JWTPayload =>
     ...over,
   }) as JWTPayload
 
-describe('requireRecruiter', () => {
-  it('allows a recruiter', () => {
-    expect(() => requireRecruiter(user({ role: 'recruiter' }))).not.toThrow()
-  })
+// Every role, and values that are not a role (wrong case, empty, invented). A cast: the guards take any token claim.
+const ROLE_VALUES = [...ROLES, 'guest', '', 'Recruiter', 'ADMIN', 'Interviewer', 'superuser'] as JWTPayload['role'][]
 
-  it('allows an admin', () => {
-    expect(() => requireRecruiter(user({ role: 'admin' }))).not.toThrow()
-  })
+/** Every (role, permission) pair, with the scope the map gives it. */
+const pairs = ROLE_VALUES.flatMap((role) => PERMISSIONS.map((p) => ({ role, p, scope: scopeOf(role, p) })))
 
-  it('403s an interviewer', () => {
-    expect(() => requireRecruiter(user({ role: 'interviewer' }))).toThrowError(
-      expect.objectContaining({ statusCode: 403 }),
-    )
-  })
+const forbidden = (message: string) => expect.objectContaining({ statusCode: 403, message })
 
-  // Fail-closed: an allowlist, not a denylist. A role added later (or a
-  // corrupted token claim) must be rejected until explicitly permitted.
-  it('403s an unknown role rather than letting it through', () => {
-    for (const role of ['', 'guest', 'Recruiter', 'ADMIN', 'superuser']) {
-      expect(
-        () => requireRecruiter(user({ role: role as JWTPayload['role'] })),
-        `role "${role}" must be denied`,
-      ).toThrowError(expect.objectContaining({ statusCode: 403 }))
+describe('the matrix', () => {
+  // The loops below follow the map. If the map ever lost a scope, a branch of
+  // the guards would go untested without a failure — this says so instead.
+  it('holds every scope and the no-grant case, so no branch of a guard goes untested', () => {
+    expect(new Set(pairs.map((x) => x.scope))).toEqual(new Set(['company', 'self', 'interview', null]))
+  })
+})
+
+describe('requirePermission', () => {
+  it('requirePermission passes company and self scope and throws 403 for interview scope, no grant and an unknown role', () => {
+    for (const { role, p, scope } of pairs) {
+      const check = () => requirePermission({ role }, p)
+      if (scope === 'company' || scope === 'self') expect(check, `${role} ${p}`).not.toThrow()
+      else expect(check, `${role} ${p}`).toThrowError(forbidden('Forbidden: insufficient permissions'))
     }
   })
 })
 
-describe('requireAdmin', () => {
-  it('allows only an admin', () => {
-    expect(() => requireAdmin(user({ role: 'admin' }))).not.toThrow()
-  })
+describe('permit — route middleware', () => {
+  const ctx = (role: unknown) => ({ get: () => ({ role }) }) as unknown as Context
 
-  it('403s a recruiter and an interviewer', () => {
-    for (const role of ['recruiter', 'interviewer'] as const) {
-      expect(() => requireAdmin(user({ role })), role).toThrowError(
-        expect.objectContaining({ statusCode: 403 }),
-      )
+  // It runs before validators and handlers, so a refusal must stop the chain:
+  // nothing after it may parse the body or write.
+  it('permit calls next for a permitted role and throws before next for a refused one', async () => {
+    for (const { role, p, scope } of pairs) {
+      const next = vi.fn(async () => {})
+      if (scope === 'company' || scope === 'self') {
+        await permit(p)(ctx(role), next)
+        expect(next, `${role} ${p}`).toHaveBeenCalledOnce()
+      } else {
+        await expect(permit(p)(ctx(role), next), `${role} ${p}`).rejects.toMatchObject({ statusCode: 403 })
+        expect(next, `${role} ${p} reached the handler`).not.toHaveBeenCalled()
+      }
     }
   })
 })
 
 describe('requireOwnInterview', () => {
-  it('allows an interviewer their own interview', () => {
-    expect(() => requireOwnInterview(user({ role: 'interviewer', sub: 'usr_1' }), 'usr_1')).not.toThrow()
-  })
-
-  it("403s an interviewer on someone else's interview", () => {
-    expect(() => requireOwnInterview(user({ role: 'interviewer', sub: 'usr_1' }), 'usr_2')).toThrowError(
-      expect.objectContaining({ statusCode: 403 }),
-    )
-  })
-
-  it('403s an interviewer on an unassigned interview', () => {
-    expect(() => requireOwnInterview(user({ role: 'interviewer', sub: 'usr_1' }), null)).toThrowError(
-      expect.objectContaining({ statusCode: 403 }),
-    )
-  })
-
-  it('lets recruiters and admins through regardless of assignee', () => {
-    for (const role of ['recruiter', 'admin'] as const) {
-      expect(() => requireOwnInterview(user({ role, sub: 'usr_1' }), 'usr_2'), role).not.toThrow()
-      expect(() => requireOwnInterview(user({ role, sub: 'usr_1' }), null), role).not.toThrow()
-    }
-  })
-
-  // It used to deny only role === 'interviewer', so any other value fell through
-  // to "recruiter" access. An allowlist denies what it doesn't recognise.
-  it('403s an unknown role even when it matches the assignee', () => {
-    for (const role of ['', 'guest', 'Interviewer', 'superuser']) {
-      expect(
-        () => requireOwnInterview(user({ role: role as JWTPayload['role'], sub: 'usr_1' }), 'usr_1'),
-        `role "${role}" must be denied`,
-      ).toThrowError(expect.objectContaining({ statusCode: 403 }))
+  it('requireOwnInterview: company scope passes for any interviewer id; interview scope passes only for the caller\'s own id; null id, another id and an unknown role are 403', () => {
+    for (const { role, p, scope } of pairs) {
+      for (const interviewerId of ['usr_1', 'usr_2', null]) {
+        const check = () => requireOwnInterview(user({ role, sub: 'usr_1' }), p, interviewerId)
+        const passes = scope === 'company' || (scope === 'interview' && interviewerId === 'usr_1')
+        if (passes) expect(check, `${role} ${p} ${interviewerId}`).not.toThrow()
+        else expect(check, `${role} ${p} ${interviewerId}`).toThrowError(forbidden('Forbidden: you can only access your own interviews'))
+      }
     }
   })
 })
 
-describe('requireInterviewAccess — happy path and variants', () => {
-  it('lets recruiters and admins through without looking up an assignment', async () => {
-    for (const role of ['recruiter', 'admin'] as const) {
-      const isAssigned = vi.fn(async () => false)
-      await expect(requireInterviewAccess(user({ role }), isAssigned), role).resolves.toBeUndefined()
-      expect(isAssigned, `${role} must not cost a lookup`).not.toHaveBeenCalled()
+describe('requireInterviewAccess', () => {
+  it('requireInterviewAccess: company scope passes and never calls isAssigned; interview scope calls it once and follows it; no grant is 403 without calling it', async () => {
+    const refusal = forbidden('Forbidden: you can only access candidates and jobs from your own interviews')
+    for (const { role, p, scope } of pairs) {
+      for (const assigned of [true, false]) {
+        const isAssigned = vi.fn(async () => assigned)
+        const access = requireInterviewAccess(user({ role }), p, isAssigned)
+        const label = `${role} ${p} assigned=${assigned}`
+        if (scope === 'company') {
+          await expect(access, label).resolves.toBeUndefined()
+          expect(isAssigned, `${label} must not cost a lookup`).not.toHaveBeenCalled()
+        } else if (scope === 'interview') {
+          if (assigned) await expect(access, label).resolves.toBeUndefined()
+          else await expect(access, label).rejects.toEqual(refusal)
+          expect(isAssigned, label).toHaveBeenCalledOnce()
+        } else {
+          await expect(access, label).rejects.toEqual(refusal)
+          expect(isAssigned, `${label} must not cost a lookup`).not.toHaveBeenCalled()
+        }
+      }
     }
-  })
-
-  it('lets an interviewer through when they have an interview for the record', async () => {
-    await expect(requireInterviewAccess(user({ role: 'interviewer' }), async () => true)).resolves.toBeUndefined()
-  })
-})
-
-describe('requireInterviewAccess — error contract', () => {
-  it('403s an interviewer with no interview for the record', async () => {
-    await expect(requireInterviewAccess(user({ role: 'interviewer' }), async () => false)).rejects.toMatchObject({
-      statusCode: 403,
-    })
-  })
-
-  it('403s an unknown role without looking up an assignment', async () => {
-    const isAssigned = vi.fn(async () => true)
-    await expect(
-      requireInterviewAccess(user({ role: 'guest' as JWTPayload['role'] }), isAssigned),
-    ).rejects.toMatchObject({ statusCode: 403 })
-    expect(isAssigned).not.toHaveBeenCalled()
   })
 
   it('propagates a failed lookup instead of granting access', async () => {
     const boom = new Error('D1 unavailable')
-    await expect(requireInterviewAccess(user({ role: 'interviewer' }), async () => { throw boom })).rejects.toBe(boom)
+    await expect(requireInterviewAccess(user({ role: 'interviewer' }), 'candidates.read', async () => { throw boom })).rejects.toBe(boom)
   })
 })
 
-describe('recruiterOnly — route middleware', () => {
-  const ctx = (role: string) => ({ get: () => user({ role: role as JWTPayload['role'] }) }) as unknown as Context
-
-  it('calls the next handler for recruiters and admins', async () => {
-    for (const role of ['recruiter', 'admin']) {
-      const next = vi.fn(async () => {})
-      await recruiterOnly(ctx(role), next)
-      expect(next, role).toHaveBeenCalledOnce()
+describe('can and hasCompanyScope', () => {
+  it('can is true for a permission held in any scope, hasCompanyScope only for the company scope', () => {
+    for (const { role, p, scope } of pairs) {
+      expect(can({ role }, p), `can ${role} ${p}`).toBe(scope !== null)
+      expect(hasCompanyScope({ role }, p), `hasCompanyScope ${role} ${p}`).toBe(scope === 'company')
     }
   })
 
-  // It runs before validators and handlers, so a refusal must stop the chain:
-  // nothing after it may parse the body or write.
-  it('403s an interviewer or unknown role without calling the next handler', async () => {
-    for (const role of ['interviewer', 'guest', '']) {
-      const next = vi.fn(async () => {})
-      await expect(recruiterOnly(ctx(role), next), `role "${role}"`).rejects.toMatchObject({ statusCode: 403 })
-      expect(next, `role "${role}" reached the handler`).not.toHaveBeenCalled()
+  // Fail-closed: an allowlist, not a denylist. A role added later (or a
+  // corrupted token claim) gets nothing until the map grants it.
+  it('can and hasCompanyScope are false for an unknown role and for a role value that is not a string', () => {
+    for (const role of ['', 'guest', 'Recruiter', 'ADMIN', ' admin', 'superuser', null, undefined, 1, {}, ['admin']]) {
+      for (const p of PERMISSIONS) {
+        expect(can({ role }, p), `can ${JSON.stringify(role)} ${p}`).toBe(false)
+        expect(hasCompanyScope({ role }, p), `hasCompanyScope ${JSON.stringify(role)} ${p}`).toBe(false)
+      }
     }
   })
 })

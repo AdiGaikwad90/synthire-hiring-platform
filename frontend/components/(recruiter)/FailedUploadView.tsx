@@ -6,6 +6,7 @@ import { Badge, Button, Card, IconButton, useToast } from "@/components/ui";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { useAddAnyway, useDeleteCandidate } from "@/hooks/queries/useCandidates";
 import { useAuth } from "@/context/AuthContext";
+import { can } from "@/lib/permissions";
 import { apiErrorMessage, type ApiCandidate } from "@/lib/api";
 import { failedUploadPage } from "@/lib/failed-upload";
 import { jobTabHref } from "@/lib/job-tab";
@@ -44,7 +45,7 @@ export function FailedUploadView({ upload, jobTitle, fileUrl, fileBlob, fileErro
   const removing = React.useRef(false);
 
   const page = failedUploadPage(upload);
-  const canAct = !!user && user.role !== 'interviewer';
+  const canAct = can(user, 'candidates.write');
   const back = upload.job_id ? jobTabHref(upload.job_id, 'candidates') : "/candidates";
 
   const addAnyway = () => {

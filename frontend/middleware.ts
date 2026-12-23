@@ -55,7 +55,7 @@ function route(request: NextRequest): NextResponse {
   if ((isRecruiterRoute || pathname === '/interviews') && role === 'interviewer') {
     return NextResponse.redirect(new URL('/interviewer', request.url))
   }
-  if (isInterviewerRoute && role === 'recruiter') {
+  if (isInterviewerRoute && role !== 'interviewer') {
     return NextResponse.redirect(new URL('/dashboard', request.url))
   }
 

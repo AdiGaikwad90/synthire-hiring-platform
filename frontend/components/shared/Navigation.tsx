@@ -5,6 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { Icon } from "@/lib/icons";
 import { Avatar, SearchInput } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
+import { can } from "@/lib/permissions";
+import { roleLabel } from "@/lib/roles";
 import { TweaksMenu } from "./Tweaks";
 
 interface NavigationProps {
@@ -36,15 +38,8 @@ export function Navigation({ onSearchClick }: NavigationProps) {
   const displayName = user?.name ?? "Loading...";
   // Settings is a recruiter's and an admin's page: the app sends an interviewer back to
   // their own (middleware.ts), so for them the item was a link to nowhere (SYN-037).
-  const canOpenSettings = user?.role === "recruiter" || user?.role === "admin";
-  const displayRole =
-    user?.role === "recruiter"
-      ? "Recruiter"
-      : user?.role === "admin"
-      ? "Admin"
-      : user?.role === "interviewer"
-      ? "Interviewer"
-      : "";
+  const canOpenSettings = can(user, "team.read") || can(user, "settings.rounds");
+  const displayRole = roleLabel(user?.role);
 
   React.useEffect(() => {
     if (!menuOpen) return;

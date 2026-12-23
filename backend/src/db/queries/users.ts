@@ -1,6 +1,8 @@
 import { nanoid } from 'nanoid'
 import type { D1Database } from '@cloudflare/workers-types'
 import type { UserRow, CompanyRow, EmailPreferencesRow } from '../../types/db'
+import type { Role } from '../../types/auth'
+import { permissionsOf } from '../../middleware/permissions'
 
 // ── Deserialization helpers ───────────────────────────────────────────────────
 
@@ -9,9 +11,10 @@ export function toPublicUser(user: UserRow) {
     id: user.id,
     email: user.email,
     name: user.name,
-    role: user.role as 'recruiter' | 'interviewer' | 'admin',
+    role: user.role as Role,
     company_id: user.company_id,
     created_at: user.created_at,
+    permissions: permissionsOf(user.role),
   }
 }
 

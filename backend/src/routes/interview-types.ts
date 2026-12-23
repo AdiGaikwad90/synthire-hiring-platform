@@ -9,13 +9,14 @@ import {
   deleteInterviewType,
 } from '../db/queries/interviews'
 import { authMiddleware } from '../middleware/auth'
-import { recruiterOnly } from '../middleware/authorize'
+import { permit } from '../middleware/authorize'
 
 const router = new Hono<{ Bindings: Env }>()
 
 router.use('*', authMiddleware)
-// Interview rounds are company configuration: recruiters and admins only.
-router.use('*', recruiterOnly)
+// Interview rounds are company configuration (settings.rounds). After authMiddleware:
+// c.get('user') is empty before it. A new route inherits the guard.
+router.use('*', permit('settings.rounds'))
 
 // GET /api/interview-types — list all interview types for the company
 router.get('/', async (c) => {

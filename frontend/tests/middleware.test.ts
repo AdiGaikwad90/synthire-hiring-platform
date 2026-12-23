@@ -83,6 +83,10 @@ describe('role routing', () => {
     expect(location(middleware(req('/analytics', interviewer)))).toContain('/interviewer')
   })
 
+  it('sends an admin who opens /interviewer to /dashboard, as a recruiter is', () => {
+    expect(location(middleware(req('/interviewer', 'admin')))).toContain('/dashboard')
+  })
+
   it('sends a recruiter away from interviewer routes', () => {
     expect(location(middleware(req('/interviewer', recruiter)))).toContain('/dashboard')
   })
@@ -104,9 +108,8 @@ describe('role routing', () => {
     expect(location(middleware(req('/interviews', 'admin')))).toBeNull()
   })
 
-  it('lets an admin reach recruiter and interviewer routes', () => {
+  it('lets an admin reach recruiter routes', () => {
     expect(location(middleware(req('/dashboard', 'admin')))).toBeNull()
-    expect(location(middleware(req('/interviewer', 'admin')))).toBeNull()
   })
 })
 

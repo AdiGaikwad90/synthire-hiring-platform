@@ -2794,7 +2794,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "found": "2026-12-21",
    "updated": "2026-12-21",
    "problem": "Every company gets one fixed feedback form: four ratings from 1 to 5, three texts and an overall recommendation. A company cannot add, rename or remove a criterion, and the API refuses feedback without all four ratings. The owner wants each company to set its own form in Settings, with the permission for an admin only.",
-   "where": "`backend/src/types/api.ts` (`submitFeedbackSchema`), the table `interview_feedback`, `backend/src/db/queries/interviews.ts`, `backend/src/routes/interviews.ts`, `backend/src/db/queries/analytics.ts`, `frontend/components/(interviewer)/InterviewConduct.tsx` (`FeedbackForm`), `frontend/components/(recruiter)/Settings.tsx`, `backend/src/middleware/authorize.ts` (`requireAdmin`)",
+   "where": "`backend/src/types/api.ts` (`submitFeedbackSchema`), the table `interview_feedback`, `backend/src/db/queries/interviews.ts`, `backend/src/routes/interviews.ts`, `backend/src/db/queries/analytics.ts`, `frontend/components/(interviewer)/InterviewConduct.tsx` (`FeedbackForm`), `frontend/components/(recruiter)/Settings.tsx`, `backend/src/middleware/permissions.ts` (the permission map: no permission for the form yet)",
    "done_when": "An admin changes the form in Settings and the next feedback of that company asks for exactly those criteria; the API refuses a feedback that does not fit the form. A recruiter and an interviewer cannot change the form. Feedback sent before a change is shown as it was sent, the round pass rate still counts each feedback, and a company that changed nothing sees the form of today. Before the build the owner decides who is an admin: on 2026-12-21 no code gives that role.",
    "source": "A request of the owner on 2026-12-21."
   },
@@ -2805,12 +2805,13 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P2",
    "area": "Settings",
    "type": "Gap",
-   "status": "open",
+   "status": "in_progress",
    "found": "2026-12-21",
-   "updated": "2026-12-21",
+   "updated": "2026-12-22",
    "problem": "Sign-up always makes a new company with one recruiter, and an invitation always makes an interviewer. So a company has exactly one recruiter: a second recruiter gets a company of their own or an interviewer's account. Nothing changes a role or removes a member, so a person who leaves the company can still sign in. No code uses the email domain to choose or match a company.",
    "where": "`backend/src/routes/auth.ts` (sign-up, `accept-invite`), `backend/src/services/team/invite.ts`, `backend/src/routes/team.ts`, `backend/src/db/migrations/0001_initial.sql`, `backend/src/db/migrations/0012_invitations.sql`, `frontend/components/(recruiter)/TeamSettings.tsx`, `frontend/hooks/queries/useTeam.ts`",
    "done_when": "A person invited as a recruiter lands in the company as a recruiter. A changed role applies in at most 15 minutes in production. A removed member cannot sign in or renew a session. The last recruiter cannot be removed or made an interviewer. An interviewer can do none of these, and a member of another company is a 404.",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/127",
    "source": "Found on 2026-12-21, when the owner asked how the users of one company are kept together. The limits were written under SYN-003 (done); no open issue held them."
   },
   {
@@ -2919,6 +2920,21 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "source": "A decision of the owner on 2026-12-21, in the discussion of the roles and access proposal of that day."
   },
   {
+   "id": "SYN-174",
+   "num": 174,
+   "title": "An interviewer who sends malformed feedback for another person's interview gets the form's errors, not a refusal",
+   "priority": "P3",
+   "area": "Security",
+   "type": "Gap",
+   "status": "open",
+   "found": "2026-12-22",
+   "updated": "2026-12-22",
+   "problem": "`POST /api/interviews/:id/feedback` checks the body before it checks who is asking. An interviewer who sends a body that is not valid, for an interview that is not theirs, gets 422 with the list of fields that are wrong, not 403. Every other route puts its guard first, so a refused caller never sees the request's shape (`backend/CLAUDE.md` → Auth). Nothing is written and nothing of the interview is shown: the fields are the ones every interviewer fills in for their own interviews. So this is an order of answers that is not the documented one, not a leak. With a valid body the same caller gets 403.",
+   "where": "`backend/src/routes/interviews.ts` (`router.post('/:id/feedback', zv('json', submitFeedbackSchema), …)`: the validator is first, `requireOwnInterview()` runs after the interview is read)",
+   "done_when": "An interviewer who sends any body, valid or not, for an interview that is not theirs gets 403 and nothing is written. Their own interview with a malformed body is still a 422 that names the field. A recruiter and an admin get what they get today.",
+   "source": "The review of the branch of SYN-166's first pull request, 2026-12-22. Read from the code; the order was the same before that branch."
+  },
+  {
    "id": "SYN-175",
    "num": 175,
    "title": "A hidden instruction in a resume is not followed, but the recruiter is not told",
@@ -2989,6 +3005,20 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
     "SYN-178"
    ],
    "text": "SYN-175 to SYN-178 added (P3, open), found on production on 2026-12-22 while the demo film was made: a hidden instruction in a resume is not followed, but the recruiter is not told (SYN-175); the points of the score breakdown can add up to more than the overall score (SYN-176); the \"was added as a candidate\" row of a candidate's Activity tab has an X icon (SYN-177); the schedule dialog shows an empty highlighted bar for a round with no description (SYN-178). Each has a proposed solution in the backlog. Nothing is built. SYN-174 is not used here: a branch that is not merged yet holds it."
+  },
+  {
+   "at": "2026-12-21T19:55:00.000Z",
+   "ids": [
+    "SYN-174"
+   ],
+   "text": "SYN-174 added (P3, open): POST /api/interviews/:id/feedback checks the body before it checks who is asking, so an interviewer with a malformed body for another person's interview gets 422, not 403. Nothing is written or shown. Found in the review of SYN-166's first pull request; the order is older than that branch."
+  },
+  {
+   "at": "2026-12-21T19:20:00.000Z",
+   "ids": [
+    "SYN-166"
+   ],
+   "text": "SYN-166 in progress: the design for roles and access was approved on 2026-12-21, and step 1 is built in five pull requests. Pull request A: one permission map on the API; every guard, route and screen asks it, not the role name. Access is the same as before for the three roles. Two changes on the screen, both for an admin: Reject, Shortlist and Schedule interview show on the candidate page, and /interviewer leads to /dashboard, as for a recruiter."
   },
   {
    "at": "2026-12-21T13:08:00.000Z",
