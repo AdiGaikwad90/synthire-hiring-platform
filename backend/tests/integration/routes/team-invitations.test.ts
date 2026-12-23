@@ -8,6 +8,7 @@ import { processEmailQueue } from '../../../src/services/email/queue'
 import type { Env } from '../../../src/types/bindings'
 import type { EmailType, TemplateData } from '../../../src/types/email'
 import { seedCompanyAndRecruiter, seedUser, makeJobData, insertCandidate, insertInterview, signTestToken, authHeader } from '../../setup/factories'
+import { racing } from '../../setup/racing'
 
 /**
  * SYN-003. Nobody could invite an interviewer: signup always made a new
@@ -333,24 +334,6 @@ describe('accepting an invitation (SYN-003)', () => {
  * just before the request's own batch.
  */
 describe('accepting an invitation — something else happens first (SYN-003)', () => {
-  /** The database, with `before()` run once just ahead of the first batch. */
-  const racing = (before: () => Promise<unknown>) => {
-    let done = false
-    return {
-      DB: new Proxy(env.DB, {
-        get(target, prop) {
-          if (prop === 'batch') {
-            return async (statements: D1PreparedStatement[]) => {
-              if (!done) { done = true; await before() }
-              return target.batch(statements)
-            }
-          }
-          const value = Reflect.get(target, prop)
-          return typeof value === 'function' ? value.bind(target) : value
-        },
-      }),
-    } as Partial<Env>
-  }
   const acceptWhile = (inviteToken: string, before: () => Promise<unknown>) =>
     call('POST', '/api/auth/accept-invite', { token: inviteToken, name: 'Dana Cho', password: 'correct horse battery' }, null, racing(before))
 

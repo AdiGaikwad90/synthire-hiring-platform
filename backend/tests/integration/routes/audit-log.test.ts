@@ -7,6 +7,7 @@ import type { Env } from '../../../src/types/bindings'
 import {
   seedCompanyAndRecruiter, makeJobData, signTestToken, authHeader, insertCandidate, insertInterview, seedUser, insertAuditEntry, testId,
 } from '../../setup/factories'
+import { racing } from '../../setup/racing'
 
 /**
  * SYN-056 — an audit log.
@@ -341,24 +342,6 @@ describe('audit_log — jobs, interview changes and invitations (SYN-172)', () =
   }
   const accept = (inviteToken: string, withEnv: Partial<Env> = {}) =>
     call('POST', '/api/auth/accept-invite', { token: inviteToken, name: 'Lee Park', password: 'correct horse battery' }, token, withEnv)
-  /** The database, with `before()` run once just ahead of the request's first batch: a change that lands meanwhile. */
-  const racing = (before: () => Promise<unknown>): Partial<Env> => {
-    let done = false
-    return {
-      DB: new Proxy(env.DB, {
-        get(target, prop) {
-          if (prop === 'batch') {
-            return async (statements: D1PreparedStatement[]) => {
-              if (!done) { done = true; await before() }
-              return target.batch(statements)
-            }
-          }
-          const value = Reflect.get(target, prop)
-          return typeof value === 'function' ? value.bind(target) : value
-        },
-      }),
-    } as Partial<Env>
-  }
 
   it('POST /api/jobs records job_created by the caller, about the new job', async () => {
     const res = await call('POST', '/api/jobs', { title: 'Data Engineer' })
