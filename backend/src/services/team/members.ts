@@ -5,8 +5,9 @@ import type { TeamChangeTemplateData } from '../../types/email'
 import { AppError } from '../../types/api'
 import { can } from '../../middleware/authorize'
 import { INVITE_NEEDS, isRole, rolesWith } from '../../middleware/permissions'
+import { PENDING, placeholders } from '../../db/queries/invitations'
 import { auditEvent, type When } from '../../db/queries/audit'
-import { queueEmailWhenStatement } from '../../db/queries/email'
+import { queueEmailStatement } from '../../db/queries/email'
 import { findMember } from '../../db/queries/team'
 
 /**
@@ -25,15 +26,13 @@ export async function liveActor(db: D1Database, user: JWTPayload): Promise<UserR
   return row
 }
 
-const placeholders = (values: readonly unknown[]) => values.map(() => '?').join(', ')
-
 /** The `team_change` email to a member, queued only while `when` holds (P10). Put it before the change. */
 export function teamChangeEmail(
   db: D1Database,
   e: { companyId: string; to: string; data: TeamChangeTemplateData },
   when: When,
 ): D1PreparedStatement {
-  return queueEmailWhenStatement(db, { companyId: e.companyId, recipientEmail: e.to, emailType: 'team_change', templateData: { ...e.data } }, when)
+  return queueEmailStatement(db, { companyId: e.companyId, recipientEmail: e.to, emailType: 'team_change', templateData: { ...e.data } }, when)
 }
 
 /** The roles an invitation needs `team.manage` to send: the ones a member who loses `team.manage` may no longer have invited (P2). */
@@ -49,7 +48,7 @@ export function withdrawStrongInvitationsOf(
   e: { companyId: string; userId: string; actorId: string; now: string },
   when: When,
 ): D1PreparedStatement[] {
-  const mine = `invited_by = ? AND company_id = ? AND accepted_at IS NULL AND revoked_at IS NULL AND role IN (${placeholders(STRONG)})`
+  const mine = `invited_by = ? AND company_id = ? AND ${PENDING} AND role IN (${placeholders(STRONG)})`
   const mineBinds = [e.userId, e.companyId, ...STRONG]
   return [
     db.prepare(
@@ -100,10 +99,7 @@ export async function changeRole(db: D1Database, actor: UserRow, targetId: strin
       data: { change: 'role_changed', name: target.name, companyName: company?.name ?? 'Synthire', actorName: actor.name, fromRole: word(from), toRole: word(role) },
     }, when),
     ...(withdraw ? withdrawStrongInvitationsOf(db, { companyId: actor.company_id, userId: target.id, actorId: actor.id, now }, when) : []),
-    db.prepare(
-      `UPDATE users SET role = ? WHERE id = ? AND company_id = ? AND status = 'active' AND role = ? AND id <> ?
-         AND EXISTS (SELECT 1 FROM users a WHERE a.id = ? AND a.company_id = ? AND a.role IN (${placeholders(holders)}) AND a.status = 'active')`,
-    ).bind(role, target.id, actor.company_id, from, actor.id, actor.id, actor.company_id, ...holders),
+    db.prepare(`UPDATE users SET role = ? WHERE id = ? AND ${when.sql}`).bind(role, target.id, ...when.binds),
   ])
   if ((results[results.length - 1].meta?.changes ?? 0) === 0) throw new AppError(CONFLICT, 409)
   return member

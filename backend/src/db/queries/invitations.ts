@@ -29,10 +29,10 @@ export function toPublicInvitation(row: InvitationRow & { invited_by_name?: stri
   }
 }
 
-const placeholders = (values: readonly unknown[]) => values.map(() => '?').join(',')
+export const placeholders = (values: readonly unknown[]) => values.map(() => '?').join(',')
 
 /** Not accepted and not revoked. An expired one is still listed, marked `expired`, so it can be sent again. */
-const PENDING = 'accepted_at IS NULL AND revoked_at IS NULL'
+export const PENDING = 'accepted_at IS NULL AND revoked_at IS NULL'
 
 export async function countPendingInvitations(db: D1Database, companyId: string): Promise<number> {
   const row = await db.prepare(`SELECT COUNT(*) AS n FROM invitations WHERE company_id = ? AND ${PENDING}`).bind(companyId).first<{ n: number }>()
@@ -50,23 +50,26 @@ export async function findInvitation(db: D1Database, companyId: string, email: s
  * `handle`: the roles the inviter may replace (P3, null = all): a PENDING invitation of any other role is left
  * as it is and the statement answers no row, so the check and the write cannot come apart.
  * `id` is the id of a new row: a replaced row keeps its own.
+ * `inviter_roles`: the roles an inviter may hold to send this invitation (P2). The statement writes only while
+ * the inviter's row is still of the company, active and of one of them, so a demotion that lands first stops it.
  */
 export function upsertInvitationStatement(
   db: D1Database,
-  data: { id: string; company_id: string; email: string; role: string; token_hash: string; invited_by: string; expires_at: string },
+  data: { id: string; company_id: string; email: string; role: string; token_hash: string; invited_by: string; expires_at: string; inviter_roles: readonly string[] },
   handle: readonly string[] | null = null,
 ): D1PreparedStatement {
   return db
     .prepare(
       `INSERT INTO invitations (id, company_id, email, role, token_hash, invited_by, created_at, expires_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?
+        WHERE EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.company_id = ? AND u.status = 'active' AND u.role IN (${placeholders(data.inviter_roles)}))
        ON CONFLICT (company_id, email) DO UPDATE SET
          role = excluded.role, token_hash = excluded.token_hash, invited_by = excluded.invited_by,
          created_at = excluded.created_at, expires_at = excluded.expires_at, accepted_at = NULL, revoked_at = NULL
        ${handle ? `WHERE invitations.accepted_at IS NOT NULL OR invitations.revoked_at IS NOT NULL OR invitations.role IN (${placeholders(handle)})` : ''}
        RETURNING *`,
     )
-    .bind(data.id, data.company_id, data.email, data.role, data.token_hash, data.invited_by, new Date().toISOString(), data.expires_at, ...(handle ?? []))
+    .bind(data.id, data.company_id, data.email, data.role, data.token_hash, data.invited_by, new Date().toISOString(), data.expires_at, data.invited_by, data.company_id, ...data.inviter_roles, ...(handle ?? []))
 }
 
 /**

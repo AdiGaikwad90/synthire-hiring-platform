@@ -18,13 +18,14 @@ interface QueuedEmail {
   maxRetries?: number
 }
 
-/** The insert that queues an email, not yet run — for a `db.batch` that must queue it with its other writes or not at all. */
-export function queueEmailStatement(db: D1Database, opts: QueuedEmail) {
+/** The insert that queues an email, not yet run — for a `db.batch` that must queue it with its other writes or not at all. With `when`, it queues only while the condition holds (put it before the change). */
+export function queueEmailStatement(db: D1Database, opts: QueuedEmail, when?: When): D1PreparedStatement {
+  const cols = 'id, recipient_email, email_type, template_data, scheduled_for, max_retries, company_id'
+  const sql = when
+    ? `INSERT INTO email_queue (${cols}) SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${when.sql}`
+    : `INSERT INTO email_queue (${cols}) VALUES (?, ?, ?, ?, ?, ?, ?)`
   return db
-    .prepare(
-      `INSERT INTO email_queue (id, recipient_email, email_type, template_data, scheduled_for, max_retries, company_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
-    )
+    .prepare(sql)
     .bind(
       nanoid(),
       opts.recipientEmail,
@@ -32,7 +33,8 @@ export function queueEmailStatement(db: D1Database, opts: QueuedEmail) {
       JSON.stringify(opts.templateData),
       (opts.scheduledFor ?? new Date()).toISOString(),
       opts.maxRetries ?? 3,
-      opts.companyId
+      opts.companyId,
+      ...(when?.binds ?? []),
     )
 }
 
@@ -54,16 +56,6 @@ export async function skipUnsentInterviewEmails(db: D1Database, interviewId: str
     )
     .bind(STALE_INTERVIEW_EMAIL, ...INTERVIEW_TIME_EMAILS, interviewId)
     .run()
-}
-
-/** As queueEmailStatement, but the email is queued only while `when` holds (put it before the change it follows, with the change's own condition). */
-export function queueEmailWhenStatement(db: D1Database, opts: QueuedEmail, when: When): D1PreparedStatement {
-  return db
-    .prepare(
-      `INSERT INTO email_queue (id, recipient_email, email_type, template_data, scheduled_for, max_retries, company_id)
-       SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${when.sql}`
-    )
-    .bind(nanoid(), opts.recipientEmail, opts.emailType, JSON.stringify(opts.templateData), (opts.scheduledFor ?? new Date()).toISOString(), opts.maxRetries ?? 3, opts.companyId, ...when.binds)
 }
 
 export async function queueEmail(db: D1Database, opts: QueuedEmail): Promise<void> {

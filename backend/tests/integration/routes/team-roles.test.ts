@@ -424,7 +424,7 @@ describe('P3 under a race — the role rule is in the statements', () => {
     const [revoked] = await env.DB.batch([revokeInvitationStatement(env.DB, id, companyId, new Date().toISOString(), handle)])
     expect(revoked.meta.changes).toBe(0)
     const [upserted] = await env.DB.batch([
-      upsertInvitationStatement(env.DB, { id: 'x', company_id: companyId, email, role: 'interviewer', token_hash: 'h', invited_by: recruiterId, expires_at: '2099-01-01T00:00:00.000Z' }, handle),
+      upsertInvitationStatement(env.DB, { id: 'x', company_id: companyId, email, role: 'interviewer', token_hash: 'h', invited_by: recruiterId, expires_at: '2099-01-01T00:00:00.000Z', inviter_roles: ['admin', 'recruiter'] }, handle),
     ])
     expect(upserted.results).toHaveLength(0)
     expect(await env.DB.prepare('SELECT role, revoked_at, token_hash FROM invitations WHERE id = ?').bind(id).first()).toEqual({ role: 'hiring_manager', revoked_at: null, token_hash: `hash-${id}` })
@@ -432,6 +432,8 @@ describe('P3 under a race — the role rule is in the statements', () => {
 })
 
 
+// TESTING.md §3: boundaries and empty are N/A (the body is one enum value: its edges are the invalid-input case, and there is no list or number to be empty or at a limit);
+// the rest are the happy, variants, invalid, error (409/404/403) and race tests below.
 describe('PATCH /api/team/members/:id — change a role', () => {
   let adminB: string, tokenB: string, member: string
   beforeEach(async () => {
@@ -603,5 +605,59 @@ describe('PATCH /api/team/members/:id — change a role', () => {
     const { html } = renderTemplate('team_change', data as TemplateData)
     expect(html).not.toMatch(/href=/i)
     expect(html).not.toMatch(/https?:\/\//i)
+  })
+})
+
+// TESTING.md §3: happy and variants are the first-time and replaced sends of each role; boundaries and empty are N/A (no count or list is involved);
+// invalid input is the body of the invite tests above; the error contract is the 409 of a sender whose row changed (P2), asserted with nothing written.
+describe('P2 under a race — the inviter must still hold what the invitation needs, in the statement', () => {
+  const ACCESS_CHANGED = 'Your access changed. Reload the page and try again.'
+  const nothingFor = async (email: string) => {
+    expect(await rowOf(email)).toBeNull()
+    expect(await queued(email)).toHaveLength(0)
+    expect((await auditActions('invitation_sent')).filter((d) => d.email === email)).toEqual([])
+  }
+
+  it('an admin\'s recruiter invitation that lands after another admin made the sender a recruiter is 409; no invitation, email or audit row', async () => {
+    const other = await seedUser(env.DB, companyId, 'admin')
+    const sender = await seedUser(env.DB, companyId, 'admin')
+    const email = addr('p2')
+    const res = await call('POST', '/api/team/invitations', { email, role: 'recruiter' }, await tokenFor(sender, 'admin'),
+      racing(async () => { expect((await call('PATCH', `/api/team/members/${sender}`, { role: 'recruiter' }, await tokenFor(other, 'admin'))).status).toBe(200) }))
+    expect(res.status).toBe(409)
+    expect(res.body).toMatchObject({ success: false, error: ACCESS_CHANGED })
+    await nothingFor(email)
+  })
+
+  it('the same for a sender whose row became removed', async () => {
+    const sender = await seedUser(env.DB, companyId, 'admin')
+    const email = addr('p2rm')
+    const res = await call('POST', '/api/team/invitations', { email, role: 'interviewer' }, await tokenFor(sender, 'admin'),
+      racing(async () => { await env.DB.prepare("UPDATE users SET status = 'removed' WHERE id = ?").bind(sender).run() }))
+    expect(res.status).toBe(409)
+    expect(res.body.error).toBe(ACCESS_CHANGED)
+    await nothingFor(email)
+  })
+
+  it('the schedule route: a sender made an interviewer in between writes no interview, invitation or email', async () => {
+    const job = (await createJob(env.DB, makeJobData(companyId, recruiterId))).id
+    const candidate = await insertCandidate(env.DB, companyId, job)
+    const email = addr('sched')
+    const before = await env.DB.prepare('SELECT COUNT(*) AS n FROM interviews WHERE company_id = ?').bind(companyId).first<{ n: number }>()
+    const res = await call('POST', '/api/interviews', { candidate_id: candidate, job_id: job, interviewer_email: email, scheduled_at: '2030-05-01T10:00:00.000Z' }, recruiter,
+      racing(async () => { await env.DB.prepare("UPDATE users SET role = 'interviewer' WHERE id = ?").bind(recruiterId).run() }))
+    expect(res.status).toBe(409)
+    expect(res.body.error).toBe(ACCESS_CHANGED)
+    await nothingFor(email)
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM interviews WHERE company_id = ?').bind(companyId).first()).toEqual(before)
+  })
+
+  it('the normal paths still work: a first invitation of each role and a replaced one', async () => {
+    for (const role of ['admin', 'recruiter', 'interviewer'] as Role[]) {
+      const email = addr(`ok${role}`)
+      expect((await invite({ email, role })).status).toBe(201)
+      expect((await invite({ email, role })).status).toBe(201)
+      expect((await rowOf(email))?.role).toBe(role)
+    }
   })
 })

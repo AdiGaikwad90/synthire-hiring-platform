@@ -4,7 +4,7 @@ import { AppError } from '../../types/api'
 import { generateRefreshToken, hashToken } from '../../middleware/auth'
 import { canInvite, invitableRoles } from '../../middleware/authorize'
 import { ROLE_NAME, type Role } from '../../types/auth'
-import { isRole } from '../../middleware/permissions'
+import { INVITE_NEEDS, isRole, rolesWith } from '../../middleware/permissions'
 import { queueEmail } from '../../db/queries/email'
 import { findUserByEmail } from '../../db/queries/users'
 import { countPendingInvitations, findInvitation, invitationSentStatement, upsertInvitationStatement, type InvitationRow } from '../../db/queries/invitations'
@@ -80,13 +80,17 @@ export async function inviteToTeam(
       token_hash: tokenHash,
       invited_by: opts.invitedBy.id,
       expires_at: new Date(Date.now() + INVITE_EXPIRY_DAYS * 24 * 3600 * 1000).toISOString(),
+      inviter_roles: rolesWith(INVITE_NEEDS[role]),
     }, invitableRoles(opts.invitedBy)),
     invitationSentStatement(db, { company_id: opts.companyId, email, role, actor_id: opts.invitedBy.id, token_hash: tokenHash }),
   ])
   const invitation = upserted.results[0] as InvitationRow | undefined
   if (!invitation) {
-    // An invitation the caller may not replace landed after the read above: nothing was written.
-    throw refusedP3((await findInvitation(db, opts.companyId, email))?.role ?? 'another role')
+    // Nothing was written: either an invitation the caller may not replace landed after the read above (P3),
+    // or the caller's own row changed (demoted, removed) so it no longer holds what this invitation needs (P2).
+    const now = await findInvitation(db, opts.companyId, email)
+    if (now && !now.accepted_at && !now.revoked_at && !canInvite(opts.invitedBy, now.role)) throw refusedP3(now.role)
+    throw new AppError('Your access changed. Reload the page and try again.', 409)
   }
 
   // An earlier email for this invitation that has not gone out carries a link that just stopped working.
