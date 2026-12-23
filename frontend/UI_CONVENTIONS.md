@@ -90,6 +90,7 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
     ├── api.ts                # typed client — components never import this directly
     ├── auth.ts               # token storage, the route-gate cookie (role only), postLoginPath() (tested)
     ├── permissions.ts        # can(user, permission), hasCompanyScope(user, permission): what the signed-in user may do, from the `permissions` the API sends with the user; PERMISSIONS, the API's names (pure, tested)
+    ├── audit.ts              # auditSentence(item): one line for a row of the audit log, a sentence for every action of the API and a fallback for one it does not know; AuditItem (pure, tested)
     ├── roles.ts              # roleLabel(): a role's name for the screen; roleBadgeVariant() (pure, tested)
     ├── types.ts              # domain types
     ├── screen.ts             # NARROW_SCREEN: the media query of a narrow screen (900 px and less) — the same width as the `@media (max-width: 900px)` block of globals.css

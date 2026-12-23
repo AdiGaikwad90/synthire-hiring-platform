@@ -1,6 +1,7 @@
 import type { DegreeLevel } from './candidate-filters'
 import type { StoredUser } from './auth'
 import type { UploadProgressItem } from './upload-status'
+import type { AuditItem } from './audit'
 
 export interface PaginatedData<T> {
   items: T[]
@@ -645,6 +646,12 @@ export const settingsApi = {
   createType: (data: unknown) => apiFetch<ApiInterviewType>('/api/interview-types', { method: 'POST', body: JSON.stringify(data) }),
   updateType: (id: string, data: unknown) => apiFetch<ApiInterviewType>(`/api/interview-types/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
   deleteType: (id: string) => apiFetch<{ deleted: boolean }>(`/api/interview-types/${id}`, { method: 'DELETE' }),
+}
+
+// Group: Audit log
+export const auditApi = {
+  /** One page of 50 rows, newest first (SYN-172). Admin only: the API reads the caller's stored role on each request. */
+  list: (page: number) => apiFetch<PaginatedData<AuditItem>>(`/api/audit-log?page=${page}`),
 }
 
 // Group: Email

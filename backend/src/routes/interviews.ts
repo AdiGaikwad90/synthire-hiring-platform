@@ -23,7 +23,8 @@ import {
   getFeedback,
 } from '../db/queries/interviews'
 import { advanceCandidateStage, getCandidate, requireProcessed } from '../db/queries/candidates'
-import { auditCandidate } from '../db/queries/audit'
+import { auditCandidate, auditEvent, type When } from '../db/queries/audit'
+import type { InterviewRow } from '../types/db'
 import { getJob } from '../db/queries/jobs'
 import { findUserById, findUserByEmailInCompany } from '../db/queries/users'
 import { queueEmail, skipUnsentInterviewEmails } from '../db/queries/email'
@@ -420,10 +421,17 @@ function tellOfChange(
   })())
 }
 
+/** The caller's row about a cancel or a move, on the change's own condition (SYN-172). */
+const interviewRow = (c: Context<{ Bindings: Env }>, i: InterviewRow, action: 'interview_cancelled' | 'interview_moved', when: When) =>
+  auditEvent(c.env.DB, {
+    companyId: c.get('user').company_id, actorId: c.get('user').sub, action,
+    target: { type: 'interview', id: i.id }, candidateId: i.candidate_id, jobId: i.job_id,
+  }, when)
+
 // POST /api/interviews/:id/cancel
 router.post('/:id/cancel', permit('interviews.schedule'), async (c) => {
   const before = await scheduledInterview(c)
-  const cancelled = await cancelInterview(c.env.DB, before.id, c.get('user').company_id)
+  const cancelled = await cancelInterview(c.env.DB, before.id, c.get('user').company_id, (when) => interviewRow(c, before, 'interview_cancelled', when))
   if (!cancelled) throw new AppError(STATE_CHANGED, 409)
   tellOfChange(c, before, cancelled, { type: 'interview_cancelled' })
   return c.json(apiResponse(cancelled))
@@ -433,7 +441,8 @@ router.post('/:id/cancel', permit('interviews.schedule'), async (c) => {
 router.post('/:id/reschedule', permit('interviews.schedule'), zv('json', rescheduleInterviewSchema), async (c) => {
   const body = c.req.valid('json')
   const before = await scheduledInterview(c)
-  const moved = await rescheduleInterview(c.env.DB, before.id, c.get('user').company_id, before.scheduled_at, body)
+  const moved = await rescheduleInterview(c.env.DB, before.id, c.get('user').company_id, before.scheduled_at, body,
+    (when) => interviewRow(c, before, 'interview_moved', when))
   if (!moved) throw new AppError(STATE_CHANGED, 409)
   tellOfChange(c, before, moved, { type: 'interview_rescheduled', previousScheduledAt: before.scheduled_at })
   return c.json(apiResponse(moved))

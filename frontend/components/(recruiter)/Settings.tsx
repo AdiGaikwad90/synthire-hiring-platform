@@ -6,6 +6,9 @@ import { Badge, Button, IconButton, Input, Modal, Textarea, Toggle, useToast } f
 import { useInterviewTypes, useCreateInterviewType, useUpdateInterviewType, useDeleteInterviewType } from "@/hooks/queries/useSettings";
 import { TeamSettings } from "./TeamSettings";
 import { EmailActivity } from "./EmailActivity";
+import { AuditLog } from "./AuditLog";
+import { useAuth } from "@/context/AuthContext";
+import { can } from "@/lib/permissions";
 import { ListLoadError } from "@/components/shared/ListLoadError";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { apiErrorMessage } from "@/lib/api";
@@ -16,6 +19,8 @@ const { useState: useS_st } = React;
 
 function Settings() {
   const toast = useToast();
+  const { user } = useAuth();
+  const canReadAudit = can(user, "audit.read");
 
   const [section, setSection] = useS_st("rounds");
   const roundsQuery = useInterviewTypes();
@@ -76,6 +81,8 @@ function Settings() {
     { id: "team",     label: "Team members",  icon: <Icon.Users size={15}/> },
     { id: "activity", label: "Email activity", icon: <Icon.Send size={15}/> },
     { id: "rounds",   label: "Interview rounds", icon: <Icon.Calendar size={15}/> },
+    // An admin's (audit.read). The page below asks too: a section kept open from before renders nothing and fetches nothing.
+    ...(canReadAudit ? [{ id: "audit", label: "Audit log", icon: <Icon.ShieldCheck size={15}/> }] : []),
   ];
 
   return (
@@ -137,6 +144,7 @@ function Settings() {
 
           {section === "team" && <TeamSettings/>}
           {section === "activity" && <EmailActivity/>}
+          {section === "audit" && canReadAudit && <AuditLog/>}
         </div>
       </div>
 

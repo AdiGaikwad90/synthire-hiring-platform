@@ -2807,7 +2807,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "type": "Gap",
    "status": "in_progress",
    "found": "2026-12-21",
-   "updated": "2026-12-22",
+   "updated": "2026-12-23",
    "problem": "Sign-up always makes a new company with one recruiter, and an invitation always makes an interviewer. So a company has exactly one recruiter: a second recruiter gets a company of their own or an interviewer's account. Nothing changes a role or removes a member, so a person who leaves the company can still sign in. No code uses the email domain to choose or match a company.",
    "where": "`backend/src/routes/auth.ts` (sign-up, `accept-invite`), `backend/src/services/team/invite.ts`, `backend/src/routes/team.ts`, `backend/src/db/migrations/0001_initial.sql`, `backend/src/db/migrations/0012_invitations.sql`, `frontend/components/(recruiter)/TeamSettings.tsx`, `frontend/hooks/queries/useTeam.ts`",
    "done_when": "A person invited as a recruiter lands in the company as a recruiter. A changed role applies in at most 15 minutes in production. A removed member cannot sign in or renew a session. The last recruiter cannot be removed or made an interviewer. An interviewer can do none of these, and a member of another company is a 404.",
@@ -2896,12 +2896,13 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P3",
    "area": "Data",
    "type": "Gap",
-   "status": "open",
+   "status": "in_progress",
    "found": "2026-12-21",
-   "updated": "2026-12-21",
+   "updated": "2026-12-23",
    "problem": "`audit_log` has five actions, each on a candidate: added, stage changed, interview scheduled, feedback sent, deleted. Not recorded: a sign-in, an invitation sent, accepted or withdrawn, a job created, changed or deleted, an interview cancelled or moved (SYN-110, Limits), a resume opened or downloaded, and, when they exist, a role change and a removed member (SYN-166). No screen lists the log: the dashboard's feed shows the newest 20 rows. A customer who is asked who opened a resume or who removed a person cannot answer.",
    "where": "`backend/src/db/migrations/0019_audit_log.sql` (the CHECK on `action`: a new value needs a rebuild of the table), `backend/src/db/queries/audit.ts` (`auditCandidate()`), `backend/src/db/queries/analytics.ts` (`getRecentActivity()`)",
    "done_when": "Each team, job and interview change writes a row with the actor and the time. An admin reads the log of the company page by page, and a recruiter and an interviewer cannot (403). The dashboard's feed shows what it shows today. `backend/CLAUDE.md` lists the actions.",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/128",
    "source": "The review of roles and access of 2026-12-21. Read from the code; not checked in the running app."
   },
   {
@@ -2993,9 +2994,85 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "where": "`frontend/components/(recruiter)/ScheduleModal.tsx` (the block `{selRound && …{selRound.description}…}`, ~189–193)",
    "done_when": "A picked round without a description leaves no bar. A round with a description shows it as today. A test covers both.",
    "source": "Seen on production on 2026-12-22 (Chromium) while the schedule dialog was captured for the demo film. Confirmed in the code."
+  },
+  {
+   "id": "SYN-179",
+   "num": 179,
+   "title": "After \"Delete job\" the page asks once more for the job that is gone",
+   "priority": "P3",
+   "area": "Jobs",
+   "type": "Bug",
+   "status": "open",
+   "found": "2026-12-23",
+   "updated": "2026-12-23",
+   "problem": "A recruiter deletes a job on its page. The delete succeeds, the message shows and the app goes to the job list. Between the two, the page sends one more `GET /api/jobs/<id>` for the deleted job. The API answers 404, and the browser console shows the failed request. The user sees no error. The request is wasted, and the 404 looks like a fault to someone who reads the console or the request log.",
+   "where": "`frontend/hooks/queries/useJobs.ts` (`useDeleteJob`: `onSuccess` calls `removeQueries` on the job's own key) and `frontend/components/(recruiter)/Jobs.tsx` (~198, the job page still reads `useJob(jobId)` when the key is removed; ~240, it leaves the page only after that)",
+   "done_when": "After a job is deleted on its page, no request for that job follows and the console has no 404. Back from the job list does not show the deleted job. A test covers both.",
+   "source": "Seen on 2026-12-23 in the live pass of SYN-172 (headless Chrome, local servers): one `404 GET /api/jobs/<id>` in the console after \"Delete job\". Older than that work: `Jobs.tsx` and `useDeleteJob` were not changed by it."
+  },
+  {
+   "id": "SYN-180",
+   "num": 180,
+   "title": "A job's audit row can name the wrong fields when two people edit the job at once",
+   "priority": "P3",
+   "area": "Data",
+   "type": "Bug",
+   "status": "open",
+   "found": "2026-12-23",
+   "updated": "2026-12-23",
+   "problem": "`PATCH /api/jobs/:id` reads the job, compares it with the request and puts the names of the changed fields in the `job_changed` audit row. The read is before the batch that writes the update and the row. When two edits of one job arrive at the same moment, each compares with the job as it was before both. So a row can name a field that the other edit had already set to the same value, or miss that its edit put a value back. `DELETE /api/jobs/:id` takes the title of its `job_deleted` row from the same kind of read, so a title changed at that moment is the old one. The job itself is written correctly. Only the text of the audit row can be wrong, and only for edits within the same instant.",
+   "where": "`backend/src/routes/jobs.ts` (`changedJobFields()` ~115 and its call ~353: `stored` is read before the batch; the delete route's `title`)",
+   "done_when": "Of two edits of one job sent at once, one is written with a row that names what it changed, and the other answers 409 and writes no row. A `job_deleted` row holds the title the job had when it was deleted. A test with `racing()` covers each.",
+   "source": "Found on 2026-12-23 by the reviews of SYN-172 (pull request B of SYN-166). Confirmed in the code. Not seen in use."
+  },
+  {
+   "id": "SYN-181",
+   "num": 181,
+   "title": "A new JD file can replace the old one while the write that records it fails",
+   "priority": "P3",
+   "area": "Jobs",
+   "type": "Bug",
+   "status": "open",
+   "found": "2026-12-23",
+   "updated": "2026-12-23",
+   "problem": "`PATCH /api/jobs/:id` with a new JD file first moves the file to the job's key in storage and deletes the pending upload. Only then does it write `jd_url` and the `job_changed` audit row, in one batch. When that batch fails, the request answers 500 and `jd_url` is as it was. But the new file is already stored. When it has the same type as the old file (PDF over PDF), it has the same key, so it has replaced the old JD: the job shows the new file, and no audit row says so. When the type differs, the new file is stored and nothing points at it. A second try answers `jd_attached: false`, because the pending upload is gone. It needs a database failure at that moment, so it is rare.",
+   "where": "`backend/src/services/jd/attachment.ts` (`attachJd()`: `uploadToR2` to `jobJdKey()`, then `deleteFromR2` of the pending key) and `backend/src/routes/jobs.ts` (~362–370: the attach, then the batch with `jd_url` and the row). `POST /api/jobs` has the same order for a new job.",
+   "done_when": "With the batch made to fail, the job still shows its old JD file, the pending upload is still there, and a second try attaches the file and writes one row. A test covers a file of the same type and a file of another type.",
+   "source": "Found on 2026-12-23 by the check of the description of SYN-172's pull request (pull request B of SYN-166). Confirmed in the code. The order of the two writes is older than that work. Not seen in use."
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-23T16:00:00.000Z",
+   "ids": [
+    "SYN-166",
+    "SYN-172"
+   ],
+   "text": "Pull request B of the roles work is open as #128: each company gets an admin (migration 0025), and the audit log is rebuilt (migration 0026) and records jobs, interview changes and invitations, with a Settings tab for the admin. It waits for the owner's merge, which applies both migrations to production."
+  },
+  {
+   "at": "2026-12-23T15:00:00.000Z",
+   "ids": [
+    "SYN-181"
+   ],
+   "text": "SYN-181 found by the check of pull request B's description, P3 and open: a PATCH with a new JD file stores the file before it writes `jd_url` and the audit row, so a failed write leaves the new file in place of the old one with no row."
+  },
+  {
+   "at": "2026-12-23T14:00:00.000Z",
+   "ids": [
+    "SYN-179",
+    "SYN-180"
+   ],
+   "text": "Two issues found while SYN-172 was built and checked, both P3 and open. SYN-179: after \"Delete job\" the page asks once more for the deleted job (a 404 in the console; the user sees no error). SYN-180: a job's audit row takes the names of the changed fields from a read made before the write, so two edits at the same moment can name the wrong fields."
+  },
+  {
+   "at": "2026-12-23T12:00:00.000Z",
+   "ids": [
+    "SYN-166",
+    "SYN-172"
+   ],
+   "text": "SYN-166: pull request A (#127) was merged and deployed on 2026-12-23. Pull request B is built: each user has a status, the oldest recruiter of each company that had no admin becomes its admin, and a new sign-up makes an admin. SYN-172 in progress, in the same pull request: the audit log is rebuilt and also records jobs made, changed and deleted, interviews cancelled and moved, and invitations sent, withdrawn and accepted; an admin reads it in Settings → Audit log. Rows for a role change, a removal and a password change come with pull requests C to E."
+  },
   {
    "at": "2026-12-22T13:13:00.000Z",
    "ids": [

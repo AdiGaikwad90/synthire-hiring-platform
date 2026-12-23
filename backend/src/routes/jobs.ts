@@ -41,6 +41,8 @@ import {
   type JdParseRecord,
 } from '../services/jd/attachment'
 import { reportError, shouldReport } from '../services/observability/report'
+import { normalizeScoringDimensions } from '../services/scoring/dimensions'
+import { auditEvent, type When } from '../db/queries/audit'
 
 // ── JD parse schema ───────────────────────────────────────────────────────────
 
@@ -104,6 +106,24 @@ function validateParsedJd(data: unknown): data is ParsedJd {
   return parsedJdSchema.safeParse(data).success
 }
 
+/**
+ * The names of the fields a PATCH really changes (SYN-172): sent, and not equal
+ * to the stored value, in the order updateJobSchema lists them. The stored
+ * scoring dimensions are read back normalized, so the sent ones are compared
+ * normalized too. An empty value (null, "") equals a missing one. `jd_parse_id` is not a stored field: the caller leaves it out.
+ */
+function changedJobFields(stored: NonNullable<Awaited<ReturnType<typeof getJob>>>, sent: Record<string, unknown>): string[] {
+  // null, undefined and "" are all "nothing": the edit form sends "" for a field the job does not have.
+  const asStored = (field: string, value: unknown) =>
+    value == null || value === '' ? undefined : JSON.stringify(field === 'scoring_dimensions' ? normalizeScoringDimensions(value) : value)
+  return Object.keys(updateJobSchema.shape).filter((field) =>
+    sent[field] !== undefined && asStored(field, sent[field]) !== asStored(field, (stored as Record<string, unknown>)[field]))
+}
+
+/** The caller's row about a job, for the batch of its change (SYN-172). */
+const jobRow = (c: Context<{ Bindings: Env }>, jobId: string, action: 'job_created' | 'job_changed' | 'job_deleted', detail?: Record<string, string>, when?: When) =>
+  auditEvent(c.env.DB, { companyId: c.get('user').company_id, actorId: c.get('user').sub, action, target: { type: 'job', id: jobId }, jobId, detail }, when)
+
 const router = new Hono<{ Bindings: Env }>()
 
 router.use('*', authMiddleware)
@@ -135,7 +155,7 @@ router.post('/', permit('jobs.write'), zv('json', createJobSchema), async (c) =>
     ...body,
     company_id: user.company_id,
     recruiter_id: user.sub,
-  })
+  }, (id) => jobRow(c, id, 'job_created'))
   if (!jdParse) return c.json(apiResponse(job), 201)
 
   let jdUrl: string | null = null
@@ -327,7 +347,12 @@ router.patch('/:id', permit('jobs.write'), zv('json', updateJobSchema), async (c
   const { jd_parse_id, ...body } = c.req.valid('json')
   const user = c.get('user')
   const jdParse = jd_parse_id ? await resolveJdParse(c.env.KV_CACHE, jd_parse_id, user.company_id) : null
-  let job = await updateJob(c.env.DB, c.req.param('id'), user.company_id, body)
+  const stored = await getJob(c.env.DB, c.req.param('id'), user.company_id)
+  if (!stored) throw new AppError('Job not found', 404)
+  // A job_changed row with the fields that really differ, none when nothing does (SYN-172).
+  const fields = changedJobFields(stored, body)
+  let job = await updateJob(c.env.DB, stored.id, user.company_id, body,
+    fields.length > 0 ? (when) => jobRow(c, stored.id, 'job_changed', { fields: fields.join(',') }, when) : undefined)
   if (!job) throw new AppError('Job not found', 404)
   if (!jdParse) return c.json(apiResponse(job))
 
@@ -339,7 +364,8 @@ router.patch('/:id', permit('jobs.write'), zv('json', updateJobSchema), async (c
     console.error('[jobs] attaching the JD failed', { jobId: job.id, error: err instanceof Error ? err.message : String(err) })
   }
   if (jdUrl) {
-    job = (await updateJob(c.env.DB, job.id, user.company_id, { jd_url: jdUrl })) ?? job
+    // The attach is a change of its own: its row, `jd`, in its batch.
+    job = (await updateJob(c.env.DB, job.id, user.company_id, { jd_url: jdUrl }, (when) => jobRow(c, stored.id, 'job_changed', { fields: 'jd' }, when))) ?? job
     if (previous && previous !== jdUrl) await deleteFromR2(c.env, previous).catch(() => {})
     await c.env.KV_CACHE.delete(jdParseKvKey(jd_parse_id as string))
   }
@@ -350,7 +376,7 @@ router.patch('/:id', permit('jobs.write'), zv('json', updateJobSchema), async (c
 router.delete('/:id', permit('jobs.write'), async (c) => {
   const user = c.get('user')
   const id = c.req.param('id')
-  const result = await deleteJob(c.env.DB, id, user.company_id)
+  const result = await deleteJob(c.env.DB, id, user.company_id, (when, title) => jobRow(c, id, 'job_deleted', { title }, when))
   if (!result.deleted) {
     if (result.reason === 'not_found') throw new AppError('Job not found', 404)
     // Candidates and failed uploads apart: the first number is the one the job's tab shows (SYN-122).

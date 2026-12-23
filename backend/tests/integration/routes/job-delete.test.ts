@@ -132,30 +132,21 @@ describe('DELETE /api/jobs/:id (SYN-017)', () => {
    * The race in `deleteJob()`: something changes between its count and its
    * DELETE. Two requests fired together do not land in that gap on demand, so
    * these tests put the change there: `racing()` is the real database, except
-   * that `before` runs just before the job's DELETE statement and `after` just
-   * after it. The DELETE's own `NOT EXISTS` is what keeps a resume that arrives
-   * in the gap from being swept away with the job (SYN-017).
+   * that `before` runs just before the DELETE's batch (with its audit row, SYN-172 —
+   * `deleteJob()`'s only batch) and `after` just after it. The DELETE's own
+   * `NOT EXISTS` is what keeps a resume that arrives in the gap from being swept
+   * away with the job (SYN-017).
    */
   const racing = (before: () => Promise<unknown>, after: () => Promise<unknown> = async () => {}) =>
     new Proxy(env.DB, {
       get(db, key) {
-        if (key !== 'prepare') {
-          const value: unknown = Reflect.get(db, key)
-          return typeof value === 'function' ? value.bind(db) : value
-        }
-        return (sql: string) => {
-          const real = db.prepare(sql)
-          if (!sql.includes('DELETE FROM jobs')) return real
-          return {
-            bind: (...values: unknown[]) => ({
-              run: async () => {
-                await before()
-                const result = await real.bind(...values).run()
-                await after()
-                return result
-              },
-            }),
-          }
+        const value: unknown = Reflect.get(db, key)
+        if (key !== 'batch') return typeof value === 'function' ? value.bind(db) : value
+        return async (statements: D1PreparedStatement[]) => {
+          await before()
+          const result = await db.batch(statements)
+          await after()
+          return result
         }
       },
     })

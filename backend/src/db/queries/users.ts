@@ -56,6 +56,8 @@ export async function createUser(
     password_hash: opts.password_hash,
     name: opts.name,
     role,
+    status: 'active',
+    removed_at: null,
     created_at: new Date().toISOString(),
   }
 }

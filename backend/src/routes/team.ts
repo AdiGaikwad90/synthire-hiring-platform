@@ -4,7 +4,8 @@ import type { Env } from '../types/bindings'
 import { AppError, apiResponse, zv } from '../types/api'
 import { authMiddleware } from '../middleware/auth'
 import { permit } from '../middleware/authorize'
-import { listPendingInvitations, revokeInvitation, toPublicInvitation } from '../db/queries/invitations'
+import { findPendingInvitation, listPendingInvitations, revokeInvitationStatement, stillPending, toPublicInvitation } from '../db/queries/invitations'
+import { auditEvent } from '../db/queries/audit'
 import { dropUnsentInviteEmails, inviteToTeam } from '../services/team/invite'
 
 /** Who is in the company, and who has been invited to it (SYN-003). Recruiter and admin only. */
@@ -54,8 +55,18 @@ router.post('/invitations', permit('team.invite_interviewer'), zv('json', invite
 router.delete('/invitations/:id', permit('team.invite_interviewer'), async (c) => {
   const user = c.get('user')
   const id = c.req.param('id')
-  if (!(await revokeInvitation(c.env.DB, id, user.company_id))) throw new AppError('Invitation not found', 404)
-  await dropUnsentInviteEmails(c.env.DB, id)
+  const db = c.env.DB
+  const invitation = await findPendingInvitation(db, id, user.company_id)
+  if (!invitation) throw new AppError('Invitation not found', 404)
+  // The row only while it is still pending, so of two withdrawals at once only the one that withdraws it has a row (SYN-172).
+  const [, revoked] = await db.batch([
+    auditEvent(db, {
+      companyId: user.company_id, actorId: user.sub, action: 'invitation_withdrawn', target: { type: 'invitation', id }, detail: { email: invitation.email },
+    }, stillPending(id, user.company_id)),
+    revokeInvitationStatement(db, id, user.company_id, new Date().toISOString()),
+  ])
+  if ((revoked.meta?.changes ?? 0) === 0) throw new AppError('Invitation not found', 404)
+  await dropUnsentInviteEmails(db, id)
   return c.json(apiResponse({ revoked: true, id }))
 })
 

@@ -20,6 +20,7 @@ import interviewTypeRoutes from './routes/interview-types'
 import analyticsRoutes from './routes/analytics'
 import emailRoutes from './routes/email'
 import teamRoutes from './routes/team'
+import auditRoutes from './routes/audit'
 import healthRoutes from './routes/health'
 import { reportError } from './services/observability/report'
 
@@ -48,6 +49,7 @@ app.route('/api/interview-types', interviewTypeRoutes)
 app.route('/api/analytics', analyticsRoutes)
 app.route('/api/email', emailRoutes)
 app.route('/api/team', teamRoutes)
+app.route('/api/audit-log', auditRoutes)
 
 // Health check
 app.route('/health', healthRoutes)

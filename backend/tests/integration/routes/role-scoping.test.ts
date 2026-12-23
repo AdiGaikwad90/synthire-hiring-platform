@@ -106,6 +106,7 @@ const ACCESS: Record<string, Access> = {
   'GET /api/team': 'team.read',
   'POST /api/team/invitations': 'team.invite_interviewer',
   'DELETE /api/team/invitations/:id': 'team.invite_interviewer',
+  'GET /api/audit-log': 'audit.read',
   'GET /api/email/preferences': 'account.self',
   'PATCH /api/email/preferences': 'account.self',
 
@@ -252,6 +253,7 @@ function validRequest(route: string): [string, unknown?] {
     'GET /api/team': () => ['/api/team'],
     'POST /api/team/invitations': () => ['/api/team/invitations', { email: 'planted@example.com' }],
     'DELETE /api/team/invitations/:id': () => [`/api/team/invitations/${w.invitation}`],
+    'GET /api/audit-log': () => ['/api/audit-log'],
   }
   const build = requests[route] ?? (route.startsWith('GET /api/analytics/') ? () => [route.slice(4)] as [string] : undefined)
   if (!build) throw new Error(`no test request for refused route ${route} — add one`)
@@ -269,7 +271,7 @@ async function snapshot() {
     rounds: await rows('SELECT id, name, duration_minutes FROM interview_types WHERE company_id = ? ORDER BY id'),
     invitations: await rows('SELECT id, email, token_hash, revoked_at, accepted_at FROM invitations WHERE company_id = ? ORDER BY id'),
     audit: await rows('SELECT id, action, candidate_id FROM audit_log WHERE company_id = ? ORDER BY id'),
-    users: await rows('SELECT id, role, name, email, password_hash FROM users WHERE company_id = ? ORDER BY id'),
+    users: await rows('SELECT id, role, status, name, email, password_hash FROM users WHERE company_id = ? ORDER BY id'),
     refreshTokens: await rows('SELECT t.id, t.revoked_at FROM refresh_tokens t JOIN users u ON u.id = t.user_id WHERE u.company_id = ? ORDER BY t.id'),
     emailQueue: await rows('SELECT id, status FROM email_queue WHERE company_id = ? ORDER BY id'),
     files: [...await keys(`resumes/${w.co}/`), ...await keys(`jd-pending/${w.co}/`), ...await keys(`jd/${w.co}/`)],
@@ -288,7 +290,7 @@ describe('route access table', () => {
 
 describe('every role — refused routes (error contract)', () => {
   for (const role of ROLES) {
-    if (refusedRoutes(role).length === 0) continue   // an admin and a recruiter are refused nowhere today
+    if (refusedRoutes(role).length === 0) continue   // an admin is refused nowhere today
 
     it(`${role}: 403 with the standard error body on every route its role is refused`, async () => {
       const token = await tokenFor(userOf(role), role)
@@ -340,7 +342,7 @@ describe('every role — a refused route\'s request works for a role it permits'
   let fetchSpy: ReturnType<typeof vi.spyOn>
   beforeEach(() => {
     // The interview routes drain the email queue in waitUntil, to @test.local users: never real email.
-    fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ id: 'stub' }), { status: 200 }))
+    fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(new Response(JSON.stringify({ id: 'stub' }), { status: 200 })))
   })
   afterEach(() => fetchSpy.mockRestore())
 
