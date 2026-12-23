@@ -98,14 +98,14 @@ router.post('/signup', signupRateLimit, zValidator('json', signupSchema), async 
     c.env.DB.prepare('INSERT INTO companies (id, name) VALUES (?, ?)').bind(companyId, company_name),
     c.env.DB.prepare(
       'INSERT INTO users (id, company_id, email, password_hash, name, role) VALUES (?, ?, ?, ?, ?, ?)'
-    ).bind(userId, companyId, normalizedEmail, passwordHash, name, 'recruiter'),
+    ).bind(userId, companyId, normalizedEmail, passwordHash, name, 'admin'),
     c.env.DB.prepare(
       'INSERT INTO email_preferences (user_id, unsubscribe_token) VALUES (?, ?) ON CONFLICT(user_id) DO NOTHING'
     ).bind(userId, unsubscribeToken),
   ])
 
   const company = { id: companyId, name: company_name, plan: 'free', created_at: new Date().toISOString() }
-  const user = { id: userId, company_id: companyId, email: normalizedEmail, password_hash: passwordHash, name, role: 'recruiter', created_at: new Date().toISOString() }
+  const user = { id: userId, company_id: companyId, email: normalizedEmail, password_hash: passwordHash, name, role: 'admin', status: 'active', removed_at: null, created_at: new Date().toISOString() }
 
   const accessToken = await startSession(c, user)
 
@@ -212,7 +212,7 @@ router.post('/accept-invite', zv('json', acceptInviteSchema), async (c) => {
     throw new AppError(reason, 410)
   }
 
-  const user = { id: userId, company_id: invitation.company_id, email: invitation.email, password_hash: passwordHash, name, role: invitation.role, created_at: now }
+  const user = { id: userId, company_id: invitation.company_id, email: invitation.email, password_hash: passwordHash, name, role: invitation.role, status: 'active', removed_at: null, created_at: now }
   const accessToken = await startSession(c, user)
 
   return c.json(

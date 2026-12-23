@@ -14,6 +14,8 @@ export interface UserRow {
   password_hash: string
   name: string
   role: string
+  status: string
+  removed_at: string | null
   created_at: string
 }
 

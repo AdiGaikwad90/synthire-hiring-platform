@@ -36,18 +36,33 @@ export async function seedCompanyAndRecruiter(
   return { companyId, recruiterId }
 }
 
-/** A user of any role inside an existing company. */
+/** A company with no users. */
+export async function seedCompany(db: D1Database): Promise<string> {
+  const companyId = testId('co')
+  await db.prepare('INSERT INTO companies (id, name) VALUES (?, ?)').bind(companyId, `Test Co ${companyId}`).run()
+  return companyId
+}
+
+/**
+ * A user of any role inside an existing company. `createdAt` sets who is the
+ * "oldest" (SQLite format, 'YYYY-MM-DD HH:MM:SS', like the column default).
+ */
 export async function seedUser(
   db: D1Database,
   companyId: string,
   role: JWTPayload['role'],
+  over: { status?: 'active' | 'removed'; email?: string; name?: string; passwordHash?: string; createdAt?: string } = {},
 ): Promise<string> {
   const userId = testId('usr')
   await db.prepare(
-    `INSERT INTO users (id, company_id, email, password_hash, name, role)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO users (id, company_id, email, password_hash, name, role, status, removed_at, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now')))`,
   )
-    .bind(userId, companyId, `${userId}@test.local`, 'x'.repeat(60), `Test ${role}`, role)
+    .bind(
+      userId, companyId, over.email ?? `${userId}@test.local`, over.passwordHash ?? 'x'.repeat(60),
+      over.name ?? `Test ${role}`, role, over.status ?? 'active',
+      over.status === 'removed' ? new Date().toISOString() : null, over.createdAt ?? null,
+    )
     .run()
   return userId
 }

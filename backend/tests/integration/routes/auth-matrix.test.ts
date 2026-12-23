@@ -119,6 +119,23 @@ describe('the access cookie is not a credential (SYN-068)', () => {
   })
 })
 
+describe('POST /api/auth/signup — the first user of a new company is its admin', () => {
+  it('answers role admin with team.manage, and stores an active admin', async () => {
+    const email = `${testId('su')}@example.com`.toLowerCase()
+    const res = await SELF.fetch('https://test.local/api/auth/signup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password: 'first admin 123', name: 'Ada Admin', company_name: 'Admin Co' }),
+    })
+    expect(res.status).toBe(201)
+    const { user } = ((await res.json()) as { data: { user: { role: string; permissions: Record<string, string> } } }).data
+    expect(user.role).toBe('admin')
+    expect(Object.keys(user.permissions)).toContain('team.manage')
+    const row = await env.DB.prepare('SELECT role, status FROM users WHERE email = ?').bind(email).first()
+    expect(row).toEqual({ role: 'admin', status: 'active' })
+  })
+})
+
 describe('authenticated happy path', () => {
   it('200s with a valid recruiter token and returns the standard envelope', async () => {
     const res = await SELF.fetch('https://test.local/api/jobs', { headers: authHeader(recruiterToken) })

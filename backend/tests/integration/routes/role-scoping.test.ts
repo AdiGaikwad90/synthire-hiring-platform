@@ -269,7 +269,7 @@ async function snapshot() {
     rounds: await rows('SELECT id, name, duration_minutes FROM interview_types WHERE company_id = ? ORDER BY id'),
     invitations: await rows('SELECT id, email, token_hash, revoked_at, accepted_at FROM invitations WHERE company_id = ? ORDER BY id'),
     audit: await rows('SELECT id, action, candidate_id FROM audit_log WHERE company_id = ? ORDER BY id'),
-    users: await rows('SELECT id, role, name, email, password_hash FROM users WHERE company_id = ? ORDER BY id'),
+    users: await rows('SELECT id, role, status, name, email, password_hash FROM users WHERE company_id = ? ORDER BY id'),
     refreshTokens: await rows('SELECT t.id, t.revoked_at FROM refresh_tokens t JOIN users u ON u.id = t.user_id WHERE u.company_id = ? ORDER BY t.id'),
     emailQueue: await rows('SELECT id, status FROM email_queue WHERE company_id = ? ORDER BY id'),
     files: [...await keys(`resumes/${w.co}/`), ...await keys(`jd-pending/${w.co}/`), ...await keys(`jd/${w.co}/`)],
@@ -340,7 +340,7 @@ describe('every role — a refused route\'s request works for a role it permits'
   let fetchSpy: ReturnType<typeof vi.spyOn>
   beforeEach(() => {
     // The interview routes drain the email queue in waitUntil, to @test.local users: never real email.
-    fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ id: 'stub' }), { status: 200 }))
+    fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(new Response(JSON.stringify({ id: 'stub' }), { status: 200 })))
   })
   afterEach(() => fetchSpy.mockRestore())
 
