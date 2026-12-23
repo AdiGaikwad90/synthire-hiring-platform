@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test'
 import worker from '../../../src/index'
-import { createJob } from '../../../src/db/queries/jobs'
+import { createJob, getJob } from '../../../src/db/queries/jobs'
 import { auditEvent, auditCandidate, FEED_ACTIONS } from '../../../src/db/queries/audit'
 import type { Env } from '../../../src/types/bindings'
 import {
-  seedCompanyAndRecruiter, makeJobData, signTestToken, authHeader, insertCandidate, insertInterview, seedUser, insertAuditEntry,
+  seedCompanyAndRecruiter, makeJobData, signTestToken, authHeader, insertCandidate, insertInterview, seedUser, insertAuditEntry, testId,
 } from '../../setup/factories'
 
 /**
@@ -304,5 +304,232 @@ describe('auditEvent and the feed (SYN-172)', () => {
     const [r] = await row(candidateId)
     expect(r).toMatchObject({ action: 'feedback_submitted', target_type: 'candidate', target_id: candidateId, candidate_id: candidateId, job_id: jobId })
     expect((await feed()).map((i) => [i.action, i.candidateName])).toEqual([['feedback_submitted', 'Dana Cho']])
+  })
+})
+
+/**
+ * SYN-172 — rows for what exists: jobs, interview changes and invitations.
+ *
+ * A job made, changed or deleted and an interview cancelled or moved write
+ * their row right after the change (P8): a failed write is reported, the change
+ * stands. An invitation's rows are in the batch of the invitation's own write,
+ * so of two requests at once only the one whose change happened has a row.
+ *
+ * Case matrix: happy — one test per action; variants — an invitation made by
+ * scheduling, an invitation sent again; boundary — a PATCH that changes
+ * nothing; invalid — a refused delete, cancel or second withdrawal writes no
+ * row; error contract — a failed write after the change is reported, not
+ * answered; tenant and 401/403 — role-scoping.test.ts and auth-matrix.test.ts.
+ */
+describe('audit_log — jobs, interview changes and invitations (SYN-172)', () => {
+  type Row = { company_id: string; actor_id: string | null; action: string; target_type: string | null; target_id: string | null; candidate_id: string | null; job_id: string | null; detail: unknown }
+  /** The rows about one thing, oldest first, with `detail` parsed. */
+  const rowsAbout = async (targetId: string) =>
+    (await env.DB.prepare('SELECT company_id, actor_id, action, target_type, target_id, candidate_id, job_id, detail FROM audit_log WHERE target_id = ? ORDER BY rowid')
+      .bind(targetId).all<Row & { detail: string | null }>()).results.map((r) => ({ ...r, detail: r.detail === null ? null : JSON.parse(r.detail) }))
+  const total = async () => (await env.DB.prepare('SELECT COUNT(*) AS n FROM audit_log').first<number>('n'))!
+  const idOf = async (res: Response) => ((await res.json()) as { data: { id: string } }).data.id
+  const about = (type: string, id: string) => ({ company_id: companyId, target_type: type, target_id: id })
+
+  const newAddress = () => `${testId('invitee')}@example.com`
+  const inviteVia = (email: string) => call('POST', '/api/team/invitations', { email })
+  /** The token of the newest invitation link queued for an address. */
+  const linkToken = async (email: string) => {
+    const r = await env.DB.prepare("SELECT template_data FROM email_queue WHERE recipient_email = ? AND email_type = 'team_invite' ORDER BY rowid DESC LIMIT 1")
+      .bind(email).first<{ template_data: string }>()
+    return (JSON.parse(r!.template_data) as { inviteUrl: string }).inviteUrl.split('/invite/')[1]
+  }
+  const accept = (inviteToken: string, withEnv: Partial<Env> = {}) =>
+    call('POST', '/api/auth/accept-invite', { token: inviteToken, name: 'Lee Park', password: 'correct horse battery' }, token, withEnv)
+  /** The database, with `before()` run once just ahead of the request's first batch: a change that lands meanwhile. */
+  const racing = (before: () => Promise<unknown>): Partial<Env> => {
+    let done = false
+    return {
+      DB: new Proxy(env.DB, {
+        get(target, prop) {
+          if (prop === 'batch') {
+            return async (statements: D1PreparedStatement[]) => {
+              if (!done) { done = true; await before() }
+              return target.batch(statements)
+            }
+          }
+          const value = Reflect.get(target, prop)
+          return typeof value === 'function' ? value.bind(target) : value
+        },
+      }),
+    } as Partial<Env>
+  }
+
+  it('POST /api/jobs records job_created by the caller, about the new job', async () => {
+    const res = await call('POST', '/api/jobs', { title: 'Data Engineer' })
+    expect(res.status).toBe(201)
+    const id = await idOf(res)
+    expect(await rowsAbout(id)).toEqual([{ ...about('job', id), actor_id: recruiterId, action: 'job_created', candidate_id: null, job_id: id, detail: null }])
+  })
+
+  it('PATCH /api/jobs/:id records job_changed with the fields that really changed, in the order of the schema', async () => {
+    const stored = (await getJob(env.DB, jobId, companyId))!
+    // Sent in another order, and with three fields at the value they already have.
+    const res = await call('PATCH', `/api/jobs/${jobId}`, {
+      status: 'paused', required_skills: stored.required_skills, scoring_dimensions: stored.scoring_dimensions, employment_type: stored.employment_type, title: 'Staff Platform Engineer',
+    })
+    expect(res.status).toBe(200)
+    expect(await rowsAbout(jobId)).toEqual([{ ...about('job', jobId), actor_id: recruiterId, action: 'job_changed', candidate_id: null, job_id: jobId, detail: { fields: 'title,status' } }])
+  })
+
+  it('DELETE /api/jobs/:id records job_deleted with the title the job had', async () => {
+    const empty = (await createJob(env.DB, makeJobData(companyId, recruiterId, { title: 'Old Opening' }))).id
+    expect((await call('DELETE', `/api/jobs/${empty}`)).status).toBe(200)
+    expect(await rowsAbout(empty)).toEqual([{ ...about('job', empty), actor_id: recruiterId, action: 'job_deleted', candidate_id: null, job_id: empty, detail: { title: 'Old Opening' } }])
+  })
+
+  it('a cancel records interview_cancelled and a move interview_moved, each about the interview, with its candidate and job', async () => {
+    const cancelled = await insertInterview(env.DB, { companyId, jobId, candidateId, interviewerId: recruiterId })
+    const moved = await insertInterview(env.DB, { companyId, jobId, candidateId, interviewerId: recruiterId })
+    expect((await call('POST', `/api/interviews/${cancelled}/cancel`)).status).toBe(200)
+    expect((await call('POST', `/api/interviews/${moved}/reschedule`, { scheduled_at: FUTURE })).status).toBe(200)
+    const row = { actor_id: recruiterId, candidate_id: candidateId, job_id: jobId, detail: null }
+    expect(await rowsAbout(cancelled)).toEqual([{ ...about('interview', cancelled), ...row, action: 'interview_cancelled' }])
+    expect(await rowsAbout(moved)).toEqual([{ ...about('interview', moved), ...row, action: 'interview_moved' }])
+  })
+
+  it('an invitation records invitation_sent by the inviter, with the address and the role — from the team page and from scheduling', async () => {
+    const email = newAddress()
+    const res = await inviteVia(email)
+    expect(res.status).toBe(201)
+    const id = await idOf(res)
+    const sent = { actor_id: recruiterId, action: 'invitation_sent', candidate_id: null, job_id: null }
+    expect(await rowsAbout(id)).toEqual([{ ...about('invitation', id), ...sent, detail: { email, role: 'interviewer' } }])
+
+    // Scheduling with someone not on the team invites them: the scheduler is the actor.
+    const scheduler = await seedUser(env.DB, companyId, 'recruiter')
+    const theirs = await signTestToken(env.JWT_SECRET, { sub: scheduler, company_id: companyId, role: 'recruiter' })
+    const outsider = newAddress()
+    expect((await call('POST', '/api/interviews', { candidate_id: candidateId, job_id: jobId, interviewer_email: outsider, scheduled_at: FUTURE }, theirs)).status).toBe(201)
+    const invitation = (await env.DB.prepare('SELECT id FROM invitations WHERE company_id = ? AND email = ?').bind(companyId, outsider).first<string>('id'))!
+    expect(await rowsAbout(invitation)).toEqual([{ ...about('invitation', invitation), ...sent, actor_id: scheduler, detail: { email: outsider, role: 'interviewer' } }])
+  })
+
+  it('DELETE /api/team/invitations/:id records invitation_withdrawn with the address', async () => {
+    const email = newAddress()
+    const id = await idOf(await inviteVia(email))
+    expect((await call('DELETE', `/api/team/invitations/${id}`)).status).toBe(200)
+    expect((await rowsAbout(id)).at(-1)).toEqual({ ...about('invitation', id), actor_id: recruiterId, action: 'invitation_withdrawn', candidate_id: null, job_id: null, detail: { email } })
+  })
+
+  it('accepting records invitation_accepted, with the new user as the actor', async () => {
+    const email = newAddress()
+    const id = await idOf(await inviteVia(email))
+    const res = await accept(await linkToken(email))
+    expect(res.status).toBe(201)
+    const newUser = ((await res.json()) as { data: { user: { id: string } } }).data.user.id
+    expect((await rowsAbout(id)).at(-1)).toEqual({ ...about('invitation', id), actor_id: newUser, action: 'invitation_accepted', candidate_id: null, job_id: null, detail: { email, role: 'interviewer' } })
+  })
+
+  it('a PATCH that changes nothing, a refused delete (409) and a refused cancel (409) write no row', async () => {
+    const stored = (await getJob(env.DB, jobId, companyId))!
+    const before = await total()
+    expect((await call('PATCH', `/api/jobs/${jobId}`, {})).status).toBe(200)
+    expect((await call('PATCH', `/api/jobs/${jobId}`, {
+      title: stored.title, status: stored.status, required_skills: stored.required_skills, min_years_experience: stored.min_years_experience,
+      education_requirement: null, scoring_dimensions: stored.scoring_dimensions,
+    })).status).toBe(200)
+    // The job has a candidate, so it cannot be deleted.
+    expect((await call('DELETE', `/api/jobs/${jobId}`)).status).toBe(409)
+    const over = await insertInterview(env.DB, { companyId, jobId, candidateId, interviewerId: recruiterId }, { status: 'cancelled' })
+    expect((await call('POST', `/api/interviews/${over}/cancel`)).status).toBe(409)
+    expect(await total()).toBe(before)
+  })
+
+  it('a withdrawn invitation that was withdrawn already (404) writes no second row', async () => {
+    const id = await idOf(await inviteVia(newAddress()))
+    expect((await call('DELETE', `/api/team/invitations/${id}`)).status).toBe(200)
+    const before = await total()
+    expect((await call('DELETE', `/api/team/invitations/${id}`)).status).toBe(404)
+    expect(await total()).toBe(before)
+
+    // Two withdrawals at once: both find it pending, one changes it — one row.
+    const raced = await idOf(await inviteVia(newAddress()))
+    const res = await call('DELETE', `/api/team/invitations/${raced}`, undefined, token,
+      racing(async () => expect((await call('DELETE', `/api/team/invitations/${raced}`)).status).toBe(200)))
+    expect(res.status).toBe(404)
+    expect((await rowsAbout(raced)).map((r) => r.action)).toEqual(['invitation_sent', 'invitation_withdrawn'])
+  })
+
+  it('an accept that loses its claim writes no row', async () => {
+    // Expired while the password was hashed: no account, no row.
+    const email = newAddress()
+    const id = await idOf(await inviteVia(email))
+    const before = await total()
+    const late = await accept(await linkToken(email), racing(() =>
+      env.DB.prepare("UPDATE invitations SET expires_at = '2020-01-01T00:00:00.000Z' WHERE id = ?").bind(id).run()))
+    expect(late.status).toBe(410)
+    expect(await total()).toBe(before)
+
+    // Accepted by another request meanwhile: one account, one row — the other request's.
+    const twice = newAddress()
+    const twiceId = await idOf(await inviteVia(twice))
+    const link = await linkToken(twice)
+    let first: Response | undefined
+    const second = await accept(link, racing(async () => { first = await accept(link) }))
+    expect(first!.status).toBe(201)
+    expect([409, 410]).toContain(second.status)
+    const winner = ((await first!.json()) as { data: { user: { id: string } } }).data.user.id
+    expect((await rowsAbout(twiceId)).filter((r) => r.action === 'invitation_accepted').map((r) => r.actor_id)).toEqual([winner])
+  })
+
+  it('an invitation sent again writes a second invitation_sent row with the same target', async () => {
+    const email = newAddress()
+    const id = await idOf(await inviteVia(email))
+    expect(await idOf(await inviteVia(email))).toBe(id)
+    const sent = { ...about('invitation', id), actor_id: recruiterId, action: 'invitation_sent', candidate_id: null, job_id: null, detail: { email, role: 'interviewer' } }
+    expect(await rowsAbout(id)).toEqual([sent, sent])
+  })
+
+  it('a row never holds the invitation token or its hash', async () => {
+    const email = newAddress()
+    const secrets: string[] = []
+    const keep = async () => {
+      secrets.push(await linkToken(email))
+      secrets.push((await env.DB.prepare('SELECT token_hash FROM invitations WHERE company_id = ? AND email = ?').bind(companyId, email).first<string>('token_hash'))!)
+    }
+    await inviteVia(email)
+    await keep()
+    await inviteVia(email)
+    await keep()
+    expect((await accept(secrets[2])).status).toBe(201)
+    const withdrawn = await idOf(await inviteVia(newAddress()))
+    await call('DELETE', `/api/team/invitations/${withdrawn}`)
+
+    const rows = (await env.DB.prepare('SELECT * FROM audit_log WHERE company_id = ?').bind(companyId).all()).results
+    expect(rows.map((r) => r.action).sort()).toEqual(['invitation_accepted', 'invitation_sent', 'invitation_sent', 'invitation_sent', 'invitation_withdrawn'])
+    const text = JSON.stringify(rows)
+    for (const s of new Set(secrets)) expect(text, 'a token or a hash is in an audit row').not.toContain(s)
+    expect(text).not.toContain('/invite/')
+  })
+
+  it('a job or interview change whose row cannot be written still succeeds, and the failure is reported', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    let lines: string[] = []
+    await env.DB.prepare("CREATE TRIGGER fail_audit BEFORE INSERT ON audit_log BEGIN SELECT RAISE(ABORT, 'simulated audit failure'); END").run()
+    try {
+      const created = await call('POST', '/api/jobs', { title: 'Data Engineer' })
+      expect(created.status).toBe(201)
+      const id = await idOf(created)
+      expect((await call('PATCH', `/api/jobs/${id}`, { title: 'Senior Data Engineer' })).status).toBe(200)
+      expect((await call('DELETE', `/api/jobs/${id}`)).status).toBe(200)
+      const a = await insertInterview(env.DB, { companyId, jobId, candidateId, interviewerId: recruiterId })
+      const b = await insertInterview(env.DB, { companyId, jobId, candidateId, interviewerId: recruiterId })
+      expect((await call('POST', `/api/interviews/${a}/cancel`)).status).toBe(200)
+      expect((await call('POST', `/api/interviews/${b}/reschedule`, { scheduled_at: FUTURE })).status).toBe(200)
+      expect(await getJob(env.DB, id, companyId)).toBeNull()
+    } finally {
+      await env.DB.prepare('DROP TRIGGER fail_audit').run()
+      lines = errors.mock.calls.map(([line]) => String(line))
+      errors.mockRestore()
+    }
+    const reported = lines.filter((line) => line.includes('simulated audit failure')).map((line) => JSON.parse(line))
+    expect(reported.map((r) => r.action)).toEqual(['job_created', 'job_changed', 'job_deleted', 'interview_cancelled', 'interview_moved'])
+    for (const r of reported) expect(r).toMatchObject({ level: 'error', where: 'fetch', companyId, doing: 'recording an audit row' })
   })
 })

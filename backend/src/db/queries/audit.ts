@@ -1,5 +1,8 @@
 import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types'
+import type { Context } from 'hono'
 import { nanoid } from 'nanoid'
+import type { Env } from '../../types/bindings'
+import { reportError } from '../../services/observability/report'
 
 export const AUDIT_ACTIONS = ['candidate_added', 'stage_changed', 'interview_scheduled', 'feedback_submitted', 'candidate_deleted',
   'job_created', 'job_changed', 'job_deleted', 'interview_cancelled', 'interview_moved', 'interviewer_assigned',
@@ -43,6 +46,23 @@ export function auditEvent(
     ? `INSERT INTO audit_log (${cols}) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${when.sql}`
     : `INSERT INTO audit_log (${cols}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   return db.prepare(sql).bind(...binds, ...(when?.binds ?? []))
+}
+
+/**
+ * The caller's row about a change already saved (P8: a job made, changed or
+ * deleted; an interview cancelled or moved). Call it only after the change
+ * succeeded. The change stands either way, so a failed write is reported and
+ * never answered — as the upload does with its row (SYN-056).
+ */
+export async function auditAfter(
+  c: Context<{ Bindings: Env }>,
+  e: Omit<Parameters<typeof auditEvent>[1], 'companyId' | 'actorId'>,
+): Promise<void> {
+  const { sub, company_id: companyId } = c.get('user')
+  await auditEvent(c.env.DB, { ...e, companyId, actorId: sub }).run().catch((err) =>
+    reportError(c.env, c.executionCtx, err, {
+      where: 'fetch', method: c.req.method, path: c.req.path, companyId, extra: { doing: 'recording an audit row', action: e.action, targetId: e.target.id },
+    }))
 }
 
 /**

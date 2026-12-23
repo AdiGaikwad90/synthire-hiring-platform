@@ -1,9 +1,11 @@
 import type { D1Database } from '@cloudflare/workers-types'
+import { nanoid } from 'nanoid'
 import { AppError } from '../../types/api'
 import { generateRefreshToken, hashToken } from '../../middleware/auth'
 import { queueEmail } from '../../db/queries/email'
 import { findUserByEmail } from '../../db/queries/users'
-import { countPendingInvitations, findInvitation, upsertInvitation, type InvitationRow } from '../../db/queries/invitations'
+import { auditEvent } from '../../db/queries/audit'
+import { countPendingInvitations, findInvitation, upsertInvitationStatement, type InvitationRow } from '../../db/queries/invitations'
 
 /** How long an invitation link works. */
 export const INVITE_EXPIRY_DAYS = 7
@@ -54,14 +56,27 @@ export async function inviteToTeam(
   }
 
   const token = generateRefreshToken()
-  const invitation = await upsertInvitation(db, {
-    company_id: opts.companyId,
-    email,
-    role: 'interviewer',
-    token_hash: await hashToken(token),
-    invited_by: opts.invitedBy.id,
-    expires_at: new Date(Date.now() + INVITE_EXPIRY_DAYS * 24 * 3600 * 1000).toISOString(),
-  })
+  const role = 'interviewer'
+  // Sent again, it is the same invitation: its id, so both rows are about one target. Two first
+  // invitations of one address at the same moment can leave the later row about an id the upsert
+  // did not keep (it keeps the row already there) — accepted: the window is one round trip.
+  const id = existing?.id ?? nanoid()
+  // The invitation and its audit row (SYN-172) commit together.
+  const [upserted] = await db.batch([
+    upsertInvitationStatement(db, {
+      id,
+      company_id: opts.companyId,
+      email,
+      role,
+      token_hash: await hashToken(token),
+      invited_by: opts.invitedBy.id,
+      expires_at: new Date(Date.now() + INVITE_EXPIRY_DAYS * 24 * 3600 * 1000).toISOString(),
+    }),
+    auditEvent(db, {
+      companyId: opts.companyId, actorId: opts.invitedBy.id, action: 'invitation_sent', target: { type: 'invitation', id }, detail: { email, role },
+    }),
+  ])
+  const invitation = upserted.results[0] as InvitationRow
 
   // An earlier email for this invitation that has not gone out carries a link that just stopped working.
   await dropUnsentInviteEmails(db, invitation.id)

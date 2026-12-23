@@ -233,7 +233,7 @@ export async function updateJob(
 // ── Delete job  ──────────────────────────────────────────────────
 
 export type DeleteJobResult =
-  | { deleted: true; jdUrl: string | null }
+  | { deleted: true; jdUrl: string | null; title: string }
   | { deleted: false; reason: 'not_found' }
   | { deleted: false; reason: 'has_candidates'; candidates: number; failedUploads: number }
 
@@ -249,13 +249,13 @@ export async function deleteJob(db: D1Database, id: string, companyId: string): 
   const count = () =>
     db
       .prepare(
-        `SELECT j.jd_url,
+        `SELECT j.jd_url, j.title,
                 (SELECT COUNT(*) FROM candidates c WHERE c.job_id = j.id AND c.${NOT_A_FAILED_UPLOAD}) AS candidates,
                 (SELECT COUNT(*) FROM candidates c WHERE c.job_id = j.id AND NOT (c.${NOT_A_FAILED_UPLOAD})) AS failed_uploads
            FROM jobs j WHERE j.id = ? AND j.company_id = ? LIMIT 1`,
       )
       .bind(id, companyId)
-      .first<{ jd_url: string | null; candidates: number; failed_uploads: number }>()
+      .first<{ jd_url: string | null; title: string; candidates: number; failed_uploads: number }>()
   const refused = (j: { candidates: number; failed_uploads: number }): DeleteJobResult =>
     ({ deleted: false, reason: 'has_candidates', candidates: j.candidates, failedUploads: j.failed_uploads })
 
@@ -270,7 +270,7 @@ export async function deleteJob(db: D1Database, id: string, companyId: string): 
     )
     .bind(id, companyId)
     .run()
-  if ((result.meta?.changes ?? 0) > 0) return { deleted: true, jdUrl: job.jd_url }
+  if ((result.meta?.changes ?? 0) > 0) return { deleted: true, jdUrl: job.jd_url, title: job.title }
 
   // Lost a race: a candidate arrived, or someone else deleted the job.
   const now = await count()

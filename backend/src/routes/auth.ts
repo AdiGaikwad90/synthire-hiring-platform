@@ -7,6 +7,7 @@ import type { Role } from '../types/auth'
 import { loginSchema, signupSchema, apiResponse, AppError, zv } from '../types/api'
 import { findInvitationByTokenHash, invitationProblem } from '../db/queries/invitations'
 import { queueEmailStatement } from '../db/queries/email'
+import { auditEvent, type When } from '../db/queries/audit'
 import {
   signToken,
   authMiddleware,
@@ -170,6 +171,8 @@ router.post('/accept-invite', zv('json', acceptInviteSchema), async (c) => {
   // changes a row either. Company and role come from the invitation — nothing
   // in the request can change them.
   const tokenHash = await hashToken(token)
+  // The first statement claimed it: the condition of the user insert and of the audit row.
+  const claimedHere: When = { sql: 'EXISTS (SELECT 1 FROM invitations WHERE id = ? AND token_hash = ? AND accepted_at = ?)', binds: [invitation.id, tokenHash, now] }
   let claimed: D1Result
   try {
     ;[claimed] = await db.batch([
@@ -179,8 +182,8 @@ router.post('/accept-invite', zv('json', acceptInviteSchema), async (c) => {
       ).bind(now, invitation.id, tokenHash, now),
       db.prepare(
         `INSERT INTO users (id, company_id, email, password_hash, name, role)
-         SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM invitations WHERE id = ? AND token_hash = ? AND accepted_at = ?)`,
-      ).bind(userId, invitation.company_id, invitation.email, passwordHash, name, invitation.role, invitation.id, tokenHash, now),
+         SELECT ?, ?, ?, ?, ?, ? WHERE ${claimedHere.sql}`,
+      ).bind(userId, invitation.company_id, invitation.email, passwordHash, name, invitation.role, ...claimedHere.binds),
       db.prepare(
         `INSERT INTO email_preferences (user_id, unsubscribe_token)
          SELECT ?, ? WHERE EXISTS (SELECT 1 FROM users WHERE id = ?) ON CONFLICT(user_id) DO NOTHING`,
@@ -191,6 +194,11 @@ router.post('/accept-invite', zv('json', acceptInviteSchema), async (c) => {
           WHERE company_id = ? AND interviewer_id IS NULL AND lower(trim(interviewer_email)) = ?
             AND EXISTS (SELECT 1 FROM users WHERE id = ?)`,
       ).bind(userId, invitation.company_id, invitation.email, userId),
+      // Who accepted (SYN-172): the new user. Never the token or its hash — the address and the role only.
+      auditEvent(db, {
+        companyId: invitation.company_id, actorId: userId, action: 'invitation_accepted',
+        target: { type: 'invitation', id: invitation.id }, detail: { email: invitation.email, role: invitation.role },
+      }, claimedHere),
     ])
   } catch (err) {
     // The address got an account between the check above and the insert.

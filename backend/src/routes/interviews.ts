@@ -23,7 +23,7 @@ import {
   getFeedback,
 } from '../db/queries/interviews'
 import { advanceCandidateStage, getCandidate, requireProcessed } from '../db/queries/candidates'
-import { auditCandidate } from '../db/queries/audit'
+import { auditAfter, auditCandidate } from '../db/queries/audit'
 import { getJob } from '../db/queries/jobs'
 import { findUserById, findUserByEmailInCompany } from '../db/queries/users'
 import { queueEmail, skipUnsentInterviewEmails } from '../db/queries/email'
@@ -425,6 +425,7 @@ router.post('/:id/cancel', permit('interviews.schedule'), async (c) => {
   const before = await scheduledInterview(c)
   const cancelled = await cancelInterview(c.env.DB, before.id, c.get('user').company_id)
   if (!cancelled) throw new AppError(STATE_CHANGED, 409)
+  await auditAfter(c, { action: 'interview_cancelled', target: { type: 'interview', id: before.id }, candidateId: before.candidate_id, jobId: before.job_id })
   tellOfChange(c, before, cancelled, { type: 'interview_cancelled' })
   return c.json(apiResponse(cancelled))
 })
@@ -435,6 +436,7 @@ router.post('/:id/reschedule', permit('interviews.schedule'), zv('json', resched
   const before = await scheduledInterview(c)
   const moved = await rescheduleInterview(c.env.DB, before.id, c.get('user').company_id, before.scheduled_at, body)
   if (!moved) throw new AppError(STATE_CHANGED, 409)
+  await auditAfter(c, { action: 'interview_moved', target: { type: 'interview', id: before.id }, candidateId: before.candidate_id, jobId: before.job_id })
   tellOfChange(c, before, moved, { type: 'interview_rescheduled', previousScheduledAt: before.scheduled_at })
   return c.json(apiResponse(moved))
 })

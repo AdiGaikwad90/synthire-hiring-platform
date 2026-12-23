@@ -41,6 +41,8 @@ import {
   type JdParseRecord,
 } from '../services/jd/attachment'
 import { reportError, shouldReport } from '../services/observability/report'
+import { normalizeScoringDimensions } from '../services/scoring/dimensions'
+import { auditAfter } from '../db/queries/audit'
 
 // ── JD parse schema ───────────────────────────────────────────────────────────
 
@@ -104,6 +106,18 @@ function validateParsedJd(data: unknown): data is ParsedJd {
   return parsedJdSchema.safeParse(data).success
 }
 
+/**
+ * The names of the fields a PATCH really changes (SYN-172): sent, and not equal
+ * to the stored value, in the order updateJobSchema lists them. The stored
+ * scoring dimensions are read back normalized, so the sent ones are compared
+ * normalized too. `jd_parse_id` is not a stored field: the caller leaves it out.
+ */
+function changedJobFields(stored: NonNullable<Awaited<ReturnType<typeof getJob>>>, sent: Record<string, unknown>): string[] {
+  const asStored = (field: string, value: unknown) => JSON.stringify(field === 'scoring_dimensions' ? normalizeScoringDimensions(value) : value)
+  return Object.keys(updateJobSchema.shape).filter((field) =>
+    sent[field] !== undefined && asStored(field, sent[field]) !== JSON.stringify((stored as Record<string, unknown>)[field]))
+}
+
 const router = new Hono<{ Bindings: Env }>()
 
 router.use('*', authMiddleware)
@@ -136,6 +150,7 @@ router.post('/', permit('jobs.write'), zv('json', createJobSchema), async (c) =>
     company_id: user.company_id,
     recruiter_id: user.sub,
   })
+  await auditAfter(c, { action: 'job_created', target: { type: 'job', id: job.id }, jobId: job.id })
   if (!jdParse) return c.json(apiResponse(job), 201)
 
   let jdUrl: string | null = null
@@ -327,8 +342,12 @@ router.patch('/:id', permit('jobs.write'), zv('json', updateJobSchema), async (c
   const { jd_parse_id, ...body } = c.req.valid('json')
   const user = c.get('user')
   const jdParse = jd_parse_id ? await resolveJdParse(c.env.KV_CACHE, jd_parse_id, user.company_id) : null
-  let job = await updateJob(c.env.DB, c.req.param('id'), user.company_id, body)
+  const stored = await getJob(c.env.DB, c.req.param('id'), user.company_id)
+  if (!stored) throw new AppError('Job not found', 404)
+  let job = await updateJob(c.env.DB, stored.id, user.company_id, body)
   if (!job) throw new AppError('Job not found', 404)
+  const fields = changedJobFields(stored, body)
+  if (fields.length > 0) await auditAfter(c, { action: 'job_changed', target: { type: 'job', id: job.id }, jobId: job.id, detail: { fields: fields.join(',') } })
   if (!jdParse) return c.json(apiResponse(job))
 
   const previous = job.jd_url
@@ -361,6 +380,7 @@ router.delete('/:id', permit('jobs.write'), async (c) => {
     const one = result.candidates + result.failedUploads === 1
     throw new AppError(`This job has ${what.join(' and ')}. Remove ${one ? 'it' : 'them'} first, or close the job instead.`, 409)
   }
+  await auditAfter(c, { action: 'job_deleted', target: { type: 'job', id }, jobId: id, detail: { title: result.title } })
 
   // The row is gone (source of truth). A JD file left behind is storage, not a
   // dangling reference — log it rather than fail a delete that already happened.
