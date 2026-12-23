@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test'
 import worker from '../../../src/index'
 import { createJob } from '../../../src/db/queries/jobs'
+import { decodeJwt } from 'jose'
 import { renderTemplate } from '../../../src/services/email/templates'
 import { hashToken } from '../../../src/middleware/auth'
 import { invitableRoles } from '../../../src/middleware/authorize'
@@ -76,6 +77,7 @@ async function snapshot() {
     invitations: await env.DB.prepare('SELECT * FROM invitations WHERE company_id = ? ORDER BY id').bind(companyId).all().then((r) => r.results),
     emails: await n('SELECT COUNT(*) AS n FROM email_queue WHERE company_id = ?'),
     audit: await n('SELECT COUNT(*) AS n FROM audit_log WHERE company_id = ?'),
+    users: await env.DB.prepare('SELECT id, role, status, email, name FROM users WHERE company_id = ? ORDER BY id').bind(companyId).all().then((r) => r.results),
   }
 }
 /** A refusal: the status, the error shape (`{ success: false, error }`, and for a 422 the Zod detail naming the field) and nothing written. */
@@ -426,5 +428,180 @@ describe('P3 under a race — the role rule is in the statements', () => {
     ])
     expect(upserted.results).toHaveLength(0)
     expect(await env.DB.prepare('SELECT role, revoked_at, token_hash FROM invitations WHERE id = ?').bind(id).first()).toEqual({ role: 'hiring_manager', revoked_at: null, token_hash: `hash-${id}` })
+  })
+})
+
+
+describe('PATCH /api/team/members/:id — change a role', () => {
+  let adminB: string, tokenB: string, member: string
+  beforeEach(async () => {
+    adminB = await seedUser(env.DB, companyId, 'admin', { name: 'Bea Admin' })
+    tokenB = await tokenFor(adminB, 'admin')
+    member = await seedUser(env.DB, companyId, 'interviewer', { name: 'Ivy Interviewer', email: addr('ivy') })
+  })
+  const change = (id: string, role: unknown, t: string | null = admin, over: Partial<Env> = {}) => call('PATCH', `/api/team/members/${id}`, { role }, t, over)
+  const roleOf = (id: string) => env.DB.prepare('SELECT role FROM users WHERE id = ?').bind(id).first<{ role: string }>().then((r) => r!.role)
+  const changes = () => env.DB.prepare("SELECT target_id, actor_id, detail FROM audit_log WHERE company_id = ? AND action = 'role_changed'").bind(companyId).all<{ target_id: string; actor_id: string; detail: string }>().then((r) => r.results)
+  const teamMails = () => env.DB.prepare("SELECT recipient_email, template_data FROM email_queue WHERE company_id = ? AND email_type = 'team_change'").bind(companyId).all<{ recipient_email: string; template_data: string }>().then((r) => r.results)
+  const activeAdmins = (co: string) => env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE company_id = ? AND role = 'admin' AND status = 'active'").bind(co).first<{ n: number }>().then((r) => r!.n)
+  const pendingOf = (userId: string) => env.DB.prepare('SELECT email, role FROM invitations WHERE invited_by = ? AND revoked_at IS NULL AND accepted_at IS NULL ORDER BY email').bind(userId).all<{ email: string; role: string }>().then((r) => r.results)
+  const unsentInvites = () => env.DB.prepare("SELECT recipient_email FROM email_queue WHERE company_id = ? AND email_type = 'team_invite' AND status = 'pending' ORDER BY recipient_email").bind(companyId).all<{ recipient_email: string }>().then((r) => r.results.map((x) => x.recipient_email))
+
+  it('happy: an admin makes an interviewer a recruiter; the row, the answer and the audit row agree', async () => {
+    const res = await change(member, 'recruiter')
+    expect(res.status).toBe(200)
+    expect(res.body.data).toEqual({ id: member, name: 'Ivy Interviewer', email: expect.any(String), role: 'recruiter', status: 'active' })
+    expect(await roleOf(member)).toBe('recruiter')
+    expect(await changes()).toEqual([{ target_id: member, actor_id: adminId, detail: JSON.stringify({ from: 'interviewer', to: 'recruiter' }) }])
+  })
+
+  it('variants: each of the six changes between the three roles', async () => {
+    const roles: Role[] = ['admin', 'recruiter', 'interviewer']
+    for (const from of roles) for (const to of roles.filter((r) => r !== from)) {
+      const id = await seedUser(env.DB, companyId, from)
+      const res = await change(id, to)
+      expect(res.status, `${from} -> ${to}`).toBe(200)
+      expect(res.body.data.role).toBe(to)
+      expect(await roleOf(id), `${from} -> ${to}`).toBe(to)
+    }
+    expect(await changes()).toHaveLength(6)
+  })
+
+  it('variants: the same role again is 200 and writes no audit row, no email and no change', async () => {
+    const before = await snapshot()
+    const res = await change(member, 'interviewer')
+    expect(res.status).toBe(200)
+    expect(res.body.data).toMatchObject({ id: member, role: 'interviewer', status: 'active' })
+    expect(await snapshot()).toEqual(before)
+    expect(await changes()).toEqual([])
+    expect(await teamMails()).toEqual([])
+  })
+
+  // The limit of C9: a role change does not end a session. The row decides the team routes (P1), but a token
+  // already given says the old role for up to 15 minutes; the new role is in the next refresh.
+  it('the new role is in the member\'s next refresh, and the old token keeps the old role until then (C9)', async () => {
+    const old = await tokenFor(member, 'interviewer')
+    expect((await change(member, 'recruiter')).status).toBe(200)
+    expect(decodeJwt(old).role).toBe('interviewer') // a token is not rewritten
+    const raw = `refresh-${testId('c9')}`
+    await env.DB.prepare('INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)')
+      .bind(testId('rt'), member, await hashToken(raw), Math.floor(Date.now() / 1000) + 3600, Math.floor(Date.now() / 1000)).run()
+    const ctx = createExecutionContext()
+    const res = await worker.fetch(new Request('https://test.local/api/auth/refresh', { method: 'POST', headers: { Cookie: `synthire_refresh=${raw}` } }), env as unknown as Env, ctx)
+    await waitOnExecutionContext(ctx)
+    const body = (await res.json()) as { data: { token: string; user: { role: string } } }
+    expect(res.status).toBe(200)
+    expect(body.data.user.role).toBe('recruiter')
+    expect(decodeJwt(body.data.token).role).toBe('recruiter')
+  })
+
+  it('invalid: role "owner", "", 5, null and a missing body are 422; nothing changes', async () => {
+    for (const role of ['owner', '', 5, null, 'Admin'])
+      await refused(() => change(member, role), 422, { field: 'role' })
+    await refused(() => call('PATCH', `/api/team/members/${member}`, {}), 422, { field: 'role' })
+    await refused(() => call('PATCH', `/api/team/members/${member}`), 422, { field: 'role' })
+    expect(await roleOf(member)).toBe('interviewer')
+  })
+
+  it('error: self is 409; a removed member is 409; an id of another company and an unknown id are 404', async () => {
+    await refused(() => change(adminId, 'recruiter'), 409, /^You cannot change your own role\. Ask another admin\.$/)
+    const gone = await seedUser(env.DB, companyId, 'recruiter', { status: 'removed' })
+    await refused(() => change(gone, 'admin'), 409, /^This person was removed from the team\. Bring them back first\.$/)
+    const foreign = await seedCompanyAndRecruiter(env.DB)
+    await refused(() => change(foreign.recruiterId, 'admin'), 404, /^Member not found$/)
+    expect(await roleOf(foreign.recruiterId)).toBe('recruiter')
+    await refused(() => change(testId('nobody'), 'admin'), 404, /^Member not found$/)
+  })
+
+  it('error: a recruiter and an interviewer are 403 with a malformed body too; nothing changes', async () => {
+    const interviewer = await tokenFor(member, 'interviewer')
+    for (const t of [recruiter, interviewer]) {
+      await refused(() => change(member, 'admin', t), 403, /Forbidden/)
+      await refused(() => change(member, 'owner', t), 403, /Forbidden/)
+      await refused(() => call('PATCH', `/api/team/members/${member}`, undefined, t), 403, /Forbidden/)
+    }
+    await refused(() => change(member, 'admin', null), 401, /./)
+  })
+
+  it('P1: a token that says admin for a row that says recruiter is 403', async () => {
+    const forged = await tokenFor(recruiterId, 'admin')
+    await refused(() => change(member, 'admin', forged), 403, /Forbidden/)
+  })
+
+  it('P2: lowering an admin withdraws the recruiter and admin invitations that admin sent, with their unsent emails; the interviewer ones stay', async () => {
+    const [r, a, i, other] = [addr('wr'), addr('wa'), addr('wi'), addr('wo')]
+    await invite({ email: r, role: 'recruiter' }, tokenB)
+    await invite({ email: a, role: 'admin' }, tokenB)
+    await invite({ email: i, role: 'interviewer' }, tokenB)
+    await invite({ email: other, role: 'recruiter' }, admin) // another admin's: not touched
+    const res = await change(adminB, 'interviewer')
+    expect(res.status).toBe(200)
+    expect((await pendingOf(adminB)).map((x) => x.email)).toEqual([i])
+    expect(await unsentInvites()).toEqual([i, other].sort())
+    expect((await auditActions('invitation_withdrawn')).map((d) => d.email).sort()).toEqual([r, a].sort())
+    const rows = await env.DB.prepare("SELECT actor_id, target_type FROM audit_log WHERE company_id = ? AND action = 'invitation_withdrawn'").bind(companyId).all()
+    expect(rows.results).toEqual([{ actor_id: adminId, target_type: 'invitation' }, { actor_id: adminId, target_type: 'invitation' }])
+    expect((await rowOf(other))).toMatchObject({ revoked_at: null })
+  })
+
+  it('P2: lowering a recruiter or raising an interviewer withdraws nothing', async () => {
+    const e = addr('keep')
+    await invite({ email: e, role: 'interviewer' }, recruiter)
+    expect((await change(recruiterId, 'interviewer')).status).toBe(200)
+    expect((await change(member, 'admin')).status).toBe(200)
+    expect(await auditActions('invitation_withdrawn')).toEqual([])
+    expect((await pendingOf(recruiterId)).map((x) => x.email)).toEqual([e])
+  })
+
+  it('two admins lower each other at the same moment: one is 200, the other 409, and the company has an active admin (Review Focus 2)', async () => {
+    const [a, b] = await Promise.all([change(adminB, 'recruiter', admin), change(adminId, 'recruiter', tokenB)])
+    expect([a.status, b.status].sort()).toEqual([200, 409])
+    expect([a, b].find((x) => x.status === 409)!.body.error).toBe('This member was changed by someone else. Reload the page and try again.')
+    expect(await activeAdmins(companyId)).toBe(1)
+    expect(await changes()).toHaveLength(1)
+  })
+
+  it('a change that loses to another change of the same member writes no audit row, queues no email and withdraws nothing', async () => {
+    await invite({ email: addr('lost'), role: 'admin' }, tokenB)
+    const before = await snapshot()
+    const res = await change(adminB, 'interviewer', admin, racing(async () => {
+      await env.DB.prepare("UPDATE users SET role = 'recruiter' WHERE id = ?").bind(adminB).run()
+    }))
+    expect(res.status).toBe(409)
+    expect(res.body).toMatchObject({ success: false, error: 'This member was changed by someone else. Reload the page and try again.' })
+    expect(await roleOf(adminB)).toBe('recruiter') // the other change stands
+    expect(await changes()).toEqual([])
+    expect(await teamMails()).toEqual([])
+    expect(await auditActions('invitation_withdrawn')).toEqual([])
+    expect((await snapshot()).invitations).toEqual(before.invitations)
+    expect((await snapshot()).emails).toBe(before.emails)
+  })
+
+  it('P10: the member gets one team_change email with both roles, the company and who changed it; the same role again and every refused request queue none', async () => {
+    await change(member, 'interviewer')
+    await change(adminId, 'recruiter')
+    await change(member, 'owner')
+    expect(await teamMails()).toEqual([])
+    expect((await change(member, 'recruiter')).status).toBe(200)
+    const mails = await teamMails()
+    expect(mails).toHaveLength(1)
+    const data = JSON.parse(mails[0].template_data)
+    const to = (await env.DB.prepare('SELECT email FROM users WHERE id = ?').bind(member).first<{ email: string }>())!.email
+    expect(mails[0].recipient_email).toBe(to)
+    const company = (await env.DB.prepare('SELECT name FROM companies WHERE id = ?').bind(companyId).first<{ name: string }>())!.name
+    expect(data).toMatchObject({ change: 'role_changed', name: 'Ivy Interviewer', companyName: company, actorName: 'Ada Admin' })
+    const { subject, html } = renderTemplate('team_change', data as TemplateData)
+    expect(subject).toContain(company)
+    expect(html).toContain(`Your role at ${company} on Synthire changed from an interviewer to a recruiter. Ada Admin made the change.`)
+  })
+
+  it('P10: the email names no candidate, job or interview, and holds no link with a token', async () => {
+    await change(member, 'admin')
+    const [mail] = await teamMails()
+    const data = JSON.parse(mail.template_data)
+    expect(Object.keys(data).sort()).toEqual(['actorName', 'change', 'companyName', 'fromRole', 'name', 'toRole'])
+    const { html } = renderTemplate('team_change', data as TemplateData)
+    expect(html).not.toMatch(/href=/i)
+    expect(html).not.toMatch(/https?:\/\//i)
   })
 })

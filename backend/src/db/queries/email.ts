@@ -1,4 +1,5 @@
-import type { D1Database } from '@cloudflare/workers-types'
+import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types'
+import type { When } from './audit'
 import { nanoid } from 'nanoid'
 import type { EmailType } from '../../types/email'
 import type { EmailLogRow, EmailPreferencesRow } from '../../types/db'
@@ -53,6 +54,16 @@ export async function skipUnsentInterviewEmails(db: D1Database, interviewId: str
     )
     .bind(STALE_INTERVIEW_EMAIL, ...INTERVIEW_TIME_EMAILS, interviewId)
     .run()
+}
+
+/** As queueEmailStatement, but the email is queued only while `when` holds (put it before the change it follows, with the change's own condition). */
+export function queueEmailWhenStatement(db: D1Database, opts: QueuedEmail, when: When): D1PreparedStatement {
+  return db
+    .prepare(
+      `INSERT INTO email_queue (id, recipient_email, email_type, template_data, scheduled_for, max_retries, company_id)
+       SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${when.sql}`
+    )
+    .bind(nanoid(), opts.recipientEmail, opts.emailType, JSON.stringify(opts.templateData), (opts.scheduledFor ?? new Date()).toISOString(), opts.maxRetries ?? 3, opts.companyId, ...when.binds)
 }
 
 export async function queueEmail(db: D1Database, opts: QueuedEmail): Promise<void> {

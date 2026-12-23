@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { INVITE_NEEDS, PERMISSIONS, scopeOf, permissionsOf } from '../../../src/middleware/permissions'
+import { INVITE_NEEDS, PERMISSIONS, scopeOf, permissionsOf, rolesWith } from '../../../src/middleware/permissions'
 
 /**
  * Tier A. The permission map is hand-written here a second time, so a wrong
@@ -86,5 +86,21 @@ describe('GRANTS — admin is never narrower than recruiter', () => {
 describe('INVITE_NEEDS', () => {
   it('asks team.invite_interviewer for an interviewer and team.manage for a recruiter and an admin', () => {
     expect(INVITE_NEEDS).toEqual({ interviewer: 'team.invite_interviewer', recruiter: 'team.manage', admin: 'team.manage' })
+  })
+})
+
+// rolesWith: happy = each permission's roles, written by hand from EXPECTED; variants = a company, an interview and a self scope; boundaries = one role, all roles;
+// invalid input and error contract are N/A (the argument is a Permission, a type); empty = a permission nobody holds is not in the map, so none exists to test.
+describe('rolesWith', () => {
+  it('lists the roles that hold the permission, for every permission of the table', () => {
+    for (const p of PERMISSIONS) {
+      const want = ROLE_ORDER.filter((_, i) => EXPECTED[p][i] !== null)
+      expect([...rolesWith(p)].sort(), p).toEqual([...want].sort())
+    }
+  })
+
+  it('names the admin alone for team.manage and all three roles for account.self', () => {
+    expect(rolesWith('team.manage')).toEqual(['admin'])
+    expect([...rolesWith('account.self')].sort()).toEqual(['admin', 'interviewer', 'recruiter'])
   })
 })

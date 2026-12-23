@@ -10,7 +10,7 @@ import { findPendingInvitation, listPendingInvitations, revokeInvitationStatemen
 import { listMembers } from '../db/queries/team'
 import { auditEvent } from '../db/queries/audit'
 import { dropUnsentInviteEmails, inviteToTeam } from '../services/team/invite'
-import { liveActor } from '../services/team/members'
+import { changeRole, liveActor } from '../services/team/members'
 
 /** Who is in the company, and who has been invited to it (SYN-003). Recruiter and admin only. */
 const router = new Hono<{ Bindings: Env }>()
@@ -89,6 +89,12 @@ router.delete('/invitations/:id', needs('team.invite_interviewer'), async (c) =>
   }
   await dropUnsentInviteEmails(db, id)
   return c.json(apiResponse({ revoked: true, id }))
+})
+
+// PATCH /api/team/members/:id — an admin changes a member's role (SYN-166)
+router.patch('/members/:id', needs('team.manage'), zv('json', z.object({ role: z.enum(ROLES) })), async (c) => {
+  const member = await changeRole(c.env.DB, c.get('actor'), c.req.param('id'), c.req.valid('json').role)
+  return c.json(apiResponse(member))
 })
 
 export default router

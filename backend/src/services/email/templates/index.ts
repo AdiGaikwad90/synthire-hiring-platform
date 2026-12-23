@@ -12,6 +12,7 @@ import type {
   PasswordResetTemplateData,
   EmailChangeTemplateData,
   EmailChangedTemplateData,
+  TeamChangeTemplateData,
 } from '../../../types/email'
 import { renderMagicLink } from './magic-link'
 import { renderResumeUploaded } from './resume-uploaded'
@@ -22,6 +23,7 @@ import { renderInterviewCancelled, renderInterviewRescheduled } from './intervie
 import { renderTeamInvite } from './team-invite'
 import { renderPasswordReset } from './password-reset'
 import { renderEmailChange, renderEmailChanged } from './email-change'
+import { renderTeamChange } from './team-change'
 
 export { renderMagicLink } from './magic-link'
 export { renderResumeUploaded } from './resume-uploaded'
@@ -32,6 +34,7 @@ export { renderInterviewCancelled, renderInterviewRescheduled } from './intervie
 export { renderTeamInvite } from './team-invite'
 export { renderPasswordReset } from './password-reset'
 export { renderEmailChange, renderEmailChanged } from './email-change'
+export { renderTeamChange } from './team-change'
 
 export function renderTemplate(
   emailType: EmailType,
@@ -49,6 +52,7 @@ export function renderTemplate(
     case 'password_reset': return renderPasswordReset(templateData as PasswordResetTemplateData)
     case 'email_change': return renderEmailChange(templateData as EmailChangeTemplateData)
     case 'email_changed': return renderEmailChanged(templateData as EmailChangedTemplateData)
+    case 'team_change': return renderTeamChange(templateData as TeamChangeTemplateData)
     default: {
       const _exhaustive: never = emailType
       throw new Error(`Unknown email type: ${_exhaustive}`)

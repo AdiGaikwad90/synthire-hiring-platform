@@ -55,3 +55,8 @@ export function permissionsOf(role: unknown): Partial<Record<Permission, Scope>>
   }
   return held
 }
+
+/** The roles that hold a permission, in any scope: for a statement that must check a role in SQL, bound as values. */
+export function rolesWith(permission: Permission): Role[] {
+  return ROLES.filter((r) => scopeOf(r, permission) !== null)
+}

@@ -12,6 +12,7 @@ export type EmailType =
   | 'password_reset'
   | 'email_change'
   | 'email_changed'
+  | 'team_change'
 
 export interface MagicLinkTemplateData {
   interviewId: string
@@ -95,6 +96,7 @@ export type TemplateData =
   | PasswordResetTemplateData
   | EmailChangeTemplateData
   | EmailChangedTemplateData
+  | TeamChangeTemplateData
 
 /** SYN-110 — a cancelled interview, told to the candidate and to the interviewer. */
 export interface InterviewCancelledTemplateData {
@@ -152,4 +154,17 @@ export interface EmailChangeTemplateData {
 export interface EmailChangedTemplateData {
   name: string
   newEmail: string
+}
+
+/** SYN-166 — a change to a member of the team, told to that member. Names no candidate, job or interview. */
+export interface TeamChangeTemplateData {
+  change: 'role_changed' | 'removed' | 'restored'
+  name: string
+  companyName: string
+  actorName: string
+  /** For 'role_changed': the roles as they read in a sentence ("an interviewer"). */
+  fromRole?: string
+  toRole?: string
+  /** For 'restored': FRONTEND_ORIGIN + '/login'. */
+  loginUrl?: string
 }
