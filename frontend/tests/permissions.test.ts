@@ -138,3 +138,15 @@ describe('roles', () => {
     expect(roleBadgeVariant(undefined)).toBe('primary')
   })
 })
+
+// A member made an interviewer while a recruiter page is open: the next load of that page renews
+// the token and the gate cookie, but middleware.ts has already let the request through on the old
+// cookie. Without this redirect the member stays on a recruiter page whose requests are refused,
+// until the next navigation (seen in the live pass of SYN-166). Source check: no component rendering here.
+describe('the (recruiter) layout sends away a user who holds nothing for the whole company', () => {
+  const layout = read('app/(recruiter)/layout.tsx')
+  it('goes to /interviewer for a user without the company scope, once the user is known', () => {
+    expect(layout).toMatch(/!isLoading && can\(user, 'account\.self'\) && !hasCompanyScope\(user, 'candidates\.read'\)/)
+    expect(layout).toMatch(/router\.replace\(['"]\/interviewer['"]\)/)
+  })
+})

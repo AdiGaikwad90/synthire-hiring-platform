@@ -3066,7 +3066,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "status": "open",
    "found": "2026-12-28",
    "updated": "2026-12-28",
-   "problem": "In Settings → Team members an admin picks the role Admin, types an address and presses \"Send invitation\". Nothing asks first. A wrong address sends a stranger a link that makes them an admin of the company: they can invite, change roles and read the audit log. A role change of a member asks first; an invitation with the same power does not. The admin can withdraw the invitation while it is not used.",
+   "problem": "In Settings → Team members an admin picks the role Admin, types an address and presses \"Send invitation\". Nothing asks first. A wrong address sends a stranger a link that makes them an admin of the company: they can invite, change roles and read the audit log. A role change of a member asks first; an invitation with the same power does not. The admin can withdraw the invitation while it is not used. After an invitation is sent, the role control keeps the last choice: the next address typed is invited as an admin too unless the admin changes the role back.",
    "where": "`frontend/components/(recruiter)/TeamSettings.tsx` (`submit()` sends at once for every role)",
    "done_when": "An invitation with the role Admin is sent only after a confirm step that shows the address. Cancel sends nothing. The other roles are sent as today.",
    "pr": null,

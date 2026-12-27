@@ -2244,9 +2244,9 @@ artifact page, which is no longer updated.
 ### SYN-183 · An admin invites a person as an admin with no confirm step
 **P3** · Settings · UX · Status: **Open** · Found 2026-12-28
 
-- **Problem:** In Settings → Team members an admin picks the role Admin, types an address and presses "Send invitation". Nothing asks first. A wrong address sends a stranger a link that makes them an admin of the company: they can invite, change roles and read the audit log. A role change of a member asks first; an invitation with the same power does not. The admin can withdraw the invitation while it is not used.
+- **Problem:** In Settings → Team members an admin picks the role Admin, types an address and presses "Send invitation". Nothing asks first. A wrong address sends a stranger a link that makes them an admin of the company: they can invite, change roles and read the audit log. A role change of a member asks first; an invitation with the same power does not. The admin can withdraw the invitation while it is not used. After an invitation is sent, the role control keeps the last choice: the next address typed is invited as an admin too unless the admin changes the role back.
 - **Where:** `frontend/components/(recruiter)/TeamSettings.tsx` (`submit()` sends at once for every role)
-- **Proposed solution:** For the role Admin (and only it), open the confirm step that the role change uses: it names the address and says what an admin can do, and the request goes from its confirm button. Interviewer and recruiter invitations stay one press.
+- **Proposed solution:** For the role Admin (and only it), open the confirm step that the role change uses: it names the address and says what an admin can do, and the request goes from its confirm button. Interviewer and recruiter invitations stay one press. Put the role control back to Interviewer after an invitation is sent.
 - **Done when:** An invitation with the role Admin is sent only after a confirm step that shows the address. Cancel sends nothing. The other roles are sent as today.
 - **Source:** Found on 2026-12-28 by the whole-branch review of pull request C of SYN-166. The design asks for a confirm step on a role change only.
 
