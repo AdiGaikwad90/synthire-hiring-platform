@@ -33,6 +33,9 @@ export const INVITE_NEEDS: Record<Role, Permission> = {
   admin: 'team.manage',
 }
 
+/** The permission an invitation for this stored value needs. A value that is not a role needs `team.manage` (fail closed). */
+export const inviteNeeds = (role: unknown): Permission => (isRole(role) ? INVITE_NEEDS[role] : 'team.manage')
+
 export const PERMISSIONS = Object.keys(GRANTS) as readonly Permission[]
 
 export function isRole(value: unknown): value is Role {

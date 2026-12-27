@@ -5,7 +5,7 @@ import type { TeamChangeTemplateData } from '../../types/email'
 import { AppError } from '../../types/api'
 import { can } from '../../middleware/authorize'
 import { INVITE_NEEDS, isRole, rolesWith } from '../../middleware/permissions'
-import { PENDING, placeholders } from '../../db/queries/invitations'
+import { PENDING, callerHolds, placeholders } from '../../db/queries/invitations'
 import { auditEvent, type When } from '../../db/queries/audit'
 import { queueEmailStatement } from '../../db/queries/email'
 import { findMember } from '../../db/queries/team'
@@ -83,11 +83,10 @@ export async function changeRole(db: D1Database, actor: UserRow, targetId: strin
   const member = { id: target.id, name: target.name, email: target.email, role, status: target.status }
   if (from === role) return member
 
-  const holders = rolesWith('team.manage')
+  const holds = callerHolds(actor.id, actor.company_id, rolesWith('team.manage'))
   const when: When = {
-    sql: `EXISTS (SELECT 1 FROM users t WHERE t.id = ? AND t.company_id = ? AND t.status = 'active' AND t.role = ? AND t.id <> ?
-            AND EXISTS (SELECT 1 FROM users a WHERE a.id = ? AND a.company_id = ? AND a.role IN (${placeholders(holders)}) AND a.status = 'active'))`,
-    binds: [target.id, actor.company_id, from, actor.id, actor.id, actor.company_id, ...holders],
+    sql: `EXISTS (SELECT 1 FROM users t WHERE t.id = ? AND t.company_id = ? AND t.status = 'active' AND t.role = ? AND t.id <> ? AND ${holds.sql})`,
+    binds: [target.id, actor.company_id, from, actor.id, ...holds.binds],
   }
   const company = await db.prepare('SELECT name FROM companies WHERE id = ?').bind(actor.company_id).first<{ name: string }>()
   const now = new Date().toISOString()

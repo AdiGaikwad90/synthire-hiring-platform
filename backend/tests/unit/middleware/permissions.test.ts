@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { INVITE_NEEDS, PERMISSIONS, scopeOf, permissionsOf, rolesWith } from '../../../src/middleware/permissions'
+import { INVITE_NEEDS, PERMISSIONS, inviteNeeds, scopeOf, permissionsOf, rolesWith } from '../../../src/middleware/permissions'
 
 /**
  * Tier A. The permission map is hand-written here a second time, so a wrong
@@ -86,6 +86,14 @@ describe('GRANTS — admin is never narrower than recruiter', () => {
 describe('INVITE_NEEDS', () => {
   it('asks team.invite_interviewer for an interviewer and team.manage for a recruiter and an admin', () => {
     expect(INVITE_NEEDS).toEqual({ interviewer: 'team.invite_interviewer', recruiter: 'team.manage', admin: 'team.manage' })
+  })
+})
+
+// inviteNeeds: happy = a role gives its table entry; invalid input = a value that is not a role needs team.manage (fail closed); the rest is N/A (one lookup).
+describe('inviteNeeds', () => {
+  it('gives the permission of the role, and team.manage for a value that is not a role', () => {
+    for (const r of ['interviewer', 'recruiter', 'admin'] as const) expect(inviteNeeds(r)).toBe(INVITE_NEEDS[r])
+    for (const v of ['guest', '', 'Admin', null, undefined, 5, ['admin']]) expect(inviteNeeds(v), JSON.stringify(v)).toBe('team.manage')
   })
 })
 

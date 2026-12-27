@@ -5,7 +5,7 @@ import { AppError, apiResponse, zv } from '../types/api'
 import { ROLES } from '../types/auth'
 import { authMiddleware } from '../middleware/auth'
 import { canInvite, invitableRoles, requirePermission } from '../middleware/authorize'
-import { INVITE_NEEDS, isRole, rolesWith, type Permission } from '../middleware/permissions'
+import { inviteNeeds, rolesWith, type Permission } from '../middleware/permissions'
 import { callerHolds, findPendingInvitation, listPendingInvitations, revokeInvitationStatement, stillPending, toPublicInvitation } from '../db/queries/invitations'
 import { listMembers } from '../db/queries/team'
 import { auditEvent } from '../db/queries/audit'
@@ -77,7 +77,7 @@ router.delete('/invitations/:id', needs('team.invite_interviewer'), async (c) =>
   // that an admin changed after the read above stops the withdrawal instead of being withdrawn.
   const handle = invitableRoles(actor)
   // And only while the caller's own row still holds what this invitation needs (P2): a demotion that lands first stops it.
-  const caller = callerHolds(actor.id, actor.company_id, rolesWith(isRole(invitation.role) ? INVITE_NEEDS[invitation.role] : 'team.manage'))
+  const caller = callerHolds(actor.id, actor.company_id, rolesWith(inviteNeeds(invitation.role)))
   const [, revoked] = await db.batch([
     auditEvent(db, {
       companyId: actor.company_id, actorId: actor.id, action: 'invitation_withdrawn', target: { type: 'invitation', id }, detail: { email: invitation.email },

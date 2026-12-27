@@ -2,7 +2,7 @@ import type { MiddlewareHandler } from 'hono'
 import { AppError } from '../types/api'
 import type { JWTPayload } from '../types/auth'
 import { ROLES, type Role } from '../types/auth'
-import { INVITE_NEEDS, isRole, scopeOf, type Permission } from './permissions'
+import { inviteNeeds, scopeOf, type Permission } from './permissions'
 
 /**
  * Access guards (SYN-166).
@@ -42,7 +42,7 @@ export function can(who: Who, permission: Permission): boolean {
 
 /** True when the caller may send, send again or withdraw an invitation for this role. A value that is not a role needs `team.manage` (fail closed). */
 export function canInvite(who: Who, invitedRole: unknown): boolean {
-  return can(who, isRole(invitedRole) ? INVITE_NEEDS[invitedRole] : 'team.manage')
+  return can(who, inviteNeeds(invitedRole))
 }
 
 /**
