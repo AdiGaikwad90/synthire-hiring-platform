@@ -225,6 +225,10 @@ artifact page, which is no longer updated.
 | SYN-179 | P3 | Open | Jobs | After "Delete job" the page asks once more for the job that is gone |
 | SYN-180 | P3 | Open | Data | A job's audit row can name the wrong fields when two people edit the job at once |
 | SYN-181 | P3 | Open | Jobs | A new JD file can replace the old one while the write that records it fails |
+| SYN-182 | P3 | Open | Email | An invitation email can go out for an invitation that was withdrawn a moment before |
+| SYN-183 | P3 | Open | Settings | An admin invites a person as an admin with no confirm step |
+| SYN-184 | P3 | Open | Settings | Nobody is told when a role change withdraws the member's pending invitations |
+| SYN-185 | P3 | Open | Settings | Two invitations sent at the same moment can pass the limit of 25 pending invitations |
 
 ---
 
@@ -2227,6 +2231,42 @@ artifact page, which is no longer updated.
 - **Proposed solution:** Give each attached file its own key (the parse id in the name), so a new file never has the old file's key. Write `jd_url` and the audit row in one batch. Delete the old file and the pending upload only after the batch succeeded. When the batch fails, delete the new file (best effort) and keep the pending upload, so a second try works.
 - **Done when:** With the batch made to fail, the job still shows its old JD file, the pending upload is still there, and a second try attaches the file and writes one row. A test covers a file of the same type and a file of another type.
 - **Source:** Found on 2026-12-23 by the check of the description of SYN-172's pull request (pull request B of SYN-166). Confirmed in the code. The order of the two writes is older than that work. Not seen in use.
+
+### SYN-182 · An invitation email can go out for an invitation that was withdrawn a moment before
+**P3** · Email · Bug · Status: **Open** · Found 2026-12-28
+
+- **Problem:** `inviteToTeam()` writes the invitation and its audit row in one batch, and queues the `team_invite` email after that batch. When an admin loses the role between the two, the role change withdraws the invitation (the rule of SYN-166), and the email is still queued. The person gets an email whose link says "This invitation was withdrawn. Ask for a new one." No access follows from it. It needs a role change in the instant between two statements of one request, so it is rare.
+- **Where:** `backend/src/services/team/invite.ts` (`inviteToTeam()`: the batch, then `dropUnsentInviteEmails()` and `queueEmail()`)
+- **Proposed solution:** Queue the email in the batch of the invitation, with `queueEmailStatement(db, opts, when)` and the condition "the invitation of this company and address still holds this token hash". The email's data holds the invitation's id, which a replaced invitation only gives after the upsert: build that one value in SQL (`json_set` with the id read from the row), or find the unsent emails of an invitation by its token hash instead of its id.
+- **Done when:** With a role change made to land between the invitation's batch and the email, no `team_invite` email is queued for the withdrawn invitation. A test with `racing()` covers it.
+- **Source:** Found on 2026-12-28 by the whole-branch review of pull request C of SYN-166. Confirmed in the code. Not seen in use.
+
+### SYN-183 · An admin invites a person as an admin with no confirm step
+**P3** · Settings · UX · Status: **Open** · Found 2026-12-28
+
+- **Problem:** In Settings → Team members an admin picks the role Admin, types an address and presses "Send invitation". Nothing asks first. A wrong address sends a stranger a link that makes them an admin of the company: they can invite, change roles and read the audit log. A role change of a member asks first; an invitation with the same power does not. The admin can withdraw the invitation while it is not used.
+- **Where:** `frontend/components/(recruiter)/TeamSettings.tsx` (`submit()` sends at once for every role)
+- **Proposed solution:** For the role Admin (and only it), open the confirm step that the role change uses: it names the address and says what an admin can do, and the request goes from its confirm button. Interviewer and recruiter invitations stay one press.
+- **Done when:** An invitation with the role Admin is sent only after a confirm step that shows the address. Cancel sends nothing. The other roles are sent as today.
+- **Source:** Found on 2026-12-28 by the whole-branch review of pull request C of SYN-166. The design asks for a confirm step on a role change only.
+
+### SYN-184 · Nobody is told when a role change withdraws the member's pending invitations
+**P3** · Settings · Gap · Status: **Open** · Found 2026-12-28
+
+- **Problem:** When an admin makes another admin a recruiter or an interviewer, the pending invitations for a recruiter or an admin that this member sent are withdrawn in the same step (SYN-166). The confirm step does not say so before, and the message after does not say how many were withdrawn. The member's email names the new role only. The people who were invited find out when their link says "withdrawn". The audit log has a row for each withdrawal.
+- **Where:** `backend/src/services/team/members.ts` (`changeRole()`, `withdrawStrongInvitationsOf()`), `frontend/components/(recruiter)/TeamSettings.tsx` (the confirm step and the toast), `frontend/lib/roles.ts` (`roleChangeNote()`)
+- **Proposed solution:** The API's answer to `PATCH /api/team/members/:id` gives the number of invitations that it withdrew. The message after the change says it ("2 pending invitations that Sam sent were withdrawn"), and the pending list is read again. The confirm step says before that pending admin and recruiter invitations of this member are withdrawn.
+- **Done when:** After a role change that withdrew invitations, the admin sees how many, and the pending list no longer shows them. A change that withdrew none says nothing about invitations.
+- **Source:** Found on 2026-12-28 by the whole-branch review of pull request C of SYN-166. The design asks for the member's email only.
+
+### SYN-185 · Two invitations sent at the same moment can pass the limit of 25 pending invitations
+**P3** · Settings · Hardening · Status: **Open** · Found 2026-12-28
+
+- **Problem:** `inviteToTeam()` counts the company's pending invitations and then writes the new one. They are two steps. Two invitations for two new addresses that arrive at the same moment can both read 24 and both be written, so the company has 26. The limit keeps the invite form from being used to send many emails, and a few over it does no harm. The check has been two steps since SYN-003.
+- **Where:** `backend/src/services/team/invite.ts` (`countPendingInvitations()` then the batch with `upsertInvitationStatement()`)
+- **Proposed solution:** Put the count into the upsert's own condition, as the daily upload limit is in its `INSERT`: the statement writes a new row only while the company has fewer than `MAX_PENDING_INVITATIONS` pending. A replaced invitation is not counted again.
+- **Done when:** Of two invitations for new addresses sent at once to a company with 24 pending, one is written and the other answers 409 with the limit's message. A test with `racing()` covers it.
+- **Source:** Found on 2026-12-28 by the whole-branch review of pull request C of SYN-166. Older than that work (SYN-003). Not seen in use.
 
 ---
 

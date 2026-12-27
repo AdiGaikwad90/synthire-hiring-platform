@@ -70,7 +70,7 @@ Chasing 1:1 produces assertion-free filler. Every source file sits in a tier:
 | Tier | Applies to | Requirement |
 |---|---|---|
 | **A — Exhaustive** | `services/scoring/**`, `services/budget/**`, `services/parsing/detector.ts`, `middleware/auth.ts`, `middleware/authorize.ts`, `middleware/permissions.ts`, `middleware/cors.ts`, `services/ai/prompts/untrusted.ts`, `services/observability/report.ts`, `utils/**` | Every branch and boundary. New code needs tests in the same PR. |
-| **B — Contract** | `routes/**`, `db/queries/**`, `services/email/**` | Happy path + the auth/tenant matrix + at least one malformed-input case |
+| **B — Contract** | `routes/**`, `db/queries/**`, `services/email/**`, `services/team/**` | Happy path + the auth/tenant matrix + at least one malformed-input case |
 | **C — Smoke** | `middleware/logger.ts`, email templates | Runs without throwing |
 | **D — Exempt** | `types/**`, barrel files, `db/migrations/**` (but a migration that changes rows: §4), `frontend` `.tsx` components, `frontend/lib/data.ts` | No test. Listed explicitly so it is a decision, not an oversight. |
 
