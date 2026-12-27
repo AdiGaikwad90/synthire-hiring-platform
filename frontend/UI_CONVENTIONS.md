@@ -91,6 +91,7 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
     ├── auth.ts               # token storage, the route-gate cookie (role only), postLoginPath() (tested)
     ├── permissions.ts        # can(user, permission), hasCompanyScope(user, permission): what the signed-in user may do, from the `permissions` the API sends with the user; PERMISSIONS, the API's names (pure, tested)
     ├── audit.ts              # auditSentence(item): one line for a row of the audit log, a sentence for every action of the API and a fallback for one it does not know; AuditItem (pure, tested)
+    ├── team.ts               # invitableRoles(viewer), invitationActions(viewer, invitation), memberActions(viewer, you, member): what the viewer may do on the team page, asked of the permission map (pure, tested)
     ├── roles.ts              # roleLabel(): a role's name for the screen; roleBadgeVariant() (pure, tested)
     ├── types.ts              # domain types
     ├── screen.ts             # NARROW_SCREEN: the media query of a narrow screen (900 px and less) — the same width as the `@media (max-width: 900px)` block of globals.css
@@ -138,14 +139,17 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
 **Who sees a control?** A screen shows a button, a menu item or a link with
 `can(user, 'candidates.move')` or `hasCompanyScope(user, 'candidates.read')`
 (`@/lib/permissions`, `user` from `useAuth()`), never with `user.role === …`:
-`tests/permissions.test.ts` fails when a `.tsx` file under `components/` or `app/`
-has `.role ===` or `.role !==` (it reads the text, so write no other form of
-the comparison either). The names are the API's (`backend/src/middleware/permissions.ts`),
+`tests/permissions.test.ts` fails when a `.ts` or `.tsx` file under `components/`,
+`app/` or `hooks/` compares `.role`, switches on it or passes it to `.includes()`
+(it reads the text, so write no other form of the comparison either). The names are the API's (`backend/src/middleware/permissions.ts`),
 and the same test fails when the two lists differ. A user with no `permissions`
 (saved in the browser before the API sent them) holds nothing, so the control is
 not shown. This is what the screen shows, not the rule: the API refuses the
 request whatever the screen shows. A role's name on the screen is `roleLabel(role)`
-(`@/lib/roles`).
+("Admin") or, in a sentence, `roleName(role)` ("an admin"), both in `@/lib/roles`.
+What the viewer may do with a team row or an invitation comes from `@/lib/team`
+(`invitableRoles()`, `invitationActions()`, `memberActions()`), which asks the
+same map.
 
 ---
 

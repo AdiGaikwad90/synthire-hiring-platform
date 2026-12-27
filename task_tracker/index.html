@@ -2792,7 +2792,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "type": "Gap",
    "status": "open",
    "found": "2026-12-21",
-   "updated": "2026-12-21",
+   "updated": "2026-12-23",
    "problem": "Every company gets one fixed feedback form: four ratings from 1 to 5, three texts and an overall recommendation. A company cannot add, rename or remove a criterion, and the API refuses feedback without all four ratings. The owner wants each company to set its own form in Settings, with the permission for an admin only.",
    "where": "`backend/src/types/api.ts` (`submitFeedbackSchema`), the table `interview_feedback`, `backend/src/db/queries/interviews.ts`, `backend/src/routes/interviews.ts`, `backend/src/db/queries/analytics.ts`, `frontend/components/(interviewer)/InterviewConduct.tsx` (`FeedbackForm`), `frontend/components/(recruiter)/Settings.tsx`, `backend/src/middleware/permissions.ts` (the permission map: no permission for the form yet)",
    "done_when": "An admin changes the form in Settings and the next feedback of that company asks for exactly those criteria; the API refuses a feedback that does not fit the form. A recruiter and an interviewer cannot change the form. Feedback sent before a change is shown as it was sent, the round pass rate still counts each feedback, and a company that changed nothing sees the form of today. Before the build the owner decides who is an admin: on 2026-12-21 no code gives that role.",
@@ -3042,6 +3042,15 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-23T18:00:00.000Z",
+   "ids": [
+    "SYN-166",
+    "SYN-172",
+    "SYN-165"
+   ],
+   "text": "Pull request B (#128) was merged and deployed on 2026-12-23: each company that has a user has an admin, and the audit log is rebuilt with its 45 rows kept. Pull request C is built: an admin invites with a role and changes a member's role, a recruiter invites interviewers only, the member is told by email, and each change is in the audit log. SYN-165, decision (a) (who is an admin) is settled by this work."
+  },
   {
    "at": "2026-12-23T16:00:00.000Z",
    "ids": [
