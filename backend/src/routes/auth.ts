@@ -669,10 +669,8 @@ router.post('/email-change/confirm', zv('json', resetTokenSchema), async (c) => 
     ;[claimed] = await db.batch([
       db.prepare('UPDATE email_changes SET used_at = ?, claim = ? WHERE id = ? AND used_at IS NULL AND expires_at > ?').bind(now, claim, row.id, now),
       db.prepare(`UPDATE users SET email = ? WHERE id = ? AND ${claimedBy}`).bind(row.new_email, row.user_id, row.id, claim),
-      // queueEmailStatement() cannot be made conditional: the same row, by hand.
-      db.prepare(`INSERT INTO email_queue (id, company_id, recipient_email, email_type, template_data, scheduled_for, max_retries)
-                  SELECT ?, ?, ?, 'email_changed', ?, ?, 3 WHERE ${claimedBy}`)
-        .bind(nanoid(), row.company_id, row.email, JSON.stringify({ name: row.name, newEmail: row.new_email }), now, row.id, claim),
+      queueEmailStatement(db, { companyId: row.company_id, recipientEmail: row.email, emailType: 'email_changed', templateData: { name: row.name, newEmail: row.new_email }, scheduledFor: new Date(now) },
+        { sql: claimedBy, binds: [row.id, claim] }),
     ])
   } catch (err) {
     if (String(err).includes('UNIQUE')) throw new AppError('That address now belongs to another Synthire account.', 409)

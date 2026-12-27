@@ -6,11 +6,14 @@ import { canInvite, invitableRoles } from '../../middleware/authorize'
 import { ROLE_NAME, type Role } from '../../types/auth'
 import { INVITE_NEEDS, isRole, rolesWith } from '../../middleware/permissions'
 import { queueEmail } from '../../db/queries/email'
+import { liveActor } from './members'
 import { findUserByEmail } from '../../db/queries/users'
 import { countPendingInvitations, findInvitation, invitationSentStatement, upsertInvitationStatement, type InvitationRow } from '../../db/queries/invitations'
 
 /** How long an invitation link works. */
 export const INVITE_EXPIRY_DAYS = 7
+/** The 409 of an invitation or a withdrawal that the caller's own row, changed in between, no longer allows. */
+export const ACCESS_CHANGED = 'Your access changed. Reload the page and try again.'
 /** Pending invitations a company can hold — keeps the invite form from being an email cannon. */
 export const MAX_PENDING_INVITATIONS = 25
 
@@ -19,7 +22,7 @@ export interface InviteOptions {
   companyName: string
   email: string
   role: Role
-  /** `role` is the inviter's stored role (the token's, on the schedule route). */
+  /** `role` is the inviter's STORED role, for every caller (`ensureInvited` reads it itself). */
   invitedBy: { id: string; name: string; role: string }
   frontendUrl: string
   /** The interview this person is being asked to run, when the invitation comes from scheduling one. */
@@ -90,7 +93,7 @@ export async function inviteToTeam(
     // or the caller's own row changed (demoted, removed) so it no longer holds what this invitation needs (P2).
     const now = await findInvitation(db, opts.companyId, email)
     if (now && !now.accepted_at && !now.revoked_at && !canInvite(opts.invitedBy, now.role)) throw refusedP3(now.role)
-    throw new AppError('Your access changed. Reload the page and try again.', 409)
+    throw new AppError(ACCESS_CHANGED, 409)
   }
 
   // An earlier email for this invitation that has not gone out carries a link that just stopped working.
@@ -137,5 +140,8 @@ export async function dropUnsentInviteEmails(db: D1Database, invitationId: strin
 export async function ensureInvited(db: D1Database, opts: InviteOptions): Promise<void> {
   const existing = await findInvitation(db, opts.companyId, opts.email.trim().toLowerCase())
   const stillGood = existing && !existing.accepted_at && !existing.revoked_at && Date.parse(existing.expires_at) > Date.now()
-  if (!stillGood) await inviteToTeam(db, opts)
+  if (stillGood) return
+  // The route guards on the token; the invitation rule (P3) reads the inviter's row, read now and only here.
+  const { role } = await liveActor(db, { sub: opts.invitedBy.id, company_id: opts.companyId })
+  await inviteToTeam(db, { ...opts, invitedBy: { ...opts.invitedBy, role } })
 }

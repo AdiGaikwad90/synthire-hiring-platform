@@ -300,8 +300,8 @@ describe('the schedule form', () => {
     jobId = (await createJob(env.DB, makeJobData(companyId, recruiterId))).id
     candidateId = await insertCandidate(env.DB, companyId, jobId)
   })
-  const schedule = (interviewer_email: string) =>
-    call('POST', '/api/interviews', { candidate_id: candidateId, job_id: jobId, interviewer_email, scheduled_at: '2030-06-01T10:00:00.000Z', timezone: 'UTC' }, recruiter)
+  const schedule = (interviewer_email: string, t: string = recruiter) =>
+    call('POST', '/api/interviews', { candidate_id: candidateId, job_id: jobId, interviewer_email, scheduled_at: '2030-06-01T10:00:00.000Z', timezone: 'UTC' }, t)
   const interviews = async () => (await env.DB.prepare('SELECT COUNT(*) AS n FROM interviews WHERE company_id = ?').bind(companyId).first<{ n: number }>())!.n
 
   it('a recruiter who schedules with an address that holds an expired admin invitation is 403, and no interview is made', async () => {
@@ -311,6 +311,47 @@ describe('the schedule form', () => {
     await refused(() => schedule(email), 403, /invitation as an admin from an admin\. Only an admin can send it again\./)
     expect(await interviews()).toBe(0)
     expect((await rowOf(email))?.role).toBe('admin')
+  })
+
+  const expire = (email: string) => env.DB.prepare('UPDATE invitations SET expires_at = ? WHERE company_id = ? AND email = ?').bind('2020-01-01T00:00:00.000Z', companyId, email).run()
+
+  it('the stored row decides (M2): a token that says admin for a row that says recruiter cannot replace an expired recruiter or admin invitation (403); nothing changes', async () => {
+    const stale = await tokenFor(recruiterId, 'admin') // the token is the stale one; the row says recruiter
+    for (const role of ['recruiter', 'admin'] as const) {
+      const email = `stale${role}.${testId('a')}@synthire-mail-test.dev`
+      await invite({ email, role })
+      await expire(email)
+      const before = await rowOf(email)
+      await refused(() => schedule(email, stale), 403, /Only an admin can send it again\./)
+      expect(await interviews(), role).toBe(0)
+      expect(await rowOf(email), role).toEqual(before)
+      expect(await queued(email), role).toHaveLength(1) // the admin's own, from the first send
+    }
+  })
+
+  it('the stored row decides (M2): a token that says admin for a row that says recruiter invites a free address as an interviewer (201)', async () => {
+    const email = `free.${testId('a')}@synthire-mail-test.dev`
+    expect((await schedule(email, await tokenFor(recruiterId, 'admin'))).status).toBe(201)
+    expect(await rowOf(email)).toMatchObject({ role: 'interviewer', invited_by: recruiterId })
+  })
+
+  it('the stored row decides (M2), the other way: a token that says recruiter for a row that says admin replaces an expired admin invitation with an interviewer one (201)', async () => {
+    const email = `up.${testId('a')}@synthire-mail-test.dev`
+    await invite({ email, role: 'admin' })
+    await expire(email)
+    const before = await rowOf(email)
+    expect((await schedule(email, await tokenFor(adminId, 'recruiter'))).status).toBe(201)
+    const after = await rowOf(email)
+    expect(after).toMatchObject({ role: 'interviewer', invited_by: adminId })
+    expect(after!.token_hash).not.toBe(before!.token_hash)
+  })
+
+  it('a caller with no active row is 401 when scheduling has to invite, and no interview is made', async () => {
+    const gone = await seedUser(env.DB, companyId, 'recruiter', { status: 'removed' })
+    const email = `gone.${testId('a')}@synthire-mail-test.dev`
+    expect((await schedule(email, await tokenFor(gone, 'recruiter'))).status).toBe(401)
+    expect(await interviews()).toBe(0)
+    expect(await rowOf(email)).toBeNull()
   })
 
   it('an unexpired invitation of any role is left alone and the interview is made', async () => {
@@ -414,6 +455,45 @@ describe('P3 under a race — the role rule is in the statements', () => {
     expect(await rowOf(email)).toMatchObject({ id, role: 'recruiter', revoked_at: null })
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM email_queue WHERE recipient_email = ? AND status = 'pending'").bind(email).first()).toEqual({ n: 1 })
     expect(await auditActions('invitation_withdrawn')).toEqual([])
+  })
+
+  // M1: the caller must still hold the right, in the statements of the withdrawal.
+  const ACCESS_CHANGED_MSG = 'Your access changed. Reload the page and try again.'
+  const demoted = (id: string, role: Role) => racing(async () => { await env.DB.prepare('UPDATE users SET role = ? WHERE id = ?').bind(role, id).run() })
+  const withdrawing = async (as: Role, to: Role, invited: Role) => {
+    const sender = await seedUser(env.DB, companyId, as)
+    const email = addr(`m1${invited}`)
+    await invite({ email, role: invited })
+    const id = (await rowOf(email))!.id
+    const before = await snapshot()
+    const res = await call('DELETE', `/api/team/invitations/${id}`, undefined, await tokenFor(sender, as), demoted(sender, to))
+    return { res, id, email, before }
+  }
+
+  it('DELETE (M1): an admin lowered to recruiter just before the batch cannot withdraw a recruiter invitation: 409, still pending, its email queued, no audit row', async () => {
+    const { res, id, email, before } = await withdrawing('admin', 'recruiter', 'recruiter')
+    expect(res.status).toBe(409)
+    expect(res.body).toMatchObject({ success: false, error: ACCESS_CHANGED_MSG })
+    expect(await rowOf(email)).toMatchObject({ id, revoked_at: null })
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM email_queue WHERE recipient_email = ? AND status = 'pending'").bind(email).first()).toEqual({ n: 1 })
+    expect(await auditActions('invitation_withdrawn')).toEqual([])
+    expect((await snapshot()).invitations).toEqual(before.invitations)
+  })
+
+  it('DELETE (M1): a recruiter lowered to interviewer just before the batch cannot withdraw an interviewer invitation: 409, nothing written', async () => {
+    const { res, id, email } = await withdrawing('recruiter', 'interviewer', 'interviewer')
+    expect(res.status).toBe(409)
+    expect(res.body).toMatchObject({ success: false, error: ACCESS_CHANGED_MSG })
+    expect(await rowOf(email)).toMatchObject({ id, revoked_at: null })
+    expect(await auditActions('invitation_withdrawn')).toEqual([])
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM email_queue WHERE recipient_email = ? AND status = 'pending'").bind(email).first()).toEqual({ n: 1 })
+  })
+
+  it('DELETE (M1): an admin lowered to recruiter just before the batch still withdraws an interviewer invitation (a recruiter may): 200, one audit row', async () => {
+    const { res, id, email } = await withdrawing('admin', 'recruiter', 'interviewer')
+    expect(res.status).toBe(200)
+    expect(await rowOf(email)).toMatchObject({ id, revoked_at: expect.any(String) })
+    expect(await auditActions('invitation_withdrawn')).toEqual([{ email }])
   })
 
   it('a recruiter\'s statements do not touch a pending row whose stored role is not a role (the SQL fails closed as canInvite does)', async () => {
@@ -544,6 +624,19 @@ describe('PATCH /api/team/members/:id — change a role', () => {
     const rows = await env.DB.prepare("SELECT actor_id, target_type FROM audit_log WHERE company_id = ? AND action = 'invitation_withdrawn'").bind(companyId).all()
     expect(rows.results).toEqual([{ actor_id: adminId, target_type: 'invitation' }, { actor_id: adminId, target_type: 'invitation' }])
     expect((await rowOf(other))).toMatchObject({ revoked_at: null })
+  })
+
+  it('P2: lowering an admin to recruiter withdraws the admin and recruiter invitations, an expired one too, and keeps the interviewer one', async () => {
+    const cases = { admin: addr('ra'), recruiter: addr('rr'), expired: addr('re'), interviewer: addr('ri') }
+    await invite({ email: cases.admin, role: 'admin' }, tokenB)
+    await invite({ email: cases.recruiter, role: 'recruiter' }, tokenB)
+    await invite({ email: cases.expired, role: 'admin' }, tokenB)
+    await invite({ email: cases.interviewer, role: 'interviewer' }, tokenB)
+    await env.DB.prepare('UPDATE invitations SET expires_at = ? WHERE company_id = ? AND email = ?').bind('2020-01-01T00:00:00.000Z', companyId, cases.expired).run()
+    expect((await change(adminB, 'recruiter')).status).toBe(200)
+    expect((await pendingOf(adminB)).map((x) => x.email), 'kept').toEqual([cases.interviewer])
+    expect((await auditActions('invitation_withdrawn')).map((d) => d.email).sort(), 'withdrawn').toEqual([cases.admin, cases.recruiter, cases.expired].sort())
+    for (const email of [cases.admin, cases.recruiter, cases.expired]) expect(await rowOf(email), email).toMatchObject({ revoked_at: expect.any(String) })
   })
 
   it('P2: lowering a recruiter or raising an interviewer withdraws nothing', async () => {

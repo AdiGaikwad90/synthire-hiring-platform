@@ -5,11 +5,11 @@ import { AppError, apiResponse, zv } from '../types/api'
 import { ROLES } from '../types/auth'
 import { authMiddleware } from '../middleware/auth'
 import { canInvite, invitableRoles, requirePermission } from '../middleware/authorize'
-import type { Permission } from '../middleware/permissions'
-import { findPendingInvitation, listPendingInvitations, revokeInvitationStatement, stillPending, toPublicInvitation } from '../db/queries/invitations'
+import { INVITE_NEEDS, isRole, rolesWith, type Permission } from '../middleware/permissions'
+import { callerHolds, findPendingInvitation, listPendingInvitations, revokeInvitationStatement, stillPending, toPublicInvitation } from '../db/queries/invitations'
 import { listMembers } from '../db/queries/team'
 import { auditEvent } from '../db/queries/audit'
-import { dropUnsentInviteEmails, inviteToTeam } from '../services/team/invite'
+import { ACCESS_CHANGED, dropUnsentInviteEmails, inviteToTeam } from '../services/team/invite'
 import { changeRole, liveActor } from '../services/team/members'
 
 /** Who is in the company, and who has been invited to it (SYN-003). Recruiter and admin only. */
@@ -76,15 +76,18 @@ router.delete('/invitations/:id', needs('team.invite_interviewer'), async (c) =>
   // Both statements also hold only while the role is one the caller may handle (P3), so a role
   // that an admin changed after the read above stops the withdrawal instead of being withdrawn.
   const handle = invitableRoles(actor)
+  // And only while the caller's own row still holds what this invitation needs (P2): a demotion that lands first stops it.
+  const caller = callerHolds(actor.id, actor.company_id, rolesWith(isRole(invitation.role) ? INVITE_NEEDS[invitation.role] : 'team.manage'))
   const [, revoked] = await db.batch([
     auditEvent(db, {
       companyId: actor.company_id, actorId: actor.id, action: 'invitation_withdrawn', target: { type: 'invitation', id }, detail: { email: invitation.email },
-    }, stillPending(id, actor.company_id, handle)),
-    revokeInvitationStatement(db, id, actor.company_id, new Date().toISOString(), handle),
+    }, stillPending(id, actor.company_id, handle, caller)),
+    revokeInvitationStatement(db, id, actor.company_id, new Date().toISOString(), handle, caller),
   ])
   if ((revoked.meta?.changes ?? 0) === 0) {
     const now = await findPendingInvitation(db, id, actor.company_id)
     if (now && !canInvite(actor, now.role)) throw new AppError(WITHDRAW_REFUSED, 403)
+    if (now) throw new AppError(ACCESS_CHANGED, 409)
     throw new AppError('Invitation not found', 404)
   }
   await dropUnsentInviteEmails(db, id)

@@ -43,6 +43,10 @@ export async function findInvitation(db: D1Database, companyId: string, email: s
   return db.prepare('SELECT * FROM invitations WHERE company_id = ? AND email = ?').bind(companyId, email).first<InvitationRow>()
 }
 
+/** The condition "this user's row is still active, of this company and of one of these roles" (P2), for a statement of a batch. */
+export const callerHolds = (userId: string, companyId: string, roles: readonly string[]): When =>
+  ({ sql: `EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.company_id = ? AND u.status = 'active' AND u.role IN (${placeholders(roles)}))`, binds: [userId, companyId, ...roles] })
+
 /**
  * Creates the invitation for (company, address), or replaces the one there:
  * new token, new expiry, pending again. The old link stops working because its
@@ -58,18 +62,19 @@ export function upsertInvitationStatement(
   data: { id: string; company_id: string; email: string; role: string; token_hash: string; invited_by: string; expires_at: string; inviter_roles: readonly string[] },
   handle: readonly string[] | null = null,
 ): D1PreparedStatement {
+  const holds = callerHolds(data.invited_by, data.company_id, data.inviter_roles)
   return db
     .prepare(
       `INSERT INTO invitations (id, company_id, email, role, token_hash, invited_by, created_at, expires_at)
        SELECT ?, ?, ?, ?, ?, ?, ?, ?
-        WHERE EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.company_id = ? AND u.status = 'active' AND u.role IN (${placeholders(data.inviter_roles)}))
+        WHERE ${holds.sql}
        ON CONFLICT (company_id, email) DO UPDATE SET
          role = excluded.role, token_hash = excluded.token_hash, invited_by = excluded.invited_by,
          created_at = excluded.created_at, expires_at = excluded.expires_at, accepted_at = NULL, revoked_at = NULL
        ${handle ? `WHERE invitations.accepted_at IS NOT NULL OR invitations.revoked_at IS NOT NULL OR invitations.role IN (${placeholders(handle)})` : ''}
        RETURNING *`,
     )
-    .bind(data.id, data.company_id, data.email, data.role, data.token_hash, data.invited_by, new Date().toISOString(), data.expires_at, data.invited_by, data.company_id, ...data.inviter_roles, ...(handle ?? []))
+    .bind(data.id, data.company_id, data.email, data.role, data.token_hash, data.invited_by, new Date().toISOString(), data.expires_at, ...holds.binds, ...(handle ?? []))
 }
 
 /**
@@ -112,12 +117,12 @@ export async function findPendingInvitation(db: D1Database, id: string, companyI
 const roleIn = (handle: readonly string[] | null) => (handle ? ` AND role IN (${placeholders(handle)})` : '')
 
 /** The condition "this invitation of this company is still pending", for a statement of a batch. */
-export const stillPending = (id: string, companyId: string, handle: readonly string[] | null = null): When =>
-  ({ sql: `EXISTS (SELECT 1 FROM invitations WHERE id = ? AND company_id = ? AND ${PENDING}${roleIn(handle)})`, binds: [id, companyId, ...(handle ?? [])] })
+export const stillPending = (id: string, companyId: string, handle: readonly string[] | null = null, caller?: When): When =>
+  ({ sql: `EXISTS (SELECT 1 FROM invitations WHERE id = ? AND company_id = ? AND ${PENDING}${roleIn(handle)})${caller ? ` AND ${caller.sql}` : ''}`, binds: [id, companyId, ...(handle ?? []), ...(caller?.binds ?? [])] })
 
-/** Revokes a pending invitation of this company, as a statement; it changes no row when there is none. */
-export function revokeInvitationStatement(db: D1Database, id: string, companyId: string, now: string, handle: readonly string[] | null = null): D1PreparedStatement {
-  return db.prepare(`UPDATE invitations SET revoked_at = ? WHERE id = ? AND company_id = ? AND ${PENDING}${roleIn(handle)}`).bind(now, id, companyId, ...(handle ?? []))
+/** Revokes a pending invitation of this company, as a statement; it changes no row when there is none. `caller`: also only while it holds. */
+export function revokeInvitationStatement(db: D1Database, id: string, companyId: string, now: string, handle: readonly string[] | null = null, caller?: When): D1PreparedStatement {
+  return db.prepare(`UPDATE invitations SET revoked_at = ? WHERE id = ? AND company_id = ? AND ${PENDING}${roleIn(handle)}${caller ? ` AND ${caller.sql}` : ''}`).bind(now, id, companyId, ...(handle ?? []), ...(caller?.binds ?? []))
 }
 
 export async function findInvitationByTokenHash(db: D1Database, tokenHash: string) {

@@ -17,7 +17,7 @@ import { findMember } from '../../db/queries/team'
  * 401 "Your session has ended. Sign in again." when the row is gone, removed,
  * or of another company than the token's.
  */
-export async function liveActor(db: D1Database, user: JWTPayload): Promise<UserRow> {
+export async function liveActor(db: D1Database, user: Pick<JWTPayload, 'sub' | 'company_id'>): Promise<UserRow> {
   const row = await db
     .prepare("SELECT * FROM users WHERE id = ? AND company_id = ? AND status = 'active'")
     .bind(user.sub, user.company_id)

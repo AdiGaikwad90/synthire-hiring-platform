@@ -843,7 +843,7 @@ describe('isForbidden', () => {
     expect(isForbidden(new ApiError('no', 403))).toBe(true)
     for (const e of [new ApiError('no', 401), new ApiError('no', 404), new Error('403'), null, undefined, 403]) expect(isForbidden(e), String(e)).toBe(false)
   })
-  it('the team hooks, the audit hook and the audit screen use it', () => {
+  it('the team hooks, the audit hook and the audit screen name it (a source check of the wiring, not of behaviour)', () => {
     const read = (f: string) => readFileSync(resolve(process.cwd(), f), 'utf8')
     expect(read('hooks/queries/useTeam.ts')).toMatch(/useReloadOnForbidden/)
     expect(read('hooks/queries/useAudit.ts')).toMatch(/useReloadOnForbidden/)

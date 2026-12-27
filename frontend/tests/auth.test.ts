@@ -216,7 +216,11 @@ describe('tokenIsStale', () => {
   })
   it('the app renews the token before it writes the user and the gate from /me', () => {
     const src = readFileSync(resolve(process.cwd(), 'context', 'AuthContext.tsx'), 'utf8')
-    expect(src).toMatch(/tokenIsStale\(/)
-    expect(src).toMatch(/reloadUser/)
+    // currentUser() renews inside; every write of the user and the gate cookie (markSession) comes after it in the file.
+    const renewal = src.indexOf('tokenIsStale(')
+    expect(renewal).toBeGreaterThan(-1)
+    expect(src.indexOf('markSession(')).toBeGreaterThan(renewal)
+    expect(src.indexOf('async function currentUser')).toBeLessThan(renewal)
+    expect(src.indexOf('await currentUser()')).toBeGreaterThan(-1)
   })
 })
