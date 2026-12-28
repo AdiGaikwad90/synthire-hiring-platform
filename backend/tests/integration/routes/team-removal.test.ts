@@ -511,7 +511,7 @@ describe('POST /api/team/members/:id/restore', () => {
     expect(await auditRows('member_restored')).toEqual([{ actor_id: adminId, target_type: 'user', target_id: member, detail: null }])
   })
 
-  it('their former interviews stay unassigned, and no session of before works again', async () => {
+  it('their former interviews stay unassigned, and no refresh token of before works again', async () => {
     const session = await signIn()
     const interview = await interviewOf()
     expect((await remove(member)).status).toBe(200)
@@ -571,13 +571,15 @@ describe('POST /api/team/members/:id/restore', () => {
     expect((await teamMails()).filter((m) => JSON.parse(m.template_data).change === 'restored')).toHaveLength(1)
 
     // Pinned order: the second restore lands between the first one's read and its write.
-    const other = await seedUser(env.DB, companyId, 'recruiter', { status: 'removed' })
+    const otherEmail = addr('rae')
+    const other = await seedUser(env.DB, companyId, 'recruiter', { status: 'removed', email: otherEmail })
     const lost = await restore(other, admin, racing(async () => { expect((await restore(other, tokenB)).status).toBe(200) }))
     expect(lost.status).toBe(409)
     expect(lost.body.error).toBe(CONFLICT)
     expect((await auditRows('member_restored')).filter((r) => (r as { target_id: string }).target_id === other)).toEqual([
       { actor_id: adminB, target_type: 'user', target_id: other, detail: null },
     ])
+    expect((await teamMails()).filter((m) => JSON.parse(m.template_data).change === 'restored' && m.recipient_email === otherEmail)).toHaveLength(1)
   })
 
   it('an admin removed between the read and the write of their own restore of a member: 409, the member stays removed, no restore row', async () => {

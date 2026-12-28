@@ -73,11 +73,12 @@ const companyName = async (db: D1Database, id: string) =>
   (await db.prepare('SELECT name FROM companies WHERE id = ?').bind(id).first<{ name: string }>())?.name ?? 'Synthire'
 
 /**
- * The condition of every statement of a change of a member: the target is still `status` (active; removed for a restore), in the company, of
- * the role and the address that were read, and is not the caller; the caller is still an active holder of
- * `team.manage`. The address, because statements find the member's emails by it and send the notice to it. So a
- * company cannot lose its last admin, a check and its write cannot come apart, and of two changes of one
- * member at the same moment only the first is written.
+ * The condition of every statement of a change of a member: the target is still `status`, in the company, of the role and
+ * the address that were read, and is not the caller; the caller is still an active holder of `team.manage`.
+ * `status` is `active`, or `removed` for a restore.
+ * The address, because statements find the member's emails by it and send the notice to it. So a company cannot lose
+ * its last admin, a check and its write cannot come apart, and of two changes of one member at the same moment only
+ * the first is written.
  */
 function memberUnchanged(actor: UserRow, target: UserRow, status: 'active' | 'removed' = 'active'): When {
   const holds = callerHolds(actor.id, actor.company_id, rolesWith('team.manage'))
