@@ -1,4 +1,4 @@
-import { Hono, type Context } from 'hono'
+import { Hono, type Context, type MiddlewareHandler } from 'hono'
 import { z } from 'zod'
 import { zValidator } from '@hono/zod-validator'
 import { hash, compare } from 'bcryptjs'
@@ -564,12 +564,15 @@ router.post('/logout', async (c) => {
 
 // ── GET /api/auth/me ──────────────────────────────────────────────────────────
 
-router.use('/me', authMiddleware)
+// After the token, before any validator: a removed user is refused with 401 whatever the body (P5).
+const liveSelf: MiddlewareHandler = async (c, next) => {
+  c.set('actor', await liveActor(c.env.DB, c.get('user')))
+  await next()
+}
+router.use('/me', authMiddleware, liveSelf)
 
 router.get('/me', async (c) => {
-  const jwtPayload = c.get('user')  // set by authMiddleware
-  const user = await liveActor(c.env.DB, jwtPayload)
-  return c.json(apiResponse(toPublicUser(user)))
+  return c.json(apiResponse(toPublicUser(c.get('actor'))))
 })
 
 // ── Own account (SYN-091) ─────────────────────────────────────────────────────
@@ -578,7 +581,6 @@ router.get('/me', async (c) => {
 const renameSchema = z.object({ name: z.string().trim().min(1).max(100) })
 
 router.patch('/me', zv('json', renameSchema), async (c) => {
-  await liveActor(c.env.DB, c.get('user'))
   const { sub } = c.get('user')
   await c.env.DB.prepare("UPDATE users SET name = ? WHERE id = ? AND status = 'active'").bind(c.req.valid('json').name, sub).run()
   const user = await liveActor(c.env.DB, c.get('user'))
@@ -596,11 +598,11 @@ const emailChangeSchema = z.object({ email: z.string().trim().toLowerCase().emai
 // POST /api/auth/email-change — email a confirmation link to the new address.
 // The address changes only when that link is opened (…/confirm). The current
 // password is asked for: a session left open must not be enough to take the account.
-router.use('/email-change', authMiddleware)
+router.use('/email-change', authMiddleware, liveSelf)
 router.post('/email-change', zv('json', emailChangeSchema), async (c) => {
   const { email, password } = c.req.valid('json')
   const db = c.env.DB
-  const user = await liveActor(db, c.get('user'))
+  const user = c.get('actor')
 
   // A KV read-then-write, as for the reset link: it bounds, it does not meter.
   // Counted before the password check: every try counts, so a held session

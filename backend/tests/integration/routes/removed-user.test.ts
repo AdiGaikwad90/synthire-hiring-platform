@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vite
 import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test'
 import { hash } from 'bcryptjs'
 import worker from '../../../src/index'
+import { racing } from '../../setup/racing'
 import { hashToken } from '../../../src/middleware/auth'
 import type { Env } from '../../../src/types/bindings'
 import { seedCompany, seedUser, signTestToken, testId } from '../../setup/factories'
@@ -10,8 +11,9 @@ import { seedCompany, seedUser, signTestToken, testId } from '../../setup/factor
  * SYN-166 (P4, P5). A removed user (`users.status = 'removed'`) cannot sign in,
  * renew a session or use a link made earlier. Case classes: happy = each refusal;
  * positive variants = an active colleague of the same company is untouched;
- * boundaries = a wrong password is still the usual counted 401; invalid input
- * and empty are N/A (the requests are valid, only the user's status differs);
+ * boundaries = a wrong password is still the usual counted 401; invalid input =
+ * a malformed body from a removed user is refused with 401 before the validator (own-account routes);
+ * empty is N/A (the requests are valid, only the user's status differs);
  * error contract = status + message + nothing written.
  */
 const PASSWORD = 'removed user pass 123'
@@ -24,7 +26,7 @@ beforeEach(() => { fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(ne
 afterEach(() => fetchSpy.mockRestore())
 
 type Json = { success: boolean; data: any; error?: string }
-async function call(method: string, path: string, body?: unknown, opts: { token?: string; cookie?: string } = {}) {
+async function call(method: string, path: string, body?: unknown, opts: { token?: string; cookie?: string } = {}, over: Partial<Env> = {}) {
   const ctx = createExecutionContext()
   const res = await worker.fetch(
     new Request(`https://test.local${path}`, {
@@ -36,7 +38,7 @@ async function call(method: string, path: string, body?: unknown, opts: { token?
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     }),
-    env as unknown as Env, ctx,
+    { ...env, ...over } as unknown as Env, ctx,
   )
   await waitOnExecutionContext(ctx)
   return { status: res.status, body: (await res.json()) as Json, cookie: res.headers.get('Set-Cookie') }
@@ -51,9 +53,9 @@ async function setup(role: 'admin' | 'recruiter' | 'interviewer' = 'recruiter') 
 }
 const count = async (sql: string, ...binds: unknown[]) => (await env.DB.prepare(sql).bind(...binds).first<{ n: number }>())!.n
 const rlKey = (email: string) => `rl:login:${email}`
-const sessionRow = (userId: string, tokenHash: string, live = true) =>
+const sessionRow = (userId: string, tokenHash: string) =>
   env.DB.prepare('INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)')
-    .bind(testId('rt'), userId, tokenHash, Math.floor(Date.now() / 1000) + (live ? 3600 : -1), Math.floor(Date.now() / 1000)).run()
+    .bind(testId('rt'), userId, tokenHash, Math.floor(Date.now() / 1000) + 3600, Math.floor(Date.now() / 1000)).run()
 
 describe('removed user — login', () => {
   it('right password: 403 with the reason, no session, no cookie, counter untouched', async () => {
@@ -107,6 +109,18 @@ describe('removed user — own account routes', () => {
   })
 })
 
+describe('removed user — refused before the validator', () => {
+  it('PATCH /me and POST /email-change with a malformed body answer 401, not 422', async () => {
+    const u = await setup()
+    const patch = await call('PATCH', '/api/auth/me', { name: '' }, { token: u.token })
+    const change = await call('POST', '/api/auth/email-change', { email: 'not an address' }, { token: u.token })
+    for (const res of [patch, change]) {
+      expect(res.status).toBe(401)
+      expect(res.body.error).toBe(GONE)
+    }
+  })
+})
+
 describe('removed user — password reset', () => {
   it('forgot-password: the same 200 and message as for an unknown address; no row, no email', async () => {
     const u = await setup()
@@ -152,11 +166,16 @@ describe('removed user — address change link', () => {
 describe('removed user — team and audit routes, and the limit of a token already given', () => {
   it('/api/team/members and /api/audit-log answer 401 to a token still valid', async () => {
     const u = await setup('admin')
-    for (const path of ['/api/team/members', '/api/audit-log']) {
+    const other = await seedUser(env.DB, u.companyId, 'recruiter')
+    for (const path of ['/api/team', '/api/audit-log']) {
       const res = await call('GET', path, undefined, { token: u.token })
       expect(res.status, path).toBe(401)
       expect(res.body.error, path).toBe(GONE)
     }
+    const write = await call('PATCH', `/api/team/members/${other}`, { role: 'interviewer' }, { token: u.token })
+    expect(write.status).toBe(401)
+    expect(write.body.error).toBe(GONE)
+    expect((await env.DB.prepare('SELECT role FROM users WHERE id = ?').bind(other).first<{ role: string }>())!.role).toBe('recruiter')
   })
 
   it("a hiring route still answers a removed user's token until it expires", async () => {
@@ -181,5 +200,37 @@ describe('an active user of the same company is not affected', () => {
     expect((await call('PATCH', '/api/auth/me', { name: 'Renamed' }, { token })).body.data.name).toBe('Renamed')
     await call('POST', '/api/auth/forgot-password', { email })
     expect(await count('SELECT COUNT(*) AS n FROM password_resets WHERE user_id = ?', id)).toBe(1)
+  })
+})
+
+describe('a user removed between the link lookup and the batch', () => {
+  const remove = (userId: string) => () => env.DB.prepare("UPDATE users SET status = 'removed' WHERE id = ?").bind(userId).run()
+
+  it('reset-password: 410, the password does not change, the link stays unused', async () => {
+    const companyId = await seedCompany(env.DB)
+    const email = `${testId('race')}@example.com`
+    const userId = await seedUser(env.DB, companyId, 'recruiter', { email, passwordHash })
+    const token = 'reset-link-race'
+    await env.DB.prepare('INSERT INTO password_resets (id, user_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?)')
+      .bind(testId('pr'), userId, await hashToken(token), new Date().toISOString(), new Date(Date.now() + 3_600_000).toISOString()).run()
+    const res = await call('POST', '/api/auth/reset-password', { token, password: 'a brand new password' }, {}, racing(remove(userId)))
+    expect(res.status).toBe(410)
+    expect(res.body.error).toBe('This reset link can no longer be used. Ask for a new one.')
+    expect((await env.DB.prepare('SELECT password_hash FROM users WHERE id = ?').bind(userId).first<{ password_hash: string }>())!.password_hash).toBe(passwordHash)
+    expect(await count('SELECT COUNT(*) AS n FROM password_resets WHERE user_id = ? AND used_at IS NULL', userId)).toBe(1)
+  })
+
+  it('email-change/confirm: 410, the address does not change, no notice is queued', async () => {
+    const companyId = await seedCompany(env.DB)
+    const email = `${testId('race')}@example.com`
+    const userId = await seedUser(env.DB, companyId, 'recruiter', { email, passwordHash })
+    const token = 'email-link-race'
+    await env.DB.prepare('INSERT INTO email_changes (id, user_id, new_email, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(testId('ec'), userId, 'raced@example.com', await hashToken(token), new Date().toISOString(), new Date(Date.now() + 3_600_000).toISOString()).run()
+    const res = await call('POST', '/api/auth/email-change/confirm', { token }, {}, racing(remove(userId)))
+    expect(res.status).toBe(410)
+    expect(res.body.error).toBe('This link has already been used.')
+    expect((await env.DB.prepare('SELECT email FROM users WHERE id = ?').bind(userId).first<{ email: string }>())!.email).toBe(email)
+    expect(await count('SELECT COUNT(*) AS n FROM email_queue WHERE recipient_email = ?', email)).toBe(0)
   })
 })
