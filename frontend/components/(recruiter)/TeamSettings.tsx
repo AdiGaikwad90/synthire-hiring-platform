@@ -1,35 +1,41 @@
 "use client";
 import * as React from "react";
 import { Icon } from "@/lib/icons";
-import { Badge, Button, Card, Input, useToast } from "@/components/ui";
-import { useTeam, useInviteMember, useRevokeInvitation } from "@/hooks/queries/useTeam";
+import { Badge, Button, Card, Input, Select, useToast } from "@/components/ui";
+import { useAuth } from "@/context/AuthContext";
+import { useTeam, useInviteMember, useRevokeInvitation, useChangeRole } from "@/hooks/queries/useTeam";
 import { ListLoadError } from "@/components/shared/ListLoadError";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { apiErrorMessage } from "@/lib/api";
-import { roleBadgeVariant, roleLabel } from "@/lib/roles";
+import { ROLES, roleBadgeVariant, roleChangeNote, roleLabel, roleName } from "@/lib/roles";
+import { invitableRoles, invitationActions, memberActions } from "@/lib/team";
 import { formatDate, formatRelative, guardedBy } from "@/lib/utils";
-
 
 /**
  * Settings → Team members (SYN-003): who is in the company, who has been
- * invited, and the form that invites an interviewer by email.
+ * invited, the form that invites by email with a role, and the role of each member.
  */
 export function TeamSettings() {
   const toast = useToast();
   const { data, isPending, isError, refetch } = useTeam();
   const invite = useInviteMember();
   const revoke = useRevokeInvitation();
+  const changeRole = useChangeRole();
+  const { user } = useAuth();
+  const roles = invitableRoles(user);
+  const [chosen, setChosen] = React.useState("");
+  const role = roles.includes(chosen) ? chosen : roles[0];
   const [email, setEmail] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
 
   // Set in the click itself: isPending arrives a render later, after a second click (SYN-111).
   // "Send again" stays in its row, so after a success the ref is released a moment later.
   const sending = React.useRef(false);
-  const send = (address: string, again = false) => {
+  const send = (address: string, inviteRole: string, again = false) => {
     if (sending.current) return;
     sending.current = true;
     setError(null);
-    invite.mutate(address, guardedBy(sending, {
+    invite.mutate({ email: address, role: inviteRole }, guardedBy(sending, {
       onSuccess: (inv) => { toast({ message: `${again ? "A new invitation" : "Invitation"} sent to ${inv.email}.` }); if (!again) setEmail(""); },
       onError: (err) => {
         if (again) toast({ message: apiErrorMessage(err, "The invitation could not be sent."), variant: "error" });
@@ -54,9 +60,22 @@ export function TeamSettings() {
     }));
   };
 
+  // A role change asks first. The Select shows the member's stored role, so a cancelled
+  // question and a refused change both leave the old value in place.
+  const [changing, setChanging] = React.useState<{ id: string; name: string; role: string } | null>(null);
+  const changingNow = React.useRef(false);
+  const confirmChange = () => {
+    if (!changing || changingNow.current) return;
+    changingNow.current = true;
+    changeRole.mutate({ id: changing.id, role: changing.role }, guardedBy(changingNow, {
+      onSuccess: () => { toast({ message: `${changing.name} is now ${roleName(changing.role)}.` }); setChanging(null); },
+      onError: (err) => { toast({ message: apiErrorMessage(err, "The role could not be changed."), variant: "error" }); setChanging(null); },
+    }));
+  };
+
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (email.trim()) send(email.trim());
+    if (email.trim()) send(email.trim(), role);
   };
 
   return (
@@ -64,7 +83,7 @@ export function TeamSettings() {
       <div>
         <div className="h2" style={{ fontSize: 18, marginBottom: 4 }}>Team members</div>
         <div className="small" style={{ color: "var(--muted)" }}>
-          Interviewers see only the interviews assigned to them, with that candidate and job. Recruiters see everything.
+          An admin manages the team and reads the audit log. A recruiter works with every job, candidate and interview. An interviewer sees only the interviews assigned to them, with that candidate and job.
         </div>
       </div>
 
@@ -72,7 +91,7 @@ export function TeamSettings() {
         <form onSubmit={submit} style={{ display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
           <div style={{ flex: 1, minWidth: 240 }}>
             <Input
-              label="Invite an interviewer"
+              label={roles.length > 1 ? "Invite a team member" : "Invite an interviewer"}
               type="email"
               value={email}
               onChange={(e) => { setEmail(e.target.value); setError(null); }}
@@ -81,6 +100,11 @@ export function TeamSettings() {
               required
             />
           </div>
+          {roles.length > 1 && (
+            <div style={{ minWidth: 160 }}>
+              <Select label="Role" value={role} onChange={(e) => setChosen(e.target.value)} options={roles.map((r) => ({ value: r, label: roleLabel(r) }))} />
+            </div>
+          )}
           <Button variant="primary" type="submit" loading={invite.isPending} disabled={!email.trim()}>Send invitation</Button>
         </form>
         {error && <div className="small" role="alert" style={{ color: "var(--danger)", marginTop: 8 }}>{error}</div>}
@@ -97,16 +121,33 @@ export function TeamSettings() {
           <Card padded={false}>
             <div className="tsCardHead"><div className="h3">Members</div><span className="small" style={{ color: "var(--muted)" }}>{data.members.length}</span></div>
             <div style={{ padding: "0 24px 12px" }}>
-              {data.members.map((m) => (
+              {data.members.map((m) => {
+                const actions = memberActions(user, data.you, m);
+                return (
                 <div key={m.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderTop: "1px solid var(--border-soft)" }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 500, fontSize: 13.5 }}>{m.name}</div>
+                    <div style={{ fontWeight: 500, fontSize: 13.5, display: "flex", alignItems: "center", gap: 8 }}>
+                      {m.name}
+                      {m.id === data.you && <Badge variant="neutral">You</Badge>}
+                      {m.status === "removed" && <Badge variant="neutral">Removed</Badge>}
+                    </div>
                     <div className="small mono" style={{ color: "var(--muted)", overflowWrap: "anywhere" }}>{m.email}</div>
                   </div>
                   <span className="small" style={{ color: "var(--muted)" }}>Joined {formatDate(m.created_at)}</span>
-                  <Badge variant={roleBadgeVariant(m.role)}>{roleLabel(m.role)}</Badge>
+                  {actions.changeRole ? (
+                    <Select
+                      aria-label={`Role of ${m.name}`}
+                      value={m.role}
+                      disabled={changeRole.isPending}
+                      onChange={(e) => setChanging({ id: m.id, name: m.name, role: e.target.value })}
+                      options={ROLES.map((r) => ({ value: r, label: roleLabel(r) }))}
+                    />
+                  ) : (
+                    <Badge variant={roleBadgeVariant(m.role)}>{roleLabel(m.role)}</Badge>
+                  )}
                 </div>
-              ))}
+                );
+              })}
             </div>
           </Card>
 
@@ -116,7 +157,9 @@ export function TeamSettings() {
               {data.invitations.length === 0 && (
                 <div className="small" style={{ color: "var(--muted)", padding: "10px 0", borderTop: "1px solid var(--border-soft)" }}>Nobody is waiting on an invitation.</div>
               )}
-              {data.invitations.map((inv) => (
+              {data.invitations.map((inv) => {
+                const act = invitationActions(user, inv);
+                return (
                 <div key={inv.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderTop: "1px solid var(--border-soft)", flexWrap: "wrap" }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div className="mono" style={{ fontSize: 13, overflowWrap: "anywhere" }}>{inv.email}</div>
@@ -126,14 +169,27 @@ export function TeamSettings() {
                     </div>
                   </div>
                   {inv.expired && <Badge variant="warning">Expired</Badge>}
-                  <Button variant="secondary" size="sm" disabled={invite.isPending} onClick={() => send(inv.email, true)}>Send again</Button>
-                  <Button variant="ghost" size="sm" onClick={() => { setWithdrawError(null); setWithdrawing(inv); }}>Withdraw</Button>
+                  <Badge variant={roleBadgeVariant(inv.role)}>{roleLabel(inv.role)}</Badge>
+                  {act.sendAgain && <Button variant="secondary" size="sm" disabled={invite.isPending} onClick={() => send(inv.email, inv.role, true)}>Send again</Button>}
+                  {act.withdraw && <Button variant="ghost" size="sm" onClick={() => { setWithdrawError(null); setWithdrawing(inv); }}>Withdraw</Button>}
                 </div>
-              ))}
+                );
+              })}
             </div>
           </Card>
         </>
       )}
+
+      <ConfirmDialog
+        open={!!changing}
+        title={`Make ${changing?.name ?? ""} ${roleName(changing?.role)}?`}
+        confirmLabel="Change role"
+        pending={changeRole.isPending}
+        onClose={() => setChanging(null)}
+        onConfirm={confirmChange}
+      >
+        {roleChangeNote(changing?.role ?? "")}
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={!!withdrawing}

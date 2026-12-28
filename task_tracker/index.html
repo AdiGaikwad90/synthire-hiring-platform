@@ -2792,7 +2792,7 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "type": "Gap",
    "status": "open",
    "found": "2026-12-21",
-   "updated": "2026-12-21",
+   "updated": "2026-12-23",
    "problem": "Every company gets one fixed feedback form: four ratings from 1 to 5, three texts and an overall recommendation. A company cannot add, rename or remove a criterion, and the API refuses feedback without all four ratings. The owner wants each company to set its own form in Settings, with the permission for an admin only.",
    "where": "`backend/src/types/api.ts` (`submitFeedbackSchema`), the table `interview_feedback`, `backend/src/db/queries/interviews.ts`, `backend/src/routes/interviews.ts`, `backend/src/db/queries/analytics.ts`, `frontend/components/(interviewer)/InterviewConduct.tsx` (`FeedbackForm`), `frontend/components/(recruiter)/Settings.tsx`, `backend/src/middleware/permissions.ts` (the permission map: no permission for the form yet)",
    "done_when": "An admin changes the form in Settings and the next feedback of that company asks for exactly those criteria; the API refuses a feedback that does not fit the form. A recruiter and an interviewer cannot change the form. Feedback sent before a change is shown as it was sent, the round pass rate still counts each feedback, and a company that changed nothing sees the form of today. Before the build the owner decides who is an admin: on 2026-12-21 no code gives that role.",
@@ -2807,11 +2807,11 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "type": "Gap",
    "status": "in_progress",
    "found": "2026-12-21",
-   "updated": "2026-12-23",
+   "updated": "2026-12-28",
    "problem": "Sign-up always makes a new company with one recruiter, and an invitation always makes an interviewer. So a company has exactly one recruiter: a second recruiter gets a company of their own or an interviewer's account. Nothing changes a role or removes a member, so a person who leaves the company can still sign in. No code uses the email domain to choose or match a company.",
    "where": "`backend/src/routes/auth.ts` (sign-up, `accept-invite`), `backend/src/services/team/invite.ts`, `backend/src/routes/team.ts`, `backend/src/db/migrations/0001_initial.sql`, `backend/src/db/migrations/0012_invitations.sql`, `frontend/components/(recruiter)/TeamSettings.tsx`, `frontend/hooks/queries/useTeam.ts`",
    "done_when": "A person invited as a recruiter lands in the company as a recruiter. A changed role applies in at most 15 minutes in production. A removed member cannot sign in or renew a session. The last recruiter cannot be removed or made an interviewer. An interviewer can do none of these, and a member of another company is a 404.",
-   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/127",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/129",
    "source": "Found on 2026-12-21, when the owner asked how the users of one company are kept together. The limits were written under SYN-003 (done); no open issue held them."
   },
   {
@@ -3039,9 +3039,100 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "where": "`backend/src/services/jd/attachment.ts` (`attachJd()`: `uploadToR2` to `jobJdKey()`, then `deleteFromR2` of the pending key) and `backend/src/routes/jobs.ts` (~362–370: the attach, then the batch with `jd_url` and the row). `POST /api/jobs` has the same order for a new job.",
    "done_when": "With the batch made to fail, the job still shows its old JD file, the pending upload is still there, and a second try attaches the file and writes one row. A test covers a file of the same type and a file of another type.",
    "source": "Found on 2026-12-23 by the check of the description of SYN-172's pull request (pull request B of SYN-166). Confirmed in the code. The order of the two writes is older than that work. Not seen in use."
+  },
+  {
+   "id": "SYN-182",
+   "num": 182,
+   "title": "An invitation email can go out for an invitation that was withdrawn a moment before",
+   "priority": "P3",
+   "area": "Email",
+   "type": "Bug",
+   "status": "open",
+   "found": "2026-12-28",
+   "updated": "2026-12-28",
+   "problem": "`inviteToTeam()` writes the invitation and its audit row in one batch, and queues the `team_invite` email after that batch. When an admin loses the role between the two, the role change withdraws the invitation (the rule of SYN-166), and the email is still queued. The person gets an email whose link says \"This invitation was withdrawn. Ask for a new one.\" No access follows from it. It needs a role change in the instant between two statements of one request, so it is rare.",
+   "where": "`backend/src/services/team/invite.ts` (`inviteToTeam()`: the batch, then `dropUnsentInviteEmails()` and `queueEmail()`)",
+   "done_when": "With a role change made to land between the invitation's batch and the email, no `team_invite` email is queued for the withdrawn invitation. A test with `racing()` covers it.",
+   "pr": null,
+   "source": "Found on 2026-12-28 by the whole-branch review of pull request C of SYN-166. Confirmed in the code. Not seen in use."
+  },
+  {
+   "id": "SYN-183",
+   "num": 183,
+   "title": "An admin invites a person as an admin with no confirm step",
+   "priority": "P3",
+   "area": "Settings",
+   "type": "UX",
+   "status": "open",
+   "found": "2026-12-28",
+   "updated": "2026-12-28",
+   "problem": "In Settings → Team members an admin picks the role Admin, types an address and presses \"Send invitation\". Nothing asks first. A wrong address sends a stranger a link that makes them an admin of the company: they can invite, change roles and read the audit log. A role change of a member asks first; an invitation with the same power does not. The admin can withdraw the invitation while it is not used. After an invitation is sent, the role control keeps the last choice: the next address typed is invited as an admin too unless the admin changes the role back.",
+   "where": "`frontend/components/(recruiter)/TeamSettings.tsx` (`submit()` sends at once for every role)",
+   "done_when": "An invitation with the role Admin is sent only after a confirm step that shows the address. Cancel sends nothing. The other roles are sent as today.",
+   "pr": null,
+   "source": "Found on 2026-12-28 by the whole-branch review of pull request C of SYN-166. The design asks for a confirm step on a role change only."
+  },
+  {
+   "id": "SYN-184",
+   "num": 184,
+   "title": "Nobody is told when a role change withdraws the member's pending invitations",
+   "priority": "P3",
+   "area": "Settings",
+   "type": "Gap",
+   "status": "open",
+   "found": "2026-12-28",
+   "updated": "2026-12-28",
+   "problem": "When an admin makes another admin a recruiter or an interviewer, the pending invitations for a recruiter or an admin that this member sent are withdrawn in the same step (SYN-166). The confirm step does not say so before, and the message after does not say how many were withdrawn. The member's email names the new role only. The people who were invited find out when their link says \"withdrawn\". The audit log has a row for each withdrawal.",
+   "where": "`backend/src/services/team/members.ts` (`changeRole()`, `withdrawStrongInvitationsOf()`), `frontend/components/(recruiter)/TeamSettings.tsx` (the confirm step and the toast), `frontend/lib/roles.ts` (`roleChangeNote()`)",
+   "done_when": "After a role change that withdrew invitations, the admin sees how many, and the pending list no longer shows them. A change that withdrew none says nothing about invitations.",
+   "pr": null,
+   "source": "Found on 2026-12-28 by the whole-branch review of pull request C of SYN-166. The design asks for the member's email only."
+  },
+  {
+   "id": "SYN-185",
+   "num": 185,
+   "title": "Two invitations sent at the same moment can pass the limit of 25 pending invitations",
+   "priority": "P3",
+   "area": "Settings",
+   "type": "Hardening",
+   "status": "open",
+   "found": "2026-12-28",
+   "updated": "2026-12-28",
+   "problem": "`inviteToTeam()` counts the company's pending invitations and then writes the new one. They are two steps. Two invitations for two new addresses that arrive at the same moment can both read 24 and both be written, so the company has 26. The limit keeps the invite form from being used to send many emails, and a few over it does no harm. The check has been two steps since SYN-003.",
+   "where": "`backend/src/services/team/invite.ts` (`countPendingInvitations()` then the batch with `upsertInvitationStatement()`)",
+   "done_when": "Of two invitations for new addresses sent at once to a company with 24 pending, one is written and the other answers 409 with the limit's message. A test with `racing()` covers it.",
+   "pr": null,
+   "source": "Found on 2026-12-28 by the whole-branch review of pull request C of SYN-166. Older than that work (SYN-003). Not seen in use."
   }
  ],
  "changes": [
+  {
+   "at": "2026-12-28T07:00:00.000Z",
+   "ids": [
+    "SYN-166",
+    "SYN-172"
+   ],
+   "text": "Pull request C (#129) is open: an admin invites with a role and changes a member's role, a recruiter invites interviewers only, the member is told by email, and each change is in the audit log. It waits for the owner's merge."
+  },
+  {
+   "at": "2026-12-28T06:00:00.000Z",
+   "ids": [
+    "SYN-182",
+    "SYN-183",
+    "SYN-184",
+    "SYN-185"
+   ],
+   "text": "The whole-branch review of pull request C (SYN-166) found four small issues that are not fixed there: an invitation email that can follow a withdrawn invitation (SYN-182), no confirm step for an admin invitation (SYN-183), nobody told when a role change withdraws invitations (SYN-184), and a limit of 25 pending invitations that two requests at once can pass (SYN-185)."
+  },
+  {
+   "at": "2026-12-23T18:00:00.000Z",
+   "ids": [
+    "SYN-166",
+    "SYN-172",
+    "SYN-165"
+   ],
+   "text": "Pull request B (#128) was merged and deployed on 2026-12-23: each company that has a user has an admin, and the audit log is rebuilt with its 45 rows kept. Pull request C is built: an admin invites with a role and changes a member's role, a recruiter invites interviewers only, the member is told by email, and each change is in the audit log. SYN-165, decision (a) (who is an admin) is settled by this work."
+  },
   {
    "at": "2026-12-23T16:00:00.000Z",
    "ids": [

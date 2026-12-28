@@ -33,6 +33,9 @@ const EMAILS: [name: string, type: EmailType, data: TemplateData][] = [
   ['password reset', 'password_reset', { resetUrl: 'https://app.example.com/reset-password/t', name: 'Sam Lee', expiresInMinutes: 60 }],
   ['address confirmation', 'email_change', { userId: 'u_1', confirmUrl: 'https://app.example.com/confirm-email/t', name: 'Sam Lee', newEmail: 'sam@new.example.com', expiresInMinutes: 60 }],
   ['address changed notice', 'email_changed', { name: 'Sam Lee', newEmail: 'sam@new.example.com' }],
+  ['role changed notice', 'team_change', { change: 'role_changed', name: 'Sam Lee', companyName: 'Acme', actorName: 'Ada Admin', fromRole: 'an interviewer', toRole: 'a recruiter' }],
+  ['removed notice', 'team_change', { change: 'removed', name: 'Sam Lee', companyName: 'Acme', actorName: 'Ada Admin' }],
+  ['restored notice', 'team_change', { change: 'restored', name: 'Sam Lee', companyName: 'Acme', actorName: 'Ada Admin', loginUrl: 'https://app.example.com/login' }],
 ]
 
 describe('email footers — no year to go out of date (SYN-038)', () => {
@@ -53,7 +56,7 @@ describe('email footers — no year to go out of date (SYN-038)', () => {
     // comparison fails until it has an entry in EMAILS.
     const types: Record<EmailType, true> = {
       magic_link: true, resume_uploaded: true, interview_scheduled: true, feedback_reminder: true,
-      interview_reminder: true, interview_cancelled: true, interview_rescheduled: true, team_invite: true, password_reset: true, email_change: true, email_changed: true,
+      interview_reminder: true, interview_cancelled: true, interview_rescheduled: true, team_invite: true, password_reset: true, email_change: true, email_changed: true, team_change: true,
     }
     expect(new Set(EMAILS.map(([, type]) => type))).toEqual(new Set(Object.keys(types)))
   })

@@ -2,7 +2,7 @@ import type { EmailChangeTemplateData, EmailChangedTemplateData } from '../../..
 import { escapeHtml, safeHref } from '../../../utils/html'
 
 /** The frame every account email shares (as password-reset.ts). */
-function frame(body: string): string {
+export function frame(body: string): string {
   return `
 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff;">
   <div style="background: linear-gradient(135deg, #6366F1, #3B82F6); padding: 24px 32px; border-radius: 8px 8px 0 0;">

@@ -1,7 +1,7 @@
 "use client"
 import * as React from "react"
-import { authApi, ApiError, sessionEnded } from "@/lib/api"
-import { getToken, setToken, removeToken, getStoredUser, setStoredUser, markSession, hasSession, postLoginPath } from "@/lib/auth"
+import { authApi, ApiError, sessionEnded, renewAccessToken } from "@/lib/api"
+import { getToken, setToken, removeToken, getStoredUser, setStoredUser, markSession, hasSession, postLoginPath, tokenIsStale } from "@/lib/auth"
 import type { StoredUser } from "@/lib/auth"
 
 interface AuthContextValue {
@@ -14,6 +14,19 @@ interface AuthContextValue {
   logout: (to?: string) => Promise<void>
   /** Keeps a user the API returned after a change to the account (SYN-091), so the top bar shows it at once. */
   rememberUser: (u: StoredUser) => void
+  /** Asks /api/auth/me again, so the user, the gate and the token follow a role that changed. A failure leaves what is shown. */
+  reloadUser: () => Promise<void>
+}
+
+/**
+ * The user as /api/auth/me answers. When its role is not the one the access token carries (an
+ * admin changed it; the token lives 15 minutes), the token is renewed first, or every request
+ * of the new screens would be refused until it expires. A renewal that fails changes nothing.
+ */
+async function currentUser(): Promise<StoredUser> {
+  const u = await authApi.me()
+  if (tokenIsStale(getToken(), u.role)) await renewAccessToken().catch(() => {})
+  return u
 }
 
 const AuthContext = React.createContext<AuthContextValue | null>(null)
@@ -33,7 +46,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const possible = getToken() ? Promise.resolve(true) : authApi.sessionPossible()
     const signedOut = () => { removeToken(); setUser(null) }
     possible
-      .then(yes => yes ? authApi.me() : null)
+      .then(yes => yes ? currentUser() : null)
       .then(u => {
         // No session to resume.
         if (!u) return signedOut()
@@ -78,6 +91,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(u)
   }
 
+  const reloadUser = React.useCallback(async () => {
+    try {
+      const u = await currentUser()
+      setUser(u); setStoredUser(u); markSession(u.role)
+    } catch {
+      // Could not ask: what is shown stays; the API still decides every request.
+    }
+  }, [])
+
   /** Ends this browser's session, then opens `to` — a path on this site. */
   const logout = async (to: string = '/login') => {
     try {
@@ -91,7 +113,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, signup, acceptInvite, logout, rememberUser }}>
+    <AuthContext.Provider value={{ user, isLoading, login, signup, acceptInvite, logout, rememberUser, reloadUser }}>
       {children}
     </AuthContext.Provider>
   )

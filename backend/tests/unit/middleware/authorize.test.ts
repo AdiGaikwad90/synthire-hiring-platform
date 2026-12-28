@@ -2,6 +2,8 @@ import { describe, it, expect, vi } from 'vitest'
 import type { Context } from 'hono'
 import {
   can,
+  canInvite,
+  invitableRoles,
   hasCompanyScope,
   isRole,
   permit,
@@ -142,6 +144,43 @@ describe('can and hasCompanyScope', () => {
         expect(hasCompanyScope({ role }, p), `hasCompanyScope ${JSON.stringify(role)} ${p}`).toBe(false)
       }
     }
+  })
+})
+
+// canInvite, TESTING.md §3: happy and variants are the three roles against the three invited roles; invalid input is a value that is
+// not a role on either side; boundaries and empty are N/A (no range, no collection); error contract is N/A (it answers a boolean, the 403 is thrown by the callers).
+describe('canInvite', () => {
+  // Hand-written: who may send, send again or withdraw an invitation for which role.
+  const EXPECTED: Record<string, Record<string, boolean>> = {
+    admin: { admin: true, recruiter: true, interviewer: true },
+    recruiter: { admin: false, recruiter: false, interviewer: true },
+    interviewer: { admin: false, recruiter: false, interviewer: false },
+  }
+
+  it('lets an admin invite any role, a recruiter an interviewer only, and an interviewer nobody', () => {
+    for (const [who, row] of Object.entries(EXPECTED))
+      for (const [invited, allowed] of Object.entries(row)) expect(canInvite({ role: who }, invited), `${who} invites ${invited}`).toBe(allowed)
+  })
+
+  // Fail-closed: an invitation whose stored role is not a role needs team.manage, and a caller that is not a role has nothing.
+  it('treats an invited value that is not a role as needing team.manage, and a caller that is not a role as refused', () => {
+    for (const invited of ['hiring_manager', '', 'Admin', null, undefined, 5, ['admin']]) {
+      expect(canInvite({ role: 'admin' }, invited), `admin invites ${JSON.stringify(invited)}`).toBe(true)
+      expect(canInvite({ role: 'recruiter' }, invited), `recruiter invites ${JSON.stringify(invited)}`).toBe(false)
+    }
+    for (const who of ['guest', '', null, undefined, 1, {}])
+      for (const invited of ['interviewer', 'admin', 'guest']) expect(canInvite({ role: who }, invited), `${JSON.stringify(who)} invites ${invited}`).toBe(false)
+  })
+})
+
+// invitableRoles, TESTING.md §3: happy and variants are the roles; invalid input is a caller that is not a role; empty is the interviewer's empty list;
+// boundaries (all roles = null, no clause) are the admin row; error contract is N/A (it answers a list, never throws).
+describe('invitableRoles', () => {
+  it('lists the roles a caller may invite: null (all) for an admin, interviewer for a recruiter, none for an interviewer and for what is not a role', () => {
+    expect(invitableRoles({ role: 'admin' })).toBeNull()
+    expect(invitableRoles({ role: 'recruiter' })).toEqual(['interviewer'])
+    expect(invitableRoles({ role: 'interviewer' })).toEqual([])
+    expect(invitableRoles({ role: 'guest' })).toEqual([])
   })
 })
 

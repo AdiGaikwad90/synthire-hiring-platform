@@ -16,6 +16,7 @@ describe('emailTypeLabel — what an email was, in words', () => {
     expect(emailTypeLabel('password_reset')).toBe('Password reset')
     expect(emailTypeLabel('email_change')).toBe('New address confirmation')
     expect(emailTypeLabel('email_changed')).toBe('Address changed notice')
+    expect(emailTypeLabel('team_change')).toBe('Team change notice')
   })
 
   it('invalid / empty: a type this screen does not know is shown readably, never as a raw code or blank', () => {

@@ -3,6 +3,7 @@ import * as React from "react";
 import { Button, Card } from "@/components/ui";
 import { ListLoadError } from "@/components/shared/ListLoadError";
 import { useAuditLog } from "@/hooks/queries/useAudit";
+import { isForbidden } from "@/lib/api";
 import { auditSentence } from "@/lib/audit";
 import { formatDate, formatTime, joinPresent, plural } from "@/lib/utils";
 
@@ -14,9 +15,11 @@ import { formatDate, formatTime, joinPresent, plural } from "@/lib/utils";
 export function AuditLog() {
   const [page, setPage] = React.useState(1);
   const log = useAuditLog(page);
-  const items = log.data?.items ?? [];
-  const total = log.data?.pagination.total ?? 0;
-  const hasMore = log.data?.pagination.has_more ?? false;
+  // After a 403 (the role changed) the kept page is not drawn: it was read with a role that is gone.
+  const shown = isForbidden(log.error) ? undefined : log.data;
+  const items = shown?.items ?? [];
+  const total = shown?.pagination.total ?? 0;
+  const hasMore = shown?.pagination.has_more ?? false;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -30,7 +33,7 @@ export function AuditLog() {
       </div>
 
       <Card padded={false}>
-        {log.data && (
+        {shown && (
           <div className="tsCardHead">
             <span className="small" style={{ color: "var(--muted)" }}>{plural(total, "entry", "entries")}{log.isPlaceholderData ? " · loading…" : ""}</span>
           </div>
@@ -39,7 +42,7 @@ export function AuditLog() {
         <div style={{ padding: "0 24px 12px" }}>
           {log.isPending && <div className="small" style={{ color: "var(--muted)", padding: "12px 0" }}>Loading the audit log…</div>}
           {log.isError && <ListLoadError what="the audit log" onRetry={() => log.refetch()} />}
-          {log.data && items.length === 0 && (
+          {shown && items.length === 0 && (
             <div className="small" style={{ color: "var(--muted)", padding: "12px 0", borderTop: "1px solid var(--border-soft)" }}>
               Nothing recorded yet. An entry appears here when someone changes a candidate, a job, an interview or the team.
             </div>

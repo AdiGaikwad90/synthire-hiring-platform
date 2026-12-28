@@ -221,7 +221,8 @@ router.post('/', permit('interviews.schedule'), zv('json', createInterviewSchema
       companyId: user.company_id,
       companyName,
       email: resolvedInterviewerEmail,
-      invitedBy: { id: user.sub, name: user.name },
+      role: 'interviewer',
+      invitedBy: { id: user.sub, name: user.name, role: user.role },
       frontendUrl: c.env.FRONTEND_ORIGIN,
       interview: {
         candidateName: candidate.name,

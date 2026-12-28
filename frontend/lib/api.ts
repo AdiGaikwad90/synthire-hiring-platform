@@ -277,6 +277,14 @@ export function sessionEnded(error: unknown): boolean {
   return error instanceof ApiError && (error.status === 401 || error.status === 403)
 }
 
+/** True for a 403: the API refuses this user now, for example because their role changed since the page loaded. */
+export function isForbidden(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 403
+}
+
+/** Asks for a new access token now (the refresh the 401 path uses); throws if it fails. */
+export const renewAccessToken = (): Promise<void> => doRefreshOnce()
+
 /**
  * The session is over: forget the token and go to the sign-in page.
  *
@@ -556,19 +564,29 @@ export const authApi = {
 }
 
 // Group: Team (recruiter and admin)
-export interface TeamMember { id: string; name: string; email: string; role: string; created_at: string }
+export interface TeamMember {
+  id: string; name: string; email: string; role: string; created_at: string
+  /** A removed member is listed after the active ones. */
+  status: 'active' | 'removed'
+  removed_at: string | null
+  scheduled_interviews: number
+}
 export interface TeamInvitation {
   id: string; email: string; role: string; created_at: string; expires_at: string
   /** Past its expiry: the link no longer works until the invitation is sent again. */
   expired: boolean
   invited_by_name: string | null
+  invited_by_id: string | null
 }
 export interface InvitationInfo { email: string; role: string; company_name: string; invited_by: string | null; expires_at: string }
 
 export const teamApi = {
-  get: () => apiFetch<{ members: TeamMember[]; invitations: TeamInvitation[] }>('/api/team'),
+  /** `you` is the caller's user id. */
+  get: () => apiFetch<{ members: TeamMember[]; invitations: TeamInvitation[]; you: string }>('/api/team'),
   /** Inviting an address that is already invited sends a new link; the old one stops working. */
-  invite: (email: string) => apiFetch<TeamInvitation>('/api/team/invitations', { method: 'POST', body: JSON.stringify({ email }) }),
+  invite: (email: string, role: string) => apiFetch<TeamInvitation>('/api/team/invitations', { method: 'POST', body: JSON.stringify({ email, role }) }),
+  /** Admin only. */
+  changeRole: (id: string, role: string) => apiFetch<Pick<TeamMember, 'id' | 'name' | 'email' | 'role' | 'status'>>(`/api/team/members/${id}`, { method: 'PATCH', body: JSON.stringify({ role }) }),
   revoke: (id: string) => apiFetch<{ revoked: true; id: string }>(`/api/team/invitations/${id}`, { method: 'DELETE' }),
 }
 

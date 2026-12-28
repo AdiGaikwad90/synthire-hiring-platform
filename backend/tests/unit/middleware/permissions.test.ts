@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { PERMISSIONS, scopeOf, permissionsOf } from '../../../src/middleware/permissions'
+import { INVITE_NEEDS, PERMISSIONS, inviteNeeds, scopeOf, permissionsOf, rolesWith } from '../../../src/middleware/permissions'
 
 /**
  * Tier A. The permission map is hand-written here a second time, so a wrong
@@ -79,5 +79,36 @@ describe('GRANTS — admin is never narrower than recruiter', () => {
       const recruiter = scopeOf('recruiter', p)
       if (recruiter !== null) expect(scopeOf('admin', p), p).toBe(recruiter)
     }
+  })
+})
+
+// INVITE_NEEDS is a constant table: happy is the whole table; variants, boundaries, invalid input, empty and error are N/A (nothing computes or throws; the use of it is tested in authorize.test.ts, canInvite).
+describe('INVITE_NEEDS', () => {
+  it('asks team.invite_interviewer for an interviewer and team.manage for a recruiter and an admin', () => {
+    expect(INVITE_NEEDS).toEqual({ interviewer: 'team.invite_interviewer', recruiter: 'team.manage', admin: 'team.manage' })
+  })
+})
+
+// inviteNeeds: happy = a role gives its table entry; invalid input = a value that is not a role needs team.manage (fail closed); the rest is N/A (one lookup).
+describe('inviteNeeds', () => {
+  it('gives the permission of the role, and team.manage for a value that is not a role', () => {
+    for (const r of ['interviewer', 'recruiter', 'admin'] as const) expect(inviteNeeds(r)).toBe(INVITE_NEEDS[r])
+    for (const v of ['guest', '', 'Admin', null, undefined, 5, ['admin']]) expect(inviteNeeds(v), JSON.stringify(v)).toBe('team.manage')
+  })
+})
+
+// rolesWith: happy = each permission's roles, written by hand from EXPECTED; variants = a company, an interview and a self scope; boundaries = one role, all roles;
+// invalid input and error contract are N/A (the argument is a Permission, a type); empty = a permission nobody holds is not in the map, so none exists to test.
+describe('rolesWith', () => {
+  it('lists the roles that hold the permission, for every permission of the table', () => {
+    for (const p of PERMISSIONS) {
+      const want = ROLE_ORDER.filter((_, i) => EXPECTED[p][i] !== null)
+      expect([...rolesWith(p)].sort(), p).toEqual([...want].sort())
+    }
+  })
+
+  it('names the admin alone for team.manage and all three roles for account.self', () => {
+    expect(rolesWith('team.manage')).toEqual(['admin'])
+    expect([...rolesWith('account.self')].sort()).toEqual(['admin', 'interviewer', 'recruiter'])
   })
 })

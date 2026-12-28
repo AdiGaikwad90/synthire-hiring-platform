@@ -1,7 +1,8 @@
 import type { MiddlewareHandler } from 'hono'
 import { AppError } from '../types/api'
 import type { JWTPayload } from '../types/auth'
-import { scopeOf, type Permission } from './permissions'
+import { ROLES, type Role } from '../types/auth'
+import { inviteNeeds, scopeOf, type Permission } from './permissions'
 
 /**
  * Access guards (SYN-166).
@@ -37,6 +38,21 @@ export { isRole } from './permissions'
 /** True when the role holds the permission, in any scope. */
 export function can(who: Who, permission: Permission): boolean {
   return scopeOf(who.role, permission) !== null
+}
+
+/** True when the caller may send, send again or withdraw an invitation for this role. A value that is not a role needs `team.manage` (fail closed). */
+export function canInvite(who: Who, invitedRole: unknown): boolean {
+  return can(who, inviteNeeds(invitedRole))
+}
+
+/**
+ * The roles this caller may send, send again or withdraw an invitation for, bound as values in the
+ * statements that must not write for anyone else (P3). Null when it is every role: no clause then.
+ * A stored value that is not a role is in no list, so the SQL refuses it as `canInvite` does.
+ */
+export function invitableRoles(who: Who): Role[] | null {
+  const roles = ROLES.filter((r) => canInvite(who, r))
+  return roles.length === ROLES.length ? null : roles
 }
 
 /** True when the role holds the permission for the whole company. */

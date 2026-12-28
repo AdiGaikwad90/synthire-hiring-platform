@@ -26,6 +26,16 @@ export const GRANTS = {
 
 export type Permission = keyof typeof GRANTS
 
+/** The permission a caller needs to send, send again or withdraw an invitation for a role (P3). */
+export const INVITE_NEEDS: Record<Role, Permission> = {
+  interviewer: 'team.invite_interviewer',
+  recruiter: 'team.manage',
+  admin: 'team.manage',
+}
+
+/** The permission an invitation for this stored value needs. A value that is not a role needs `team.manage` (fail closed). */
+export const inviteNeeds = (role: unknown): Permission => (isRole(role) ? INVITE_NEEDS[role] : 'team.manage')
+
 export const PERMISSIONS = Object.keys(GRANTS) as readonly Permission[]
 
 export function isRole(value: unknown): value is Role {
@@ -47,4 +57,9 @@ export function permissionsOf(role: unknown): Partial<Record<Permission, Scope>>
     if (scope) held[p] = scope
   }
   return held
+}
+
+/** The roles that hold a permission, in any scope: for a statement that must check a role in SQL, bound as values. */
+export function rolesWith(permission: Permission): Role[] {
+  return ROLES.filter((r) => scopeOf(r, permission) !== null)
 }

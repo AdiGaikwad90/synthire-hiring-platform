@@ -1,3 +1,5 @@
+import type { Role } from './roles'
+
 /**
  * What the signed-in user may do. The API sends the map with the user (`permissions`, from
  * backend/src/middleware/permissions.ts); a screen asks it here instead of comparing the
@@ -25,6 +27,13 @@ export const PERMISSIONS = [
 ] as const
 
 export type Permission = (typeof PERMISSIONS)[number]
+
+/** The permission a user needs to send, send again or withdraw an invitation for a role — the API's `INVITE_NEEDS`; a test compares the two. */
+export const INVITE_NEEDS: Record<Role, Permission> = {
+  interviewer: 'team.invite_interviewer',
+  recruiter: 'team.manage',
+  admin: 'team.manage',
+}
 
 /**
  * `permissions` is optional on purpose: a browser can hold a user saved before the

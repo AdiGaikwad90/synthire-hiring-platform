@@ -7,7 +7,9 @@
  * still logic testing, not component rendering (TESTING.md tier D).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { apiFetch, apiFetchBlob, apiUpload, authApi, candidatesApi, ApiError, apiErrorMessage, aiFailure, sessionEnded, REFRESH_UNAVAILABLE } from '@/lib/api'
+import { apiFetch, apiFetchBlob, apiUpload, authApi, candidatesApi, ApiError, apiErrorMessage, aiFailure, sessionEnded, isForbidden, REFRESH_UNAVAILABLE } from '@/lib/api'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { setToken, getToken } from '@/lib/auth'
 
 const ok = (data: unknown, status = 200) =>
@@ -833,5 +835,19 @@ describe('candidatesApi.processing', () => {
     await expect(candidatesApi.processing(['a', 'b-2', 'c_3'])).resolves.toEqual({ items })
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/api\/candidates\/processing\?ids=a,b-2,c_3$/)
+  })
+})
+
+describe('isForbidden', () => {
+  it('is true for a 403 ApiError only', () => {
+    expect(isForbidden(new ApiError('no', 403))).toBe(true)
+    for (const e of [new ApiError('no', 401), new ApiError('no', 404), new Error('403'), null, undefined, 403]) expect(isForbidden(e), String(e)).toBe(false)
+  })
+  it('the team hooks, the audit hook and the audit screen name it (a source check of the wiring, not of behaviour)', () => {
+    const read = (f: string) => readFileSync(resolve(process.cwd(), f), 'utf8')
+    expect(read('hooks/queries/useTeam.ts')).toMatch(/useReloadOnForbidden/)
+    expect(read('hooks/queries/useAudit.ts')).toMatch(/useReloadOnForbidden/)
+    expect(read('hooks/useReloadOnForbidden.ts')).toMatch(/isForbidden/)
+    expect(read('components/(recruiter)/AuditLog.tsx')).toMatch(/isForbidden/)
   })
 })

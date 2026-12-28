@@ -1,18 +1,23 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { authApi, teamApi } from '@/lib/api'
+import { useReloadOnForbidden } from '@/hooks/useReloadOnForbidden'
 
 const teamKey = ['team'] as const
 
 /** Members of the company and its pending invitations. Recruiter and admin only. */
 export function useTeam() {
-  return useQuery({ queryKey: teamKey, queryFn: teamApi.get })
+  const query = useQuery({ queryKey: teamKey, queryFn: teamApi.get })
+  useReloadOnForbidden(query.error)
+  return query
 }
 
-/** Invites an address as an interviewer. Inviting it again sends a new link. */
+/** Invites an address with a role. Inviting it again sends a new link. */
 export function useInviteMember() {
   const qc = useQueryClient()
+  const reload = useReloadOnForbidden()
   return useMutation({
-    mutationFn: (email: string) => teamApi.invite(email),
+    mutationFn: ({ email, role }: { email: string; role: string }) => teamApi.invite(email, role),
+    onError: reload,
     onSettled: () => qc.invalidateQueries({ queryKey: teamKey }),
   })
 }
@@ -20,8 +25,21 @@ export function useInviteMember() {
 /** Withdraws a pending invitation; its link stops working. */
 export function useRevokeInvitation() {
   const qc = useQueryClient()
+  const reload = useReloadOnForbidden()
   return useMutation({
     mutationFn: (id: string) => teamApi.revoke(id),
+    onError: reload,
+    onSettled: () => qc.invalidateQueries({ queryKey: teamKey }),
+  })
+}
+
+/** Changes a member's role (admin only). */
+export function useChangeRole() {
+  const qc = useQueryClient()
+  const reload = useReloadOnForbidden()
+  return useMutation({
+    mutationFn: ({ id, role }: { id: string; role: string }) => teamApi.changeRole(id, role),
+    onError: reload,
     onSettled: () => qc.invalidateQueries({ queryKey: teamKey }),
   })
 }
