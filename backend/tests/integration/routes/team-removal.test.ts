@@ -202,13 +202,15 @@ describe('POST /api/team/members/:id/remove', () => {
     const reminder = await queued(memberEmail, 'interview_reminder', facts)
     const invitation = await queued(candidateEmail, 'interview_scheduled', facts)
     const candidateReminder = await queued(candidateEmail, 'interview_reminder', facts)
+    // Queued before migration 0015 (2026-11-30): no company, and a reminder waits until a day before its interview.
+    const older = await queued(memberEmail, 'interview_reminder', facts, null)
     // A row whose data is not JSON does not make the batch fail, and is left alone.
     const broken = await queued(memberEmail, 'interview_reminder', '{not json')
     // An interview of theirs that is over: its emails are not the removal's business.
     const past = await queued(memberEmail, 'feedback_reminder', { interviewId: await interviewOf({}, { status: 'completed' }) })
 
     expect((await remove(member)).status).toBe(200)
-    for (const id of [link, reminder]) expect(await emailRow(id), id).toEqual({ status: 'skipped', last_error: SKIPPED })
+    for (const id of [link, reminder, older]) expect(await emailRow(id), id).toEqual({ status: 'skipped', last_error: SKIPPED })
     for (const id of [invitation, candidateReminder, broken, past]) expect(await emailRow(id), id).toEqual({ status: 'pending', last_error: null })
     expect(await one('SELECT scheduled_at, status FROM interviews WHERE id = ?', interview)).toEqual({ scheduled_at: '2030-01-01T10:00:00.000Z', status: 'scheduled' })
   })
@@ -310,6 +312,7 @@ describe('POST /api/team/members/:id/remove', () => {
   })
 
   it('two admins remove each other at the same moment: one is 200, the other is refused, one active admin is left (Review Focus 2)', async () => {
+    // Promise.all may still run the two one after the other, so the loser is 409 or 401; the racing() test below pins the 409.
     const [a, b] = await Promise.all([remove(adminB, admin), remove(adminId, tokenB)])
     expect([a, b].filter((x) => x.status === 200)).toHaveLength(1)
     const loser = a.status === 200 ? b : a
@@ -347,6 +350,22 @@ describe('POST /api/team/members/:id/remove', () => {
     expect(await userRow(other)).toMatchObject({ status: 'removed', role: 'interviewer' })
     expect((await auditRows('role_changed')).filter((r) => (r as { target_id: string }).target_id === other)).toEqual([])
     expect((await auditRows('member_removed')).map((r) => (r as { target_id: string }).target_id)).toEqual([other])
+  })
+
+  it('a member whose address changes between the read and the write is not removed: 409, nothing written', async () => {
+    await seedEverything()
+    const moved = addr('moved')
+    expect((await call('POST', '/api/auth/email-change', { email: moved, password: PASSWORD }, await tokenFor(member, 'interviewer'))).status).toBe(200)
+    const link = JSON.parse((await one<{ template_data: string }>("SELECT template_data FROM email_queue WHERE email_type = 'email_change' AND recipient_email = ?", moved))!.template_data)
+    let before: Awaited<ReturnType<typeof snapshot>> | undefined
+    const res = await remove(member, admin, racing(async () => {
+      expect((await call('POST', '/api/auth/email-change/confirm', { token: link.confirmUrl.split('/confirm-email/')[1] }, null)).status).toBe(200)
+      before = await snapshot()
+    }))
+    expect(res.status).toBe(409)
+    expect(res.body).toMatchObject({ success: false, error: CONFLICT })
+    expect(await snapshot()).toEqual(before)
+    expect(await userRow(member)).toMatchObject({ status: 'active' })
   })
 
   it('a failure in the middle of the batch changes nothing', async () => {
@@ -399,9 +418,12 @@ describe('POST /api/team/members/:id/remove', () => {
   })
 
   it('P10: a refused removal and the losing one of two at the same moment queue no email', async () => {
-    await remove(adminId)
-    await remove(member, recruiter)
-    await remove(await seedUser(env.DB, companyId, 'recruiter', { status: 'removed' }))
+    const self = await remove(adminId)
+    expect([self.status, self.body.error]).toEqual([409, 'You cannot remove yourself. Ask another admin.'])
+    const byRecruiter = await remove(member, recruiter)
+    expect([byRecruiter.status, byRecruiter.body.error]).toEqual([403, 'Forbidden: insufficient permissions'])
+    const again = await remove(await seedUser(env.DB, companyId, 'recruiter', { status: 'removed' }))
+    expect([again.status, again.body.error]).toEqual([409, 'This person is already removed.'])
     expect(await teamMails()).toEqual([])
     const [a, b] = await Promise.all([remove(member, admin), remove(member, tokenB)])
     expect([a.status, b.status].sort()).toEqual([200, 409])

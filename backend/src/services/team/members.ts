@@ -74,15 +74,16 @@ const companyName = async (db: D1Database, id: string) =>
 
 /**
  * The condition of every statement of a change of a member: the target is still active, in the company, of
- * the role that was read, and is not the caller; the caller is still an active holder of `team.manage`. So a
+ * the role and the address that were read, and is not the caller; the caller is still an active holder of
+ * `team.manage`. The address, because statements find the member's emails by it and send the notice to it. So a
  * company cannot lose its last admin, a check and its write cannot come apart, and of two changes of one
  * member at the same moment only the first is written.
  */
 function memberUnchanged(actor: UserRow, target: UserRow): When {
   const holds = callerHolds(actor.id, actor.company_id, rolesWith('team.manage'))
   return {
-    sql: `EXISTS (SELECT 1 FROM users t WHERE t.id = ? AND t.company_id = ? AND t.status = 'active' AND t.role = ? AND t.id <> ? AND ${holds.sql})`,
-    binds: [target.id, actor.company_id, target.role, actor.id, ...holds.binds],
+    sql: `EXISTS (SELECT 1 FROM users t WHERE t.id = ? AND t.company_id = ? AND t.status = 'active' AND t.role = ? AND t.email = ? AND t.id <> ? AND ${holds.sql})`,
+    binds: [target.id, actor.company_id, target.role, target.email, actor.id, ...holds.binds],
   }
 }
 
@@ -138,13 +139,14 @@ export async function removeMember(db: D1Database, actor: UserRow, targetId: str
     auditEvent(db, { companyId: co, actorId: actor.id, action: 'member_removed', target: { type: 'user', id: target.id } }, when),
     ...withdraw,
     // The member's own copy only, found by interviewer_id: before `unassign` clears it. The candidate's emails stay.
+    // A row queued before migration 0015 has no company (a reminder waits until a day before its interview).
     db.prepare(
       `UPDATE email_queue SET status = 'skipped', last_error = ?
-        WHERE status = 'pending' AND recipient_email = ?
+        WHERE status = 'pending' AND recipient_email = ? AND (company_id = ? OR company_id IS NULL)
           AND CASE WHEN json_valid(template_data) THEN json_extract(template_data, '$.interviewId') END
               IN (SELECT id FROM interviews WHERE company_id = ? AND interviewer_id = ? AND status = 'scheduled')
           AND ${when.sql}`,
-    ).bind(REMOVED_INTERVIEWER, target.email, co, target.id, ...when.binds),
+    ).bind(REMOVED_INTERVIEWER, target.email, co, co, target.id, ...when.binds),
     unassign,
     db.prepare(`DELETE FROM password_resets WHERE user_id = ? AND ${when.sql}`).bind(target.id, ...when.binds),
     db.prepare(`DELETE FROM email_queue WHERE status = 'pending' AND email_type = 'password_reset' AND recipient_email = ? AND ${when.sql}`)
