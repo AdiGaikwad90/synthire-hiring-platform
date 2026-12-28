@@ -4,6 +4,7 @@ import { hash } from 'bcryptjs'
 import worker from '../../../src/index'
 import { createJob } from '../../../src/db/queries/jobs'
 import { createFeedback } from '../../../src/db/queries/interviews'
+import { hashToken } from '../../../src/middleware/auth'
 import { renderTemplate } from '../../../src/services/email/templates'
 import type { Env } from '../../../src/types/bindings'
 import type { Role } from '../../../src/types/auth'
@@ -485,5 +486,138 @@ describe('sessions of a member removed at the same moment', () => {
     expect(res.cookie).toBeNull()
     expect(await count('SELECT COUNT(*) AS n FROM refresh_tokens WHERE user_id = ?', member)).toBe(0)
     expect((await userRow(member))!.status).toBe('removed')
+  })
+})
+
+const restore = (id: string, t: string | null = admin, over: Partial<Env> = {}) => call('POST', `/api/team/members/${id}/restore`, undefined, t, over)
+
+// TESTING.md §3, for the route: happy = the first two tests; variants = a restored member of each role is covered by the role
+// kept (P9) in the first; boundaries = the stale-link test (links written just after the removal); invalid input = an id of
+// no member (404), the route has no body; empty = a member with nothing to undo is the first test; error contract = the
+// refusal, race and invitation tests.
+describe('POST /api/team/members/:id/restore', () => {
+  it('happy: the member is active again, signs in with the old password and has the role they had (P9)', async () => {
+    const before = await userRow(member)
+    expect((await remove(member)).status).toBe(200)
+    expect((await login(memberEmail)).status).toBe(403)
+
+    const res = await restore(member)
+    expect(res.status).toBe(200)
+    expect(res.body.data).toEqual({ id: member, status: 'active', role: 'interviewer' })
+    expect(await userRow(member)).toEqual({ ...before, status: 'active', removed_at: null })
+    const again = await login(memberEmail)
+    expect(again.status).toBe(200)
+    expect(again.body.data.user).toMatchObject({ id: member, role: 'interviewer', name: 'Ivy Interviewer' })
+    expect(await auditRows('member_restored')).toEqual([{ actor_id: adminId, target_type: 'user', target_id: member, detail: null }])
+  })
+
+  it('their former interviews stay unassigned, and no session of before works again', async () => {
+    const session = await signIn()
+    const interview = await interviewOf()
+    expect((await remove(member)).status).toBe(200)
+    expect((await restore(member)).status).toBe(200)
+    expect(await one('SELECT interviewer_id FROM interviews WHERE id = ?', interview)).toEqual({ interviewer_id: null })
+    expect(await liveTokens(member)).toBe(0)
+    const renew = await refresh(session)
+    expect(renew.status).toBe(401)
+    expect(renew.cookie).toBeNull()
+  })
+
+  it('a reset link and an address-change link written just after the removal do not work after the restore, and their rows and unsent emails are gone', async () => {
+    expect((await remove(member)).status).toBe(200)
+    // What a request that read the member as active just before the removal writes just after it.
+    const [resetToken, confirmToken] = ['reset-token-' + testId('t'), 'confirm-token-' + testId('t')]
+    const future = new Date(Date.now() + 3_600_000).toISOString()
+    const newAddress = addr('moved')
+    await env.DB.prepare('INSERT INTO password_resets (id, user_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?)')
+      .bind(testId('pr'), member, await hashToken(resetToken), new Date().toISOString(), future).run()
+    await env.DB.prepare('INSERT INTO email_changes (id, user_id, new_email, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(testId('ec'), member, newAddress, await hashToken(confirmToken), new Date().toISOString(), future).run()
+    await queued(memberEmail, 'password_reset', { resetUrl: `https://x.test/reset-password/${resetToken}` })
+    await queued(newAddress, 'email_change', { userId: member, confirmUrl: `https://x.test/confirm-email/${confirmToken}` })
+
+    expect((await restore(member)).status).toBe(200)
+    expect(await count('SELECT COUNT(*) AS n FROM password_resets WHERE user_id = ?', member)).toBe(0)
+    expect(await count('SELECT COUNT(*) AS n FROM email_changes WHERE user_id = ?', member)).toBe(0)
+    expect(await count("SELECT COUNT(*) AS n FROM email_queue WHERE email_type IN ('password_reset', 'email_change') AND recipient_email IN (?, ?)", memberEmail, newAddress)).toBe(0)
+    expect((await call('POST', '/api/auth/reset-password/check', { token: resetToken }, null)).status).toBe(404)
+    expect((await call('POST', '/api/auth/email-change/confirm', { token: confirmToken }, null)).status).toBe(404)
+    expect((await userRow(member))!.status).toBe('active')
+  })
+
+  it('error: an active member is 409; another company\'s id and an unknown id are 404; a recruiter, an interviewer and no token are refused; nothing changes', async () => {
+    await seedEverything()
+    const departed = await seedUser(env.DB, companyId, 'recruiter', { status: 'removed' })
+    await refused(() => restore(member), 409, /^This person is on the team already\.$/)
+    await refused(() => restore(adminId), 409, /^This person is on the team already\.$/)
+    const foreign = await seedCompanyAndRecruiter(env.DB)
+    const foreignGone = await seedUser(env.DB, foreign.companyId, 'recruiter', { status: 'removed' })
+    await refused(() => restore(foreignGone), 404, /^Member not found$/)
+    expect((await userRow(foreignGone))!.status).toBe('removed')
+    await refused(() => restore(testId('nobody')), 404, /^Member not found$/)
+    const interviewer = await tokenFor(await seedUser(env.DB, companyId, 'interviewer'), 'interviewer')
+    await refused(() => restore(departed, recruiter), 403, /Forbidden/)
+    await refused(() => restore(departed, interviewer), 403, /Forbidden/)
+    await refused(async () => restore(departed, await tokenFor(recruiterId, 'admin')), 403, /Forbidden/)
+    await refused(() => restore(departed, null), 401, /Missing authorization token/)
+    expect((await userRow(departed))!.status).toBe('removed')
+  })
+
+  it('a restore and a second restore at the same moment: one audit row and one email', async () => {
+    expect((await remove(member)).status).toBe(200)
+    const [a, b] = await Promise.all([restore(member, admin), restore(member, tokenB)])
+    expect([a.status, b.status].sort()).toEqual([200, 409])
+    expect(await auditRows('member_restored')).toHaveLength(1)
+    expect((await teamMails()).filter((m) => JSON.parse(m.template_data).change === 'restored')).toHaveLength(1)
+
+    // Pinned order: the second restore lands between the first one's read and its write.
+    const other = await seedUser(env.DB, companyId, 'recruiter', { status: 'removed' })
+    const lost = await restore(other, admin, racing(async () => { expect((await restore(other, tokenB)).status).toBe(200) }))
+    expect(lost.status).toBe(409)
+    expect(lost.body.error).toBe(CONFLICT)
+    expect((await auditRows('member_restored')).filter((r) => (r as { target_id: string }).target_id === other)).toEqual([
+      { actor_id: adminB, target_type: 'user', target_id: other, detail: null },
+    ])
+  })
+
+  it('an admin removed between the read and the write of their own restore of a member: 409, the member stays removed, no restore row', async () => {
+    // The member cannot change meanwhile (removed), so the race is the actor: the acting admin is removed by the other one.
+    expect((await remove(member)).status).toBe(200)
+    const before = await snapshot()
+    const res = await restore(member, admin, racing(async () => { expect((await remove(adminId, tokenB)).status).toBe(200) }))
+    expect(res.status).toBe(409)
+    expect(res.body.error).toBe(CONFLICT)
+    expect((await userRow(member))!.status).toBe('removed')
+    expect((await snapshot()).emails).toHaveLength(before.emails.length + 1) // only the removal of the admin, queued by the other admin
+    expect(await auditRows('member_restored')).toEqual([])
+  })
+
+  it('P10: the member gets one team_change email that says the account works again, with the sign-in address of FRONTEND_ORIGIN', async () => {
+    expect((await remove(member)).status).toBe(200)
+    expect((await restore(member)).status).toBe(200)
+    const mails = (await teamMails()).filter((m) => JSON.parse(m.template_data).change === 'restored')
+    expect(mails).toHaveLength(1)
+    expect(mails[0]).toMatchObject({ recipient_email: memberEmail, status: 'pending', last_error: null })
+    const data = JSON.parse(mails[0].template_data)
+    const company = (await one<{ name: string }>('SELECT name FROM companies WHERE id = ?', companyId))!.name
+    expect(data).toEqual({ change: 'restored', name: 'Ivy Interviewer', companyName: company, actorName: 'Ada Admin', loginUrl: `${env.FRONTEND_ORIGIN}/login` })
+    const { subject, html } = renderTemplate('team_change', data as TemplateData)
+    expect(subject).toContain(company)
+    expect(html).toContain('You can sign in again.')
+    // safeHref prints https only: the local origin is http, so it shows as '#'; production's origin prints.
+    expect(html).toContain('>Sign in</a>')
+    expect(renderTemplate('team_change', { ...data, loginUrl: 'https://app.synthire.io/login' } as TemplateData).html).toContain('href="https://app.synthire.io/login"')
+  })
+
+  it('inviting the address works again only as "already on your team" (409)', async () => {
+    expect((await remove(member)).status).toBe(200)
+    const removedAnswer = await call('POST', '/api/team/invitations', { email: memberEmail, role: 'interviewer' }, tokenB)
+    expect(removedAnswer.status).toBe(409)
+    expect(removedAnswer.body.error).toMatch(/was removed from your team/)
+    expect((await restore(member)).status).toBe(200)
+    const res = await call('POST', '/api/team/invitations', { email: memberEmail, role: 'interviewer' }, tokenB)
+    expect(res.status).toBe(409)
+    expect(res.body.error).toMatch(/already on your team/i)
+    expect(await count('SELECT COUNT(*) AS n FROM invitations WHERE company_id = ? AND email = ?', companyId, memberEmail)).toBe(0)
   })
 })

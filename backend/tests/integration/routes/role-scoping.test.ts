@@ -108,6 +108,7 @@ const ACCESS: Record<string, Access> = {
   'DELETE /api/team/invitations/:id': 'team.invite_interviewer',
   'PATCH /api/team/members/:id': 'team.manage',
   'POST /api/team/members/:id/remove': 'team.manage',
+  'POST /api/team/members/:id/restore': 'team.manage',
   'GET /api/audit-log': 'audit.read',
   'GET /api/email/preferences': 'account.self',
   'PATCH /api/email/preferences': 'account.self',
@@ -133,6 +134,7 @@ interface World {
   admin: string
   interviewer: string       // assigned to `interview` (candidate + job)
   bystander: string         // an interviewer with no interviews
+  departed: string          // a removed recruiter
   job: string
   candidate: string         // has a resume file, a cached question set, an interview
   otherJob: string          // same company, nobody's interview
@@ -169,6 +171,7 @@ beforeEach(async () => {
   const admin = await seedUser(env.DB, co, 'admin')
   const interviewer = await seedUser(env.DB, co, 'interviewer')
   const bystander = await seedUser(env.DB, co, 'interviewer')
+  const departed = await seedUser(env.DB, co, 'recruiter', { status: 'removed' })
 
   const job = (await createJob(env.DB, makeJobData(co, recruiter, { title: 'Assigned job' }))).id
   const otherJob = (await createJob(env.DB, makeJobData(co, recruiter, { title: 'Other job' }))).id
@@ -201,7 +204,7 @@ beforeEach(async () => {
   const foreignJob = (await createJob(env.DB, makeJobData(foreign.companyId, foreign.recruiterId))).id
   const foreignCandidate = await insertCandidate(env.DB, foreign.companyId, foreignJob)
 
-  w = { co, recruiter, admin, interviewer, bystander, job, candidate, otherJob, emptyJob, otherCandidate, refused,
+  w = { co, recruiter, admin, interviewer, bystander, departed, job, candidate, otherJob, emptyJob, otherCandidate, refused,
     foreignJob, foreignCandidate, interview, roundType, invitation }
 })
 
@@ -259,6 +262,8 @@ function validRequest(route: string): [string, unknown?] {
     'PATCH /api/team/members/:id': () => [`/api/team/members/${w.bystander}`, { role: 'recruiter' }],
     // The same bystander, removed: never the caller, and each request gets a fresh world.
     'POST /api/team/members/:id/remove': () => [`/api/team/members/${w.bystander}/remove`],
+    // A removed member of this company: the restore really changes the row.
+    'POST /api/team/members/:id/restore': () => [`/api/team/members/${w.departed}/restore`],
     'GET /api/audit-log': () => ['/api/audit-log'],
   }
   const build = requests[route] ?? (route.startsWith('GET /api/analytics/') ? () => [route.slice(4)] as [string] : undefined)

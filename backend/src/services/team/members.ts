@@ -73,17 +73,17 @@ const companyName = async (db: D1Database, id: string) =>
   (await db.prepare('SELECT name FROM companies WHERE id = ?').bind(id).first<{ name: string }>())?.name ?? 'Synthire'
 
 /**
- * The condition of every statement of a change of a member: the target is still active, in the company, of
+ * The condition of every statement of a change of a member: the target is still `status` (active; removed for a restore), in the company, of
  * the role and the address that were read, and is not the caller; the caller is still an active holder of
  * `team.manage`. The address, because statements find the member's emails by it and send the notice to it. So a
  * company cannot lose its last admin, a check and its write cannot come apart, and of two changes of one
  * member at the same moment only the first is written.
  */
-function memberUnchanged(actor: UserRow, target: UserRow): When {
+function memberUnchanged(actor: UserRow, target: UserRow, status: 'active' | 'removed' = 'active'): When {
   const holds = callerHolds(actor.id, actor.company_id, rolesWith('team.manage'))
   return {
-    sql: `EXISTS (SELECT 1 FROM users t WHERE t.id = ? AND t.company_id = ? AND t.status = 'active' AND t.role = ? AND t.email = ? AND t.id <> ? AND ${holds.sql})`,
-    binds: [target.id, actor.company_id, target.role, target.email, actor.id, ...holds.binds],
+    sql: `EXISTS (SELECT 1 FROM users t WHERE t.id = ? AND t.company_id = ? AND t.status = ? AND t.role = ? AND t.email = ? AND t.id <> ? AND ${holds.sql})`,
+    binds: [target.id, actor.company_id, status, target.role, target.email, actor.id, ...holds.binds],
   }
 }
 
@@ -112,6 +112,24 @@ export async function changeRole(db: D1Database, actor: UserRow, targetId: strin
   ])
   if ((results[results.length - 1].meta?.changes ?? 0) === 0) throw new AppError(CONFLICT, 409)
   return member
+}
+
+/**
+ * Statements that delete a member's reset and address-change links and their unsent emails. A removal ends them,
+ * and a restore ends the ones that a request of before the removal wrote just after it: dead while the member is
+ * removed, they would work again once the member is back.
+ */
+function dropLinks(db: D1Database, target: UserRow, when: When): D1PreparedStatement[] {
+  return [
+    db.prepare(`DELETE FROM password_resets WHERE user_id = ? AND ${when.sql}`).bind(target.id, ...when.binds),
+    db.prepare(`DELETE FROM email_queue WHERE status = 'pending' AND email_type = 'password_reset' AND recipient_email = ? AND ${when.sql}`)
+      .bind(target.email, ...when.binds),
+    db.prepare(`DELETE FROM email_changes WHERE user_id = ? AND ${when.sql}`).bind(target.id, ...when.binds),
+    db.prepare(
+      `DELETE FROM email_queue WHERE status = 'pending' AND email_type = 'email_change'
+          AND CASE WHEN json_valid(template_data) THEN json_extract(template_data, '$.userId') END = ? AND ${when.sql}`,
+    ).bind(target.id, ...when.binds),
+  ]
 }
 
 const REMOVED_INTERVIEWER = 'The interviewer was removed from the team — not sent'
@@ -148,14 +166,7 @@ export async function removeMember(db: D1Database, actor: UserRow, targetId: str
           AND ${when.sql}`,
     ).bind(REMOVED_INTERVIEWER, target.email, co, co, target.id, ...when.binds),
     unassign,
-    db.prepare(`DELETE FROM password_resets WHERE user_id = ? AND ${when.sql}`).bind(target.id, ...when.binds),
-    db.prepare(`DELETE FROM email_queue WHERE status = 'pending' AND email_type = 'password_reset' AND recipient_email = ? AND ${when.sql}`)
-      .bind(target.email, ...when.binds),
-    db.prepare(`DELETE FROM email_changes WHERE user_id = ? AND ${when.sql}`).bind(target.id, ...when.binds),
-    db.prepare(
-      `DELETE FROM email_queue WHERE status = 'pending' AND email_type = 'email_change'
-          AND CASE WHEN json_valid(template_data) THEN json_extract(template_data, '$.userId') END = ? AND ${when.sql}`,
-    ).bind(target.id, ...when.binds),
+    ...dropLinks(db, target, when),
     disarmAll(db, target.id, Math.floor(now.getTime() / 1000), when),
     teamChangeEmail(db, { companyId: co, to: target.email, data: { change: 'removed', name: target.name, companyName: company, actorName: actor.name } }, when),
     db.prepare(`UPDATE users SET status = 'removed', removed_at = ? WHERE id = ? AND ${when.sql}`).bind(now.toISOString(), target.id, ...when.binds),
@@ -164,4 +175,29 @@ export async function removeMember(db: D1Database, actor: UserRow, targetId: str
   const changes = (s: D1PreparedStatement) => results[statements.indexOf(s)].meta?.changes ?? 0
   if (changes(statements[statements.length - 1]) === 0) throw new AppError(CONFLICT, 409)
   return { id: target.id, status: 'removed' as const, unassigned_interviews: changes(unassign), withdrawn_invitations: changes(withdraw[withdraw.length - 1]) }
+}
+
+/**
+ * An admin brings a removed member back (SYN-166, P9): one batch under `memberUnchanged(…, 'removed')`, the `UPDATE`
+ * last. Only `status` and `removed_at` change: the role, password, name and address stay, no session comes back,
+ * and the interviews that were unassigned stay so. `loginUrl` is the sign-in address the email prints.
+ */
+export async function restoreMember(db: D1Database, actor: UserRow, targetId: string, loginUrl: string) {
+  const target = await findMember(db, targetId, actor.company_id)
+  if (!target) throw new AppError('Member not found', 404)
+  if (target.status === 'active') throw new AppError('This person is on the team already.', 409)
+
+  const when = memberUnchanged(actor, target, 'removed')
+  const company = await companyName(db, actor.company_id)
+  const results = await db.batch([
+    auditEvent(db, { companyId: actor.company_id, actorId: actor.id, action: 'member_restored', target: { type: 'user', id: target.id } }, when),
+    teamChangeEmail(db, {
+      companyId: actor.company_id, to: target.email,
+      data: { change: 'restored', name: target.name, companyName: company, actorName: actor.name, loginUrl },
+    }, when),
+    ...dropLinks(db, target, when),
+    db.prepare(`UPDATE users SET status = 'active', removed_at = NULL WHERE id = ? AND ${when.sql}`).bind(target.id, ...when.binds),
+  ])
+  if ((results[results.length - 1].meta?.changes ?? 0) === 0) throw new AppError(CONFLICT, 409)
+  return { id: target.id, status: 'active' as const, role: target.role }
 }

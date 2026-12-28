@@ -10,7 +10,7 @@ import { callerHolds, findPendingInvitation, listPendingInvitations, revokeInvit
 import { listMembers } from '../db/queries/team'
 import { auditEvent } from '../db/queries/audit'
 import { ACCESS_CHANGED, dropUnsentInviteEmails, inviteToTeam } from '../services/team/invite'
-import { changeRole, liveActor, removeMember } from '../services/team/members'
+import { changeRole, liveActor, removeMember, restoreMember } from '../services/team/members'
 
 /** Who is in the company, and who has been invited to it (SYN-003). Recruiter and admin only. */
 const router = new Hono<{ Bindings: Env }>()
@@ -103,6 +103,11 @@ router.patch('/members/:id', needs('team.manage'), zv('json', z.object({ role: z
 // POST /api/team/members/:id/remove — an admin removes a member; their access ends with it (SYN-166)
 router.post('/members/:id/remove', needs('team.manage'), async (c) => {
   return c.json(apiResponse(await removeMember(c.env.DB, c.get('actor'), c.req.param('id'))))
+})
+
+// POST /api/team/members/:id/restore — an admin brings a removed member back (SYN-166)
+router.post('/members/:id/restore', needs('team.manage'), async (c) => {
+  return c.json(apiResponse(await restoreMember(c.env.DB, c.get('actor'), c.req.param('id'), `${c.env.FRONTEND_ORIGIN}/login`)))
 })
 
 export default router
