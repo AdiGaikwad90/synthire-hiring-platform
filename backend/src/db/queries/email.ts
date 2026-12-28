@@ -46,15 +46,40 @@ export function queueEmailStatement(db: D1Database, opts: QueuedEmail, when?: Wh
 export const INTERVIEW_TIME_EMAILS: readonly EmailType[] = ['interview_scheduled', 'magic_link', 'interview_reminder', 'interview_rescheduled']
 export const STALE_INTERVIEW_EMAIL = 'The interview was cancelled, moved or has taken place — not sent'
 
-/** Skips the interview's unsent emails of that kind, so a cancel or a move leaves none of the old plan. */
-export async function skipUnsentInterviewEmails(db: D1Database, interviewId: string): Promise<void> {
+const NEW_INTERVIEWER = 'The interview has another interviewer now — not sent'
+
+/** Skips the interview's unsent emails of that kind; with `to`, only those to that address (any case). */
+async function skipInterviewEmails(db: D1Database, interviewId: string, reason: string, to?: string): Promise<void> {
   await db
     .prepare(
       `UPDATE email_queue SET status = 'skipped', last_error = ?
         WHERE status = 'pending' AND email_type IN (${INTERVIEW_TIME_EMAILS.map(() => '?').join(', ')})
-          AND CASE WHEN json_valid(template_data) THEN json_extract(template_data, '$.interviewId') END = ?`,
+          AND CASE WHEN json_valid(template_data) THEN json_extract(template_data, '$.interviewId') END = ?
+          ${to === undefined ? '' : 'AND lower(recipient_email) = lower(?)'}`,
     )
-    .bind(STALE_INTERVIEW_EMAIL, ...INTERVIEW_TIME_EMAILS, interviewId)
+    .bind(reason, ...INTERVIEW_TIME_EMAILS, interviewId, ...(to === undefined ? [] : [to.trim()]))
+    .run()
+}
+
+/** Skips the interview's unsent emails of that kind, so a cancel or a move leaves none of the old plan. */
+export const skipUnsentInterviewEmails = (db: D1Database, interviewId: string) => skipInterviewEmails(db, interviewId, STALE_INTERVIEW_EMAIL)
+
+/** Skips the interview's unsent emails that name its time and go to one address: the interviewer before a new one (SYN-166). */
+export const skipInterviewEmailsTo = (db: D1Database, interviewId: string, address: string) =>
+  skipInterviewEmails(db, interviewId, NEW_INTERVIEWER, address)
+
+/**
+ * Cuts the interview out of the unsent invitation email that names it, sent to an address invited to run it that
+ * no longer does (SYN-166). The invitation and the rest of the email stay. A row whose data is not JSON is left alone.
+ */
+export async function dropInterviewFromInviteEmail(db: D1Database, companyId: string, address: string, interviewId: string): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE email_queue SET template_data = json_remove(template_data, '$.interview')
+        WHERE status = 'pending' AND email_type = 'team_invite' AND company_id = ? AND recipient_email = ?
+          AND CASE WHEN json_valid(template_data) THEN json_extract(template_data, '$.interview.interviewId') END = ?`,
+    )
+    .bind(companyId, address.trim().toLowerCase(), interviewId)
     .run()
 }
 

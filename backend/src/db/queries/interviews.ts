@@ -128,9 +128,11 @@ export async function createInterview(
     timezone?: string
     /** Where the candidate's invitation goes, so later changes reach the same inbox (SYN-110). */
     candidate_email?: string
+    /** Given when something written before the interview must name it: the invitation of its interviewer. */
+    id?: string
   }
 ): Promise<InterviewRow> {
-  const id = nanoid()
+  const id = data.id ?? nanoid()
   const now = new Date().toISOString()
 
   await db
@@ -363,6 +365,31 @@ export async function rescheduleInterview(
        RETURNING *`,
     ).bind(to.scheduled_at, to.timezone ?? null, to.duration_minutes ?? null, id, companyId, from),
     audit?.({ sql: `EXISTS (SELECT 1 FROM interviews WHERE ${atFrom})`, binds: [id, companyId, from] }),
+  )
+  return res.results[0] ?? null
+}
+
+/**
+ * Sets the interviewer of a scheduled interview (SYN-166), only from the state the caller read: still `scheduled`,
+ * still with the member and the invited address that were read, and `to` still an active member of the company.
+ * The invited address is cleared: it no longer runs the interview. One batch with the audit row, which is built on
+ * the UPDATE's own condition. Null when anything of that changed meanwhile.
+ */
+export async function assignInterviewer(
+  db: D1Database,
+  id: string,
+  companyId: string,
+  to: string,
+  from: { interviewer_id: string | null; interviewer_email: string | null },
+  audit: (when: When) => D1PreparedStatement,
+): Promise<InterviewRow | null> {
+  const unchanged = `id = ? AND company_id = ? AND status = 'scheduled' AND interviewer_id IS ? AND interviewer_email IS ?
+    AND EXISTS (SELECT 1 FROM users WHERE id = ? AND company_id = ? AND status = 'active')`
+  const binds = [id, companyId, from.interviewer_id, from.interviewer_email, to, companyId]
+  const res = await runWithAudit<InterviewRow>(
+    db,
+    db.prepare(`UPDATE interviews SET interviewer_id = ?, interviewer_email = NULL WHERE ${unchanged} RETURNING *`).bind(to, ...binds),
+    audit({ sql: `EXISTS (SELECT 1 FROM interviews WHERE ${unchanged})`, binds }),
   )
   return res.results[0] ?? null
 }

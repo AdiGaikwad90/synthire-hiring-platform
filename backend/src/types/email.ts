@@ -130,7 +130,12 @@ export interface TeamInviteTemplateData {
   /** The role invited. Absent: an email queued before roles, so an interviewer. */
   roleName?: Role
   /** Set when the invitation comes from scheduling an interview with this person: what they are asked to do. */
-  interview?: { candidateName: string; jobTitle: string; scheduledAt: string; timeZone?: string | null; durationMinutes: number; /** What the recruiter wrote for the interviewer (SYN-071). */ notes?: string }
+  interview?: {
+    /** The interview's id (SYN-166). Absent in an email queued before it was kept. */
+    interviewId?: string
+    candidateName: string; jobTitle: string; scheduledAt: string; timeZone?: string | null; durationMinutes: number
+    /** What the recruiter wrote for the interviewer (SYN-071). */ notes?: string
+  }
 }
 
 /** SYN-045 — a link to choose a new password. `resetUrl` carries the one-time token. */

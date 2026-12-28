@@ -1,4 +1,5 @@
 import { Hono, type Context } from 'hono'
+import { nanoid } from 'nanoid'
 import { zv } from '../types/api'
 import { z } from 'zod'
 import type { Env } from '../types/bindings'
@@ -19,15 +20,18 @@ import {
   updateInterview,
   cancelInterview,
   rescheduleInterview,
+  assignInterviewer,
   createFeedback,
   getFeedback,
+  type InterviewWithCandidateName,
 } from '../db/queries/interviews'
 import { advanceCandidateStage, getCandidate, requireProcessed } from '../db/queries/candidates'
 import { auditCandidate, auditEvent, type When } from '../db/queries/audit'
-import type { InterviewRow } from '../types/db'
+import type { InterviewRow, UserRow } from '../types/db'
 import { getJob } from '../db/queries/jobs'
 import { findUserById, findUserByEmailInCompany } from '../db/queries/users'
-import { queueEmail, skipUnsentInterviewEmails } from '../db/queries/email'
+import { findMember } from '../db/queries/team'
+import { dropInterviewFromInviteEmail, queueEmail, skipInterviewEmailsTo, skipUnsentInterviewEmails } from '../db/queries/email'
 import { processEmailQueue } from '../services/email/queue'
 import { authMiddleware } from '../middleware/auth'
 import { ensureInvited, inviteConflict } from '../services/team/invite'
@@ -83,7 +87,7 @@ async function followInPipeline(
 async function queueReminders(
   db: D1Database,
   companyId: string,
-  facts: { interviewId: string; candidateName: string; companyName: string; jobTitle: string; scheduledAt: string; timeZone: string | null; durationMinutes: number; videoLink?: string; frontendUrl: string },
+  facts: InterviewFacts,
   to: { interviewer?: { email: string; name: string } | null; candidateEmail?: string | null },
 ): Promise<void> {
   const reminderTime = new Date(new Date(facts.scheduledAt).getTime() - 24 * 60 * 60 * 1000)
@@ -99,6 +103,54 @@ async function queueReminders(
       templateData: { ...facts, recipientRole, recipientName },
       scheduledFor: reminderTime,
     })
+  }
+}
+
+/** What the emails of an interview say about it. */
+type InterviewFacts = {
+  interviewId: string; candidateName: string; companyName: string; jobTitle: string
+  scheduledAt: string; timeZone: string | null; durationMinutes: number; videoLink?: string; frontendUrl: string
+}
+
+/**
+ * The interviewer's link and, while it is still ahead, their 24-hour reminder. Used by a new interview and by a
+ * new interviewer. `recruiterNotes` go to the interviewer only, never into a candidate's email (SYN-071).
+ */
+async function queueInterviewerEmails(
+  db: D1Database,
+  companyId: string,
+  facts: InterviewFacts,
+  interviewer: { email: string; name: string },
+  extra: { recruiterNotes?: string; overallScore?: number },
+): Promise<void> {
+  await queueEmail(db, {
+    companyId,
+    recipientEmail: interviewer.email,
+    emailType: 'magic_link',
+    templateData: { ...facts, interviewerName: interviewer.name, ...extra },
+  })
+  await queueReminders(db, companyId, facts, { interviewer })
+}
+
+const fieldError = (field: string, message: string) => new z.ZodError([{ code: 'custom', path: [field], message }])
+const REMOVED_MEMBER = 'This person was removed from your team.'
+
+/** The member named to run an interview: an active user of the caller's company, else 422 on `interviewer_id`. */
+async function activeMember(db: D1Database, id: string, companyId: string): Promise<UserRow> {
+  const member = await findMember(db, id, companyId)
+  if (!member) throw fieldError('interviewer_id', 'This interviewer is not on your team.')
+  if (member.status !== 'active') throw fieldError('interviewer_id', REMOVED_MEMBER)
+  return member
+}
+
+/**
+ * The interviewer gets the recruiter's notes, which the candidate must never see (SYN-071), so the interviewer
+ * cannot be the candidate: 422 on `field` when their address is one of the candidate's, whatever its case.
+ */
+function refuseCandidateAsInterviewer(interviewer: string | null | undefined, candidate: (string | null | undefined)[], field: string): void {
+  const address = interviewer?.trim().toLowerCase()
+  if (address && candidate.some((a) => a?.trim().toLowerCase() === address)) {
+    throw fieldError(field, 'The interviewer cannot be the candidate. Name someone else to run the interview.')
   }
 }
 
@@ -144,22 +196,17 @@ router.post('/', permit('interviews.schedule'), zv('json', createInterviewSchema
   // person is emailed the candidate's name and the recruiter's notes.
   let interviewerId = body.interviewer_id
   const resolvedInterviewerEmail = body.interviewer_email
-  let interviewer: Awaited<ReturnType<typeof findUserById>> = null
+  let interviewer: UserRow | null = null
   if (interviewerId) {
-    interviewer = await findUserById(db, interviewerId)
-    if (!interviewer || interviewer.company_id !== user.company_id) {
-      throw new z.ZodError([{ code: 'custom', path: ['interviewer_id'], message: 'This interviewer is not on your team.' }])
-    }
+    interviewer = await activeMember(db, interviewerId, user.company_id)
   } else if (body.interviewer_email) {
     interviewer = await findUserByEmailInCompany(db, body.interviewer_email, user.company_id)
+    if (interviewer && interviewer.status !== 'active') throw fieldError('interviewer_email', REMOVED_MEMBER)
     if (interviewer) {
       interviewerId = interviewer.id
     } else if ((await inviteConflict(db, user.company_id, body.interviewer_email.trim().toLowerCase())) === 'other_company') {
       // Not on the team and cannot be invited to it: refuse before anything is written.
-      throw new z.ZodError([{
-        code: 'custom', path: ['interviewer_email'],
-        message: `${body.interviewer_email} has a Synthire account with another company and cannot interview for yours.`,
-      }])
+      throw fieldError('interviewer_email', `${body.interviewer_email} has a Synthire account with another company and cannot interview for yours.`)
     }
     // Otherwise the address is kept on the interview and its owner is invited to
     // the team; the interview becomes theirs when they accept (SYN-003).
@@ -184,16 +231,9 @@ router.post('/', permit('interviews.schedule'), zv('json', createInterviewSchema
     throw new z.ZodError([{ code: 'custom', path: ['job_id'], message: 'This candidate is not a candidate for this job.' }])
   }
 
-  // The interviewer gets the recruiter's notes, which the candidate must never
-  // see (SYN-071) — so the interviewer cannot be the candidate. The candidate's
-  // address in "Interviewer email" used to invite the candidate onto the team.
-  const interviewerAddress = (interviewer?.email ?? resolvedInterviewerEmail)?.trim().toLowerCase()
-  if (interviewerAddress && [candidate.email, body.candidate_email_override].some((a) => a?.trim().toLowerCase() === interviewerAddress)) {
-    throw new z.ZodError([{
-      code: 'custom', path: [body.interviewer_id ? 'interviewer_id' : 'interviewer_email'],
-      message: 'The interviewer cannot be the candidate. Name someone else to run the interview.',
-    }])
-  }
+  // The candidate's address in "Interviewer email" used to invite the candidate onto the team.
+  refuseCandidateAsInterviewer(interviewer?.email ?? resolvedInterviewerEmail, [candidate.email, body.candidate_email_override],
+    body.interviewer_id ? 'interviewer_id' : 'interviewer_email')
 
   // The round must be this company's. Checked here, ahead of the invitation
   // below: nothing may refuse the interview once someone has been invited to it.
@@ -215,16 +255,18 @@ router.post('/', permit('interviews.schedule'), zv('json', createInterviewSchema
   // refused (25 invitations pending) the recruiter must hear it, not get a 201
   // for an interview nobody was told about. The invitation carries the
   // interview's facts; the old email here linked to a page behind a login the
-  // person could not get (SYN-003).
+  // person could not get (SYN-003). The interview's id is made now, so the invitation can name it.
+  const interviewId = nanoid()
   if (!interviewerId && resolvedInterviewerEmail) {
     await ensureInvited(db, {
       companyId: user.company_id,
       companyName,
       email: resolvedInterviewerEmail,
       role: 'interviewer',
-      invitedBy: { id: user.sub, name: user.name, role: user.role },
+      invitedBy: { id: user.sub, name: user.name },
       frontendUrl: c.env.FRONTEND_ORIGIN,
       interview: {
+        interviewId,
         candidateName: candidate.name,
         jobTitle: job.title,
         scheduledAt: body.scheduled_at,
@@ -236,6 +278,7 @@ router.post('/', permit('interviews.schedule'), zv('json', createInterviewSchema
   }
 
   const interview = await createInterview(db, {
+    id: interviewId,
     candidate_id: body.candidate_id,
     job_id: body.job_id,
     candidate_email: body.candidate_email_override || candidate.email || undefined,
@@ -256,34 +299,21 @@ router.post('/', permit('interviews.schedule'), zv('json', createInterviewSchema
   c.executionCtx.waitUntil((async () => {
     try {
       const candidateEmail = body.candidate_email_override || candidate.email
-      const candidateName = candidate.name
-      const jobTitle = job?.title ?? 'Unknown Position'
-      const scheduledAt = body.scheduled_at
-      const timeZone = body.timezone ?? null
-      const durationMinutes = body.duration_minutes ?? 60
-      const videoLink = body.video_link
-      const frontendUrl = c.env.FRONTEND_ORIGIN
+      const facts: InterviewFacts = {
+        interviewId: interview.id,
+        candidateName: candidate.name,
+        companyName,
+        jobTitle: job?.title ?? 'Unknown Position',
+        scheduledAt: body.scheduled_at,
+        timeZone: body.timezone ?? null,
+        durationMinutes: body.duration_minutes ?? 60,
+        videoLink: body.video_link ?? undefined,
+        frontendUrl: c.env.FRONTEND_ORIGIN,
+      }
 
+      // 1. The team member's link and reminder.
       if (interviewer) {
-        // 1b. Magic link to registered interviewer
-        await queueEmail(db, {
-          companyId: user.company_id,
-          recipientEmail: interviewer.email,
-          emailType: 'magic_link',
-          templateData: {
-            interviewId: interview.id,
-            interviewerName: interviewer.name,
-            candidateName,
-            jobTitle,
-            scheduledAt,
-            timeZone,
-            durationMinutes,
-            videoLink: videoLink ?? undefined,
-            overallScore: candidate.overall_score ?? undefined,
-            recruiterNotes,
-            frontendUrl,
-          },
-        })
+        await queueInterviewerEmails(db, user.company_id, facts, interviewer, { recruiterNotes, overallScore: candidate.overall_score ?? undefined })
       }
 
       // 2. Interview scheduled notification to candidate
@@ -292,26 +322,12 @@ router.post('/', permit('interviews.schedule'), zv('json', createInterviewSchema
           companyId: user.company_id,
           recipientEmail: candidateEmail,
           emailType: 'interview_scheduled',
-          templateData: {
-            candidateName,
-            companyName,
-            jobTitle,
-            scheduledAt,
-            timeZone,
-            durationMinutes,
-            videoLink: videoLink ?? undefined,
-            interviewId: interview.id,
-            frontendUrl,
-            candidateMessage: body.candidate_message,
-          },
+          templateData: { ...facts, candidateMessage: body.candidate_message },
         })
       }
 
-      // 3. 24h-before reminders.
-      await queueReminders(db, user.company_id, {
-        interviewId: interview.id, candidateName, companyName, jobTitle, scheduledAt, timeZone, durationMinutes,
-        videoLink: videoLink ?? undefined, frontendUrl,
-      }, { interviewer, candidateEmail })
+      // 3. The candidate's 24h-before reminder.
+      await queueReminders(db, user.company_id, facts, { candidateEmail })
 
       // Process the queue immediately so emails send right away
       // (cron runs every minute but this ensures instant delivery)
@@ -339,7 +355,7 @@ router.get('/:id', async (c) => {
   return c.json(apiResponse(interview))
 })
 
-// PATCH /api/interviews/:id — update status or meeting notes
+// PATCH /api/interviews/:id — update status or meeting notes, or name a new interviewer (alone)
 router.patch(
   '/:id',
   permit('interviews.schedule'),
@@ -347,6 +363,7 @@ router.patch(
   async (c) => {
     const body = c.req.valid('json')
     const user = c.get('user')
+    if (body.interviewer_id !== undefined) return c.json(apiResponse(await newInterviewer(c, body.interviewer_id)))
 
     const interview = await updateInterview(c.env.DB, c.req.param('id'), user.company_id, body)
     if (!interview) {
@@ -371,10 +388,31 @@ async function scheduledInterview(c: Context<{ Bindings: Env }>) {
 }
 const STATE_CHANGED = 'This interview was changed by someone else. Reload it and try again.'
 
+/** What the emails of a changed interview say: its time from `after`, the rest from the row read before the change. */
+async function interviewFacts(
+  c: Context<{ Bindings: Env }>,
+  before: InterviewWithCandidateName,
+  after: { scheduled_at: string; timezone: string | null; duration_minutes: number },
+  candidate: { name: string } | null,
+): Promise<InterviewFacts> {
+  const company = await c.env.DB.prepare('SELECT name FROM companies WHERE id = ?').bind(c.get('user').company_id).first<{ name: string }>()
+  return {
+    interviewId: before.id,
+    candidateName: candidate?.name ?? before.candidate_name ?? 'the candidate',
+    companyName: company?.name ?? 'Synthire',
+    jobTitle: before.job_title ?? 'the role',
+    scheduledAt: after.scheduled_at,
+    timeZone: after.timezone,
+    durationMinutes: after.duration_minutes,
+    videoLink: before.video_link ?? undefined,
+    frontendUrl: c.env.FRONTEND_ORIGIN,
+  }
+}
+
 /** Queues the change's emails after the response, then sends what is due. */
 function tellOfChange(
   c: Context<{ Bindings: Env }>,
-  before: Awaited<ReturnType<typeof scheduledInterview>>,
+  before: InterviewWithCandidateName,
   after: { scheduled_at: string; timezone: string | null; duration_minutes: number },
   change: { type: 'interview_cancelled' } | { type: 'interview_rescheduled'; previousScheduledAt: string },
 ): void {
@@ -384,22 +422,11 @@ function tellOfChange(
     try {
       // First, so nothing of the old plan goes out: the invitation, the link, the reminders, an earlier "Interview moved".
       await skipUnsentInterviewEmails(db, before.id)
-      const company = await db.prepare('SELECT name FROM companies WHERE id = ?').bind(companyId).first<{ name: string }>()
       const candidate = await getCandidate(db, before.candidate_id, companyId)
       // A row from before SYN-071 can name another company's user: that user is told nothing.
       const member = before.interviewer_id ? await findUserById(db, before.interviewer_id) : null
       const interviewer = member?.company_id === companyId ? member : null
-      const facts = {
-        interviewId: before.id,
-        candidateName: candidate?.name ?? before.candidate_name ?? 'the candidate',
-        companyName: company?.name ?? 'Synthire',
-        jobTitle: before.job_title ?? 'the role',
-        scheduledAt: after.scheduled_at,
-        timeZone: after.timezone,
-        durationMinutes: after.duration_minutes,
-        videoLink: before.video_link ?? undefined,
-        frontendUrl: c.env.FRONTEND_ORIGIN,
-      }
+      const facts = await interviewFacts(c, before, after, candidate)
       const candidateEmail = before.candidate_email ?? candidate?.email ?? null
       const people: [string, 'candidate' | 'interviewer', string][] = []
       if (candidateEmail) people.push([candidateEmail, 'candidate', facts.candidateName])
@@ -422,12 +449,54 @@ function tellOfChange(
   })())
 }
 
-/** The caller's row about a cancel or a move, on the change's own condition (SYN-172). */
-const interviewRow = (c: Context<{ Bindings: Env }>, i: InterviewRow, action: 'interview_cancelled' | 'interview_moved', when: When) =>
+/** The caller's row about a change of a scheduled interview, on the change's own condition (SYN-172). */
+const interviewRow = (
+  c: Context<{ Bindings: Env }>, i: InterviewRow, action: 'interview_cancelled' | 'interview_moved' | 'interviewer_assigned', when: When,
+  detail?: Record<string, string | null>,
+) =>
   auditEvent(c.env.DB, {
     companyId: c.get('user').company_id, actorId: c.get('user').sub, action,
-    target: { type: 'interview', id: i.id }, candidateId: i.candidate_id, jobId: i.job_id,
+    target: { type: 'interview', id: i.id }, candidateId: i.candidate_id, jobId: i.job_id, detail,
   }, when)
+
+/**
+ * SYN-166 — a new interviewer for a scheduled interview, in the shape of a cancel or a move: the row read, one batch
+ * (the `interviewer_assigned` row, then the UPDATE on the state read), the emails after the response. Any role may
+ * run an interview (C14); the member's address must not be the candidate's (SYN-071). The same member again changes nothing.
+ */
+async function newInterviewer(c: Context<{ Bindings: Env }>, to: string) {
+  const db = c.env.DB
+  const companyId = c.get('user').company_id
+  const before = await scheduledInterview(c)
+  const member = await activeMember(db, to, companyId)
+  const candidate = await getCandidate(db, before.candidate_id, companyId)
+  refuseCandidateAsInterviewer(member.email, [candidate?.email, before.candidate_email], 'interviewer_id')
+  if (before.interviewer_id === member.id) return before
+
+  // Who ran it before: the member's id, the invited address, or nobody — never a name.
+  const from = before.interviewer_id ?? before.interviewer_email
+  const after = await assignInterviewer(db, before.id, companyId, member.id, before, (when) => interviewRow(c, before, 'interviewer_assigned', when, { from }))
+  if (!after) throw new AppError(STATE_CHANGED, 409)
+
+  c.executionCtx.waitUntil((async () => {
+    try {
+      // The one before, found as tellOfChange finds them: a member of the company, or the address still invited.
+      const invited = before.interviewer_id ? null : before.interviewer_email
+      const was = before.interviewer_id ? (await findMember(db, before.interviewer_id, companyId))?.email : invited
+      if (was) await skipInterviewEmailsTo(db, before.id, was)
+      if (invited) await dropInterviewFromInviteEmail(db, companyId, invited, before.id)
+      const facts = await interviewFacts(c, before, after, candidate)
+      await queueInterviewerEmails(db, companyId, facts, member, {
+        recruiterNotes: after.meeting_notes?.trim() || undefined, overallScore: candidate?.overall_score ?? undefined,
+      })
+      await processEmailQueue(c.env, c.executionCtx)
+    } catch (err) {
+      // After the response: the new interviewer is saved, their emails may not be.
+      reportError(c.env, c.executionCtx, err, { where: 'fetch', method: 'PATCH', path: c.req.path, companyId, extra: { doing: 'queueing the emails of a new interviewer', interviewId: before.id } })
+    }
+  })())
+  return { ...after, candidate_name: before.candidate_name, job_title: before.job_title, interviewer_name: member.name }
+}
 
 // POST /api/interviews/:id/cancel
 router.post('/:id/cancel', permit('interviews.schedule'), async (c) => {
