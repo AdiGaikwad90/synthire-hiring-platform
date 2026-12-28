@@ -13,7 +13,7 @@ export function renderTeamChange(data: TeamChangeTemplateData): { subject: strin
     ],
     removed: [
       `You were removed from ${data.companyName} on Synthire`, 'You were removed from the team',
-      `You were removed from ${company} on Synthire and can no longer sign in. ${by}`,
+      `Your account at ${company} on Synthire was removed by ${escapeHtml(data.actorName)}. You can no longer sign in. If this is a mistake, speak to an admin of your company.`,
     ],
     restored: [
       `You are back on ${data.companyName} on Synthire`, 'You are back on the team',

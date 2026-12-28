@@ -9,6 +9,7 @@ import { PENDING, callerHolds, placeholders } from '../../db/queries/invitations
 import { auditEvent, type When } from '../../db/queries/audit'
 import { queueEmailStatement } from '../../db/queries/email'
 import { findMember } from '../../db/queries/team'
+import { disarmAll } from '../../db/queries/sessions'
 
 /**
  * The caller's row, read on this request (P1). A route that decides from it
@@ -68,12 +69,24 @@ export function withdrawStrongInvitationsOf(
 
 const CONFLICT = 'This member was changed by someone else. Reload the page and try again.'
 const word = (role: string) => (isRole(role) ? ROLE_NAME[role] : role)
+const companyName = async (db: D1Database, id: string) =>
+  (await db.prepare('SELECT name FROM companies WHERE id = ?').bind(id).first<{ name: string }>())?.name ?? 'Synthire'
 
 /**
- * An admin changes a member's role. One batch, every statement under the same condition: the target is
- * active, still has the role that was read, is not the caller; the caller is still an active holder of
- * `team.manage`. So a company cannot lose its last admin, and a check and its write cannot come apart.
+ * The condition of every statement of a change of a member: the target is still active, in the company, of
+ * the role that was read, and is not the caller; the caller is still an active holder of `team.manage`. So a
+ * company cannot lose its last admin, a check and its write cannot come apart, and of two changes of one
+ * member at the same moment only the first is written.
  */
+function memberUnchanged(actor: UserRow, target: UserRow): When {
+  const holds = callerHolds(actor.id, actor.company_id, rolesWith('team.manage'))
+  return {
+    sql: `EXISTS (SELECT 1 FROM users t WHERE t.id = ? AND t.company_id = ? AND t.status = 'active' AND t.role = ? AND t.id <> ? AND ${holds.sql})`,
+    binds: [target.id, actor.company_id, target.role, actor.id, ...holds.binds],
+  }
+}
+
+/** An admin changes a member's role: one batch, every statement under `memberUnchanged()`, the `UPDATE` last. */
 export async function changeRole(db: D1Database, actor: UserRow, targetId: string, role: Role) {
   const target = await findMember(db, targetId, actor.company_id)
   if (!target) throw new AppError('Member not found', 404)
@@ -83,23 +96,70 @@ export async function changeRole(db: D1Database, actor: UserRow, targetId: strin
   const member = { id: target.id, name: target.name, email: target.email, role, status: target.status }
   if (from === role) return member
 
-  const holds = callerHolds(actor.id, actor.company_id, rolesWith('team.manage'))
-  const when: When = {
-    sql: `EXISTS (SELECT 1 FROM users t WHERE t.id = ? AND t.company_id = ? AND t.status = 'active' AND t.role = ? AND t.id <> ? AND ${holds.sql})`,
-    binds: [target.id, actor.company_id, from, actor.id, ...holds.binds],
-  }
-  const company = await db.prepare('SELECT name FROM companies WHERE id = ?').bind(actor.company_id).first<{ name: string }>()
+  const when = memberUnchanged(actor, target)
+  const company = await companyName(db, actor.company_id)
   const now = new Date().toISOString()
   const withdraw = can({ role: from }, 'team.manage') && !can({ role }, 'team.manage')
   const results = await db.batch([
     auditEvent(db, { companyId: actor.company_id, actorId: actor.id, action: 'role_changed', target: { type: 'user', id: target.id }, detail: { from, to: role } }, when),
     teamChangeEmail(db, {
       companyId: actor.company_id, to: target.email,
-      data: { change: 'role_changed', name: target.name, companyName: company?.name ?? 'Synthire', actorName: actor.name, fromRole: word(from), toRole: word(role) },
+      data: { change: 'role_changed', name: target.name, companyName: company, actorName: actor.name, fromRole: word(from), toRole: word(role) },
     }, when),
     ...(withdraw ? withdrawStrongInvitationsOf(db, { companyId: actor.company_id, userId: target.id, actorId: actor.id, now }, when) : []),
     db.prepare(`UPDATE users SET role = ? WHERE id = ? AND ${when.sql}`).bind(role, target.id, ...when.binds),
   ])
   if ((results[results.length - 1].meta?.changes ?? 0) === 0) throw new AppError(CONFLICT, 409)
   return member
+}
+
+const REMOVED_INTERVIEWER = 'The interviewer was removed from the team — not sent'
+
+/**
+ * An admin removes a member (SYN-166): one batch, every statement under `memberUnchanged()`, the `UPDATE users`
+ * last, because the statements before it find their rows by the state it changes. The member's access goes
+ * with it: the pending strong invitations they sent (P2), the scheduled interviews they run and the unsent
+ * emails to them for those (C13), a reset or address-change link they hold, and every session.
+ */
+export async function removeMember(db: D1Database, actor: UserRow, targetId: string) {
+  const target = await findMember(db, targetId, actor.company_id)
+  if (!target) throw new AppError('Member not found', 404)
+  if (target.id === actor.id) throw new AppError('You cannot remove yourself. Ask another admin.', 409)
+  if (target.status !== 'active') throw new AppError('This person is already removed.', 409)
+
+  const when = memberUnchanged(actor, target)
+  const co = actor.company_id
+  const company = await companyName(db, co)
+  const now = new Date()
+  const withdraw = withdrawStrongInvitationsOf(db, { companyId: co, userId: target.id, actorId: actor.id, now: now.toISOString() }, when)
+  const unassign = db.prepare(`UPDATE interviews SET interviewer_id = NULL WHERE company_id = ? AND interviewer_id = ? AND status = 'scheduled' AND ${when.sql}`)
+    .bind(co, target.id, ...when.binds)
+  const statements = [
+    auditEvent(db, { companyId: co, actorId: actor.id, action: 'member_removed', target: { type: 'user', id: target.id } }, when),
+    ...withdraw,
+    // The member's own copy only, found by interviewer_id: before `unassign` clears it. The candidate's emails stay.
+    db.prepare(
+      `UPDATE email_queue SET status = 'skipped', last_error = ?
+        WHERE status = 'pending' AND recipient_email = ?
+          AND CASE WHEN json_valid(template_data) THEN json_extract(template_data, '$.interviewId') END
+              IN (SELECT id FROM interviews WHERE company_id = ? AND interviewer_id = ? AND status = 'scheduled')
+          AND ${when.sql}`,
+    ).bind(REMOVED_INTERVIEWER, target.email, co, target.id, ...when.binds),
+    unassign,
+    db.prepare(`DELETE FROM password_resets WHERE user_id = ? AND ${when.sql}`).bind(target.id, ...when.binds),
+    db.prepare(`DELETE FROM email_queue WHERE status = 'pending' AND email_type = 'password_reset' AND recipient_email = ? AND ${when.sql}`)
+      .bind(target.email, ...when.binds),
+    db.prepare(`DELETE FROM email_changes WHERE user_id = ? AND ${when.sql}`).bind(target.id, ...when.binds),
+    db.prepare(
+      `DELETE FROM email_queue WHERE status = 'pending' AND email_type = 'email_change'
+          AND CASE WHEN json_valid(template_data) THEN json_extract(template_data, '$.userId') END = ? AND ${when.sql}`,
+    ).bind(target.id, ...when.binds),
+    disarmAll(db, target.id, Math.floor(now.getTime() / 1000), when),
+    teamChangeEmail(db, { companyId: co, to: target.email, data: { change: 'removed', name: target.name, companyName: company, actorName: actor.name } }, when),
+    db.prepare(`UPDATE users SET status = 'removed', removed_at = ? WHERE id = ? AND ${when.sql}`).bind(now.toISOString(), target.id, ...when.binds),
+  ]
+  const results = await db.batch(statements)
+  const changes = (s: D1PreparedStatement) => results[statements.indexOf(s)].meta?.changes ?? 0
+  if (changes(statements[statements.length - 1]) === 0) throw new AppError(CONFLICT, 409)
+  return { id: target.id, status: 'removed' as const, unassigned_interviews: changes(unassign), withdrawn_invitations: changes(withdraw[withdraw.length - 1]) }
 }

@@ -36,6 +36,12 @@ function isSecure(env: Env): boolean {
   return env.ENVIRONMENT === 'production'
 }
 
+const REMOVED_ACCOUNT = 'This account was removed from its company. Ask an admin of your company to bring it back.'
+
+/**
+ * Written only while the user is active: a removal that lands after a sign-in read the user leaves that
+ * sign-in no session, which a later "bring back" would make work again (SYN-166). 403 then.
+ */
 async function insertRefreshToken(
   db: Env['DB'],
   userId: string,
@@ -44,12 +50,14 @@ async function insertRefreshToken(
 ): Promise<string> {
   const id = nanoid()
   const now = Math.floor(Date.now() / 1000)
-  await db
+  const { meta } = await db
     .prepare(
-      'INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)'
+      `INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at, created_at)
+       SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM users WHERE id = ? AND status = 'active')`
     )
-    .bind(id, userId, tokenHash, now + expirySeconds, now)
+    .bind(id, userId, tokenHash, now + expirySeconds, now, userId)
     .run()
+  if ((meta?.changes ?? 0) === 0) throw new AppError(REMOVED_ACCOUNT, 403)
   return id
 }
 
@@ -386,7 +394,7 @@ router.post('/login', zValidator('json', loginSchema), async (c) => {
 
   // The right password of a removed account: told why, and no session. The counter is left as it is.
   if (user.status !== 'active') {
-    throw new AppError('This account was removed from its company. Ask an admin of your company to bring it back.', 403)
+    throw new AppError(REMOVED_ACCOUNT, 403)
   }
 
   await c.env.KV_CACHE.delete(rlKey)

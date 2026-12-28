@@ -107,6 +107,7 @@ const ACCESS: Record<string, Access> = {
   'POST /api/team/invitations': 'team.invite_interviewer',
   'DELETE /api/team/invitations/:id': 'team.invite_interviewer',
   'PATCH /api/team/members/:id': 'team.manage',
+  'POST /api/team/members/:id/remove': 'team.manage',
   'GET /api/audit-log': 'audit.read',
   'GET /api/email/preferences': 'account.self',
   'PATCH /api/email/preferences': 'account.self',
@@ -256,6 +257,8 @@ function validRequest(route: string): [string, unknown?] {
     'DELETE /api/team/invitations/:id': () => [`/api/team/invitations/${w.invitation}`],
     // The bystander is an interviewer of this company and never the caller (an admin: the only role let in), so the role really changes.
     'PATCH /api/team/members/:id': () => [`/api/team/members/${w.bystander}`, { role: 'recruiter' }],
+    // The same bystander, removed: never the caller, and each request gets a fresh world.
+    'POST /api/team/members/:id/remove': () => [`/api/team/members/${w.bystander}/remove`],
     'GET /api/audit-log': () => ['/api/audit-log'],
   }
   const build = requests[route] ?? (route.startsWith('GET /api/analytics/') ? () => [route.slice(4)] as [string] : undefined)
