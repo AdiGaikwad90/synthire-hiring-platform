@@ -4,7 +4,8 @@ import { AppError } from '../../types/api'
 import { generateRefreshToken, hashToken } from '../../middleware/auth'
 import { canInvite, invitableRoles } from '../../middleware/authorize'
 import { ROLE_NAME, type Role } from '../../types/auth'
-import { INVITE_NEEDS, isRole, rolesWith } from '../../middleware/permissions'
+import { INVITE_NEEDS, inviteNeeds, isRole, rolesWith } from '../../middleware/permissions'
+import type { TeamInviteTemplateData } from '../../types/email'
 import { queueEmail } from '../../db/queries/email'
 import { liveActor } from './members'
 import { findUserByEmail } from '../../db/queries/users'
@@ -22,11 +23,14 @@ export interface InviteOptions {
   companyName: string
   email: string
   role: Role
-  /** `role` is the inviter's STORED role, for every caller (`ensureInvited` reads it itself). */
+  /** `role` is the inviter's STORED role (P1). */
   invitedBy: { id: string; name: string; role: string }
   frontendUrl: string
-  /** The interview this person is being asked to run, when the invitation comes from scheduling one. */
-  interview?: { candidateName: string; jobTitle: string; scheduledAt: string; timeZone?: string | null; durationMinutes: number; /** What the recruiter wrote for the interviewer (SYN-071). */ notes?: string }
+  /**
+   * The interview this person is being asked to run, when the invitation comes from scheduling one. `interviewId`
+   * finds the email again when someone else runs it before it is sent (SYN-166).
+   */
+  interview?: NonNullable<TeamInviteTemplateData['interview']> & { interviewId: string }
 }
 
 /** Why an address cannot be invited: who already holds it. */
@@ -52,7 +56,10 @@ export async function inviteToTeam(
 ): Promise<InvitationRow> {
   const email = opts.email.trim().toLowerCase()
 
-  if (!canInvite(opts.invitedBy, opts.role)) throw new AppError('Only an admin can invite a recruiter or an admin.', 403)
+  if (!canInvite(opts.invitedBy, opts.role)) {
+    // That sentence is for an invitation that needs `team.manage`; a caller who may not invite even an interviewer gets the plain one.
+    throw new AppError(inviteNeeds(opts.role) === 'team.manage' ? 'Only an admin can invite a recruiter or an admin.' : 'Forbidden: insufficient permissions', 403)
+  }
 
   const conflict = await inviteConflict(db, opts.companyId, email)
   if (conflict === 'on_team') throw new AppError(`${email} is already on your team.`, 409)
@@ -135,13 +142,16 @@ export async function dropUnsentInviteEmails(db: D1Database, invitationId: strin
  * For scheduling: makes sure the address has a working invitation. Someone
  * already invited — pending and not expired — is left alone: sending again
  * would replace the link they may already hold, once per interview of a panel.
- * Anyone else is invited (throws like inviteToTeam when that is not possible).
+ * Anyone else is invited (throws like inviteToTeam when that is not possible). The inviter's role is not
+ * taken from the caller: the route guards on the token, and the invitation rule (P3) reads the inviter's row, now and only here.
  */
-export async function ensureInvited(db: D1Database, opts: InviteOptions): Promise<void> {
+export async function ensureInvited(
+  db: D1Database,
+  opts: Omit<InviteOptions, 'invitedBy'> & { invitedBy: Omit<InviteOptions['invitedBy'], 'role'> },
+): Promise<void> {
   const existing = await findInvitation(db, opts.companyId, opts.email.trim().toLowerCase())
   const stillGood = existing && !existing.accepted_at && !existing.revoked_at && Date.parse(existing.expires_at) > Date.now()
   if (stillGood) return
-  // The route guards on the token; the invitation rule (P3) reads the inviter's row, read now and only here.
   const { role } = await liveActor(db, { sub: opts.invitedBy.id, company_id: opts.companyId })
   await inviteToTeam(db, { ...opts, invitedBy: { ...opts.invitedBy, role } })
 }

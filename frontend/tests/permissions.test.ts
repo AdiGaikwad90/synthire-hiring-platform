@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { can, hasCompanyScope, PERMISSIONS, INVITE_NEEDS } from '@/lib/permissions'
+import { ROLE_DECISION } from './role-decision'
 import { roleLabel, roleBadgeVariant, roleName, roleChangeNote, ROLES } from '@/lib/roles'
 import { ROOT, sourceFiles } from './source-files'
 
@@ -79,7 +80,6 @@ describe('PERMISSIONS', () => {
  * written the other way round or in `switch` / `.includes`. There is no pattern on role literals
  * alone: `previewTab === 'interviewer'` in ScheduleModal.tsx is not a decision about a user's role.
  */
-const ROLE_DECISION = /\??\.role\s*[!=]==?|[!=]==?\s*[\w.?]*\.role\b|switch\s*\(\s*[\w.?]*\.role\s*\)|\.includes\(\s*[\w.?]*\.role\s*\)/
 
 describe('no screen decides by a role name', () => {
   it('finds no comparison of a role in components, app or hooks', () => {
@@ -116,7 +116,7 @@ describe('roleName and roleChangeNote', () => {
   })
   it('roleChangeNote has one sentence a role, and none for an unknown value', () => {
     for (const r of ROLES) expect(roleChangeNote(r), r).toMatch(/\.$/)
-    expect(roleChangeNote('admin')).toBe('An admin can invite members with any role and change the role of every member.')
+    expect(roleChangeNote('admin')).toBe('An admin can invite, remove and change the role of every member.')
     expect(roleChangeNote('owner')).toBe('')
   })
 })

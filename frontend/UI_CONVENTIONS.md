@@ -78,7 +78,8 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
 │   │                         #    CommandPalette, Tweaks (theme and density: ApplyTweaks on every page,
 │   │                         #    TweaksMenu in the account menu), Logo, NotificationToast,
 │   │                         #    ListLoadError ("Could not load …" + Retry),
-│   │                         #    ConfirmDialog (confirm an action that cannot be undone),
+│   │                         #    ConfirmDialog (a confirm step; tone "danger" by default, "primary" for an action that loses nothing),
+│   │                         #    AssignInterviewer (the button and dialog that name a scheduled interview's interviewer; the caller gates it),
 │   │                         #    DocxPreview (a Word file as its pages, in a frame that can only open a link in a new tab),
 │   │                         #    Account (/account: own name and sign-in address, every role)
 │   ├── (auth)/ (recruiter)/ (interviewer)/    # screens, by role
@@ -92,7 +93,7 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
     ├── auth.ts               # token storage, the route-gate cookie (role only), postLoginPath(), tokenIsStale(token, storedRole): the access token's role is not the stored one (tested)
     ├── permissions.ts        # can(user, permission), hasCompanyScope(user, permission): what the signed-in user may do, from the `permissions` the API sends with the user; PERMISSIONS, the API's names; INVITE_NEEDS, the permission needed to invite each role, the API's too (pure, tested)
     ├── audit.ts              # auditSentence(item): one line for a row of the audit log, a sentence for every action of the API and a fallback for one it does not know; AuditItem (pure, tested)
-    ├── team.ts               # invitableRoles(viewer), invitationActions(viewer, invitation), memberActions(viewer, you, member): what the viewer may do on the team page, asked of the permission map (pure, tested)
+    ├── team.ts               # invitableRoles(viewer), invitationActions(viewer, invitation), memberActions(viewer, you, member): what the viewer may do on the team page, asked of the permission map; removalNotice(member, invitations, viewerName): the lines of a removal's confirm step; assignableMembers(members): the active ones; REMOVED_MEMBER_NOTE (pure, tested)
     ├── roles.ts              # ROLES; roleLabel(): a role's name for the screen ("Admin"); roleName(): the same in a sentence ("an admin"); roleChangeNote(): what a new role allows, for the confirm step; roleBadgeVariant() (pure, tested)
     ├── types.ts              # domain types
     ├── screen.ts             # NARROW_SCREEN: the media query of a narrow screen (900 px and less) — the same width as the `@media (max-width: 900px)` block of globals.css
@@ -150,7 +151,11 @@ request whatever the screen shows. A role's name on the screen is `roleLabel(rol
 ("Admin") or, in a sentence, `roleName(role)` ("an admin"), both in `@/lib/roles`.
 What the viewer may do with a team row or an invitation comes from `@/lib/team`
 (`invitableRoles()`, `invitationActions()`, `memberActions()`), which asks the
-same map.
+same map. The confirm step of a removal says what goes with the member:
+`removalNotice()` counts the scheduled interviews that lose their interviewer and
+the pending invitations that member sent — the ones that need `team.manage`
+(and any role this screen does not know) as withdrawn, the interviewer ones as
+kept. A member who can be named as interviewer is one of `assignableMembers()`.
 
 ---
 
@@ -319,7 +324,9 @@ and rebuilt it on every field change, wiping the recruiter's edits (SYN-009).
 Do not re-create server-rendered text in a component; show its inputs. The
 interviewer's preview follows the same rule: for an address that is not on the
 team (`useTeam()`), it says an invitation is sent, because that is the email
-that goes out (SYN-003).
+that goes out (SYN-003). For the address of a removed member the form claims
+no email at all: the hint under the field and the preview both say
+`REMOVED_MEMBER_NOTE`, which is what the API answers (SYN-166).
 
 **A list shows all of it, or says it could not.** A screen that lists, counts,
 sorts or searches rows loads the whole list (`fetchAllPages()` in `@/lib/paging`,

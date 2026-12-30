@@ -72,6 +72,15 @@ export function useRescheduleInterview(interviewId: string) {
   })
 }
 
+/** Names another interviewer for a scheduled interview. The lists and the team's interview counts are read again. */
+export function useAssignInterviewer(interviewId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (interviewerId: string) => interviewsApi.assign(interviewId, interviewerId),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: interviewKeys.all }); qc.invalidateQueries({ queryKey: ['team'] }) },
+  })
+}
+
 export function useInterviewFeedback(interviewId: string) {
   return useQuery({
     queryKey: ['interviews', interviewId, 'feedback'],

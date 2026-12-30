@@ -8,7 +8,7 @@ const ROLE_NAME: Record<Role, string> = { admin: 'an admin', recruiter: 'a recru
 export const roleName = (role: string | null | undefined): string => (role ? (Object.hasOwn(ROLE_NAME, role) ? ROLE_NAME[role as Role] : role) : '')
 
 const ROLE_CHANGE_NOTE: Record<Role, string> = {
-  admin: 'An admin can invite members with any role and change the role of every member.',
+  admin: 'An admin can invite, remove and change the role of every member.',
   recruiter: 'A recruiter works with every job, candidate and interview of the company, and can invite interviewers.',
   interviewer: 'An interviewer sees only the interviews assigned to them.',
 }

@@ -115,6 +115,45 @@ describe('PATCH /api/auth/me — change one\'s own name (SYN-091)', () => {
     expect(await userRow(u.userId)).toEqual({ ...before, name: 'Only Name' })
   })
 
+  it('race: a role changed after the middleware read is in the answer, with its permissions and the new name', async () => {
+    const u = await signUp()
+    const raced = new Proxy(env.DB, {
+      get(target, prop) {
+        if (prop !== 'prepare') { const v = Reflect.get(target, prop); return typeof v === 'function' ? v.bind(target) : v }
+        return (sql: string) => {
+          const stmt = target.prepare(sql)
+          if (!sql.startsWith('UPDATE users SET name')) return stmt
+          return {
+            bind: (...args: unknown[]) => {
+              const bound = stmt.bind(...args)
+              const change = () => target.prepare("UPDATE users SET role = 'recruiter' WHERE id = ?").bind(u.userId).run()
+              return {
+                run: async () => { await change(); return bound.run() },
+                first: async <T>() => { await change(); return bound.first<T>() },
+              }
+            },
+          }
+        }
+      },
+    })
+    const ctx = createExecutionContext()
+    const res = await worker.fetch(
+      new Request('https://test.local/api/auth/me', {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Raced Name' }),
+      }),
+      { ...env, DB: raced } as unknown as Env, ctx,
+    )
+    await waitOnExecutionContext(ctx)
+    const body = (await res.json()) as Json
+    expect(res.status).toBe(200)
+    expect(body.data.name).toBe('Raced Name')
+    expect(body.data.role).toBe('recruiter')
+    const fresh = (await me(u.token)).body.data
+    expect(body.data.permissions).toEqual(fresh.permissions)
+  })
+
   it('error contract: no token, or a forged one, is 401', async () => {
     expect((await rename(undefined, { name: 'Nobody' })).status).toBe(401)
     expect((await rename('not.a.jwt', { name: 'Nobody' })).status).toBe(401)

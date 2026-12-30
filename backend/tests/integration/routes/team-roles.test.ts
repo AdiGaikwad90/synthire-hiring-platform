@@ -7,6 +7,7 @@ import { renderTemplate } from '../../../src/services/email/templates'
 import { hashToken } from '../../../src/middleware/auth'
 import { invitableRoles } from '../../../src/middleware/authorize'
 import { revokeInvitationStatement, upsertInvitationStatement } from '../../../src/db/queries/invitations'
+import { ensureInvited } from '../../../src/services/team/invite'
 import { permissionsOf } from '../../../src/middleware/permissions'
 import type { Env } from '../../../src/types/bindings'
 import type { Role } from '../../../src/types/auth'
@@ -344,6 +345,31 @@ describe('the schedule form', () => {
     const after = await rowOf(email)
     expect(after).toMatchObject({ role: 'interviewer', invited_by: adminId })
     expect(after!.token_hash).not.toBe(before!.token_hash)
+  })
+
+  it('a caller demoted to interviewer whose token still says recruiter gets the plain 403 when scheduling has to invite; nothing is made', async () => {
+    // Refused right (the stored row may not invite), but nobody asked for a recruiter or an admin: not that sentence.
+    const demoted = await seedUser(env.DB, companyId, 'interviewer')
+    const email = `demoted.${testId('a')}@synthire-mail-test.dev`
+    const stale = await tokenFor(demoted, 'recruiter')
+    await refused(() => schedule(email, stale), 403, /^Forbidden: insufficient permissions$/)
+    expect(await interviews()).toBe(0)
+    expect(await rowOf(email)).toBeNull()
+  })
+
+  it('ensureInvited takes no role from its caller: the type refuses one, and the stored row decides', async () => {
+    const email = `typed.${testId('a')}@synthire-mail-test.dev`
+    await invite({ email, role: 'admin' })
+    await expire(email)
+    const before = await rowOf(email)
+    const run = ensureInvited(env.DB, {
+      companyId, companyName: 'Test Co', email, role: 'interviewer', frontendUrl: 'https://app.example.com',
+      // @ts-expect-error — the inviter's role is read from their row (liveActor), never passed in
+      invitedBy: { id: recruiterId, name: 'Test Recruiter', role: 'admin' },
+    })
+    // The row says recruiter, so the expired admin invitation is not theirs to replace, whatever was passed.
+    await expect(run).rejects.toMatchObject({ statusCode: 403, message: expect.stringMatching(/Only an admin can send it again\./) })
+    expect(await rowOf(email)).toEqual(before)
   })
 
   it('a caller with no active row is 401 when scheduling has to invite, and no interview is made', async () => {

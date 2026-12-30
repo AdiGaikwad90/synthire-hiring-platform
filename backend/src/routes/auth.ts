@@ -1,13 +1,16 @@
-import { Hono, type Context } from 'hono'
+import { Hono, type Context, type MiddlewareHandler } from 'hono'
 import { z } from 'zod'
 import { zValidator } from '@hono/zod-validator'
 import { hash, compare } from 'bcryptjs'
 import type { Env } from '../types/bindings'
 import type { Role } from '../types/auth'
+import type { UserRow } from '../types/db'
 import { loginSchema, signupSchema, apiResponse, AppError, zv } from '../types/api'
 import { findInvitationByTokenHash, invitationProblem } from '../db/queries/invitations'
-import { queueEmailStatement } from '../db/queries/email'
+import { followNewAddressStatement, queueEmailStatement } from '../db/queries/email'
 import { auditEvent, type When } from '../db/queries/audit'
+import { disarmAll } from '../db/queries/sessions'
+import { SESSION_ENDED, liveActor } from '../services/team/members'
 import {
   signToken,
   authMiddleware,
@@ -34,9 +37,12 @@ function isSecure(env: Env): boolean {
   return env.ENVIRONMENT === 'production'
 }
 
-/** Revokes every refresh token of a user and clears `replaced_by`, so no old token stays a reuse trigger. */
-const DISARM_ALL = 'UPDATE refresh_tokens SET revoked_at = COALESCE(revoked_at, ?), replaced_by = NULL WHERE user_id = ? AND (revoked_at IS NULL OR replaced_by IS NOT NULL)'
+const REMOVED_ACCOUNT = 'This account was removed from its company. Ask an admin of your company to bring it back.'
 
+/**
+ * Written only while the user is active: a removal that lands after a sign-in read the user leaves that
+ * sign-in no session, which a later "bring back" would make work again (SYN-166). 403 then.
+ */
 async function insertRefreshToken(
   db: Env['DB'],
   userId: string,
@@ -45,12 +51,14 @@ async function insertRefreshToken(
 ): Promise<string> {
   const id = nanoid()
   const now = Math.floor(Date.now() / 1000)
-  await db
+  const { meta } = await db
     .prepare(
-      'INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)'
+      `INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at, created_at)
+       SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM users WHERE id = ? AND status = 'active')`
     )
-    .bind(id, userId, tokenHash, now + expirySeconds, now)
+    .bind(id, userId, tokenHash, now + expirySeconds, now, userId)
     .run()
+  if ((meta?.changes ?? 0) === 0) throw new AppError(REMOVED_ACCOUNT, 403)
   return id
 }
 
@@ -256,7 +264,7 @@ async function usableReset(db: Env['DB'], token: string) {
     .prepare(
       `SELECT pr.id, pr.user_id, pr.expires_at, pr.used_at, u.email
          FROM password_resets pr JOIN users u ON u.id = pr.user_id
-        WHERE pr.token_hash = ?`,
+        WHERE pr.token_hash = ? AND u.status = 'active'`,
     )
     .bind(await hashToken(token))
     .first<{ id: string; user_id: string; expires_at: string; used_at: string | null; email: string }>()
@@ -280,7 +288,7 @@ router.post('/forgot-password', zv('json', forgotPasswordSchema), async (c) => {
   await c.env.KV_CACHE.put(key, String(asked + 1), { expirationTtl: RESET_WINDOW_SECONDS })
 
   const user = await findUserByEmail(db, email)
-  if (user) {
+  if (user?.status === 'active') {
     const token = generateRefreshToken()
     const now = Date.now()
     // One link per user: a new one replaces the old, and an email for the old
@@ -331,16 +339,15 @@ router.post('/reset-password', zv('json', resetPasswordSchema), async (c) => {
   const claim = nanoid()
   const claimedBy = 'EXISTS (SELECT 1 FROM password_resets WHERE id = ? AND claim = ?)'
   const [claimed] = await db.batch([
-    db.prepare('UPDATE password_resets SET used_at = ?, claim = ? WHERE id = ? AND token_hash = ? AND used_at IS NULL AND expires_at > ?')
-      .bind(now.toISOString(), claim, reset.id, await hashToken(token), now.toISOString()),
+    db.prepare("UPDATE password_resets SET used_at = ?, claim = ? WHERE id = ? AND token_hash = ? AND used_at IS NULL AND expires_at > ? AND EXISTS (SELECT 1 FROM users WHERE id = ? AND status = 'active')")
+      .bind(now.toISOString(), claim, reset.id, await hashToken(token), now.toISOString(), reset.user_id),
     db.prepare(`UPDATE users SET password_hash = ? WHERE id = ? AND ${claimedBy}`).bind(passwordHash, reset.user_id, reset.id, claim),
     // Whoever knew the old password — or held a session — is signed out: every
     // refresh token that exists now. A /refresh already past its lookup issues
     // nothing: its rotation is conditional on its own revocation (SYN-049).
     // Replaced tokens are disarmed too: one stolen before the reset cannot sign
     // out the sessions started after it.
-    db.prepare(`${DISARM_ALL} AND ${claimedBy}`)
-      .bind(Math.floor(now.getTime() / 1000), reset.user_id, reset.id, claim),
+    disarmAll(db, reset.user_id, Math.floor(now.getTime() / 1000), { sql: claimedBy, binds: [reset.id, claim] }),
 
     // A pending address change was asked for with the old password: it goes too.
     db.prepare(`DELETE FROM email_changes WHERE user_id = ? AND ${claimedBy}`).bind(reset.user_id, reset.id, claim),
@@ -384,6 +391,11 @@ router.post('/login', zValidator('json', loginSchema), async (c) => {
   if (!passwordMatch) {
     await c.env.KV_CACHE.put(rlKey, String(attempts + 1), { expirationTtl: attemptWindow })
     throw new AppError('Invalid email or password', 401)
+  }
+
+  // The right password of a removed account: told why, and no session. The counter is left as it is.
+  if (user.status !== 'active') {
+    throw new AppError(REMOVED_ACCOUNT, 403)
   }
 
   await c.env.KV_CACHE.delete(rlKey)
@@ -450,6 +462,9 @@ router.post('/refresh', async (c) => {
   if (!user) {
     throw new AppError('User not found', 401)
   }
+  if (user.status !== 'active') {
+    throw new AppError('Invalid or expired refresh token', 401)
+  }
 
   // Rotation (SYN-049): one batch, and the new token is inserted only if this
   // request is the one that revoked the old token. Two refreshes of one token,
@@ -485,7 +500,7 @@ router.post('/refresh', async (c) => {
       // the thief or the user is now using a copy. Sign every session out, and
       // disarm the user's replaced tokens, so one old token cannot sign the
       // user out again and again: the next replay is an ordinary 401.
-      const { meta } = await db.prepare(DISARM_ALL).bind(now, user.id).run()
+      const { meta } = await disarmAll(db, user.id, now).run()
       if ((meta?.changes ?? 0) > 0) {
         const err = new Error('A refresh token was used again after it was replaced: every session of the user was signed out')
         err.name = 'RefreshTokenReuse'
@@ -558,15 +573,15 @@ router.post('/logout', async (c) => {
 
 // ── GET /api/auth/me ──────────────────────────────────────────────────────────
 
-router.use('/me', authMiddleware)
+// After the token, before any validator: a removed user is refused with 401 whatever the body (P5).
+const liveSelf: MiddlewareHandler = async (c, next) => {
+  c.set('actor', await liveActor(c.env.DB, c.get('user')))
+  await next()
+}
+router.use('/me', authMiddleware, liveSelf)
 
 router.get('/me', async (c) => {
-  const jwtPayload = c.get('user')  // set by authMiddleware
-  const user = await findUserById(c.env.DB, jwtPayload.sub)
-  if (!user) {
-    throw new AppError('User not found', 404)
-  }
-  return c.json(apiResponse(toPublicUser(user)))
+  return c.json(apiResponse(toPublicUser(c.get('actor'))))
 })
 
 // ── Own account (SYN-091) ─────────────────────────────────────────────────────
@@ -576,10 +591,11 @@ const renameSchema = z.object({ name: z.string().trim().min(1).max(100) })
 
 router.patch('/me', zv('json', renameSchema), async (c) => {
   const { sub } = c.get('user')
-  await c.env.DB.prepare('UPDATE users SET name = ? WHERE id = ?').bind(c.req.valid('json').name, sub).run()
-  const user = await findUserById(c.env.DB, sub)
-  if (!user) throw new AppError('User not found', 404)
-  return c.json(apiResponse(toPublicUser(user)))
+  const { name } = c.req.valid('json')
+  // One statement, no second read: the answer is the row as the update left it, so a role or address changed meanwhile is not stale.
+  const row = await c.env.DB.prepare("UPDATE users SET name = ? WHERE id = ? AND status = 'active' RETURNING *").bind(name, sub).first<UserRow>()
+  if (!row) throw new AppError(SESSION_ENDED, 401)
+  return c.json(apiResponse(toPublicUser(row)))
 })
 
 /** How long a link to confirm a new address works. */
@@ -593,12 +609,11 @@ const emailChangeSchema = z.object({ email: z.string().trim().toLowerCase().emai
 // POST /api/auth/email-change — email a confirmation link to the new address.
 // The address changes only when that link is opened (…/confirm). The current
 // password is asked for: a session left open must not be enough to take the account.
-router.use('/email-change', authMiddleware)
+router.use('/email-change', authMiddleware, liveSelf)
 router.post('/email-change', zv('json', emailChangeSchema), async (c) => {
   const { email, password } = c.req.valid('json')
   const db = c.env.DB
-  const user = await findUserById(db, c.get('user').sub)
-  if (!user) throw new AppError('User not found', 404)
+  const user = c.get('actor')
 
   // A KV read-then-write, as for the reset link: it bounds, it does not meter.
   // Counted before the password check: every try counts, so a held session
@@ -650,7 +665,7 @@ router.post('/email-change/confirm', zv('json', resetTokenSchema), async (c) => 
     .prepare(
       `SELECT ec.id, ec.user_id, ec.new_email, ec.expires_at, ec.used_at, u.email, u.name, u.company_id
          FROM email_changes ec JOIN users u ON u.id = ec.user_id
-        WHERE ec.token_hash = ?`,
+        WHERE ec.token_hash = ? AND u.status = 'active'`,
     )
     .bind(tokenHash)
     .first<{ id: string; user_id: string; new_email: string; expires_at: string; used_at: string | null; email: string; name: string; company_id: string }>()
@@ -667,8 +682,10 @@ router.post('/email-change/confirm', zv('json', resetTokenSchema), async (c) => 
   let claimed: D1Result
   try {
     ;[claimed] = await db.batch([
-      db.prepare('UPDATE email_changes SET used_at = ?, claim = ? WHERE id = ? AND used_at IS NULL AND expires_at > ?').bind(now, claim, row.id, now),
+      db.prepare("UPDATE email_changes SET used_at = ?, claim = ? WHERE id = ? AND used_at IS NULL AND expires_at > ? AND EXISTS (SELECT 1 FROM users WHERE id = ? AND status = 'active')").bind(now, claim, row.id, now, row.user_id),
       db.prepare(`UPDATE users SET email = ? WHERE id = ? AND ${claimedBy}`).bind(row.new_email, row.user_id, row.id, claim),
+      // Their unsent interview emails as the interviewer would be skipped at the old address when due (SYN-166).
+      followNewAddressStatement(db, { companyId: row.company_id, from: row.email, to: row.new_email }, { sql: claimedBy, binds: [row.id, claim] }),
       queueEmailStatement(db, { companyId: row.company_id, recipientEmail: row.email, emailType: 'email_changed', templateData: { name: row.name, newEmail: row.new_email }, scheduledFor: new Date(now) },
         { sql: claimedBy, binds: [row.id, claim] }),
     ])

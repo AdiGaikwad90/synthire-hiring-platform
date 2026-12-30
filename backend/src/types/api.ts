@@ -192,6 +192,11 @@ export const INTERVIEW_STATUSES = ['scheduled', 'completed'] as const
 export const updateInterviewSchema = z.object({
   status: z.enum(INTERVIEW_STATUSES).optional(),
   meeting_notes: z.string().max(MEETING_NOTES_MAX).optional(),
+  /** A new interviewer for a scheduled interview (SYN-166). Sent alone: the route does nothing else with it. */
+  interviewer_id: z.string().min(1).max(64).optional(),
+}).refine((b) => b.interviewer_id === undefined || (b.status === undefined && b.meeting_notes === undefined), {
+  message: 'Send interviewer_id alone, without status or meeting_notes.',
+  path: ['interviewer_id'],
 })
 
 export const createInterviewSchema = z.object({

@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { invitableRoles, memberActions, invitationActions } from '@/lib/team'
+import { invitableRoles, memberActions, invitationActions, removalNotice, assignableMembers } from '@/lib/team'
 import type { TeamInvitation, TeamMember } from '@/lib/api'
 import { ROOT } from './source-files'
+import { ROLE_DECISION } from './role-decision'
 
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8')
 
@@ -61,7 +62,6 @@ describe('invitationActions', () => {
 })
 
 describe('the team screen', () => {
-  const ROLE_DECISION = /\??\.role\s*[!=]==?|[!=]==?\s*[\w.?]*\.role\b|switch\s*\(\s*[\w.?]*\.role\s*\)|\.includes\(\s*[\w.?]*\.role\s*\)/
   it('takes its controls from lib/team.ts and never tests a role name', () => {
     const screen = read('components/(recruiter)/TeamSettings.tsx')
     const lib = read('lib/team.ts')
@@ -80,5 +80,87 @@ describe('the team screen', () => {
     const src = read('components/(auth)/AcceptInvite.tsx')
     expect(src).not.toMatch(/as an interviewer/)
     expect(src).toMatch(/roleName\(invitation\.role\)/)
+  })
+})
+
+describe('removalNotice', () => {
+  const sent = (role: string, by: string | null = 'm1'): TeamInvitation => ({ ...invitation(role), id: `${role}-${by}`, invited_by_id: by })
+  const notice = (m: TeamMember, inv: TeamInvitation[]) => removalNotice(m, inv, 'Vera Viewer')
+  it('0 interviews and 0 invitations gives the one base line; 1 and 3 interviews use the right number and word', () => {
+    expect(notice(member(), [])).toHaveLength(1)
+    expect(notice(member({ scheduled_interviews: 1 }), [])[1]).toMatch(/^1 scheduled interview will/)
+    expect(notice(member({ scheduled_interviews: 3 }), [])[1]).toMatch(/^3 scheduled interviews will/)
+  })
+  it('the base line says the member is told by email, by the viewer, and that an open page works for up to 15 minutes', () => {
+    const [base] = notice(member(), [])
+    expect(base).toMatch(/^Ana Ruiz can no longer sign in, and is told/)
+    expect(base).toMatch(/told by email that Vera Viewer removed them/)
+    expect(base).toMatch(/page they have open can keep working for up to 15 minutes/)
+    expect(base).toMatch(/an admin can bring them back/)
+  })
+  it('counts only the pending invitations this member sent, strong ones as withdrawn and interviewer ones as kept', () => {
+    const lines = notice(member(), [sent('admin'), sent('recruiter'), sent('interviewer'), sent('admin', 'other'), sent('interviewer', null)])
+    expect(lines).toHaveLength(3)
+    expect(lines[1]).toMatch(/^2 invitations they sent for a role that only an admin can invite will be withdrawn\.$/)
+    expect(lines[2]).toMatch(/^1 invitation .* stay open/)
+  })
+  it('counts an invitation for a role this screen does not know as strong', () => {
+    const lines = notice(member(), [sent('owner')])
+    expect(lines).toHaveLength(2)
+    expect(lines[1]).toMatch(/^1 invitation .* withdrawn/)
+  })
+})
+
+describe('assignableMembers', () => {
+  it('leaves removed members out and keeps every role', () => {
+    const all = [member({ id: 'a', role: 'admin' }), member({ id: 'r', role: 'recruiter' }), member({ id: 'i', role: 'interviewer' }), member({ id: 'x', status: 'removed' })]
+    expect(assignableMembers(all).map((m) => m.id)).toEqual(['a', 'r', 'i'])
+  })
+})
+
+describe('the assign control and the removal screens', () => {
+  it('the assign control is offered by permission and only for a scheduled interview', () => {
+    for (const f of ['components/(interviewer)/InterviewConduct.tsx', 'components/(recruiter)/InterviewList.tsx'])
+      expect(read(f), f).toMatch(/can\(user, ['"]interviews\.schedule['"]\) && (interview|iv)\.status === ['"]scheduled['"] && (<>)?<AssignInterviewer/)
+  })
+  it('the dialog sends the interviewer alone, shows the API message and stays open on a failure', () => {
+    const src = read('components/shared/AssignInterviewer.tsx')
+    expect(src).toMatch(/onError: \(e\) => setError\(apiErrorMessage/)
+    expect(src).toMatch(/onSuccess: [^\n]*onClose\(\)/)
+    expect(src).toMatch(/options\.length === 0 && [\s\S]*?Nobody else is on your team yet\./)
+    expect(read('lib/api.ts')).toMatch(/JSON\.stringify\(\{ interviewer_id: interviewerId \}\)/)
+  })
+  it('the team page removes and brings back behind a confirm step, and lists the removed', () => {
+    const src = read('components/(recruiter)/TeamSettings.tsx')
+    expect(src).toMatch(/removalNotice\(removing/)
+    // The invitations withdrawn by a removal stay withdrawn after "Bring back", and the dialog says so.
+    expect(src).toMatch(/invitations that were withdrawn when they were removed stay withdrawn/)
+    // Each row's buttons name the row, like the role control beside them.
+    expect(src).toMatch(/aria-label=\{`Remove \$\{m\.name\}`\}/)
+    expect(src).toMatch(/aria-label=\{`Bring back \$\{m\.name\}`\}/)
+    // A 403 closes the dialog and the API's sentence is a toast; a 409 or 404 keeps it open with the sentence.
+    // Remove and restore share one handler, so the check is there once.
+    expect(src.match(/isForbidden\(err\)/g)).toHaveLength(1)
+    // ...and both the removal and the restore go through that handler.
+    expect(src.match(/confirmMember\((removing|restoring),/g)).toHaveLength(2)
+    expect(src).toMatch(/actions\.remove &&/)
+    expect(src).toMatch(/Bring back/)
+    expect(src).toMatch(/removedMembers\.length > 0/)
+    expect(src).toMatch(/href="\/interviews"/)
+  })
+  it('the assign buttons name the candidate of their row', () => {
+    expect(read('components/shared/AssignInterviewer.tsx')).toMatch(/aria-label=\{label \? `\$\{text\} for \$\{label\}` : undefined\}/)
+    expect(read('components/(recruiter)/InterviewList.tsx')).toMatch(/<AssignInterviewer interview=\{iv\} size="sm" label=\{iv\.candidate_name \?\? undefined\}/)
+  })
+  it('the schedule form says a removed member was removed and does not promise an invitation', () => {
+    expect(read('components/(recruiter)/ScheduleModal.tsx')).toMatch(/removedInterviewer[\s\S]*?REMOVED_MEMBER_NOTE/)
+  })
+  it('the interviewer preview claims no email for a removed member, with the same sentence as the hint', () => {
+    const src = read('components/(recruiter)/ScheduleModal.tsx')
+    const preview = src.slice(src.indexOf("previewTab === 'interviewer' &&"))
+    expect(preview).toMatch(/removedInterviewer \? \([\s\S]*?REMOVED_MEMBER_NOTE[\s\S]*?\) : invitesInterviewer/)
+    expect(src.match(/REMOVED_MEMBER_NOTE\}/g)).toHaveLength(2)
+    expect(src).toMatch(/\{interviewerEmail && !removedInterviewer && <Badge/)
+    expect(read('lib/team.ts')).toMatch(/REMOVED_MEMBER_NOTE = 'This person was removed from your team\.'/)
   })
 })
