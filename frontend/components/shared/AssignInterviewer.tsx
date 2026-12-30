@@ -60,7 +60,8 @@ function AssignDialog({ interview, onClose }: { interview: ApiInterview; onClose
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {isPending && <div className="small" style={{ color: "var(--muted)" }}>Loading the team…</div>}
         {isError && <div role="alert" className="small" style={{ color: "var(--danger)" }}>The team could not be loaded. Close this and try again.</div>}
-        {team && (
+        {team && options.length === 0 && <div className="small" style={{ color: "var(--muted)" }}>Nobody else is on your team yet.</div>}
+        {team && options.length > 0 && (
           <Select
             label="Interviewer"
             value={chosen}

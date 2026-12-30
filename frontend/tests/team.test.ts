@@ -96,6 +96,11 @@ describe('removalNotice', () => {
     expect(lines[1]).toMatch(/^2 invitations .* withdrawn/)
     expect(lines[2]).toMatch(/^1 invitation .* stay open/)
   })
+  it('counts an invitation for a role this screen does not know as strong', () => {
+    const lines = removalNotice(member(), [sent('owner')])
+    expect(lines).toHaveLength(2)
+    expect(lines[1]).toMatch(/^1 invitation .* withdrawn/)
+  })
 })
 
 describe('assignableMembers', () => {
@@ -114,6 +119,7 @@ describe('the assign control and the removal screens', () => {
     const src = read('components/shared/AssignInterviewer.tsx')
     expect(src).toMatch(/onError: \(e\) => setError\(apiErrorMessage/)
     expect(src).toMatch(/onSuccess: [^\n]*onClose\(\)/)
+    expect(src).toMatch(/options\.length === 0 && [\s\S]*?Nobody else is on your team yet\./)
     expect(read('lib/api.ts')).toMatch(/JSON\.stringify\(\{ interviewer_id: interviewerId \}\)/)
   })
   it('the team page removes and brings back behind a confirm step, and lists the removed', () => {
@@ -125,6 +131,14 @@ describe('the assign control and the removal screens', () => {
     expect(src).toMatch(/href="\/interviews"/)
   })
   it('the schedule form says a removed member was removed and does not promise an invitation', () => {
-    expect(read('components/(recruiter)/ScheduleModal.tsx')).toMatch(/removedInterviewer[\s\S]*?This person was removed from your team\./)
+    expect(read('components/(recruiter)/ScheduleModal.tsx')).toMatch(/removedInterviewer[\s\S]*?REMOVED_MEMBER_NOTE/)
+  })
+  it('the interviewer preview claims no email for a removed member, with the same sentence as the hint', () => {
+    const src = read('components/(recruiter)/ScheduleModal.tsx')
+    const preview = src.slice(src.indexOf("previewTab === 'interviewer' &&"))
+    expect(preview).toMatch(/removedInterviewer \? \([\s\S]*?REMOVED_MEMBER_NOTE[\s\S]*?\) : invitesInterviewer/)
+    expect(src.match(/REMOVED_MEMBER_NOTE\}/g)).toHaveLength(2)
+    expect(src).toMatch(/\{interviewerEmail && !removedInterviewer && <Badge/)
+    expect(read('lib/team.ts')).toMatch(/REMOVED_MEMBER_NOTE = 'This person was removed from your team\.'/)
   })
 })

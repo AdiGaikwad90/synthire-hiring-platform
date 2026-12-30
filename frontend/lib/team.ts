@@ -23,6 +23,9 @@ export function memberActions(viewer: Viewer, you: string, member: TeamMember): 
   return { changeRole: manage && other && active, remove: manage && other && active, restore: manage && member.status === 'removed' }
 }
 
+/** What the schedule form says under a typed address that belongs to a removed member (the API's 422 says the same). */
+export const REMOVED_MEMBER_NOTE = 'This person was removed from your team.'
+
 /** The members who can be named as interviewer: active ones, of every role. */
 export const assignableMembers = (members: TeamMember[]): TeamMember[] => members.filter((m) => m.status === 'active')
 

@@ -10,6 +10,7 @@ import { apiErrorMessage } from "@/lib/api";
 import { monthName } from "@/lib/utils";
 import { roundPickerState } from "@/lib/rounds";
 import Link from "next/link";
+import { REMOVED_MEMBER_NOTE } from "@/lib/team";
 import { browserTimeZone, formatInZone, pickedInstant, preferredZone, sameZone, timeZoneOptions, wallTimeIn } from "@/lib/timezones";
 import { candidateDisplay, UNKNOWN_CANDIDATE } from "@/lib/candidate-display";
 import { INVITATION_MESSAGE_MAX, standardInvitationMessage } from "@/lib/invitation";
@@ -199,7 +200,7 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
           <div className="tsSched-stepHead">
             <span className="tsSched-stepNum">2</span>
             <span>Who will interview?</span>
-            {interviewerEmail && <Badge variant="primary">1 selected</Badge>}
+            {interviewerEmail && !removedInterviewer && <Badge variant="primary">1 selected</Badge>}
           </div>
           <Input
             label="Interviewer email"
@@ -209,7 +210,7 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
           />
           <div className="small" style={{ color: "var(--muted)", marginTop: 4 }}>
             {removedInterviewer
-              ? <>This person was removed from your team.</>
+              ? <>{REMOVED_MEMBER_NOTE}</>
               : invitesInterviewer
               ? <>Not on your team yet. They get an invitation to join, and this interview is theirs once they accept.</>
               : <>A team member gets the interview by email. Anyone else is invited to join your team.</>}
@@ -410,8 +411,12 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
                     {interviewerEmail || '(not set)'}
                   </span>
                 </div>
-                {/* Shows the email that will be sent: a non-member gets the invitation (it carries the interview's facts and the notes), not the interview email. */}
-                {invitesInterviewer ? (
+                {/* Shows the email that will be sent (none for a removed member): a non-member gets the invitation (it carries the interview's facts and the notes), not the interview email. */}
+                {removedInterviewer ? (
+                  <div className="small" style={{ color: "var(--muted)", lineHeight: 1.6 }}>
+                    This interview cannot be sent to this address. {REMOVED_MEMBER_NOTE}
+                  </div>
+                ) : invitesInterviewer ? (
                   <div className="small" style={{ color: "var(--muted)", lineHeight: 1.6 }}>
                     <b style={{ color: "var(--text)" }}>Subject:</b> an invitation to join your team on Synthire.
                     <br/>This address is not on your team yet, so it gets an invitation to join, with the details of the interview and your notes. The interview appears in their list once they accept.
