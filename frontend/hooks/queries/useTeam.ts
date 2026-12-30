@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { authApi, teamApi } from '@/lib/api'
 import { useReloadOnForbidden } from '@/hooks/useReloadOnForbidden'
+import { interviewKeys } from './useInterviews'
 
 const teamKey = ['team'] as const
 
@@ -39,6 +40,28 @@ export function useChangeRole() {
   const reload = useReloadOnForbidden()
   return useMutation({
     mutationFn: ({ id, role }: { id: string; role: string }) => teamApi.changeRole(id, role),
+    onError: reload,
+    onSettled: () => qc.invalidateQueries({ queryKey: teamKey }),
+  })
+}
+
+/** Removes a member (admin only). Their interviews lose the interviewer, so the interview lists are read again too. */
+export function useRemoveMember() {
+  const qc = useQueryClient()
+  const reload = useReloadOnForbidden()
+  return useMutation({
+    mutationFn: (id: string) => teamApi.remove(id),
+    onError: reload,
+    onSettled: () => { qc.invalidateQueries({ queryKey: teamKey }); qc.invalidateQueries({ queryKey: interviewKeys.all }) },
+  })
+}
+
+/** Brings a removed member back (admin only), with the role they had. */
+export function useRestoreMember() {
+  const qc = useQueryClient()
+  const reload = useReloadOnForbidden()
+  return useMutation({
+    mutationFn: (id: string) => teamApi.restore(id),
     onError: reload,
     onSettled: () => qc.invalidateQueries({ queryKey: teamKey }),
   })

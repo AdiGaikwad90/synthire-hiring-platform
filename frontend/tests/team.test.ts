@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { invitableRoles, memberActions, invitationActions } from '@/lib/team'
+import { invitableRoles, memberActions, invitationActions, removalNotice, assignableMembers } from '@/lib/team'
 import type { TeamInvitation, TeamMember } from '@/lib/api'
 import { ROOT } from './source-files'
+import { ROLE_DECISION } from './role-decision'
 
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8')
 
@@ -61,7 +62,6 @@ describe('invitationActions', () => {
 })
 
 describe('the team screen', () => {
-  const ROLE_DECISION = /\??\.role\s*[!=]==?|[!=]==?\s*[\w.?]*\.role\b|switch\s*\(\s*[\w.?]*\.role\s*\)|\.includes\(\s*[\w.?]*\.role\s*\)/
   it('takes its controls from lib/team.ts and never tests a role name', () => {
     const screen = read('components/(recruiter)/TeamSettings.tsx')
     const lib = read('lib/team.ts')
@@ -80,5 +80,51 @@ describe('the team screen', () => {
     const src = read('components/(auth)/AcceptInvite.tsx')
     expect(src).not.toMatch(/as an interviewer/)
     expect(src).toMatch(/roleName\(invitation\.role\)/)
+  })
+})
+
+describe('removalNotice', () => {
+  const sent = (role: string, by: string | null = 'm1'): TeamInvitation => ({ ...invitation(role), id: `${role}-${by}`, invited_by_id: by })
+  it('0 interviews and 0 invitations gives the one base line; 1 and 3 interviews use the right number and word', () => {
+    expect(removalNotice(member(), [])).toHaveLength(1)
+    expect(removalNotice(member({ scheduled_interviews: 1 }), [])[1]).toMatch(/^1 scheduled interview will/)
+    expect(removalNotice(member({ scheduled_interviews: 3 }), [])[1]).toMatch(/^3 scheduled interviews will/)
+  })
+  it('counts only the pending invitations this member sent, strong ones as withdrawn and interviewer ones as kept', () => {
+    const lines = removalNotice(member(), [sent('admin'), sent('recruiter'), sent('interviewer'), sent('admin', 'other'), sent('interviewer', null)])
+    expect(lines).toHaveLength(3)
+    expect(lines[1]).toMatch(/^2 invitations .* withdrawn/)
+    expect(lines[2]).toMatch(/^1 invitation .* stay open/)
+  })
+})
+
+describe('assignableMembers', () => {
+  it('leaves removed members out and keeps every role', () => {
+    const all = [member({ id: 'a', role: 'admin' }), member({ id: 'r', role: 'recruiter' }), member({ id: 'i', role: 'interviewer' }), member({ id: 'x', status: 'removed' })]
+    expect(assignableMembers(all).map((m) => m.id)).toEqual(['a', 'r', 'i'])
+  })
+})
+
+describe('the assign control and the removal screens', () => {
+  it('the assign control is offered by permission and only for a scheduled interview', () => {
+    for (const f of ['components/(interviewer)/InterviewConduct.tsx', 'components/(recruiter)/InterviewList.tsx'])
+      expect(read(f), f).toMatch(/can\(user, ['"]interviews\.schedule['"]\) && (interview|iv)\.status === ['"]scheduled['"] && (<>)?<AssignInterviewer/)
+  })
+  it('the dialog sends the interviewer alone, shows the API message and stays open on a failure', () => {
+    const src = read('components/shared/AssignInterviewer.tsx')
+    expect(src).toMatch(/onError: \(e\) => setError\(apiErrorMessage/)
+    expect(src).toMatch(/onSuccess: [^\n]*onClose\(\)/)
+    expect(read('lib/api.ts')).toMatch(/JSON\.stringify\(\{ interviewer_id: interviewerId \}\)/)
+  })
+  it('the team page removes and brings back behind a confirm step, and lists the removed', () => {
+    const src = read('components/(recruiter)/TeamSettings.tsx')
+    expect(src).toMatch(/removalNotice\(removing/)
+    expect(src).toMatch(/actions\.remove &&/)
+    expect(src).toMatch(/Bring back/)
+    expect(src).toMatch(/removedMembers\.length > 0/)
+    expect(src).toMatch(/href="\/interviews"/)
+  })
+  it('the schedule form says a removed member was removed and does not promise an invitation', () => {
+    expect(read('components/(recruiter)/ScheduleModal.tsx')).toMatch(/removedInterviewer[\s\S]*?This person was removed from your team\./)
   })
 })

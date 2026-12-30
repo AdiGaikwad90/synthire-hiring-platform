@@ -1,15 +1,16 @@
 "use client";
 import * as React from "react";
+import Link from "next/link";
 import { Icon } from "@/lib/icons";
 import { Badge, Button, Card, Input, Select, useToast } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
-import { useTeam, useInviteMember, useRevokeInvitation, useChangeRole } from "@/hooks/queries/useTeam";
+import { useTeam, useInviteMember, useRevokeInvitation, useChangeRole, useRemoveMember, useRestoreMember } from "@/hooks/queries/useTeam";
 import { ListLoadError } from "@/components/shared/ListLoadError";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
-import { apiErrorMessage } from "@/lib/api";
+import { apiErrorMessage, type TeamMember } from "@/lib/api";
 import { ROLES, roleBadgeVariant, roleChangeNote, roleLabel, roleName } from "@/lib/roles";
-import { invitableRoles, invitationActions, memberActions } from "@/lib/team";
-import { formatDate, formatRelative, guardedBy } from "@/lib/utils";
+import { invitableRoles, invitationActions, memberActions, removalNotice } from "@/lib/team";
+import { formatDate, formatRelative, guardedBy, plural } from "@/lib/utils";
 
 /**
  * Settings → Team members (SYN-003): who is in the company, who has been
@@ -21,6 +22,8 @@ export function TeamSettings() {
   const invite = useInviteMember();
   const revoke = useRevokeInvitation();
   const changeRole = useChangeRole();
+  const removeMember = useRemoveMember();
+  const restoreMember = useRestoreMember();
   const { user } = useAuth();
   const roles = invitableRoles(user);
   const [chosen, setChosen] = React.useState("");
@@ -73,10 +76,47 @@ export function TeamSettings() {
     }));
   };
 
+  // Remove and bring back ask first; a refusal is shown in the dialog, which stays open.
+  const [removing, setRemoving] = React.useState<TeamMember | null>(null);
+  const [restoring, setRestoring] = React.useState<TeamMember | null>(null);
+  const [memberError, setMemberError] = React.useState<string | null>(null);
+  const memberNow = React.useRef(false);
+  const confirmRemove = () => {
+    if (!removing || memberNow.current) return;
+    memberNow.current = true;
+    setMemberError(null);
+    const { id, name } = removing;
+    removeMember.mutate(id, guardedBy(memberNow, {
+      onSuccess: (r) => {
+        toast({
+          message: r.unassigned_interviews > 0
+            ? <>{name} was removed. {plural(r.unassigned_interviews, "interview")} now {r.unassigned_interviews === 1 ? "is" : "are"} &quot;Not assigned&quot;. <Link href="/interviews">See the interviews</Link></>
+            : `${name} was removed.`,
+          duration: r.unassigned_interviews > 0 ? 8000 : undefined,
+        });
+        setRemoving(null);
+      },
+      onError: (err) => setMemberError(apiErrorMessage(err, "The member could not be removed.")),
+    }));
+  };
+  const confirmRestore = () => {
+    if (!restoring || memberNow.current) return;
+    memberNow.current = true;
+    setMemberError(null);
+    const { id, name } = restoring;
+    restoreMember.mutate(id, guardedBy(memberNow, {
+      onSuccess: () => { toast({ message: `${name} is back on the team.` }); setRestoring(null); },
+      onError: (err) => setMemberError(apiErrorMessage(err, "The member could not be brought back.")),
+    }));
+  };
+
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (email.trim()) send(email.trim(), role);
   };
+
+  const activeMembers = data?.members.filter((m) => m.status === "active") ?? [];
+  const removedMembers = data?.members.filter((m) => m.status === "removed") ?? [];
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
@@ -119,9 +159,9 @@ export function TeamSettings() {
       {data && (
         <>
           <Card padded={false}>
-            <div className="tsCardHead"><div className="h3">Members</div><span className="small" style={{ color: "var(--muted)" }}>{data.members.length}</span></div>
+            <div className="tsCardHead"><div className="h3">Members</div><span className="small" style={{ color: "var(--muted)" }}>{activeMembers.length}</span></div>
             <div style={{ padding: "0 24px 12px" }}>
-              {data.members.map((m) => {
+              {activeMembers.map((m) => {
                 const actions = memberActions(user, data.you, m);
                 return (
                 <div key={m.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderTop: "1px solid var(--border-soft)" }}>
@@ -129,7 +169,6 @@ export function TeamSettings() {
                     <div style={{ fontWeight: 500, fontSize: 13.5, display: "flex", alignItems: "center", gap: 8 }}>
                       {m.name}
                       {m.id === data.you && <Badge variant="neutral">You</Badge>}
-                      {m.status === "removed" && <Badge variant="neutral">Removed</Badge>}
                     </div>
                     <div className="small mono" style={{ color: "var(--muted)", overflowWrap: "anywhere" }}>{m.email}</div>
                   </div>
@@ -145,11 +184,31 @@ export function TeamSettings() {
                   ) : (
                     <Badge variant={roleBadgeVariant(m.role)}>{roleLabel(m.role)}</Badge>
                   )}
+                  {actions.remove && <Button variant="ghost" size="sm" onClick={() => { setMemberError(null); setRemoving(m); }}>Remove</Button>}
                 </div>
                 );
               })}
             </div>
           </Card>
+
+          {removedMembers.length > 0 && (
+            <Card padded={false}>
+              <div className="tsCardHead"><div className="h3">Removed</div><span className="small" style={{ color: "var(--muted)" }}>{removedMembers.length}</span></div>
+              <div style={{ padding: "0 24px 12px" }}>
+                {removedMembers.map((m) => (
+                  <div key={m.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderTop: "1px solid var(--border-soft)" }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 500, fontSize: 13.5 }}>{m.name}</div>
+                      <div className="small mono" style={{ color: "var(--muted)", overflowWrap: "anywhere" }}>{m.email}</div>
+                    </div>
+                    <span className="small" style={{ color: "var(--muted)" }}>{m.removed_at ? `Removed ${formatRelative(m.removed_at)}` : "Removed"}</span>
+                    <Badge variant={roleBadgeVariant(m.role)}>{roleLabel(m.role)}</Badge>
+                    {memberActions(user, data.you, m).restore && <Button variant="secondary" size="sm" onClick={() => { setMemberError(null); setRestoring(m); }}>Bring back</Button>}
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
 
           <Card padded={false}>
             <div className="tsCardHead"><div className="h3">Pending invitations</div><span className="small" style={{ color: "var(--muted)" }}>{data.invitations.length}</span></div>
@@ -184,11 +243,39 @@ export function TeamSettings() {
         open={!!changing}
         title={`Make ${changing?.name ?? ""} ${roleName(changing?.role)}?`}
         confirmLabel="Change role"
+        tone="primary"
         pending={changeRole.isPending}
         onClose={() => setChanging(null)}
         onConfirm={confirmChange}
       >
         {roleChangeNote(changing?.role ?? "")}
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={!!removing}
+        title={`Remove ${removing?.name ?? ""}?`}
+        confirmLabel="Remove member"
+        cancelLabel="Keep them"
+        pending={removeMember.isPending}
+        error={memberError}
+        onClose={() => setRemoving(null)}
+        onConfirm={confirmRemove}
+      >
+        {removing && removalNotice(removing, data?.invitations ?? []).map((line) => <p key={line} style={{ margin: "0 0 8px" }}>{line}</p>)}
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={!!restoring}
+        title={`Bring ${restoring?.name ?? ""} back?`}
+        confirmLabel="Bring back"
+        cancelLabel="Keep removed"
+        tone="primary"
+        pending={restoreMember.isPending}
+        error={memberError}
+        onClose={() => setRestoring(null)}
+        onConfirm={confirmRestore}
+      >
+        {restoring?.name} can sign in again as {roleName(restoring?.role)}. Interviews that lost their interviewer stay &quot;Not assigned&quot; until you assign them.
       </ConfirmDialog>
 
       <ConfirmDialog

@@ -2,9 +2,11 @@
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Badge, Button, Card, Input } from "@/components/ui";
+import { AssignInterviewer } from "@/components/shared/AssignInterviewer";
 import { ListLoadError } from "@/components/shared/ListLoadError";
 import { useAllInterviews } from "@/hooks/queries/useInterviews";
 import { useAuth } from "@/context/AuthContext";
+import { can } from "@/lib/permissions";
 import { useNow } from "@/hooks/useNow";
 import { interviewerLabel } from "@/lib/interviewer";
 import { interviewStatusLabel } from "@/lib/job-labels";
@@ -72,6 +74,7 @@ export function InterviewList() {
                 <Badge variant={iv.status === "completed" ? "success" : awaiting ? "warning" : "neutral"}>
                   {joinPresent([interviewStatusLabel(iv.status), awaiting ? "awaiting feedback" : ""])}
                 </Badge>
+                {can(user, "interviews.schedule") && iv.status === "scheduled" && <AssignInterviewer interview={iv} size="sm" />}
                 <Button variant="secondary" size="sm" onClick={() => router.push(`/interviews/${iv.id}`)}>View</Button>
               </div>
             );

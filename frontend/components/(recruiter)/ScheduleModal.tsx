@@ -64,7 +64,9 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
   // Known only once the team is loaded; until then nothing claims an invitation will be sent.
   const { data: team } = useTeam();
   const interviewerAddress = interviewerEmail.trim().toLowerCase();
-  const invitesInterviewer = !!team && interviewerAddress.includes('@') && !team.members.some(m => m.email === interviewerAddress);
+  const known = team?.members.find(m => m.email === interviewerAddress);
+  const removedInterviewer = known?.status === 'removed';
+  const invitesInterviewer = !!team && interviewerAddress.includes('@') && !known;
 
   const selRound = interviewTypes.find(r => r.id === round);
   const daysInMonth = new Date(calYear, calMonth, 0).getDate();
@@ -206,7 +208,9 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
             placeholder="e.g. john.smith@company.com"
           />
           <div className="small" style={{ color: "var(--muted)", marginTop: 4 }}>
-            {invitesInterviewer
+            {removedInterviewer
+              ? <>This person was removed from your team.</>
+              : invitesInterviewer
               ? <>Not on your team yet. They get an invitation to join, and this interview is theirs once they accept.</>
               : <>A team member gets the interview by email. Anyone else is invited to join your team.</>}
           </div>

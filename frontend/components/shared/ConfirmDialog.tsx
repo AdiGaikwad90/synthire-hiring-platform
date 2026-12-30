@@ -7,12 +7,14 @@ import { Button, Modal } from "@/components/ui";
  * happen (children), shows the server's refusal in place when there is one,
  * and cannot be closed while the action runs.
  */
-export function ConfirmDialog({ open, title, children, confirmLabel, cancelLabel = "Cancel", pending, error, onConfirm, onClose }: {
+export function ConfirmDialog({ open, title, children, confirmLabel, cancelLabel = "Cancel", tone = "danger", pending, error, onConfirm, onClose }: {
   open: boolean;
   title: string;
   children: React.ReactNode;
   confirmLabel: string;
   cancelLabel?: string;
+  /** `danger` (the default) for an action that loses something; `primary` for one that does not. */
+  tone?: "danger" | "primary";
   pending?: boolean;
   /** Why the last attempt was refused, in the server's words. */
   error?: string | null;
@@ -28,7 +30,7 @@ export function ConfirmDialog({ open, title, children, confirmLabel, cancelLabel
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={pending}>{cancelLabel}</Button>
-          <Button variant="danger" loading={pending} onClick={onConfirm}>{confirmLabel}</Button>
+          <Button variant={tone} loading={pending} onClick={onConfirm}>{confirmLabel}</Button>
         </>
       }
     >

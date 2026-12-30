@@ -22,6 +22,7 @@ import { meetingLink, openMeeting, MEETING_LINK_LABEL, NO_MEETING_LINK_LABEL } f
 import { questionFocusLabel } from "@/lib/scoring";
 import { ratingAveragePercent } from "@/lib/insights";
 import { apiFetchBlob, aiFailure, ApiError } from "@/lib/api";
+import { AssignInterviewer } from "@/components/shared/AssignInterviewer";
 import { InterviewChangeButtons } from "@/components/(recruiter)/InterviewChangeButtons";
 
 const { useState: useS_ic, useEffect: useE_ic, useRef: useR_ic } = React;
@@ -144,6 +145,7 @@ function InterviewConduct({ interviewId }: { interviewId?: string }) {
         )}
 
         {/* SYN-110: a recruiter cancels or moves an interview that is still scheduled. */}
+        {can(user, 'interviews.schedule') && interview.status === 'scheduled' && <AssignInterviewer interview={interview} />}
         {can(user, 'interviews.schedule') && interview.status === 'scheduled' && <InterviewChangeButtons interview={interview} />}
 
         <Button

@@ -588,6 +588,10 @@ export const teamApi = {
   /** Admin only. */
   changeRole: (id: string, role: string) => apiFetch<Pick<TeamMember, 'id' | 'name' | 'email' | 'role' | 'status'>>(`/api/team/members/${id}`, { method: 'PATCH', body: JSON.stringify({ role }) }),
   revoke: (id: string) => apiFetch<{ revoked: true; id: string }>(`/api/team/invitations/${id}`, { method: 'DELETE' }),
+  /** Admin only. The member's scheduled interviews are left with no interviewer; strong invitations they sent are withdrawn. */
+  remove: (id: string) => apiFetch<{ id: string; status: 'removed'; unassigned_interviews: number; withdrawn_invitations: number }>(`/api/team/members/${id}/remove`, { method: 'POST' }),
+  /** Admin only. */
+  restore: (id: string) => apiFetch<{ id: string; status: 'active'; role: string }>(`/api/team/members/${id}/restore`, { method: 'POST' }),
 }
 
 // Group: Jobs
@@ -634,6 +638,9 @@ export const interviewsApi = {
   create: (data: unknown) => apiFetch<ApiInterview>('/api/interviews', { method: 'POST', body: JSON.stringify(data) }),
   update: (id: string, data: unknown) =>
     apiFetch<ApiInterview>(`/api/interviews/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  /** Names another interviewer for a scheduled interview; `interviewer_id` goes alone. */
+  assign: (id: string, interviewerId: string) =>
+    apiFetch<ApiInterview>(`/api/interviews/${id}`, { method: 'PATCH', body: JSON.stringify({ interviewer_id: interviewerId }) }),
   // SYN-110: recruiter only; both people are emailed.
   cancel: (id: string) => apiFetch<ApiInterview>(`/api/interviews/${id}/cancel`, { method: 'POST' }),
   reschedule: (id: string, data: { scheduled_at: string; timezone?: string; duration_minutes?: number }) =>
