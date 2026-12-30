@@ -141,6 +141,8 @@ describe('the assign control and the removal screens', () => {
     // A 403 closes the dialog and the API's sentence is a toast; a 409 or 404 keeps it open with the sentence.
     // Remove and restore share one handler, so the check is there once.
     expect(src.match(/isForbidden\(err\)/g)).toHaveLength(1)
+    // ...and both the removal and the restore go through that handler.
+    expect(src.match(/confirmMember\((removing|restoring),/g)).toHaveLength(2)
     expect(src).toMatch(/actions\.remove &&/)
     expect(src).toMatch(/Bring back/)
     expect(src).toMatch(/removedMembers\.length > 0/)

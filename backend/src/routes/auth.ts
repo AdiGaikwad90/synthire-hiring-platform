@@ -4,6 +4,7 @@ import { zValidator } from '@hono/zod-validator'
 import { hash, compare } from 'bcryptjs'
 import type { Env } from '../types/bindings'
 import type { Role } from '../types/auth'
+import type { UserRow } from '../types/db'
 import { loginSchema, signupSchema, apiResponse, AppError, zv } from '../types/api'
 import { findInvitationByTokenHash, invitationProblem } from '../db/queries/invitations'
 import { followNewAddressStatement, queueEmailStatement } from '../db/queries/email'
@@ -591,9 +592,10 @@ const renameSchema = z.object({ name: z.string().trim().min(1).max(100) })
 router.patch('/me', zv('json', renameSchema), async (c) => {
   const { sub } = c.get('user')
   const { name } = c.req.valid('json')
-  const { meta } = await c.env.DB.prepare("UPDATE users SET name = ? WHERE id = ? AND status = 'active'").bind(name, sub).run()
-  if (!meta.changes) throw new AppError(SESSION_ENDED, 401)
-  return c.json(apiResponse(toPublicUser({ ...c.get('actor'), name })))
+  // One statement, no second read: the answer is the row as the update left it, so a role or address changed meanwhile is not stale.
+  const row = await c.env.DB.prepare("UPDATE users SET name = ? WHERE id = ? AND status = 'active' RETURNING *").bind(name, sub).first<UserRow>()
+  if (!row) throw new AppError(SESSION_ENDED, 401)
+  return c.json(apiResponse(toPublicUser(row)))
 })
 
 /** How long a link to confirm a new address works. */

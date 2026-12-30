@@ -181,8 +181,8 @@ export async function removeMember(db: D1Database, actor: UserRow, targetId: str
 
 /**
  * An admin brings a removed member back (SYN-166, P9): one batch under `memberUnchanged(…, 'removed')`, the `UPDATE`
- * last. Only `status` and `removed_at` change: the role, password, name and address stay, no session comes back,
- * and the interviews that were unassigned stay so. `loginUrl` is the sign-in address the email prints.
+ * last. Only `status` and `removed_at` change: the role, password, name and address stay, no refresh token comes back
+ * (an access token given before the removal works again until it expires), and the interviews that were unassigned stay so. `loginUrl` is the sign-in address the email prints.
  */
 export async function restoreMember(db: D1Database, actor: UserRow, targetId: string, loginUrl: string) {
   const target = await findMember(db, targetId, actor.company_id)
