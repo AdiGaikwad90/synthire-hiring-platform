@@ -13,12 +13,13 @@ import { guardedBy } from "@/lib/utils";
  * `can(user, 'interviews.schedule')` and only while the interview is scheduled.
  * A refusal is shown in the dialog, which stays open.
  */
-export function AssignInterviewer({ interview, size }: { interview: ApiInterview; size?: "sm" }) {
+export function AssignInterviewer({ interview, size, label }: { interview: ApiInterview; size?: "sm"; /** Whose row this is (the candidate's name), for a list where every row has the same button. */ label?: string }) {
   const [open, setOpen] = React.useState(false);
   const assigned = !!interview.interviewer_id || !!interview.interviewer_email;
+  const text = assigned ? "Change interviewer" : "Assign interviewer";
   return (
     <>
-      <Button variant="secondary" size={size} onClick={() => setOpen(true)}>{assigned ? "Change interviewer" : "Assign interviewer"}</Button>
+      <Button variant="secondary" size={size} aria-label={label ? `${text} for ${label}` : undefined} onClick={() => setOpen(true)}>{text}</Button>
       {open && <AssignDialog interview={interview} onClose={() => setOpen(false)} />}
     </>
   );

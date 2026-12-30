@@ -33,14 +33,14 @@ export const assignableMembers = (members: TeamMember[]): TeamMember[] => member
 const isStrong = (role: string): boolean => !Object.hasOwn(INVITE_NEEDS, role) || INVITE_NEEDS[role as keyof typeof INVITE_NEEDS] === 'team.manage'
 
 /** What the confirm step of a removal says: the interviews that lose their interviewer, the invitations withdrawn and kept. */
-export function removalNotice(member: TeamMember, invitations: TeamInvitation[]): string[] {
+export function removalNotice(member: TeamMember, invitations: TeamInvitation[], viewerName: string): string[] {
   const sent = invitations.filter((i) => i.invited_by_id === member.id)
   const withdrawn = sent.filter((i) => isStrong(i.role)).length
   const kept = sent.length - withdrawn
-  const lines = [`${member.name} can no longer sign in. Their history stays, and an admin can bring them back.`]
+  const lines = [`${member.name} can no longer sign in, and is told by email that ${viewerName} removed them. A page they have open can keep working for up to 15 minutes. Their history stays, and an admin can bring them back.`]
   if (member.scheduled_interviews > 0)
     lines.push(`${plural(member.scheduled_interviews, 'scheduled interview')} will have no interviewer ("Not assigned"). Assign each one to someone else.`)
-  if (withdrawn > 0) lines.push(`${plural(withdrawn, 'invitation')} they sent for a role that manages the team will be withdrawn.`)
+  if (withdrawn > 0) lines.push(`${plural(withdrawn, 'invitation')} they sent for a role that only an admin can invite will be withdrawn.`)
   if (kept > 0) lines.push(`${plural(kept, 'invitation')} they sent for an interviewer will stay open.`)
   return lines
 }

@@ -7,7 +7,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useTeam, useInviteMember, useRevokeInvitation, useChangeRole, useRemoveMember, useRestoreMember } from "@/hooks/queries/useTeam";
 import { ListLoadError } from "@/components/shared/ListLoadError";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
-import { apiErrorMessage, type TeamMember } from "@/lib/api";
+import { apiErrorMessage, isForbidden, type TeamMember } from "@/lib/api";
 import { ROLES, roleBadgeVariant, roleChangeNote, roleLabel, roleName } from "@/lib/roles";
 import { invitableRoles, invitationActions, memberActions, removalNotice } from "@/lib/team";
 import { formatDate, formatRelative, guardedBy, plural } from "@/lib/utils";
@@ -96,7 +96,11 @@ export function TeamSettings() {
         });
         setRemoving(null);
       },
-      onError: (err) => setMemberError(apiErrorMessage(err, "The member could not be removed.")),
+      onError: (err) => {
+        const message = apiErrorMessage(err, "The member could not be removed.");
+        // A 403: the controls behind the dialog are gone (the viewer was demoted), so it closes. A 409 or 404 stays open with the sentence.
+        if (isForbidden(err)) { toast({ message, variant: "error" }); setRemoving(null); } else setMemberError(message);
+      },
     }));
   };
   const confirmRestore = () => {
@@ -106,7 +110,10 @@ export function TeamSettings() {
     const { id, name } = restoring;
     restoreMember.mutate(id, guardedBy(memberNow, {
       onSuccess: () => { toast({ message: `${name} is back on the team.` }); setRestoring(null); },
-      onError: (err) => setMemberError(apiErrorMessage(err, "The member could not be brought back.")),
+      onError: (err) => {
+        const message = apiErrorMessage(err, "The member could not be brought back.");
+        if (isForbidden(err)) { toast({ message, variant: "error" }); setRestoring(null); } else setMemberError(message);
+      },
     }));
   };
 
@@ -184,7 +191,7 @@ export function TeamSettings() {
                   ) : (
                     <Badge variant={roleBadgeVariant(m.role)}>{roleLabel(m.role)}</Badge>
                   )}
-                  {actions.remove && <Button variant="ghost" size="sm" onClick={() => { setMemberError(null); setRemoving(m); }}>Remove</Button>}
+                  {actions.remove && <Button variant="ghost" size="sm" aria-label={`Remove ${m.name}`} onClick={() => { setMemberError(null); setRemoving(m); }}>Remove</Button>}
                 </div>
                 );
               })}
@@ -203,7 +210,7 @@ export function TeamSettings() {
                     </div>
                     <span className="small" style={{ color: "var(--muted)" }}>{m.removed_at ? `Removed ${formatRelative(m.removed_at)}` : "Removed"}</span>
                     <Badge variant={roleBadgeVariant(m.role)}>{roleLabel(m.role)}</Badge>
-                    {memberActions(user, data.you, m).restore && <Button variant="secondary" size="sm" onClick={() => { setMemberError(null); setRestoring(m); }}>Bring back</Button>}
+                    {memberActions(user, data.you, m).restore && <Button variant="secondary" size="sm" aria-label={`Bring back ${m.name}`} onClick={() => { setMemberError(null); setRestoring(m); }}>Bring back</Button>}
                   </div>
                 ))}
               </div>
@@ -261,7 +268,7 @@ export function TeamSettings() {
         onClose={() => setRemoving(null)}
         onConfirm={confirmRemove}
       >
-        {removing && removalNotice(removing, data?.invitations ?? []).map((line) => <p key={line} style={{ margin: "0 0 8px" }}>{line}</p>)}
+        {removing && removalNotice(removing, data?.invitations ?? [], user?.name ?? "an admin").map((line) => <p key={line} style={{ margin: "0 0 8px" }}>{line}</p>)}
       </ConfirmDialog>
 
       <ConfirmDialog
@@ -275,7 +282,7 @@ export function TeamSettings() {
         onClose={() => setRestoring(null)}
         onConfirm={confirmRestore}
       >
-        {restoring?.name} can sign in again as {roleName(restoring?.role)}. Interviews that lost their interviewer stay &quot;Not assigned&quot; until you assign them.
+        {restoring?.name} can sign in again as {roleName(restoring?.role)}. Interviews that lost their interviewer stay &quot;Not assigned&quot; until you assign them, and the invitations that were withdrawn when they were removed stay withdrawn.
       </ConfirmDialog>
 
       <ConfirmDialog

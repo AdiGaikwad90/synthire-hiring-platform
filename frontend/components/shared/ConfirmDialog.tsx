@@ -3,7 +3,9 @@ import * as React from "react";
 import { Button, Modal } from "@/components/ui";
 
 /**
- * A confirmation step for an action that cannot be undone. Says what will
+ * A confirmation step before an action with a consequence: one that loses
+ * something (`danger`, the default) or one that changes access (`primary`, a
+ * role change or "Bring back"). Says what will
  * happen (children), shows the server's refusal in place when there is one,
  * and cannot be closed while the action runs.
  */

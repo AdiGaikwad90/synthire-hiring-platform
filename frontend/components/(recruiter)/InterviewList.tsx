@@ -74,7 +74,7 @@ export function InterviewList() {
                 <Badge variant={iv.status === "completed" ? "success" : awaiting ? "warning" : "neutral"}>
                   {joinPresent([interviewStatusLabel(iv.status), awaiting ? "awaiting feedback" : ""])}
                 </Badge>
-                {can(user, "interviews.schedule") && iv.status === "scheduled" && <AssignInterviewer interview={iv} size="sm" />}
+                {can(user, "interviews.schedule") && iv.status === "scheduled" && <AssignInterviewer interview={iv} size="sm" label={iv.candidate_name ?? undefined} />}
                 <Button variant="secondary" size="sm" onClick={() => router.push(`/interviews/${iv.id}`)}>View</Button>
               </div>
             );
