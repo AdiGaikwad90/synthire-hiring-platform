@@ -292,6 +292,8 @@ router.post('/', permit('interviews.schedule'), zv('json', createInterviewSchema
     timezone: body.timezone,
     company_id: user.company_id,
   })
+  // Removed after the read above: the insert wrote nothing, so neither does anything after it.
+  if (!interview) throw fieldError(body.interviewer_id ? 'interviewer_id' : 'interviewer_email', REMOVED_MEMBER)
 
   await followInPipeline(c, body.candidate_id, user.company_id, 'scheduled', 'interview_scheduled')
 

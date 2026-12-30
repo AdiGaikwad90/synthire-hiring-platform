@@ -5,7 +5,8 @@ import worker from '../../../src/index'
 import { racing } from '../../setup/racing'
 import { hashToken } from '../../../src/middleware/auth'
 import type { Env } from '../../../src/types/bindings'
-import { seedCompany, seedUser, signTestToken, testId } from '../../setup/factories'
+import { createJob } from '../../../src/db/queries/jobs'
+import { seedCompany, seedUser, signTestToken, testId, makeJobData, insertCandidate } from '../../setup/factories'
 
 /**
  * SYN-166 (P4, P5). A removed user (`users.status = 'removed'`) cannot sign in,
@@ -178,11 +179,17 @@ describe('removed user — team and audit routes, and the limit of a token alrea
     expect((await env.DB.prepare('SELECT role FROM users WHERE id = ?').bind(other).first<{ role: string }>())!.role).toBe('recruiter')
   })
 
-  it("a hiring route still answers a removed user's token until it expires", async () => {
-    // This pins the limit of C9 (at most 15 minutes); it is not the wished behaviour.
+  it("a hiring route still answers a removed user's token until it expires — reads and writes", async () => {
+    // This pins the limit of C9 (at most 15 minutes); it is not the wished behaviour. Routes the token alone decides
+    // (jobs, candidates, interviews ...) answer a removed user's token, for reads AND writes, until the token expires.
     const u = await setup('recruiter')
     const res = await call('GET', '/api/jobs', undefined, { token: u.token })
     expect(res.status).toBe(200)
+    const job = (await createJob(env.DB, makeJobData(u.companyId, u.userId))).id
+    const candidate = await insertCandidate(env.DB, u.companyId, job, 'Dana Cho')
+    const write = await call('PATCH', `/api/candidates/${candidate}`, { status: 'shortlisted' }, { token: u.token })
+    expect(write.status).toBe(200)
+    expect(await env.DB.prepare('SELECT status FROM candidates WHERE id = ?').bind(candidate).first()).toEqual({ status: 'shortlisted' })
   })
 })
 

@@ -305,6 +305,25 @@ describe('PATCH /api/interviews/:id { interviewer_id }', () => {
     expect(await mails(id, emailOf(ben))).toEqual([])
   })
 
+  it('PATCH { status: "scheduled" } on a completed interview keeps an active interviewer and clears a removed one', async () => {
+    const kept = await scheduled({ interviewer_id: ann })
+    const lost = await scheduled({ interviewer_id: ben })
+    for (const id of [kept, lost]) expect((await call('PATCH', `/api/interviews/${id}`, { status: 'completed' })).status).toBe(200)
+    expect((await call('POST', `/api/team/members/${ben}/remove`, undefined, admin)).status).toBe(200)
+    // The removal only unassigns interviews that are still scheduled, so the completed one still names Ben.
+    expect(await interviewRow(lost)).toMatchObject({ interviewer_id: ben, status: 'completed' })
+
+    const reopened = await call('PATCH', `/api/interviews/${lost}`, { status: 'scheduled' })
+    expect(reopened.status).toBe(200)
+    expect(reopened.body.data).toMatchObject({ status: 'scheduled', interviewer_id: null })
+    expect(await interviewRow(lost)).toEqual({ interviewer_id: null, interviewer_email: null, status: 'scheduled' })
+    const shown = await call('GET', '/api/interviews')
+    expect(shown.body.data.items.find((i: any) => i.id === lost).interviewer_name).toBeNull()
+
+    expect((await call('PATCH', `/api/interviews/${kept}`, { status: 'scheduled' })).status).toBe(200)
+    expect(await interviewRow(kept)).toEqual({ interviewer_id: ann, interviewer_email: null, status: 'scheduled' })
+  })
+
   it('the unsent emails to the member before for another interview they still run are left alone', async () => {
     providerDown()
     const changed = await scheduled({ interviewer_id: ann })
@@ -579,5 +598,53 @@ describe('POST /api/interviews — a removed member', () => {
     await refused(() => schedule({ interviewer_email: goneEmail.toUpperCase() }), 422, { field: 'interviewer_email', message: REMOVED })
     expect((await snapshot()).interviews).toEqual([])
     expect((await snapshot()).invitations).toEqual([])
+  })
+
+  // The removal lands after the route read the member as active, just before the interview is inserted
+  // (the insert is a single statement, not a batch, so `racing()` does not reach it).
+  const removedBeforeInsert = (member: string): Partial<Env> => ({
+    DB: new Proxy(env.DB, {
+      get(target, prop) {
+        if (prop !== 'prepare') { const v = Reflect.get(target, prop); return typeof v === 'function' ? v.bind(target) : v }
+        return (sql: string) => {
+          const stmt = target.prepare(sql)
+          if (!sql.includes('INSERT INTO interviews')) return stmt
+          return {
+            bind: (...args: unknown[]) => {
+              const bound = stmt.bind(...args)
+              return { run: async () => { expect((await call('POST', `/api/team/members/${member}/remove`, undefined, admin)).status).toBe(200); return bound.run() } }
+            },
+          }
+        }
+      },
+    }),
+  }) as Partial<Env>
+
+  it('a member removed between the route\'s read and the insert is 422 on the field used, and no interview, audit row, email or stage change is written', async () => {
+    const candidateState = () => env.DB.prepare('SELECT * FROM candidates WHERE id = ?').bind(candidateId).first()
+    const aboutCandidate = async () => ({
+      interviews: (await snapshot()).interviews,
+      audit: await env.DB.prepare('SELECT id FROM audit_log WHERE candidate_id = ?').bind(candidateId).all().then((r) => r.results),
+      emails: await env.DB.prepare('SELECT id FROM email_queue WHERE recipient_email = ? OR template_data LIKE ?').bind(candidateEmail, `%${candidateId}%`).all().then((r) => r.results),
+    })
+    const state = await candidateState()
+    const nothing = await aboutCandidate()
+    const body = { candidate_id: candidateId, job_id: jobId, scheduled_at: FUTURE }
+    const mate = await seedUser(env.DB, companyId, 'interviewer', { name: 'Mia Mate' })
+    const other = await seedUser(env.DB, companyId, 'interviewer', { name: 'Omar Other' })
+    const address = emailOf(other)
+    await env.DB.prepare('UPDATE users SET email = ? WHERE id = ?').bind(address, other).run()
+    const cases: [string, Record<string, string>, string][] = [
+      ['interviewer_id', { interviewer_id: mate }, mate],
+      ['interviewer_email', { interviewer_email: address }, other],
+    ]
+    for (const [field, who, member] of cases) {
+      const res = await call('POST', '/api/interviews', { ...body, ...who }, recruiter, removedBeforeInsert(member))
+      expect(res.status).toBe(422)
+      expect(res.body).toMatchObject({ success: false, data: null, error: 'Validation failed' })
+      expect(res.body.details!.fieldErrors[field]).toEqual([REMOVED])
+      expect(await aboutCandidate()).toEqual(nothing)
+      expect(await candidateState()).toEqual(state)
+    }
   })
 })

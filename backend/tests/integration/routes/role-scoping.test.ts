@@ -196,7 +196,7 @@ beforeEach(async () => {
   const interview = (await createInterview(env.DB, {
     candidate_id: candidate, job_id: job, company_id: co, interviewer_id: interviewer,
     scheduled_at: '2030-01-01T10:00:00.000Z', duration_minutes: 60,
-  })).id
+  }))!.id
   const roundType = (await createInterviewType(env.DB, co, { name: 'Tech screen', duration_minutes: 45, required: true, position: 0 })).id
   const invitation = await insertInvitation(env.DB, co, recruiter)
 

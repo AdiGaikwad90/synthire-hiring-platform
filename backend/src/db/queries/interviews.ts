@@ -131,17 +131,21 @@ export async function createInterview(
     /** Given when something written before the interview must name it: the invitation of its interviewer. */
     id?: string
   }
-): Promise<InterviewRow> {
+): Promise<InterviewRow | null> {
   const id = data.id ?? nanoid()
   const now = new Date().toISOString()
 
-  await db
+  // A named interviewer must still be an active member of the company when the row is written: the statement
+  // decides, so a removal that lands after the route's read cannot leave an interview with a removed member.
+  // Null (nothing written) when it is not.
+  const res = await db
     .prepare(
       `INSERT INTO interviews (
         id, candidate_id, job_id, company_id, interviewer_id, interviewer_email, interview_type_id,
         scheduled_at, duration_minutes, video_link, meeting_notes, timezone, candidate_email, status,
         email_sent_at, reminder_sent_at, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', NULL, NULL, ?)`
+      ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', NULL, NULL, ?
+      WHERE ?15 IS NULL OR EXISTS (SELECT 1 FROM users u WHERE u.id = ?15 AND u.company_id = ?4 AND u.status = 'active')`
     )
     .bind(
       id,
@@ -157,9 +161,11 @@ export async function createInterview(
       data.meeting_notes ?? null,
       data.timezone ?? null,
       data.candidate_email ?? null,
-      now
+      now,
+      data.interviewer_id ?? null
     )
     .run()
+  if (res.meta.changes === 0) return null
 
   const row = await db
     .prepare('SELECT * FROM interviews WHERE id = ? LIMIT 1')
@@ -302,6 +308,11 @@ export async function updateInterview(
   const params: unknown[] = []
 
   if (data.status !== undefined) { setClauses.push('status = ?'); params.push(data.status) }
+  // Set back to scheduled, the interview keeps its interviewer only while they are still an active member:
+  // a removal unassigns the scheduled interviews only, so a completed one may still name a removed member.
+  if (data.status === 'scheduled') {
+    setClauses.push(`interviewer_id = CASE WHEN EXISTS (SELECT 1 FROM users u WHERE u.id = interviews.interviewer_id AND u.company_id = interviews.company_id AND u.status = 'active') THEN interviewer_id END`)
+  }
   if (data.meeting_notes !== undefined) { setClauses.push('meeting_notes = ?'); params.push(data.meeting_notes) }
   if (data.email_sent_at !== undefined) { setClauses.push('email_sent_at = ?'); params.push(data.email_sent_at) }
   if (data.reminder_sent_at !== undefined) { setClauses.push('reminder_sent_at = ?'); params.push(data.reminder_sent_at) }
