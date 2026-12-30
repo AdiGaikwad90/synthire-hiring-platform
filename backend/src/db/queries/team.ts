@@ -16,6 +16,11 @@ export async function listMembers(db: D1Database, companyId: string) {
   return results
 }
 
+/** The company's name, for an email; 'Synthire' when there is no row. */
+export async function companyName(db: D1Database, id: string): Promise<string> {
+  return (await db.prepare('SELECT name FROM companies WHERE id = ?').bind(id).first<{ name: string }>())?.name ?? 'Synthire'
+}
+
 /** A user of this company, of any status, or null. */
 export async function findMember(db: D1Database, id: string, companyId: string): Promise<UserRow | null> {
   return db.prepare('SELECT * FROM users WHERE id = ? AND company_id = ?').bind(id, companyId).first<UserRow>()

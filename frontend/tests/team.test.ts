@@ -139,7 +139,8 @@ describe('the assign control and the removal screens', () => {
     expect(src).toMatch(/aria-label=\{`Remove \$\{m\.name\}`\}/)
     expect(src).toMatch(/aria-label=\{`Bring back \$\{m\.name\}`\}/)
     // A 403 closes the dialog and the API's sentence is a toast; a 409 or 404 keeps it open with the sentence.
-    expect(src.match(/isForbidden\(err\)/g)).toHaveLength(2)
+    // Remove and restore share one handler, so the check is there once.
+    expect(src.match(/isForbidden\(err\)/g)).toHaveLength(1)
     expect(src).toMatch(/actions\.remove &&/)
     expect(src).toMatch(/Bring back/)
     expect(src).toMatch(/removedMembers\.length > 0/)

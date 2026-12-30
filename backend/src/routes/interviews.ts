@@ -30,7 +30,7 @@ import { auditCandidate, auditEvent, type When } from '../db/queries/audit'
 import type { InterviewRow, UserRow } from '../types/db'
 import { getJob } from '../db/queries/jobs'
 import { findUserById, findUserByEmailInCompany } from '../db/queries/users'
-import { findMember } from '../db/queries/team'
+import { companyName, findMember } from '../db/queries/team'
 import { dropInterviewFromInviteEmail, queueEmail, skipInterviewEmailsTo, skipUnsentInterviewEmails } from '../db/queries/email'
 import { processEmailQueue } from '../services/email/queue'
 import { authMiddleware } from '../middleware/auth'
@@ -186,10 +186,7 @@ router.post('/', permit('interviews.schedule'), zv('json', createInterviewSchema
   const user = c.get('user')
   const db = c.env.DB
 
-  const companyRow = await c.env.DB.prepare('SELECT name FROM companies WHERE id = ?')
-    .bind(user.company_id)
-    .first<{ name: string }>()
-  const companyName = companyRow?.name ?? 'Synthire'
+  const company = await companyName(c.env.DB, user.company_id)
 
   // Who runs the interview: a team member (by id, or by an address that is one),
   // or an address to invite. Settled here, before anything is written — this
@@ -260,7 +257,7 @@ router.post('/', permit('interviews.schedule'), zv('json', createInterviewSchema
   if (!interviewerId && resolvedInterviewerEmail) {
     await ensureInvited(db, {
       companyId: user.company_id,
-      companyName,
+      companyName: company,
       email: resolvedInterviewerEmail,
       role: 'interviewer',
       invitedBy: { id: user.sub, name: user.name },
@@ -304,7 +301,7 @@ router.post('/', permit('interviews.schedule'), zv('json', createInterviewSchema
       const facts: InterviewFacts = {
         interviewId: interview.id,
         candidateName: candidate.name,
-        companyName,
+        companyName: company,
         jobTitle: job?.title ?? 'Unknown Position',
         scheduledAt: body.scheduled_at,
         timeZone: body.timezone ?? null,
@@ -397,11 +394,10 @@ async function interviewFacts(
   after: { scheduled_at: string; timezone: string | null; duration_minutes: number },
   candidate: { name: string } | null,
 ): Promise<InterviewFacts> {
-  const company = await c.env.DB.prepare('SELECT name FROM companies WHERE id = ?').bind(c.get('user').company_id).first<{ name: string }>()
   return {
     interviewId: before.id,
     candidateName: candidate?.name ?? before.candidate_name ?? 'the candidate',
-    companyName: company?.name ?? 'Synthire',
+    companyName: await companyName(c.env.DB, c.get('user').company_id),
     jobTitle: before.job_title ?? 'the role',
     scheduledAt: after.scheduled_at,
     timeZone: after.timezone,

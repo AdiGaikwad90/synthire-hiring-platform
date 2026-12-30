@@ -81,41 +81,30 @@ export function TeamSettings() {
   const [restoring, setRestoring] = React.useState<TeamMember | null>(null);
   const [memberError, setMemberError] = React.useState<string | null>(null);
   const memberNow = React.useRef(false);
-  const confirmRemove = () => {
-    if (!removing || memberNow.current) return;
+  // One confirm for both: the guard, the request, then a toast and close, or (a 403) the sentence as a toast and close, else the sentence in the open dialog.
+  const confirmMember = <R,>(member: TeamMember | null, close: () => void, run: (id: string, on: ReturnType<typeof guardedBy<R>>) => void, done: (r: R, name: string) => void, fallback: string) => {
+    if (!member || memberNow.current) return;
     memberNow.current = true;
     setMemberError(null);
-    const { id, name } = removing;
-    removeMember.mutate(id, guardedBy(memberNow, {
-      onSuccess: (r) => {
-        toast({
-          message: r.unassigned_interviews > 0
-            ? <>{name} was removed. {plural(r.unassigned_interviews, "interview")} {r.unassigned_interviews === 1 ? "is" : "are"} now &quot;Not assigned&quot;. <Link href="/interviews">See the interviews</Link></>
-            : `${name} was removed.`,
-          duration: r.unassigned_interviews > 0 ? 8000 : undefined,
-        });
-        setRemoving(null);
-      },
+    const { id, name } = member;
+    run(id, guardedBy<R>(memberNow, {
+      onSuccess: (r) => { done(r, name); close(); },
       onError: (err) => {
-        const message = apiErrorMessage(err, "The member could not be removed.");
+        const message = apiErrorMessage(err, fallback);
         // A 403: the controls behind the dialog are gone (the viewer was demoted), so it closes. A 409 or 404 stays open with the sentence.
-        if (isForbidden(err)) { toast({ message, variant: "error" }); setRemoving(null); } else setMemberError(message);
+        if (isForbidden(err)) { toast({ message, variant: "error" }); close(); } else setMemberError(message);
       },
     }));
   };
-  const confirmRestore = () => {
-    if (!restoring || memberNow.current) return;
-    memberNow.current = true;
-    setMemberError(null);
-    const { id, name } = restoring;
-    restoreMember.mutate(id, guardedBy(memberNow, {
-      onSuccess: () => { toast({ message: `${name} is back on the team.` }); setRestoring(null); },
-      onError: (err) => {
-        const message = apiErrorMessage(err, "The member could not be brought back.");
-        if (isForbidden(err)) { toast({ message, variant: "error" }); setRestoring(null); } else setMemberError(message);
-      },
-    }));
-  };
+  const confirmRemove = () => confirmMember(removing, () => setRemoving(null), (id, on) => removeMember.mutate(id, on), (r: { unassigned_interviews: number }, name) => {
+    toast({
+      message: r.unassigned_interviews > 0
+        ? <>{name} was removed. {plural(r.unassigned_interviews, "interview")} {r.unassigned_interviews === 1 ? "is" : "are"} now &quot;Not assigned&quot;. <Link href="/interviews">See the interviews</Link></>
+        : `${name} was removed.`,
+      duration: r.unassigned_interviews > 0 ? 8000 : undefined,
+    });
+  }, "The member could not be removed.");
+  const confirmRestore = () => confirmMember(restoring, () => setRestoring(null), (id, on) => restoreMember.mutate(id, on), (_r, name) => toast({ message: `${name} is back on the team.` }), "The member could not be brought back.");
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();

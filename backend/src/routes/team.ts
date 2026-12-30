@@ -7,7 +7,7 @@ import { authMiddleware } from '../middleware/auth'
 import { canInvite, invitableRoles, requirePermission } from '../middleware/authorize'
 import { inviteNeeds, rolesWith, type Permission } from '../middleware/permissions'
 import { callerHolds, findPendingInvitation, listPendingInvitations, revokeInvitationStatement, stillPending, toPublicInvitation } from '../db/queries/invitations'
-import { listMembers } from '../db/queries/team'
+import { companyName, listMembers } from '../db/queries/team'
 import { auditEvent } from '../db/queries/audit'
 import { ACCESS_CHANGED, dropUnsentInviteEmails, inviteToTeam } from '../services/team/invite'
 import { changeRole, liveActor, removeMember, restoreMember } from '../services/team/members'
@@ -51,11 +51,10 @@ router.get('/', async (c) => {
 router.post('/invitations', needs('team.invite_interviewer'), zv('json', inviteSchema), async (c) => {
   const actor = c.get('actor')
   const { email, role } = c.req.valid('json')
-  const company = await c.env.DB.prepare('SELECT name FROM companies WHERE id = ?').bind(actor.company_id).first<{ name: string }>()
 
   const invitation = await inviteToTeam(c.env.DB, {
     companyId: actor.company_id,
-    companyName: company?.name ?? 'Synthire',
+    companyName: await companyName(c.env.DB, actor.company_id),
     email,
     role,
     invitedBy: { id: actor.id, name: actor.name, role: actor.role },

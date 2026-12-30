@@ -9,7 +9,7 @@ import { findInvitationByTokenHash, invitationProblem } from '../db/queries/invi
 import { followNewAddressStatement, queueEmailStatement } from '../db/queries/email'
 import { auditEvent, type When } from '../db/queries/audit'
 import { disarmAll } from '../db/queries/sessions'
-import { liveActor } from '../services/team/members'
+import { SESSION_ENDED, liveActor } from '../services/team/members'
 import {
   signToken,
   authMiddleware,
@@ -590,9 +590,10 @@ const renameSchema = z.object({ name: z.string().trim().min(1).max(100) })
 
 router.patch('/me', zv('json', renameSchema), async (c) => {
   const { sub } = c.get('user')
-  await c.env.DB.prepare("UPDATE users SET name = ? WHERE id = ? AND status = 'active'").bind(c.req.valid('json').name, sub).run()
-  const user = await liveActor(c.env.DB, c.get('user'))
-  return c.json(apiResponse(toPublicUser(user)))
+  const { name } = c.req.valid('json')
+  const { meta } = await c.env.DB.prepare("UPDATE users SET name = ? WHERE id = ? AND status = 'active'").bind(name, sub).run()
+  if (!meta.changes) throw new AppError(SESSION_ENDED, 401)
+  return c.json(apiResponse(toPublicUser({ ...c.get('actor'), name })))
 })
 
 /** How long a link to confirm a new address works. */

@@ -8,10 +8,11 @@ type Viewer = Parameters<typeof can>[0]
 /** The roles the viewer may invite, as the permission map says. */
 export const invitableRoles = (viewer: Viewer): string[] => ROLES.filter((r) => can(viewer, INVITE_NEEDS[r]))
 
-/** An invitation for a role this screen does not know needs `team.manage`. */
+/** The permission an invitation for `role` needs; a role this screen does not know needs `team.manage`. */
+const inviteNeeds = (role: string): Permission => (Object.hasOwn(INVITE_NEEDS, role) ? INVITE_NEEDS[role as keyof typeof INVITE_NEEDS] : 'team.manage')
+
 export function invitationActions(viewer: Viewer, invitation: TeamInvitation): { sendAgain: boolean; withdraw: boolean } {
-  const needs: Permission = Object.hasOwn(INVITE_NEEDS, invitation.role) ? INVITE_NEEDS[invitation.role as keyof typeof INVITE_NEEDS] : 'team.manage'
-  const allowed = can(viewer, needs)
+  const allowed = can(viewer, inviteNeeds(invitation.role))
   return { sendAgain: allowed, withdraw: allowed }
 }
 
@@ -30,7 +31,7 @@ export const REMOVED_MEMBER_NOTE = 'This person was removed from your team.'
 export const assignableMembers = (members: TeamMember[]): TeamMember[] => members.filter((m) => m.status === 'active')
 
 /** An invitation is strong when its role needs `team.manage` to invite; a role this screen does not know counts as strong. */
-const isStrong = (role: string): boolean => !Object.hasOwn(INVITE_NEEDS, role) || INVITE_NEEDS[role as keyof typeof INVITE_NEEDS] === 'team.manage'
+const isStrong = (role: string): boolean => inviteNeeds(role) === 'team.manage'
 
 /** What the confirm step of a removal says: the interviews that lose their interviewer, the invitations withdrawn and kept. */
 export function removalNotice(member: TeamMember, invitations: TeamInvitation[], viewerName: string): string[] {

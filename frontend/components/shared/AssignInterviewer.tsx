@@ -20,12 +20,12 @@ export function AssignInterviewer({ interview, size, label }: { interview: ApiIn
   return (
     <>
       <Button variant="secondary" size={size} aria-label={label ? `${text} for ${label}` : undefined} onClick={() => setOpen(true)}>{text}</Button>
-      {open && <AssignDialog interview={interview} onClose={() => setOpen(false)} />}
+      {open && <AssignDialog interview={interview} title={text} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function AssignDialog({ interview, onClose }: { interview: ApiInterview; onClose: () => void }) {
+function AssignDialog({ interview, title, onClose }: { interview: ApiInterview; title: string; onClose: () => void }) {
   const toast = useToast();
   const { data: team, isPending, isError } = useTeam();
   const assign = useAssignInterviewer(interview.id);
@@ -49,7 +49,7 @@ function AssignDialog({ interview, onClose }: { interview: ApiInterview; onClose
     <Modal
       open
       onClose={() => { if (!assign.isPending) onClose(); }}
-      title={interview.interviewer_id || interview.interviewer_email ? "Change interviewer" : "Assign interviewer"}
+      title={title}
       width={460}
       footer={
         <>

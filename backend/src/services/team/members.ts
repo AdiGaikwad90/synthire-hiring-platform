@@ -8,8 +8,10 @@ import { INVITE_NEEDS, isRole, rolesWith } from '../../middleware/permissions'
 import { PENDING, callerHolds, placeholders } from '../../db/queries/invitations'
 import { auditEvent, type When } from '../../db/queries/audit'
 import { CANDIDATES_EMAIL, queueEmailStatement } from '../../db/queries/email'
-import { findMember } from '../../db/queries/team'
+import { companyName, findMember } from '../../db/queries/team'
 import { disarmAll } from '../../db/queries/sessions'
+
+export const SESSION_ENDED = 'Your session has ended. Sign in again.'
 
 /**
  * The caller's row, read on this request (P1). A route that decides from it
@@ -23,7 +25,7 @@ export async function liveActor(db: D1Database, user: Pick<JWTPayload, 'sub' | '
     .prepare("SELECT * FROM users WHERE id = ? AND company_id = ? AND status = 'active'")
     .bind(user.sub, user.company_id)
     .first<UserRow>()
-  if (!row) throw new AppError('Your session has ended. Sign in again.', 401)
+  if (!row) throw new AppError(SESSION_ENDED, 401)
   return row
 }
 
@@ -69,8 +71,6 @@ export function withdrawStrongInvitationsOf(
 
 const CONFLICT = 'This member was changed by someone else. Reload the page and try again.'
 const word = (role: string) => (isRole(role) ? ROLE_NAME[role] : role)
-const companyName = async (db: D1Database, id: string) =>
-  (await db.prepare('SELECT name FROM companies WHERE id = ?').bind(id).first<{ name: string }>())?.name ?? 'Synthire'
 
 /**
  * The condition of every statement of a change of a member: the target is still `status`, in the company, of the role and
