@@ -76,7 +76,7 @@ export function TeamSettings() {
     }));
   };
 
-  // Remove and bring back ask first; a refusal is shown in the dialog, which stays open.
+  // Remove and bring back ask first; a 403 closes the dialog and shows the API's sentence as a toast; a 409 or 404 stays in the open dialog.
   const [removing, setRemoving] = React.useState<TeamMember | null>(null);
   const [restoring, setRestoring] = React.useState<TeamMember | null>(null);
   const [memberError, setMemberError] = React.useState<string | null>(null);
@@ -90,7 +90,7 @@ export function TeamSettings() {
       onSuccess: (r) => {
         toast({
           message: r.unassigned_interviews > 0
-            ? <>{name} was removed. {plural(r.unassigned_interviews, "interview")} now {r.unassigned_interviews === 1 ? "is" : "are"} &quot;Not assigned&quot;. <Link href="/interviews">See the interviews</Link></>
+            ? <>{name} was removed. {plural(r.unassigned_interviews, "interview")} {r.unassigned_interviews === 1 ? "is" : "are"} now &quot;Not assigned&quot;. <Link href="/interviews">See the interviews</Link></>
             : `${name} was removed.`,
           duration: r.unassigned_interviews > 0 ? 8000 : undefined,
         });

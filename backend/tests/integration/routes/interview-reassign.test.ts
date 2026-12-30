@@ -627,6 +627,7 @@ describe('POST /api/interviews — a removed member', () => {
       audit: await env.DB.prepare('SELECT id FROM audit_log WHERE candidate_id = ?').bind(candidateId).all().then((r) => r.results),
       emails: await env.DB.prepare('SELECT id FROM email_queue WHERE recipient_email = ? OR template_data LIKE ?').bind(candidateEmail, `%${candidateId}%`).all().then((r) => r.results),
     })
+    const queued = () => env.DB.prepare('SELECT id, email_type, recipient_email FROM email_queue WHERE company_id = ? ORDER BY id').bind(companyId).all().then((r) => r.results)
     const state = await candidateState()
     const nothing = await aboutCandidate()
     const body = { candidate_id: candidateId, job_id: jobId, scheduled_at: FUTURE }
@@ -639,12 +640,19 @@ describe('POST /api/interviews — a removed member', () => {
       ['interviewer_email', { interviewer_email: address }, other],
     ]
     for (const [field, who, member] of cases) {
+      const queuedBefore = await queued()
       const res = await call('POST', '/api/interviews', { ...body, ...who }, recruiter, removedBeforeInsert(member))
       expect(res.status).toBe(422)
       expect(res.body).toMatchObject({ success: false, data: null, error: 'Validation failed' })
       expect(res.body.details!.fieldErrors[field]).toEqual([REMOVED])
       expect(await aboutCandidate()).toEqual(nothing)
       expect(await candidateState()).toEqual(state)
+      // The removal inside the request queues its own notice to the member; nothing else (no magic_link, no reminder) is added.
+      const memberAddress = await env.DB.prepare('SELECT email FROM users WHERE id = ?').bind(member).first<{ email: string }>().then((r) => r!.email)
+      const added = (await queued()).filter((row) => !queuedBefore.some((b) => b.id === row.id))
+      expect(added, 'the request queues no email but the removal\'s own notice to the member').toEqual(
+        added.map(() => ({ id: expect.any(String), email_type: 'team_change', recipient_email: memberAddress })))
+      expect(added.length).toBeLessThanOrEqual(1)
     }
   })
 })
