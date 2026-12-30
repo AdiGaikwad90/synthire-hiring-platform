@@ -384,7 +384,7 @@ export async function assignInterviewer(
   audit: (when: When) => D1PreparedStatement,
 ): Promise<InterviewRow | null> {
   const unchanged = `id = ? AND company_id = ? AND status = 'scheduled' AND interviewer_id IS ? AND interviewer_email IS ?
-    AND EXISTS (SELECT 1 FROM users WHERE id = ? AND company_id = ? AND status = 'active')`
+    AND EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.company_id = ? AND u.status = 'active')`
   const binds = [id, companyId, from.interviewer_id, from.interviewer_email, to, companyId]
   const res = await runWithAudit<InterviewRow>(
     db,

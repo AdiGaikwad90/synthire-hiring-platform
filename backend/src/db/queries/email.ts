@@ -46,16 +46,25 @@ export function queueEmailStatement(db: D1Database, opts: QueuedEmail, when?: Wh
 export const INTERVIEW_TIME_EMAILS: readonly EmailType[] = ['interview_scheduled', 'magic_link', 'interview_reminder', 'interview_rescheduled']
 export const STALE_INTERVIEW_EMAIL = 'The interview was cancelled, moved or has taken place — not sent'
 
-const NEW_INTERVIEWER = 'The interview has another interviewer now — not sent'
+/** Why an interviewer's email was not sent: someone else runs the interview now (SYN-166). */
+export const NEW_INTERVIEWER_EMAIL = 'The interview has another interviewer now — not sent'
 
-/** Skips the interview's unsent emails of that kind; with `to`, only those to that address (any case). */
+/**
+ * SQL, true for a queued email marked as the candidate's: the invitation, or one whose data says `recipientRole: 'candidate'`
+ * (the reminder and "Interview moved"). A skip that finds an interviewer's emails by address leaves these alone: a member
+ * can hold the address a candidate's emails go to. Never NULL, so `NOT` it is safe.
+ */
+export const CANDIDATES_EMAIL =
+  "(email_type = 'interview_scheduled' OR CASE WHEN json_valid(template_data) THEN json_extract(template_data, '$.recipientRole') END IS 'candidate')"
+
+/** Skips the interview's unsent emails of that kind; with `to`, only those to that address (any case) that are not the candidate's. */
 async function skipInterviewEmails(db: D1Database, interviewId: string, reason: string, to?: string): Promise<void> {
   await db
     .prepare(
       `UPDATE email_queue SET status = 'skipped', last_error = ?
         WHERE status = 'pending' AND email_type IN (${INTERVIEW_TIME_EMAILS.map(() => '?').join(', ')})
           AND CASE WHEN json_valid(template_data) THEN json_extract(template_data, '$.interviewId') END = ?
-          ${to === undefined ? '' : 'AND lower(recipient_email) = lower(?)'}`,
+          ${to === undefined ? '' : `AND lower(recipient_email) = lower(?) AND NOT ${CANDIDATES_EMAIL}`}`,
     )
     .bind(reason, ...INTERVIEW_TIME_EMAILS, interviewId, ...(to === undefined ? [] : [to.trim()]))
     .run()
@@ -66,7 +75,7 @@ export const skipUnsentInterviewEmails = (db: D1Database, interviewId: string) =
 
 /** Skips the interview's unsent emails that name its time and go to one address: the interviewer before a new one (SYN-166). */
 export const skipInterviewEmailsTo = (db: D1Database, interviewId: string, address: string) =>
-  skipInterviewEmails(db, interviewId, NEW_INTERVIEWER, address)
+  skipInterviewEmails(db, interviewId, NEW_INTERVIEWER_EMAIL, address)
 
 /**
  * Cuts the interview out of the unsent invitation email that names it, sent to an address invited to run it that

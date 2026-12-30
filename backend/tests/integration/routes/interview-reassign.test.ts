@@ -4,8 +4,9 @@ import worker from '../../../src/index'
 import { createJob } from '../../../src/db/queries/jobs'
 import type { Env } from '../../../src/types/bindings'
 import type { Role } from '../../../src/types/auth'
+import { processEmailQueue } from '../../../src/services/email/queue'
 import { racing } from '../../setup/racing'
-import { seedCompanyAndRecruiter, seedUser, makeJobData, insertCandidate, signTestToken, authHeader, testId } from '../../setup/factories'
+import { seedCompanyAndRecruiter, seedUser, makeJobData, insertCandidate, insertQueuedEmail, signTestToken, authHeader, testId } from '../../setup/factories'
 
 /**
  * SYN-166. A removal leaves its member's scheduled interviews with no interviewer. `PATCH /api/interviews/:id
@@ -13,6 +14,7 @@ import { seedCompanyAndRecruiter, seedUser, makeJobData, insertCandidate, signTe
  * and one conditional UPDATE, then the emails after the response. And `POST /api/interviews` refuses a removed member.
  */
 const FUTURE = '2030-06-12T21:00:00.000Z'
+const LATER = '2030-06-19T15:30:00.000Z'
 const DAY = 24 * 60 * 60 * 1000
 const NOTES = 'Probe the 2021 gap.'
 const STATE_CHANGED = 'This interview was changed by someone else. Reload it and try again.'
@@ -74,12 +76,13 @@ async function scheduled(over: Record<string, unknown> = {}): Promise<string> {
 const assign = (id: string, interviewer_id: unknown, t: string | null = recruiter, over: Partial<Env> = {}) =>
   call('PATCH', `/api/interviews/${id}`, { interviewer_id }, t, over)
 
-type Mail = { recipient_email: string; email_type: string; status: string; last_error: string | null; template_data: string; scheduled_for: string }
+type Mail = { id: string; recipient_email: string; email_type: string; status: string; last_error: string | null; template_data: string; scheduled_for: string }
 /** The emails of one interview (found by `interviewId` in their data), to one address or to anyone. */
 const mails = (interviewId: string, to?: string) =>
   env.DB.prepare(
-    `SELECT recipient_email, email_type, status, last_error, template_data, scheduled_for FROM email_queue
-      WHERE json_extract(template_data, '$.interviewId') = ? AND (?2 IS NULL OR recipient_email = ?2) ORDER BY recipient_email, email_type`,
+    `SELECT id, recipient_email, email_type, status, last_error, template_data, scheduled_for FROM email_queue
+      WHERE CASE WHEN json_valid(template_data) THEN json_extract(template_data, '$.interviewId') END = ?
+        AND (?2 IS NULL OR recipient_email = ?2) ORDER BY recipient_email, email_type`,
   ).bind(interviewId, to ?? null).all<Mail>().then((r) => r.results)
 const interviewRow = (id: string) =>
   env.DB.prepare('SELECT interviewer_id, interviewer_email, status FROM interviews WHERE id = ?').bind(id).first()
@@ -301,6 +304,37 @@ describe('PATCH /api/interviews/:id { interviewer_id }', () => {
     expect(await mails(id, emailOf(ben))).toEqual([])
   })
 
+  it('the unsent emails to the member before for another interview they still run are left alone', async () => {
+    providerDown()
+    const changed = await scheduled({ interviewer_id: ann })
+    const kept = await scheduled({ interviewer_id: ann })
+    providerUp()
+    const stillTheirs = await mails(kept, emailOf(ann))
+    expect(stillTheirs.map((m) => [m.email_type, m.status])).toEqual([['interview_reminder', 'pending'], ['magic_link', 'pending']])
+
+    expect((await assign(changed, ben)).status).toBe(200)
+    expect((await mails(changed, emailOf(ann))).map((m) => m.status)).toEqual(['skipped', 'skipped'])
+    expect(await mails(kept, emailOf(ann))).toEqual(stillTheirs)
+  })
+
+  it('error contract: a failure of the email work after the response is reported; the answer is 200 and the change stands', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const id = await scheduled({ interviewer_id: ann })
+    // A provider nobody implements makes the drain throw, after the new interviewer's emails are queued.
+    const res = await assign(id, ben, recruiter, { EMAIL_PROVIDER: 'carrier-pigeon' })
+    expect(res.status).toBe(200)
+    expect(res.body.data).toMatchObject({ id, interviewer_id: ben })
+    expect(await interviewRow(id)).toEqual({ interviewer_id: ben, interviewer_email: null, status: 'scheduled' })
+    expect(await assignedRows(id)).toHaveLength(1)
+    expect((await mails(id, emailOf(ben))).map((m) => [m.email_type, m.status])).toEqual([['interview_reminder', 'pending'], ['magic_link', 'pending']])
+    const reported = errorSpy.mock.calls.flatMap((c: unknown[]) => { try { return [JSON.parse(String(c[0]))] } catch { return [] } })
+      .filter((line: { level?: string }) => line.level === 'error')
+    expect(reported).toEqual([expect.objectContaining({
+      where: 'fetch', method: 'PATCH', companyId, doing: 'queueing the emails of a new interviewer', interviewId: id,
+    })])
+    errorSpy.mockRestore()
+  })
+
   it('the notes of the recruiter never reach a candidate\'s email after a change of interviewer (SYN-071)', async () => {
     const id = await scheduled({ interviewer_id: ann, meeting_notes: NOTES })
     const toCandidate = await mails(id, candidateEmail)
@@ -313,6 +347,142 @@ describe('PATCH /api/interviews/:id { interviewer_id }', () => {
     const after = await mails(id, candidateEmail)
     expect(after).toHaveLength(2)
     for (const m of after) expect(m.template_data, m.email_type).not.toContain('2021 gap')
+  })
+})
+
+/**
+ * The skips at the moment of a change find the emails of "the one before" by the address the member has THEN. A
+ * reminder waits a day, a link can be queued just after the skip: such an email went out to someone who no longer runs
+ * the interview, with the candidate's name and the recruiter's notes. So, when it is due, an email marked as the
+ * interviewer's (`magic_link`, or `recipientRole: 'interviewer'`) goes out only to whoever runs the interview then.
+ */
+// TESTING.md §3: happy = the current interviewer's emails go out; variants = a member by id and an address still invited;
+// boundaries = an email queued after the change (the late link); invalid input = data that is not JSON; empty = N/A (a
+// drain with nothing due is queue.test.ts); error contract = the skipped rows and their reason, nothing sent.
+describe('send time — an interviewer\'s email goes only to whoever runs the interview', () => {
+  const drain = () => processEmailQueue(env as unknown as Env)
+  /** Due now, and first in the drain's order. */
+  const due = (rowId: string) => env.DB.prepare("UPDATE email_queue SET scheduled_for = '2000-01-01T00:00:00.000Z' WHERE id = ?").bind(rowId).run()
+  const rowOf = (rowId: string) => env.DB.prepare('SELECT status, last_error FROM email_queue WHERE id = ?').bind(rowId).first<{ status: string; last_error: string | null }>()
+  /** The sends handed to the provider for an address. */
+  const sentTo = (address: string) =>
+    (fetchSpy.mock.calls as unknown as [unknown, RequestInit | undefined][]).filter(([, init]) => String(init?.body ?? '').includes(address)).length
+  /** A confirmed change of a member's sign-in address (SYN-091). */
+  const moveAddress = (userId: string, address: string) => env.DB.prepare('UPDATE users SET email = ? WHERE id = ?').bind(address, userId).run()
+  const reminderOf = async (id: string, to: string) => (await mails(id, to)).find((m) => m.email_type === 'interview_reminder')!
+
+  it('a reminder to the old address of a member who changed address and was then removed is skipped when due; nothing is sent', async () => {
+    const id = await scheduled({ interviewer_id: ann })
+    const reminder = await reminderOf(id, emailOf(ann))
+    await moveAddress(ann, `ann.${testId('n')}@acme.io`)
+    expect((await call('POST', `/api/team/members/${ann}/remove`, undefined, admin)).status).toBe(200)
+    expect((await rowOf(reminder.id))!.status).toBe('pending') // the removal looked for the address Ann has now
+
+    await due(reminder.id)
+    fetchSpy.mockClear()
+    await drain()
+    expect(await rowOf(reminder.id)).toEqual({ status: 'skipped', last_error: NEW_INTERVIEWER })
+    expect(sentTo(emailOf(ann))).toBe(0)
+  })
+
+  it('a reminder to the old address of a member who changed address and was then replaced is skipped when due; nothing is sent', async () => {
+    const id = await scheduled({ interviewer_id: ann })
+    const reminder = await reminderOf(id, emailOf(ann))
+    await moveAddress(ann, `ann.${testId('n')}@acme.io`)
+    expect((await assign(id, ben)).status).toBe(200)
+    expect((await rowOf(reminder.id))!.status).toBe('pending')
+
+    await due(reminder.id)
+    fetchSpy.mockClear()
+    await drain()
+    expect(await rowOf(reminder.id)).toEqual({ status: 'skipped', last_error: NEW_INTERVIEWER })
+    expect(sentTo(emailOf(ann))).toBe(0)
+  })
+
+  it('boundaries: a link queued to Ben after Ben was replaced (a late waitUntil) is skipped when due; nothing is sent', async () => {
+    const cal = await seedUser(env.DB, companyId, 'interviewer', { name: 'Cal Interviewer' })
+    const id = await scheduled({ interviewer_id: ann })
+    expect((await assign(id, ben)).status).toBe(200)
+    expect((await assign(id, cal)).status).toBe(200)
+    const late = await insertQueuedEmail(env.DB, {
+      recipient_email: emailOf(ben), email_type: 'magic_link', company_id: companyId, scheduled_for: '2000-01-01T00:00:00.000Z',
+      template_data: JSON.stringify({
+        interviewId: id, interviewerName: 'Ben Interviewer', candidateName: 'Dana Cho', jobTitle: 'Data Engineer', scheduledAt: FUTURE,
+        timeZone: 'UTC', durationMinutes: 60, recruiterNotes: NOTES, frontendUrl: 'https://app.example.com',
+      }),
+    })
+    fetchSpy.mockClear()
+    await drain()
+    expect(await rowOf(late)).toEqual({ status: 'skipped', last_error: NEW_INTERVIEWER })
+    expect(sentTo(emailOf(ben))).toBe(0)
+  })
+
+  it('happy: the current interviewer\'s link and reminder still go out; so does an "Interview moved" email to an address still invited', async () => {
+    providerDown()
+    const id = await scheduled({ interviewer_id: ann })
+    providerUp()
+    const ofAnn = await mails(id, emailOf(ann))
+    expect(ofAnn.map((m) => [m.email_type, m.status])).toEqual([['interview_reminder', 'pending'], ['magic_link', 'pending']])
+    for (const m of ofAnn) await due(m.id)
+    fetchSpy.mockClear()
+    await drain()
+    for (const m of ofAnn) expect((await rowOf(m.id))!.status, m.email_type).toBe('sent')
+    expect(sentTo(emailOf(ann))).toBe(2)
+
+    // The only interviewer-marked email that goes to an invited address: "Interview moved" (SYN-110).
+    const guest = `Guest.${testId('g')}@Acme.io`
+    providerDown()
+    const invited = await scheduled({ interviewer_email: guest })
+    expect((await call('POST', `/api/interviews/${invited}/reschedule`, { scheduled_at: LATER })).status).toBe(200)
+    providerUp()
+    const moved = (await mails(invited, guest)).find((m) => m.email_type === 'interview_rescheduled')!
+    expect(JSON.parse(moved.template_data).recipientRole).toBe('interviewer')
+    await due(moved.id)
+    await drain()
+    expect((await rowOf(moved.id))!.status).toBe('sent')
+  })
+
+  it('variants: the candidate\'s invitation and reminder still go out when the member who runs the interview has the candidate\'s address and is removed or replaced', async () => {
+    const cal = await seedUser(env.DB, companyId, 'interviewer', { name: 'Cal Interviewer' })
+    // The candidate's own address, in the lower case a member's address has; and an address the invitation went to instead.
+    const own = candidateEmail.toLowerCase()
+    await env.DB.prepare('UPDATE candidates SET email = ? WHERE id = ?').bind(own, candidateId).run()
+    const override = `invite.${testId('o')}@acme.io`
+    providerDown()
+    const removedCase = await scheduled({ interviewer_id: ann })
+    const replacedCase = await scheduled({ interviewer_id: ben, candidate_email_override: override })
+    providerUp()
+    // Then each member takes that address (SYN-091 lets them: a candidate is not a user).
+    await moveAddress(ann, own)
+    await moveAddress(ben, override)
+    expect((await call('POST', `/api/team/members/${ann}/remove`, undefined, admin)).status).toBe(200)
+    expect((await assign(replacedCase, cal)).status).toBe(200)
+
+    const toCandidate = [...await mails(removedCase, own), ...await mails(replacedCase, override)]
+    expect(toCandidate.map((m) => [m.email_type, m.status])).toEqual([
+      ['interview_reminder', 'pending'], ['interview_scheduled', 'pending'], ['interview_reminder', 'pending'], ['interview_scheduled', 'pending'],
+    ])
+    for (const m of toCandidate) await due(m.id)
+    await drain()
+    for (const m of toCandidate) expect((await rowOf(m.id))!.status, `${m.email_type} to ${m.recipient_email}`).toBe('sent')
+  })
+
+  it('invalid: a row whose data is not JSON breaks neither a change of interviewer nor the drain', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {}) // the drain reports the broken row
+    const id = await scheduled({ interviewer_id: ann })
+    const broken = await insertQueuedEmail(env.DB, {
+      recipient_email: emailOf(ann), email_type: 'magic_link', company_id: companyId, template_data: 'not json {', scheduled_for: '2030-01-01T00:00:00.000Z',
+    })
+    expect((await assign(id, ben)).status).toBe(200)
+    expect((await rowOf(broken))!.status).toBe('pending')
+
+    const benReminder = await reminderOf(id, emailOf(ben))
+    await due(broken)
+    await due(benReminder.id)
+    await drain()
+    expect(await rowOf(broken)).toEqual({ status: 'failed', last_error: 'Corrupt template_data JSON' })
+    expect((await rowOf(benReminder.id))!.status).toBe('sent')
+    errorSpy.mockRestore()
   })
 })
 

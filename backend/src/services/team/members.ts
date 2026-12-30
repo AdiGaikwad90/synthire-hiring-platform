@@ -7,7 +7,7 @@ import { can } from '../../middleware/authorize'
 import { INVITE_NEEDS, isRole, rolesWith } from '../../middleware/permissions'
 import { PENDING, callerHolds, placeholders } from '../../db/queries/invitations'
 import { auditEvent, type When } from '../../db/queries/audit'
-import { queueEmailStatement } from '../../db/queries/email'
+import { CANDIDATES_EMAIL, queueEmailStatement } from '../../db/queries/email'
 import { findMember } from '../../db/queries/team'
 import { disarmAll } from '../../db/queries/sessions'
 
@@ -157,11 +157,12 @@ export async function removeMember(db: D1Database, actor: UserRow, targetId: str
   const statements = [
     auditEvent(db, { companyId: co, actorId: actor.id, action: 'member_removed', target: { type: 'user', id: target.id } }, when),
     ...withdraw,
-    // The member's own copy only, found by interviewer_id: before `unassign` clears it. The candidate's emails stay.
+    // The member's own copy only, found by interviewer_id: before `unassign` clears it. The candidate's emails stay, also
+    // when the member holds the address they go to. One sent to an address the member had before is stopped when it is due.
     // A row queued before migration 0015 has no company (a reminder waits until a day before its interview).
     db.prepare(
       `UPDATE email_queue SET status = 'skipped', last_error = ?
-        WHERE status = 'pending' AND recipient_email = ? AND (company_id = ? OR company_id IS NULL)
+        WHERE status = 'pending' AND recipient_email = ? AND (company_id = ? OR company_id IS NULL) AND NOT ${CANDIDATES_EMAIL}
           AND CASE WHEN json_valid(template_data) THEN json_extract(template_data, '$.interviewId') END
               IN (SELECT id FROM interviews WHERE company_id = ? AND interviewer_id = ? AND status = 'scheduled')
           AND ${when.sql}`,

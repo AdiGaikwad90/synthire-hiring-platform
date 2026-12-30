@@ -5,7 +5,7 @@ import { renderTemplate } from './templates'
 import { sendEmail, resolveEmailProviders } from './send'
 import { EmailSendError } from './http'
 import { reportError } from '../observability/report'
-import { INTERVIEW_TIME_EMAILS, STALE_INTERVIEW_EMAIL } from '../../db/queries/email'
+import { INTERVIEW_TIME_EMAILS, NEW_INTERVIEWER_EMAIL, STALE_INTERVIEW_EMAIL } from '../../db/queries/email'
 
 /** An email held back by a sending limit waits this long, at most this many times (24 h), before using retries. */
 const LIMIT_WAIT_MS = 60 * 60 * 1000
@@ -27,13 +27,26 @@ const WITHOUT_CREDENTIAL =
  * (feedback sent). It goes out only while the interview is still scheduled at
  * the time it names (SYN-110) — checked here, when it is due, so every way an
  * interview changes is covered, including emails queued before this check.
+ * An email marked as the interviewer's — `magic_link`, or `recipientRole: 'interviewer'` in its data — also goes
+ * out only while its recipient still runs the interview: the address of the active member the interview names,
+ * or the address still invited (SYN-166). The skips at a change find them by the address the member has then,
+ * which misses one sent to an address they had before, and one queued just after.
+ * Returns why the email must not go out, or null to send it.
  */
-async function interviewStillAsSaid(db: D1Database, data: Record<string, unknown>): Promise<boolean> {
+async function staleInterviewEmail(db: D1Database, item: EmailQueueRow, data: Record<string, unknown>): Promise<string | null> {
   const row = await db
-    .prepare(`SELECT 1 AS ok FROM interviews WHERE id = ? AND status = 'scheduled' AND datetime(scheduled_at) = datetime(?)`)
-    .bind(String(data.interviewId ?? ''), String(data.scheduledAt ?? ''))
-    .first<{ ok: number }>()
-  return row !== null
+    .prepare(
+      `SELECT datetime(i.scheduled_at) = datetime(?2) AS at_that_time,
+              (lower(trim(?3)) = lower(trim(i.interviewer_email))
+                OR EXISTS (SELECT 1 FROM users u WHERE u.id = i.interviewer_id AND u.company_id = i.company_id AND u.status = 'active'
+                              AND lower(u.email) = lower(trim(?3)))) AS runs_it
+         FROM interviews i WHERE i.id = ?1 AND i.status = 'scheduled'`,
+    )
+    .bind(String(data.interviewId ?? ''), String(data.scheduledAt ?? ''), item.recipient_email)
+    .first<{ at_that_time: number | null; runs_it: number | null }>()
+  if (!row?.at_that_time) return STALE_INTERVIEW_EMAIL
+  const interviewers = item.email_type === 'magic_link' || data.recipientRole === 'interviewer'
+  return interviewers && !row.runs_it ? NEW_INTERVIEWER_EMAIL : null
 }
 
 /** `ctx` keeps the Worker alive for the report of a run of failures; without one the report is started and not awaited. */
@@ -96,8 +109,9 @@ export async function processEmailQueue(env: Env, ctx: Pick<ExecutionContext, 'w
           .bind(now, 'Corrupt template_data JSON', item.id).run()
         continue
       }
-      if (INTERVIEW_TIME_EMAILS.includes(item.email_type as EmailType) && !(await interviewStillAsSaid(env.DB, templateData))) {
-        await env.DB.prepare("UPDATE email_queue SET last_error=?, status='skipped' WHERE id=?").bind(STALE_INTERVIEW_EMAIL, item.id).run()
+      const stale = INTERVIEW_TIME_EMAILS.includes(item.email_type as EmailType) ? await staleInterviewEmail(env.DB, item, templateData) : null
+      if (stale) {
+        await env.DB.prepare("UPDATE email_queue SET last_error=?, status='skipped' WHERE id=?").bind(stale, item.id).run()
         continue
       }
       const { subject, html } = renderTemplate(item.email_type as EmailType, templateData as unknown as TemplateData)
