@@ -6,7 +6,7 @@ import type { Env } from '../types/bindings'
 import type { Role } from '../types/auth'
 import { loginSchema, signupSchema, apiResponse, AppError, zv } from '../types/api'
 import { findInvitationByTokenHash, invitationProblem } from '../db/queries/invitations'
-import { queueEmailStatement } from '../db/queries/email'
+import { followNewAddressStatement, queueEmailStatement } from '../db/queries/email'
 import { auditEvent, type When } from '../db/queries/audit'
 import { disarmAll } from '../db/queries/sessions'
 import { liveActor } from '../services/team/members'
@@ -681,6 +681,8 @@ router.post('/email-change/confirm', zv('json', resetTokenSchema), async (c) => 
     ;[claimed] = await db.batch([
       db.prepare("UPDATE email_changes SET used_at = ?, claim = ? WHERE id = ? AND used_at IS NULL AND expires_at > ? AND EXISTS (SELECT 1 FROM users WHERE id = ? AND status = 'active')").bind(now, claim, row.id, now, row.user_id),
       db.prepare(`UPDATE users SET email = ? WHERE id = ? AND ${claimedBy}`).bind(row.new_email, row.user_id, row.id, claim),
+      // Their unsent interview emails as the interviewer would be skipped at the old address when due (SYN-166).
+      followNewAddressStatement(db, { companyId: row.company_id, from: row.email, to: row.new_email }, { sql: claimedBy, binds: [row.id, claim] }),
       queueEmailStatement(db, { companyId: row.company_id, recipientEmail: row.email, emailType: 'email_changed', templateData: { name: row.name, newEmail: row.new_email }, scheduledFor: new Date(now) },
         { sql: claimedBy, binds: [row.id, claim] }),
     ])

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test'
+import { hash } from 'bcryptjs'
 import worker from '../../../src/index'
 import { createJob } from '../../../src/db/queries/jobs'
 import type { Env } from '../../../src/types/bindings'
@@ -350,6 +351,11 @@ describe('PATCH /api/interviews/:id { interviewer_id }', () => {
   })
 })
 
+const drain = () => processEmailQueue(env as unknown as Env)
+/** Due now, and first in the drain's order. */
+const due = (rowId: string) => env.DB.prepare("UPDATE email_queue SET scheduled_for = '2000-01-01T00:00:00.000Z' WHERE id = ?").bind(rowId).run()
+const rowOf = (rowId: string) => env.DB.prepare('SELECT status, last_error FROM email_queue WHERE id = ?').bind(rowId).first<{ status: string; last_error: string | null }>()
+
 /**
  * The skips at the moment of a change find the emails of "the one before" by the address the member has THEN. A
  * reminder waits a day, a link can be queued just after the skip: such an email went out to someone who no longer runs
@@ -360,10 +366,6 @@ describe('PATCH /api/interviews/:id { interviewer_id }', () => {
 // boundaries = an email queued after the change (the late link); invalid input = data that is not JSON; empty = N/A (a
 // drain with nothing due is queue.test.ts); error contract = the skipped rows and their reason, nothing sent.
 describe('send time — an interviewer\'s email goes only to whoever runs the interview', () => {
-  const drain = () => processEmailQueue(env as unknown as Env)
-  /** Due now, and first in the drain's order. */
-  const due = (rowId: string) => env.DB.prepare("UPDATE email_queue SET scheduled_for = '2000-01-01T00:00:00.000Z' WHERE id = ?").bind(rowId).run()
-  const rowOf = (rowId: string) => env.DB.prepare('SELECT status, last_error FROM email_queue WHERE id = ?').bind(rowId).first<{ status: string; last_error: string | null }>()
   /** The sends handed to the provider for an address. */
   const sentTo = (address: string) =>
     (fetchSpy.mock.calls as unknown as [unknown, RequestInit | undefined][]).filter(([, init]) => String(init?.body ?? '').includes(address)).length
@@ -483,6 +485,85 @@ describe('send time — an interviewer\'s email goes only to whoever runs the in
     expect(await rowOf(broken)).toEqual({ status: 'failed', last_error: 'Corrupt template_data JSON' })
     expect((await rowOf(benReminder.id))!.status).toBe('sent')
     errorSpy.mockRestore()
+  })
+})
+
+/**
+ * An interviewer who still runs an interview and confirms a new sign-in address (SYN-091): the link, reminder and
+ * "Interview moved" queued to the old address would be skipped when due (the check above), so the confirm moves them.
+ */
+// TESTING.md §3: happy = the link and reminder move and go out; variants = the candidate's emails, and an interviewer's
+// email of another type, stay; boundaries and invalid input = the confirm's own (account.test.ts); empty = N/A; error
+// contract = a confirm that loses its claim (410) or fails on the address (409) moves nothing.
+describe('a confirmed address change — the interviewer\'s unsent emails follow it', () => {
+  const PASSWORD = 'interviewer pass 123'
+  let ivy: string
+  beforeEach(async () => { ivy = await seedUser(env.DB, companyId, 'interviewer', { name: 'Ivy Interviewer', passwordHash: await hash(PASSWORD, 4) }) })
+  /** Asks for the change as Ivy, with her password; the token of the link emailed to the new address. */
+  async function linkTo(to: string) {
+    expect((await call('POST', '/api/auth/email-change', { email: to, password: PASSWORD }, await tokenFor(ivy, 'interviewer'))).status).toBe(200)
+    const row = await env.DB.prepare("SELECT template_data FROM email_queue WHERE recipient_email = ? AND email_type = 'email_change' ORDER BY rowid DESC LIMIT 1")
+      .bind(to).first<{ template_data: string }>()
+    return (JSON.parse(row!.template_data).confirmUrl as string).split('/confirm-email/')[1]
+  }
+  const confirm = (token: string, over: Partial<Env> = {}) => call('POST', '/api/auth/email-change/confirm', { token }, null, over)
+  /** An interview Ivy runs, its link and reminder still pending at her address. */
+  async function ivysInterview() {
+    providerDown()
+    const id = await scheduled({ interviewer_id: ivy })
+    providerUp()
+    const pending = await mails(id, emailOf(ivy))
+    expect(pending.map((m) => [m.email_type, m.status])).toEqual([['interview_reminder', 'pending'], ['magic_link', 'pending']])
+    return { id, pending }
+  }
+
+  it('happy: the link and the reminder move to the new address and, when due, go out to it', async () => {
+    const { id, pending } = await ivysInterview()
+    const to = `ivy.${testId('n')}@acme.io`
+    expect((await confirm(await linkTo(to))).status).toBe(200)
+
+    expect(await mails(id, emailOf(ivy))).toEqual([])
+    const moved = await mails(id, to)
+    expect(moved.map((m) => [m.id, m.email_type, m.status])).toEqual(pending.map((m) => [m.id, m.email_type, 'pending']))
+    for (const m of moved) await due(m.id)
+    await drain()
+    for (const m of moved) expect(await rowOf(m.id), m.email_type).toEqual({ status: 'sent', last_error: null })
+  })
+
+  it('variants: the candidate\'s emails to the same old address, and an interviewer\'s email of another type, stay', async () => {
+    // A candidate who shares Ivy's address, in an interview that Ann runs.
+    providerDown()
+    const theirs = await scheduled({ interviewer_id: ann, candidate_email_override: emailOf(ivy) })
+    providerUp()
+    // Marked as the interviewer's, but not of the emails that name an interview's time.
+    await insertQueuedEmail(env.DB, {
+      recipient_email: emailOf(ivy), email_type: 'interview_cancelled', company_id: companyId, scheduled_for: '2030-01-01T00:00:00.000Z',
+      template_data: JSON.stringify({ interviewId: theirs, recipientRole: 'interviewer', recipientName: 'Ivy Interviewer', scheduledAt: FUTURE }),
+    })
+    const atOldAddress = await mails(theirs, emailOf(ivy))
+    expect(atOldAddress.map((m) => m.email_type)).toEqual(['interview_cancelled', 'interview_reminder', 'interview_scheduled'])
+
+    expect((await confirm(await linkTo(`ivy.${testId('n')}@acme.io`))).status).toBe(200)
+    expect(await mails(theirs, emailOf(ivy))).toEqual(atOldAddress)
+  })
+
+  it('error contract: a confirm that loses its claim (410) or fails on the address (409) moves nothing', async () => {
+    const { id, pending } = await ivysInterview()
+    const lost = `ivy.${testId('n')}@acme.io`
+    const lostToken = await linkTo(lost)
+    // The link is used by another request between this one's read and its batch.
+    const res = await confirm(lostToken, racing(async () => {
+      await env.DB.prepare('UPDATE email_changes SET used_at = ? WHERE user_id = ?').bind(new Date().toISOString(), ivy).run()
+    }))
+    expect(res.status).toBe(410)
+    expect(await mails(id, emailOf(ivy))).toEqual(pending)
+
+    const taken = `ivy.${testId('n')}@acme.io`
+    const takenToken = await linkTo(taken)
+    await seedUser(env.DB, companyId, 'interviewer', { email: taken }) // the address gets an account meanwhile
+    expect((await confirm(takenToken)).status).toBe(409)
+    expect(await mails(id, emailOf(ivy))).toEqual(pending)
+    expect(await mails(id, taken)).toEqual([])
   })
 })
 

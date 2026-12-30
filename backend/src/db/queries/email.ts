@@ -57,6 +57,29 @@ export const NEW_INTERVIEWER_EMAIL = 'The interview has another interviewer now 
 export const CANDIDATES_EMAIL =
   "(email_type = 'interview_scheduled' OR CASE WHEN json_valid(template_data) THEN json_extract(template_data, '$.recipientRole') END IS 'candidate')"
 
+/**
+ * SQL, true for a queued email marked as the interviewer's: the link, or one whose data says `recipientRole: 'interviewer'`
+ * (the reminder and "Interview moved"). Such an email goes out only while its recipient runs the interview (SYN-166).
+ * Never NULL, so `NOT` it is safe.
+ */
+export const INTERVIEWERS_EMAIL =
+  "(email_type = 'magic_link' OR CASE WHEN json_valid(template_data) THEN json_extract(template_data, '$.recipientRole') END IS 'interviewer')"
+
+/**
+ * The statement that moves a member's unsent interview emails marked as theirs from the address they had to the one
+ * they confirmed (SYN-091), while `when` holds: when due, such an email goes out only to the address the member has.
+ * The candidate's emails and other types stay. A row queued before migration 0015 has no company.
+ */
+export function followNewAddressStatement(db: D1Database, e: { companyId: string; from: string; to: string }, when: When): D1PreparedStatement {
+  return db
+    .prepare(
+      `UPDATE email_queue SET recipient_email = ?
+        WHERE status = 'pending' AND lower(trim(recipient_email)) = lower(trim(?)) AND (company_id = ? OR company_id IS NULL)
+          AND email_type IN (${INTERVIEW_TIME_EMAILS.map(() => '?').join(', ')}) AND ${INTERVIEWERS_EMAIL} AND ${when.sql}`,
+    )
+    .bind(e.to, e.from, e.companyId, ...INTERVIEW_TIME_EMAILS, ...when.binds)
+}
+
 /** Skips the interview's unsent emails of that kind; with `to`, only those to that address (any case) that are not the candidate's. */
 async function skipInterviewEmails(db: D1Database, interviewId: string, reason: string, to?: string): Promise<void> {
   await db
