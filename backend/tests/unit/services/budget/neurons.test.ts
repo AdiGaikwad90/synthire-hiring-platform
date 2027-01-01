@@ -6,6 +6,7 @@ import {
   NEURONS_PER_RESUME,
   buildNeuronLimitConfig,
   NEURON_COSTS,
+  MAX_REPORTED_NEURONS,
   NeuronBudgetError,
   type NeuronLedger,
   type NeuronLimitConfig,
@@ -180,6 +181,43 @@ describe('deductNeurons', () => {
   it('error contract: never throws when the count cannot be written', async () => {
     const failing: NeuronLedger = { read: async () => ({ company: 0, total: 0 }), add: async () => { throw new Error('D1 is down') } }
     await expect(deductNeurons({ ledger: failing, companyId: ME, config: CONFIG }, 'LLM_SCORE')).resolves.toBeUndefined()
+  })
+})
+
+// SYN-114: the count is what Workers AI reports for the call, when it reports a
+// number that can be one. A fixed estimate stands in only when it does not.
+describe('deductNeurons — what Workers AI reports', () => {
+  const counted = async (reported: unknown) => {
+    const b = budget()
+    await deductNeurons(b, 'LLM_PARSE', reported as number | undefined)
+    return b.rows.get(`${TODAY}|${ME}`)
+  }
+
+  it('happy path: counts the reported number, not the estimate', async () => {
+    expect(await counted(237)).toBe(237)
+  })
+
+  it('rounds a fraction up: the ledger holds whole numbers and must not count less than was spent', async () => {
+    expect(await counted(236.4)).toBe(237)
+    expect(await counted(0.2)).toBe(1)
+  })
+
+  it('boundaries: the largest number it takes is counted, one more is not', async () => {
+    expect(await counted(MAX_REPORTED_NEURONS)).toBe(MAX_REPORTED_NEURONS)
+    expect(await counted(MAX_REPORTED_NEURONS + 1)).toBe(NEURON_COSTS.LLM_PARSE)
+  })
+
+  it('empty: counts the estimate when nothing is reported', async () => {
+    expect(await counted(undefined)).toBe(NEURON_COSTS.LLM_PARSE)
+  })
+
+  it.each([0, -5, NaN, Infinity, -Infinity, '237', null, {}])('invalid input: counts the estimate for %s', async (reported) => {
+    expect(await counted(reported)).toBe(NEURON_COSTS.LLM_PARSE)
+  })
+
+  it('error contract: still never throws when the count cannot be written', async () => {
+    const broken = { ...budget(), ledger: { read: async () => ({ company: 0, total: 0 }), add: async () => { throw new Error('D1 is down') } } }
+    await expect(deductNeurons(broken, 'LLM_PARSE', 237)).resolves.toBeUndefined()
   })
 })
 

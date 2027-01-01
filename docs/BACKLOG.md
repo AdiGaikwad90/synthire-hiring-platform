@@ -157,7 +157,7 @@ artifact page, which is no longer updated.
 | SYN-111 | P2 | Done | UX | A double click creates two jobs, saves an edit twice, or rejects twice |
 | SYN-112 | P2 | Done | Candidates | Four candidate filters do nothing |
 | SYN-113 | P2 | Open | UX | Signed-in screens do not fit a phone; an interviewer cannot send feedback from one |
-| SYN-114 | P2 | Open | AI | The AI allowance counts a fixed 100 Neurons a parse; Workers AI reported 100–382 |
+| SYN-114 | P2 | Done | AI | The AI allowance counts a fixed 100 Neurons a parse; Workers AI reported 100–382 |
 | SYN-115 | P3 | Done | Upload | The upload dialog stops following files after 2 minutes and starts uploading the moment files are picked |
 | SYN-116 | P3 | Done | Upload | Failed uploads do not show the file's name |
 | SYN-117 | P3 | Done | Upload | The same resume uploaded twice becomes two candidates with no warning |
@@ -229,6 +229,7 @@ artifact page, which is no longer updated.
 | SYN-183 | P3 | Open | Settings | An admin invites a person as an admin with no confirm step |
 | SYN-184 | P3 | Open | Settings | Nobody is told when a role change withdraws the member's pending invitations |
 | SYN-185 | P3 | Open | Settings | Two invitations sent at the same moment can pass the limit of 25 pending invitations |
+| SYN-213 | P3 | Open | AI | Near the daily AI limit the meter says "Used up" while a resume is still scored, and a document check can be paid for right before the resume waits |
 
 ---
 
@@ -878,11 +879,16 @@ artifact page, which is no longer updated.
 - **Source:** The Fable 5.2 end-to-end sweep of 2026-12-14 (local, WebKit, real Workers AI), finding F-08.
 
 ### SYN-114 · The AI allowance counts a fixed 100 Neurons a parse; Workers AI reported 100–382
-**P2** · AI · Bug · Status: **Open** · Found 2026-12-16
+**P2** · AI · Bug · Status: **Done** · Found 2026-12-16 · Fixed 2027-01-01
 
 - **Problem:** `NEURON_COSTS` is a fixed estimate per call. For five resumes parsed on the 70B model, Workers AI itself reported 100–382 Neurons a parse (`usage.neurons` in its answer), against the 100 the ledger counts, so the daily limits can let real use run well past them. The document check (SYN-106) is the same: 20–94 reported, 20 counted. Scoring was not measured.
 - **Where:** `backend/src/services/budget/neurons.ts`, `backend/src/services/ai/workers-ai.ts`.
 - **Done when:** The ledger counts what Workers AI reports for each call (or an estimate measured against it), and the limits are checked against that.
+- **Fix (2027-01-01):** (1) `callWorkersAI()` returns what the answer reports in `usage.neurons` (seen on both chat models on 2027-01-01: a fraction, 2.59 and 8.10 for a one-line question; an embedding reports token counts and no Neurons). (2) `deductNeurons()` counts that number, rounded up. It counts the estimate of the operation when the answer reports no number that can be one: none, not a number, not positive, or above 2,000 (`MAX_REPORTED_NEURONS`, about five times the most that was measured for a call). (3) The chain counts an answer that cannot be used (not JSON, or not the schema) too, because it was paid for, and an empty reply that reports what it cost; a call that gave no answer at all is not counted. (4) The estimates, which the check before a call uses, are near the middle of what was measured: the document check 40 (was 20), a parse 200 (was 100); scoring 150, questions 80 and an embedding 3 stay. One resume is 396 by the estimates (was 276). The top of the measurements (100 and 400) was tried first and taken back: it made the meter say "Used up" with 13% of the allowance left, and it widened the two gaps that are now SYN-213.
+- **Tests:** `backend/tests/unit/services/ai/reported-neurons.test.ts` (15: the number is read from both answer shapes and is none for four other shapes; the chain counts the reported number, the estimate when none is reported, an answer that is not JSON, one that fails the schema, an empty reply that reports its cost, nothing for an error or for an empty reply that reports nothing, and the paid answers when every model fails) and `backend/tests/unit/services/budget/neurons.test.ts` (the reported number, a fraction rounded up, the largest number taken and one more, nothing reported, eight values that are not a usable number, and a ledger that cannot be written). They failed before the change.
+- **Checked (2027-01-01, local API, real model calls, then headless Chrome):** four resumes (three PDF, one Word), one set of questions and one JD parse. Every chat call was counted as reported: document check 16 to 20, parse 39 to 121, scoring 116 to 144, questions 70; the eight embeddings as the estimate, 3 each. The ledger rose by 1,145, the sum of the log lines. Four resumes cost 1,020 together, about 255 each. The sidebar meter showed 28% for 1,421 of 5,000, as the API answered. The estimates, the limit of 2,000 and the count of an empty reply were changed after this check; the unit tests cover them, and the live run was not repeated.
+- **Limits:** the check before a call and the count after it are still two steps, so calls that run at the same moment can pass a limit by a few calls' worth, as before; one call can pass it by what it costs above its estimate (a parse of 382 against 200). The meter and the pipeline do not agree exactly near a limit (SYN-213). The measurements are few (nine resumes in all, one set of questions). The limit of the service (10,000) is the whole free allowance of Workers AI, with no margin for staging and local use, which spend the same allowance and are counted in their own databases.
+- **PR:** [#133](https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/133)
 - **Source:** The SYN-106 live benchmark of 2026-12-16.
 
 ### SYN-137 · One signed-in caller can spend the whole service's daily D1 read allowance; every company then gets 503 until 00:00 UTC
@@ -2278,6 +2284,15 @@ artifact page, which is no longer updated.
 - **Source:** Found on 2026-12-28 by the whole-branch review of pull request C of SYN-166. Older than that work (SYN-003). Not seen in use.
 
 ---
+
+### SYN-213 · Near the daily AI limit the meter says "Used up" while a resume is still scored, and a document check can be paid for right before the resume waits
+**P3** · AI · Bug · Status: **Open** · Found 2027-01-01
+
+- **Problem:** Two things near a daily limit, for a company or for the service. (1) The sidebar says "Used up · new resumes wait until …" when one more resume does not fit by the sum of the estimates (`NEURONS_PER_RESUME`, 396 since SYN-114). But the pipeline does not ask for that sum. Each step checks only its own estimate: the document check 40, then the parse 200, then the scoring 150. So with about 275 to 395 Neurons left, a resume that is uploaded is scored while the screen says that it waits. (2) With about 40 to 220 left, the document check runs and is paid for, and then the check before the parse refuses. The resume waits for the reset. It has no parsed text yet, so the document check runs and is paid for again the next day. A JD upload has the same gap: the document check is paid for and the file is stored, and then the parse is refused. Both gaps were there before SYN-114 with smaller numbers. On staging a company has 1,000 Neurons a day, so "Used up" shows there at about 60% used.
+- **Where:** `backend/src/services/budget/neurons.ts` (`getNeuronUsage()`, `checkNeuronBudget()`, `NEURONS_PER_RESUME`), `backend/src/queue/process-resume.ts` (the document check, then the parse, each with its own check), `backend/src/routes/jobs.ts` (`POST /parse-jd`: the document check, the stored file, then the parse), `frontend/components/shared/Sidebar.tsx` (the text of the meter), `frontend/lib/insights.ts` and `frontend/lib/api.ts` (comments that say `exhausted` is exact)
+- **Proposed solution (not approved yet: a draft with the edge cases comes before the build):** Ask once, before the first paid step, for all that the work still needs. A new resume asks for the sum of the document check, the parse, the two embeddings and the scoring before its document check; a resume that already has its parsed text asks for what is left. A JD upload asks for the document check and the parse together before the document check. Then the meter and the pipeline use one test: "Used up" is true exactly when a new resume waits, and no document check is paid for right before a wait.
+- **Done when:** With less than one resume's estimate left, a new resume waits for the reset and no model call is made for it; with that much or more left, it is processed, and the meter does not say "Used up". A JD upload with less than its two estimates left is refused before any model call and stores no file. A test at each boundary proves it.
+- **Source:** The check of the claims of SYN-114, 2027-01-01. Read from the code; not tried in the running app.
 
 ## Imported from production-readiness.md (2026-10-25)
 

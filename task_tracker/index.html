@@ -2000,13 +2000,14 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P2",
    "area": "AI",
    "type": "Bug",
-   "status": "open",
+   "status": "done",
    "found": "2026-12-16",
-   "updated": "2026-12-16",
+   "updated": "2027-01-01",
    "problem": "`NEURON_COSTS` is a fixed estimate per call. For five resumes parsed on the 70B model, Workers AI itself reported 100–382 Neurons a parse (`usage.neurons` in its answer), against the 100 the ledger counts, so the daily limits can let real use run well past them. The document check (SYN-106) is the same: 20–94 reported, 20 counted. Scoring was not measured.",
    "where": "`backend/src/services/budget/neurons.ts`, `backend/src/services/ai/workers-ai.ts`.",
    "done_when": "The ledger counts what Workers AI reports for each call (or an estimate measured against it), and the limits are checked against that.",
-   "source": "The SYN-106 live benchmark of 2026-12-16."
+   "source": "The SYN-106 live benchmark of 2026-12-16.",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/133"
   },
   {
    "id": "SYN-115",
@@ -3105,9 +3106,38 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "done_when": "Of two invitations for new addresses sent at once to a company with 24 pending, one is written and the other answers 409 with the limit's message. A test with `racing()` covers it.",
    "pr": null,
    "source": "Found on 2026-12-28 by the whole-branch review of pull request C of SYN-166. Older than that work (SYN-003). Not seen in use."
+  },
+  {
+   "id": "SYN-213",
+   "num": 213,
+   "title": "Near the daily AI limit the meter says \"Used up\" while a resume is still scored, and a document check can be paid for right before the resume waits",
+   "priority": "P3",
+   "area": "AI",
+   "type": "Bug",
+   "status": "open",
+   "found": "2027-01-01",
+   "updated": "2027-01-01",
+   "problem": "The sidebar says \"Used up\" when one more resume does not fit by the sum of the estimates (396), but each step of the pipeline checks only its own estimate. So with about 275 to 395 Neurons left a resume is scored while the screen says that it waits; and with about 40 to 220 left the document check is paid for and then the parse is refused, so the check is paid for again the next day. A JD upload has the same gap.",
+   "where": "`backend/src/services/budget/neurons.ts`, `backend/src/queue/process-resume.ts`, `backend/src/routes/jobs.ts` (`POST /parse-jd`), `frontend/components/shared/Sidebar.tsx`",
+   "done_when": "With less than one resume's estimate left, a new resume waits and no model call is made for it; with that much or more it is processed and the meter does not say \"Used up\". A JD upload with less than its two estimates left is refused before any model call and stores no file.",
+   "source": "The check of the claims of SYN-114, 2027-01-01. Read from the code; not tried in the running app."
   }
  ],
  "changes": [
+  {
+   "at": "2027-01-01T18:02:00.000Z",
+   "ids": [
+    "SYN-213"
+   ],
+   "text": "SYN-213 added (P3, open): near the daily AI limit the meter says \"Used up\" while a resume is still scored, and a document check can be paid for right before the resume waits. Found by the check of SYN-114. The solution is proposed, not approved."
+  },
+  {
+   "at": "2027-01-01T18:00:00.000Z",
+   "ids": [
+    "SYN-114"
+   ],
+   "text": "SYN-114 fixed: the AI allowance counts what Workers AI reports for each call, also for an answer that could not be used. The estimates that the check before a call uses are raised to the middle of what was measured."
+  },
   {
    "at": "2027-01-01T17:12:00.000Z",
    "ids": [

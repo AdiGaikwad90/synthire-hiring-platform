@@ -97,7 +97,7 @@ export async function callWithFallback(
     const started = Date.now()
     try {
       const maxTokens = MAX_TOKENS_BY_OPERATION[operation] || config.maxTokens
-      const { content, finishReason } = await callWorkersAI(ai, model, {
+      const { content, finishReason, neurons } = await callWorkersAI(ai, model, {
         messages,
         temperature: config.temperature,
         max_tokens: maxTokens,
@@ -115,6 +115,8 @@ export async function callWithFallback(
           ? `output hit the ${maxTokens}-token budget and was truncated`
           : 'output was not parseable JSON'
         errors.push(`${model}: ${detail}`)
+        // An answer that cannot be used was paid for all the same (SYN-114).
+        await deductNeurons(budget, operation, neurons)
         console.warn(
           `[llm] model=${model} op=${operation} ms=${Date.now() - started} ${detail}; head=${JSON.stringify(content.slice(0, 160))}` +
             ` tail=${JSON.stringify(content.slice(-80))}`,
@@ -123,18 +125,21 @@ export async function callWithFallback(
       }
 
       if (validateFn(parsed)) {
-        // Deduct Neurons only on success
-        await deductNeurons(budget, operation)
+        await deductNeurons(budget, operation, neurons)
         console.info(`[llm] success model=${model} op=${operation} ms=${Date.now() - started}`)
         return parsed
       }
 
       errors.push(`${model}: response failed schema validation`)
+      await deductNeurons(budget, operation, neurons)
       console.warn(`[llm] model=${model} op=${operation} ms=${Date.now() - started} failed schema validation, trying next`)
     } catch (err) {
       // Re-throw budget errors immediately — do not try next model
       if (err instanceof AppError && err.statusCode === 503) throw err
 
+      // An empty reply carries what it cost (callWorkersAI). No other failure gave an answer, so none is counted.
+      const paid = (err as { neurons?: unknown } | null)?.neurons
+      if (typeof paid === 'number') await deductNeurons(budget, operation, paid)
       const message = err instanceof Error ? err.message : String(err)
       console.error(`[llm] model=${model} op=${operation} ms=${Date.now() - started} error:`, message)
       errors.push(`${model}: ${message}`)

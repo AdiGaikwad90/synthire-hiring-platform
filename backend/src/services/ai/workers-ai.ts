@@ -19,6 +19,8 @@ export interface WorkersAIResult {
   content: string
   /** 'length' means the model hit max_tokens and the JSON is truncated. */
   finishReason?: string
+  /** What the call cost, as the answer itself reports it (`usage.neurons`, a fraction); absent when it reports none (SYN-114). */
+  neurons?: number
 }
 
 /**
@@ -56,6 +58,7 @@ export async function callWorkersAI(
     response?: string | Record<string, unknown>
     finish_reason?: string
     choices?: { message?: { content?: string | null }; finish_reason?: string }[]
+    usage?: { neurons?: unknown } | null
   } | null
 
   // Llama models return `{ response }`; gpt-oss returns an OpenAI-style
@@ -67,6 +70,9 @@ export async function callWorkersAI(
     : raw ? JSON.stringify(raw)
     : choice?.message?.content ?? ''
 
-  if (!content) throw new Error(`Workers AI model ${model} returned empty response`)
-  return { content, finishReason: result?.finish_reason ?? choice?.finish_reason }
+  const reported = typeof result?.usage === 'object' ? result.usage?.neurons : undefined
+  const neurons = typeof reported === 'number' ? reported : undefined
+  // An empty reply was paid for too (a model can spend its whole budget on reasoning): the error says what it cost.
+  if (!content) throw Object.assign(new Error(`Workers AI model ${model} returned empty response`), { neurons })
+  return { content, finishReason: result?.finish_reason ?? choice?.finish_reason, neurons }
 }
