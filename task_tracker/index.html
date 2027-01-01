@@ -2729,13 +2729,14 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
    "priority": "P2",
    "area": "Upload",
    "type": "Availability",
-   "status": "open",
+   "status": "done",
    "found": "2026-12-18",
-   "updated": "2026-12-18",
+   "updated": "2027-01-01",
    "problem": "The API reads a Word file with `mammoth` and nothing limits what the file unpacks to; only the packed size is limited (10 MB). A small file that unpacks to hundreds of MB can end the run that reads it, for a resume and for a job description. Found by reading the code; not tried against the API.",
    "where": "`backend/src/services/parsing/docx.ts` (`extractDocxText()`), called by `backend/src/queue/process-resume.ts` (`readResumeText()`) and `backend/src/routes/jobs.ts` (`POST /parse-jd`)",
    "done_when": "A Word file whose parts unpack to more than a set size is refused before `mammoth` reads it, for a resume and for a job description, and the refusal says why. A test with such a file proves it for both callers.",
-   "source": "Reading the code in the work on SYN-159, 2026-12-18."
+   "source": "Reading the code in the work on SYN-159, 2026-12-18.",
+   "pr": "https://github.com/AdiGaikwad90/synthire-hiring-platform/pull/132"
   },
   {
    "id": "SYN-162",
@@ -3107,6 +3108,13 @@ aside { position: sticky; top: 16px; display: grid; gap: 16px; }
   }
  ],
  "changes": [
+  {
+   "at": "2027-01-01T17:12:00.000Z",
+   "ids": [
+    "SYN-161"
+   ],
+   "text": "SYN-161 fixed: the API counts what a Word file unpacks to before it reads the file, and refuses one past 20 MB with a sentence that says why — a failed upload for a resume, a 422 for a job description."
+  },
   {
    "at": "2027-01-01T16:15:00.000Z",
    "ids": [

@@ -18,6 +18,7 @@ import { RESUME_REFUSALS } from '../../../src/services/ai/prompts/document-kind'
 import { createInterview, createInterviewType } from '../../../src/db/queries/interviews'
 import { scopeOf, type Permission } from '../../../src/middleware/permissions'
 import { ROLES, type JWTPayload, type Role } from '../../../src/types/auth'
+import { DOCX_BYTES } from '../../fixtures/docx'
 
 /**
  * SYN-043, SYN-166 — role scoping for every route (Tier B auth matrix).
@@ -220,7 +221,7 @@ function validRequest(route: string): [string, unknown?] {
   // so an unguarded parse would get as far as writing its KV record.
   const jd = () => {
     const form = new FormData()
-    form.append('file', new File([new Uint8Array([0x50, 0x4b, 0x03, 0x04])], 'jd.docx'))
+    form.append('file', new File([DOCX_BYTES], 'jd.docx'))
     return form
   }
   const requests: Record<string, () => [string, unknown?]> = {

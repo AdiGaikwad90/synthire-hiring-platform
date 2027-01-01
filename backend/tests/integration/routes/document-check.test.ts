@@ -7,6 +7,8 @@ import { RESUME_REFUSALS, JD_REFUSALS } from '../../../src/services/ai/prompts/d
 import type { Env } from '../../../src/types/bindings'
 import { stubAi } from '../../setup/ai-stub'
 import { seedCompanyAndRecruiter, makeJobData, insertCandidate, insertInterview, seedUser, signTestToken, authHeader, setNeuronsUsedToday } from '../../setup/factories'
+import { DOCX_BYTES, oversizedDocx } from '../../fixtures/docx'
+import { DOCX_MAX_UNPACKED_BYTES, DOCX_TOO_LARGE_MESSAGE } from '../../../src/services/parsing/docx'
 
 /**
  * SYN-106 at the routes: the JD upload refuses a file that is not a job
@@ -27,7 +29,7 @@ beforeEach(async () => {
   await setNeuronsUsedToday(env.DB, companyId, 0)
 })
 
-const DOCX = new Uint8Array([0x50, 0x4b, 0x03, 0x04]) // the mammoth stub reads any DOCX as a one-line resume
+const DOCX = DOCX_BYTES // the mammoth stub reads any DOCX as a one-line resume
 const JD = { title: 'Backend Engineer', required_skills: ['Go'] }
 
 const ai = (kind: string) => stubAi({ kind: { type: kind }, parse: JD })
@@ -294,5 +296,29 @@ describe('GET /api/candidates — failed uploads say whether "Add anyway" applie
     const items = ((await res.json()) as { data: { failed_uploads: { items: { id: string; can_add_anyway: boolean }[] } } }).data.failed_uploads.items
     const flag = (id: string) => items.find((f) => f.id === id)?.can_add_anyway
     expect([flag(refused), flag(unreadable), flag(noFile)]).toEqual([true, false, false])
+  })
+})
+
+// SYN-161: the JD upload reads the text before it answers, so a Word file that
+// unpacks to more than a Worker has would end the request itself.
+describe('POST /api/jobs/parse-jd — a Word file that unpacks past the limit', () => {
+  it('answers 422 with its own sentence, and stores, records and pays for nothing', async () => {
+    const bomb = await oversizedDocx(DOCX_MAX_UNPACKED_BYTES + 1)
+    expect(bomb.byteLength).toBeLessThan(100 * 1024)
+    const stub = ai('job_description')
+    const kvBefore = (await env.KV_CACHE.list()).keys.length
+    const filesBefore = (await env.RESUME_BUCKET.list({ prefix: 'jd-pending/' })).objects.length
+    const res = await parseJd(bomb, 'jd.docx', stub.ai)
+    expect(res.status).toBe(422)
+    expect(((await res.json()) as { error: string }).error).toBe(DOCX_TOO_LARGE_MESSAGE)
+    expect(stub.calls).toMatchObject({ classify: 0, parse: 0 })
+    expect((await env.KV_CACHE.list()).keys.length).toBe(kvBefore)
+    expect((await env.RESUME_BUCKET.list({ prefix: 'jd-pending/' })).objects.length).toBe(filesBefore)
+  })
+
+  it('still answers "could not be read" for a file that is not a ZIP', async () => {
+    const res = await parseJd(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3]), 'jd.docx')
+    expect(res.status).toBe(422)
+    expect(((await res.json()) as { error: string }).error).toMatch(/could not be read/)
   })
 })

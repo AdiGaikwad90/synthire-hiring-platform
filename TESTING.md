@@ -153,6 +153,10 @@ loudly in one place instead of in ten test files. `makeJobData()` exists because
 - For a change that lands between what a route read and what it writes, pass
   `racing(before)` (`tests/setup/racing.ts`) as the request's env: it runs
   `before()` once, just ahead of the request's first `batch`.
+- A Word file in a test is `DOCX_BYTES` (`tests/fixtures/docx.ts`): a real,
+  minimal ZIP. The API opens a Word file to count its unpacked size before the
+  `mammoth` stub is asked (SYN-161), so two bytes of "PK" are refused as
+  unreadable. `oversizedDocx(n)` makes a small file that unpacks to `n` bytes.
 - IDs come from `testId()`: deterministic within a run, unique across calls. No
   `Math.random()`, no `Date.now()` in an ID.
 
@@ -224,7 +228,8 @@ Three hard constraints, learned the hard way:
 2. **`main = "src/index.ts"` works, but `mammoth` must be aliased away.**
    Loading the real worker segfaults workerd because mammoth's dependency tree
    (bluebird, jszip, argparse) crashes on top-level init. Bisected: `unpdf`,
-   `jose` and `bcryptjs` are all fine. `vitest.config.mts` aliases mammoth to
+   `jose` and `bcryptjs` are all fine — and `jszip` alone is fine too: the API
+   imports it since SYN-161 and the pool loads it. `vitest.config.mts` aliases mammoth to
    `tests/fixtures/mammoth-stub.ts` for the integration project only —
    production bundling is untouched. If a new dependency makes the pool
    segfault on startup, bisect it the same way: point `main` at a trivial

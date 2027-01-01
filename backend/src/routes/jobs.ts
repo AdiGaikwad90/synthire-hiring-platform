@@ -25,7 +25,7 @@ import { hasAssignedInterview } from '../db/queries/interviews'
 import { detectFileType, getExtension, getContentType } from '../services/parsing/detector'
 import { coerceYears } from '../utils/numbers'
 import { extractPdfText } from '../services/parsing/pdf'
-import { extractDocxText } from '../services/parsing/docx'
+import { DocxTooLargeError, extractDocxText } from '../services/parsing/docx'
 import { uploadToR2, getFromR2, deleteFromR2 } from '../services/storage/r2'
 import { callWithFallback, buildLlmConfig } from '../services/ai/fallback'
 import { neuronBudgetFor } from '../db/queries/ai-usage'
@@ -200,7 +200,9 @@ router.post('/parse-jd', permit('jobs.write'), async (c) => {
   let jdText: string
   try {
     jdText = fileType === 'pdf' ? await extractPdfText(buffer) : await extractDocxText(buffer)
-  } catch {
+  } catch (err) {
+    // A Word file that unpacks past the limit was not read at all: say that, not "corrupt" (SYN-161).
+    if (err instanceof DocxTooLargeError) throw new AppError(err.message, 422)
     // A ZIP named .docx passes the magic-byte check; the extractor then throws (F-15).
     throw new AppError('The file could not be read — it may be corrupt or password-protected', 422)
   }

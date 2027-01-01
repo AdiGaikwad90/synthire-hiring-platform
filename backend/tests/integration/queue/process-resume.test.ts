@@ -10,6 +10,8 @@ import type { Env } from '../../../src/types/bindings'
 import type { ProcessResumeMessage } from '../../../src/queue/messages'
 import { seedCompanyAndRecruiter, makeJobData, insertCandidate, setNeuronsUsedToday } from '../../setup/factories'
 import { stubAi, stubVectorize, STUB_PARSED_RESUME, STUB_SCORES } from '../../setup/ai-stub'
+import { DOCX_BYTES, oversizedDocx } from '../../fixtures/docx'
+import { DOCX_MAX_UNPACKED_BYTES, DOCX_TOO_LARGE_MESSAGE } from '../../../src/services/parsing/docx'
 
 // 863-byte blank one-page PDF (no extractable text) — same bytes as tests/integration/routes/candidate-upload.test.ts.
 const BLANK_PDF_B64 = 'JVBERi0xLjQKJdPr6eEKMSAwIG9iago8PC9UaXRsZSAoYmxhbmsuaHRtbCkKL0NyZWF0b3IgKE1vemlsbGEvNS4wIFwoTWFjaW50b3NoOyBJbnRlbCBNYWMgT1MgWCAxMF8xNV83XCkgQXBwbGVXZWJLaXQvNTM3LjM2IFwoS0hUTUwsIGxpa2UgR2Vja29cKSBIZWFkbGVzc0Nocm9tZS8xNTIuMC4wLjAgU2FmYXJpLzUzNy4zNikKL1Byb2R1Y2VyIChTa2lhL1BERiBtMTUyKQovQ3JlYXRpb25EYXRlIChEOjIwMjYxMDAzMTk1NjUzKzAwJzAwJykKL01vZERhdGUgKEQ6MjAyNjEwMDMxOTU2NTMrMDAnMDAnKT4+CmVuZG9iagozIDAgb2JqCjw8L0xlbmd0aCAwPj4gc3RyZWFtCgplbmRzdHJlYW0KZW5kb2JqCjIgMCBvYmoKPDwvVHlwZSAvUGFnZQovUmVzb3VyY2VzIDw8L1Byb2NTZXQgWy9QREYgL1RleHQgL0ltYWdlQiAvSW1hZ2VDIC9JbWFnZUldPj4KL01lZGlhQm94IFswIDAgNjEyIDc5Ml0KL0NvbnRlbnRzIDMgMCBSCi9UYWJzIC9TCi9QYXJlbnQgNCAwIFI+PgplbmRvYmoKNCAwIG9iago8PC9UeXBlIC9QYWdlcwovQ291bnQgMQovS2lkcyBbMiAwIFJdPj4KZW5kb2JqCjUgMCBvYmoKPDwvVHlwZSAvQ2F0YWxvZwovUGFnZXMgNCAwIFIKL1ZpZXdlclByZWZlcmVuY2VzIDw8L1R5cGUgL1ZpZXdlclByZWZlcmVuY2VzCi9EaXNwbGF5RG9jVGl0bGUgdHJ1ZT4+Pj4KZW5kb2JqCnhyZWYKMCA2CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAxNSAwMDAwMCBuIAowMDAwMDAwMzQzIDAwMDAwIG4gCjAwMDAwMDAyOTYgMDAwMDAgbiAKMDAwMDAwMDQ5OCAwMDAwMCBuIAowMDAwMDAwNTUzIDAwMDAwIG4gCnRyYWlsZXIKPDwvU2l6ZSA2Ci9Sb290IDUgMCBSCi9JbmZvIDEgMCBSPj4Kc3RhcnR4cmVmCjY3MAolJUVPRgo='
@@ -33,7 +35,7 @@ const msg = (over: Partial<ProcessResumeMessage> = {}): ProcessResumeMessage => 
 const withStubs = (ai = stubAi()) => ({ env: { ...env, AI: ai.ai, VECTORIZE: stubVectorize().index } as unknown as Env, calls: ai.calls })
 const row = () => env.DB.prepare('SELECT processing_status, processing_error, overall_score, name FROM candidates WHERE id = ?').bind(candidateId)
   .first<{ processing_status: string; processing_error: string | null; overall_score: number | null; name: string }>()
-const putDocx = () => env.RESUME_BUCKET.put(`resumes/${companyId}/${jobId}/${candidateId}.docx`, new Uint8Array([0x50, 0x4b, 0x03, 0x04]))
+const putDocx = () => env.RESUME_BUCKET.put(`resumes/${companyId}/${jobId}/${candidateId}.docx`, DOCX_BYTES)
 
 describe('processResume — happy path', () => {
   it('parses and scores a queued resume to complete', async () => {
@@ -85,6 +87,19 @@ describe('processResume — SYN-106: a file that is not one resume is refused be
     expect(err).toBeInstanceOf(PermanentProcessingError)
     expect(err.message).toBe(sentence)
     expect(calls).toEqual({ classify: 1, parse: 0, score: 0, embed: 0 })
+  })
+
+  // SYN-161: the upload limit is for the packed file. This one is a few kB and
+  // unpacks past the limit; `mammoth` would unpack it whole, in a Worker of 128 MB.
+  it('refuses a Word file that unpacks past the limit, with its own sentence and no model call', async () => {
+    const bomb = await oversizedDocx(DOCX_MAX_UNPACKED_BYTES + 1)
+    expect(bomb.byteLength).toBeLessThan(100 * 1024)
+    await env.RESUME_BUCKET.put(`resumes/${companyId}/${jobId}/${candidateId}.docx`, bomb)
+    const { env: e, calls } = withStubs()
+    const err = await processResume(e, msg()).catch((x) => x)
+    expect(err).toBeInstanceOf(PermanentProcessingError)
+    expect(err.message).toBe(DOCX_TOO_LARGE_MESSAGE)
+    expect(calls).toEqual({ classify: 0, parse: 0, score: 0, embed: 0 })
   })
 
   it('skips the check when a recruiter chose "Add anyway"', async () => {

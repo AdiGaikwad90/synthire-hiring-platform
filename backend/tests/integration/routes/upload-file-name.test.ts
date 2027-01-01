@@ -6,6 +6,7 @@ import { FILE_NAME_MAX } from '../../../src/utils/file-name'
 import type { Env } from '../../../src/types/bindings'
 import { stubAi, stubVectorize } from '../../setup/ai-stub'
 import { seedCompanyAndRecruiter, makeJobData, insertCandidate, insertInterview, seedUser, signTestToken, authHeader, setNeuronsUsedToday } from '../../setup/factories'
+import { DOCX_BYTES } from '../../fixtures/docx'
 
 /**
  * SYN-116 — a failed upload shows the name its file had.
@@ -35,7 +36,7 @@ beforeEach(async () => {
   await setNeuronsUsedToday(env.DB, companyId, 0)
 })
 
-const DOCX = new Uint8Array([0x50, 0x4b, 0x03, 0x04]) // the mammoth stub reads any DOCX as a one-line resume
+const DOCX = DOCX_BYTES // the mammoth stub reads any DOCX as a one-line resume
 // The same file twice on a job is refused (SYN-117): each upload is another file.
 let uploads = 0
 

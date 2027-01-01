@@ -7,6 +7,7 @@ import { QUEUE_MAX_RETRIES } from '../../../src/queue/failures'
 import { resetSendBudget } from '../../../src/services/observability/report'
 import { stubAi, stubVectorize } from '../../setup/ai-stub'
 import { seedCompanyAndRecruiter, makeJobData, insertCandidate, signTestToken, authHeader, setNeuronsUsedToday } from '../../setup/factories'
+import { DOCX_BYTES } from '../../fixtures/docx'
 
 /**
  * SYN-047. Unhandled errors from the three entry points — a request, the queue
@@ -178,7 +179,7 @@ describe('the queue consumer (SYN-047)', () => {
   /** A resume whose file is there, delivered while the AI fails: a failure the queue retries. */
   async function deliverWithAiDown(attempts: number) {
     await env.DB.prepare("UPDATE candidates SET processing_status = 'queued' WHERE id = ?").bind(candidateId).run()
-    await env.RESUME_BUCKET.put(`resumes/${companyId}/${jobId}/${candidateId}.docx`, new Uint8Array([0x50, 0x4b]))
+    await env.RESUME_BUCKET.put(`resumes/${companyId}/${jobId}/${candidateId}.docx`, DOCX_BYTES)
     const batch = createMessageBatch('synthire-resume-jobs-test', [{ id: 'm1', timestamp: new Date(), attempts, body: message() }])
     const ctx = createExecutionContext()
     await worker.queue(batch, { ...env, SENTRY_DSN: DSN, AI: stubAi({ failOn: 'parse' }).ai, VECTORIZE: stubVectorize().index } as unknown as Env, ctx)

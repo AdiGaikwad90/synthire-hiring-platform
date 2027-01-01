@@ -7,6 +7,7 @@ import { createJob } from '../../../src/db/queries/jobs'
 import type { Env } from '../../../src/types/bindings'
 import { seedCompanyAndRecruiter, makeJobData, insertCandidate, setNeuronsUsedToday } from '../../setup/factories'
 import { stubAi, stubVectorize } from '../../setup/ai-stub'
+import { DOCX_BYTES } from '../../fixtures/docx'
 
 /** A batch built by hand, with ack/retry spies, for asserting call args directly. */
 function fakeBatch(queue: string, msgBody: unknown, attempts = 1) {
@@ -60,7 +61,7 @@ async function deliver(queue: string, msgBody: unknown, attempts = 1, ai = stubA
 describe('resume queue consumer', () => {
   it('F4: meters D1/KV usage during processing and flushes it to quota_usage', async () => {
     await env.DB.prepare('DELETE FROM quota_usage').run()
-    await env.RESUME_BUCKET.put(r2Key(), new Uint8Array([0x50, 0x4b]))
+    await env.RESUME_BUCKET.put(r2Key(), DOCX_BYTES)
     const batch = createMessageBatch('synthire-resume-jobs-test', [{ id: 'm1', timestamp: new Date(), attempts: 1, body: body() }])
     const ctx = createExecutionContext()
     const e = { ...env, AI: stubAi().ai, VECTORIZE: stubVectorize().index } as unknown as Env
@@ -72,7 +73,7 @@ describe('resume queue consumer', () => {
   })
 
   it('acks a processed resume and leaves it complete', async () => {
-    await env.RESUME_BUCKET.put(r2Key(), new Uint8Array([0x50, 0x4b]))
+    await env.RESUME_BUCKET.put(r2Key(), DOCX_BYTES)
     const result = await deliver('synthire-resume-jobs-test', body())
     expect(result.explicitAcks).toEqual(['m1'])
     expect((await status())?.s).toBe('complete')
@@ -85,7 +86,7 @@ describe('resume queue consumer', () => {
   })
 
   it('retries a transient AI failure with backoff and returns the row to queued', async () => {
-    await env.RESUME_BUCKET.put(r2Key(), new Uint8Array([0x50, 0x4b]))
+    await env.RESUME_BUCKET.put(r2Key(), DOCX_BYTES)
     const result = await deliver('synthire-resume-jobs-test', body(), 2, stubAi({ failOn: 'parse' }))
     // @cloudflare/vitest-pool-workers 0.16.9's getQueueResult does not surface
     // delaySeconds on retryMessages (only msgId) — delaySeconds is asserted
@@ -101,7 +102,7 @@ describe('resume queue consumer', () => {
   })
 
   it('retries a transient AI failure with the exact backoff delay (direct call, spy retry)', async () => {
-    await env.RESUME_BUCKET.put(r2Key(), new Uint8Array([0x50, 0x4b]))
+    await env.RESUME_BUCKET.put(r2Key(), DOCX_BYTES)
     const { batch, ack, retry } = fakeBatch('synthire-resume-jobs-test', body(), 2)
     const e = { ...env, AI: stubAi({ failOn: 'parse' }).ai, VECTORIZE: stubVectorize().index } as unknown as Env
     await handleResumeQueue(batch, e)
@@ -112,7 +113,7 @@ describe('resume queue consumer', () => {
   it('F3: requeues via RESUME_QUEUE.send + ack (not retry) when the Neuron budget is exhausted', async () => {
     await setNeuronsUsedToday(env.DB, companyId, 10000)
     try {
-      await env.RESUME_BUCKET.put(r2Key(), new Uint8Array([0x50, 0x4b]))
+      await env.RESUME_BUCKET.put(r2Key(), DOCX_BYTES)
       const { batch, ack, retry } = fakeBatch('synthire-resume-jobs-test', body(), 1)
       const send = vi.fn(async () => {})
       const e = { ...env, AI: stubAi().ai, VECTORIZE: stubVectorize().index, RESUME_QUEUE: { send } } as unknown as Env
@@ -133,7 +134,7 @@ describe('resume queue consumer', () => {
   it('F3: falls back to message.retry with the budget delay when RESUME_QUEUE.send throws', async () => {
     await setNeuronsUsedToday(env.DB, companyId, 10000)
     try {
-      await env.RESUME_BUCKET.put(r2Key(), new Uint8Array([0x50, 0x4b]))
+      await env.RESUME_BUCKET.put(r2Key(), DOCX_BYTES)
       const { batch, ack, retry } = fakeBatch('synthire-resume-jobs-test', body(), 1)
       const send = vi.fn(async () => { throw new Error('queue send failed') })
       const e = { ...env, AI: stubAi().ai, VECTORIZE: stubVectorize().index, RESUME_QUEUE: { send } } as unknown as Env
@@ -149,7 +150,7 @@ describe('resume queue consumer', () => {
   })
 
   it('F3: a transient (non-budget) failure still uses message.retry with backoff, never RESUME_QUEUE.send', async () => {
-    await env.RESUME_BUCKET.put(r2Key(), new Uint8Array([0x50, 0x4b]))
+    await env.RESUME_BUCKET.put(r2Key(), DOCX_BYTES)
     const { batch, ack, retry } = fakeBatch('synthire-resume-jobs-test', body(), 2)
     const send = vi.fn(async () => {})
     const e = { ...env, AI: stubAi({ failOn: 'parse' }).ai, VECTORIZE: stubVectorize().index, RESUME_QUEUE: { send } } as unknown as Env
@@ -172,7 +173,7 @@ describe('resume queue consumer', () => {
   it('F6: logs (does not silently swallow) when resetting status to queued fails', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
-      await env.RESUME_BUCKET.put(r2Key(), new Uint8Array([0x50, 0x4b]))
+      await env.RESUME_BUCKET.put(r2Key(), DOCX_BYTES)
       const dbThrowingOnQueuedWrite = (db: D1Database): D1Database => new Proxy(db, {
         get(target, prop, receiver) {
           if (prop === 'prepare') {

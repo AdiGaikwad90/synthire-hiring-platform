@@ -3,7 +3,7 @@ import type { ProcessResumeMessage } from './messages'
 import { PermanentProcessingError } from './failures'
 import { getFromR2 } from '../services/storage/r2'
 import { extractPdfText } from '../services/parsing/pdf'
-import { extractDocxText } from '../services/parsing/docx'
+import { DocxTooLargeError, extractDocxText } from '../services/parsing/docx'
 import { hasReadableResumeText } from '../services/parsing/detector'
 import { buildResumeParseMessages, validateParsedResume, type ParsedResume } from '../services/ai/prompts/parse-resume'
 import { buildDocumentKindMessages, validateDocumentKind, RESUME_REFUSALS, type DocumentKind } from '../services/ai/prompts/document-kind'
@@ -93,7 +93,9 @@ async function readResumeText(env: Env, msg: ProcessResumeMessage): Promise<stri
   let text: string
   try {
     text = msg.fileType === 'pdf' ? await extractPdfText(buffer) : await extractDocxText(buffer)
-  } catch {
+  } catch (err) {
+    // A Word file that unpacks past the limit was not read at all: say that, not "corrupt" (SYN-161).
+    if (err instanceof DocxTooLargeError) throw new PermanentProcessingError(err.message)
     throw new PermanentProcessingError('The file could not be read — it may be corrupt or password-protected')
   }
   if (!hasReadableResumeText(text)) {
