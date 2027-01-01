@@ -79,7 +79,7 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
 │   │                         #    TweaksMenu in the account menu), Logo, NotificationToast,
 │   │                         #    ListLoadError ("Could not load …" + Retry),
 │   │                         #    ConfirmDialog (confirm an action that cannot be undone),
-│   │                         #    DocxPreview (a Word file as its pages, in a frame that can only open a link in a new tab),
+│   │                         #    DocxPreview (a Word file as its pages, in a frame that can do nothing; the addresses of its links are listed in a row under the pages, SYN-162),
 │   │                         #    Account (/account: own name and sign-in address, every role)
 │   ├── (auth)/ (recruiter)/ (interviewer)/    # screens, by role
 ├── hooks/queries/            # ← ALL data access. One file per domain.
@@ -115,7 +115,7 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
     ├── job-form.ts           # the checks of the two job forms: jobTitleProblem() (required, at most JOB_TITLE_MAX — the API's limit), jobStepErrors() (what stops a step of Create job), skillProblem() (a skill is in one list, one time, in any case), skillsNotIn() (pure, tested)
     ├── jd-file.ts            # jdFile(): a job's attached JD file — type and file name; JD_WORD_NOTE for a Word file that cannot be drawn (pure, tested)
     ├── resume-file.ts        # resumeFile(): a candidate's resume file — type, a PDF or not, file name; downloadResume(); saveFile(): the one way code saves a file (the interview room has two download links of its own in its page); pdfFrameUrl(): the address of a PDF for a frame; WORD_PREVIEW_NOTE (a Word file that cannot be drawn)
-    ├── docx-frame.ts         # a Word file as a page for a locked frame: drawDocx() (the one that a screen calls) and watchDocxFrame(), DOCX_FRAME_SANDBOX, cleanDocxDom(), safeHref(), fitDocxFrame(); the limits of a file that is drawn: DOCX_MAX_UNPACKED, DOCX_MAX_TAGS, DOCX_MAX_WORD — counted in the file, while the library draws and in what it drew (docxToFrame()); the counts are not a full defence, so a file whose drawing did not end within DOCX_DRAW_LIMIT is not drawn again in that browser, SYN-163 (tested; the drawing itself is checked in the browser)
+    ├── docx-frame.ts         # a Word file as a page for a locked frame: drawDocx() (the one that a screen calls) and watchDocxFrame(), DOCX_FRAME_SANDBOX, cleanDocxDom(), safeHref(), linkParts() and DOCX_MAX_LINKS (the addresses of the links, for the list under the pages), fitDocxFrame(); the limits of a file that is drawn: DOCX_MAX_UNPACKED, DOCX_MAX_TAGS, DOCX_MAX_WORD — counted in the file, while the library draws and in what it drew (docxToFrame()); the counts are not a full defence, so a file whose drawing did not end within DOCX_DRAW_LIMIT is not drawn again in that browser, SYN-163 (tested; the drawing itself is checked in the browser)
     ├── education.ts          # educationDisplay(): one education entry — degree with its field, school, year (pure, tested)
     ├── insights.ts           # figures built from API data: the insight sentence (null = no card), avgDaysToHire(), aiBudgetMeter(), ratingAveragePercent(), stageBreakdown() (the stage chart's rows), sourceBreakdown() and roundPassRates() (the same bars for Analytics → Source effectiveness and Round pass rate, with a detail `note` under each bar; `FunnelChart` takes an `empty` text), latestTrendPoint() + monthLabel() (pure, tested)
     ├── email.ts              # emailTypeLabel(), emailStatus(), EMAIL_LOG_FILTERS: words for the email log (pure, tested)
@@ -198,10 +198,18 @@ at all (SYN-060). Three rules that have already cost debugging time:
   A Word file is not framed by an address: `DocxPreview` writes its pages into
   the `srcDoc` of a frame with `sandbox` (`lib/docx-frame.ts`, SYN-159). That
   frame gets this policy from the page and a stricter one of its own
-  (`default-src 'none'`); it needs nothing added here, and it must never get
-  `allow-scripts` or `allow-same-origin`. The stricter one is the only thing
-  that stops a picture that the CSS of a file asks for: `img-src` here allows
-  any https address.
+  (`default-src 'none'`). The stricter one is the only thing that stops a
+  picture that the CSS of a file asks for: `img-src` here allows any https
+  address. The frame needs nothing added here, and its `sandbox` stays
+  empty: no `allow-scripts`, no `allow-same-origin`, and since SYN-162 no
+  `allow-popups`. **A link of a file is never pressed in the preview.** A file
+  says how large its link is, and one link as large as the page made every press
+  open a stranger's address. `cleanDocxDom()` takes the address off each link
+  and gives the web and email addresses back; `DocxPreview` lists them in a row
+  of 32 px under the pages ("3 links in this file"), each with the host that
+  the browser will open (`linkParts()`) and the whole address, and a press there
+  opens it with `rel="noopener noreferrer"`. At most `DOCX_MAX_LINKS` (100) are
+  listed. A link in a PDF is the browser viewer's own and is not covered.
 - **`connect-src` must name every API origin.** It listed a worker URL that was
   never deployed, so the moment the header applied in production every API call
   would have been blocked. It is now derived from `NEXT_PUBLIC_API_URL`. Browser

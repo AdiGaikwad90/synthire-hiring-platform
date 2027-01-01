@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeAll, beforeEach, afterAll, afterEach } from 'vitest'
 import JSZip from 'jszip'
-import { DOCX_DRAW_LIMIT, DOCX_FRAME_SANDBOX, DOCX_MAX_TAGS, DOCX_MAX_UNPACKED, DOCX_MAX_WORD, cleanDocxDom, docxFrameDocument, docxToFrame, drawDocx, pagesWidth, safeHref, watchDocxFrame } from '@/lib/docx-frame'
+import { DOCX_DRAW_LIMIT, DOCX_FRAME_SANDBOX, DOCX_MAX_LINKS, linkParts, DOCX_MAX_TAGS, DOCX_MAX_UNPACKED, DOCX_MAX_WORD, cleanDocxDom, docxFrameDocument, docxToFrame, drawDocx, pagesWidth, safeHref, watchDocxFrame } from '@/lib/docx-frame'
 
 /**
  * SYN-159 — a Word resume is shown as its own pages. The file is a stranger's:
@@ -75,12 +75,14 @@ describe('safeHref — which link of a file may be followed', () => {
 })
 
 describe('DOCX_FRAME_SANDBOX — what the frame may do', () => {
-  it('opens a link in a new tab, and nothing more', () => {
-    expect(DOCX_FRAME_SANDBOX.split(' ').sort()).toEqual(['allow-popups', 'allow-popups-to-escape-sandbox'])
+  // SYN-162: the frame could open a new tab, so that a link of the file worked. A file can make one link as
+  // large as its page, and then a press on any place of the preview opened an address that a stranger chose.
+  it('allows nothing at all: a link of the file is not followed from the frame', () => {
+    expect(DOCX_FRAME_SANDBOX).toBe('')
   })
 
   it('runs no script and is not the app\'s own origin: the two together would let a file read the session', () => {
-    for (const flag of ['allow-scripts', 'allow-same-origin', 'allow-top-navigation', 'allow-forms', 'allow-modals', 'allow-downloads']) {
+    for (const flag of ['allow-scripts', 'allow-same-origin', 'allow-top-navigation', 'allow-forms', 'allow-modals', 'allow-downloads', 'allow-popups']) {
       expect(DOCX_FRAME_SANDBOX.includes(flag), flag).toBe(false)
     }
   })
@@ -101,8 +103,8 @@ describe('docxFrameDocument — the page that goes into the frame', () => {
     expect(html.indexOf('Content-Security-Policy')).toBeLessThan(html.indexOf('<style'))
   })
 
-  it('every link opens a new tab, also one that the cleaning did not see', () => {
-    expect(parsed(docxFrameDocument('', '')).querySelector('base')?.getAttribute('target')).toBe('_blank')
+  it('has no `base`: nothing in the frame is followed, so nothing needs a target (SYN-162)', () => {
+    expect(parsed(docxFrameDocument('', '')).querySelector('base')).toBeNull()
   })
 
   // Hostile: a style name of the file goes into the style sheet. It must not end the sheet and start markup.
@@ -140,6 +142,12 @@ describe('cleanDocxDom — what the library drew, before it goes into the frame'
     cleanDocxDom(root)
     return root
   }
+  /** The addresses that the cleaning gives for the list beside the preview. */
+  const linksOf = (html: string) => {
+    const root = document.createElement('div')
+    root.innerHTML = html
+    return cleanDocxDom(root)
+  }
 
   it('keeps the text, the layout and a picture that is in the file', () => {
     const root = clean('<section class="docx" style="width: 612pt"><p style="color: red">Priya <b>Raman</b></p><img src="data:image/png;base64,iVBORw0KGgo="></section>')
@@ -155,15 +163,39 @@ describe('cleanDocxDom — what the library drew, before it goes into the frame'
     expect(two.getAttribute('href')).toBe('data:image/jpeg;base64,/9j/4AAQ')
   })
 
-  it('a web link and an email link stay, and open a new tab that cannot reach the app', () => {
-    const root = clean('<a href="https://example.com/portfolio">portfolio</a><a href="mailto:priya@example.com">mail</a>')
-    const [web, mail] = Array.from(root.querySelectorAll('a'))
-    expect(web.getAttribute('href')).toBe('https://example.com/portfolio')
-    expect(mail.getAttribute('href')).toBe('mailto:priya@example.com')
-    for (const a of [web, mail]) {
-      expect(a.getAttribute('target')).toBe('_blank')
-      expect(a.getAttribute('rel')).toBe('noopener noreferrer')
-    }
+  // SYN-162: no link of the file can be pressed in the frame. Its address goes to the list beside the preview.
+  it('a web link and an email link keep their text and lose their address, and the addresses are given back in order', () => {
+    const html = '<a href="https://example.com/portfolio" target="_blank">portfolio</a><a href="mailto:priya@example.com">mail</a>'
+    const root = clean(html)
+    const links = Array.from(root.querySelectorAll('a'))
+    expect(links.map((a) => a.textContent)).toEqual(['portfolio', 'mail'])
+    for (const a of links) expect(a.getAttributeNames(), a.textContent ?? '').toEqual([])
+    expect(linksOf(html)).toEqual({ links: ['https://example.com/portfolio', 'mailto:priya@example.com'], more: 0 })
+  })
+
+  it('gives an address one time, however often the file links to it', () => {
+    expect(linksOf('<a href="https://example.com/a">one</a><a href="https://example.com/b">two</a><a href="https://EXAMPLE.com/a">three</a>'))
+      .toEqual({ links: ['https://example.com/a', 'https://example.com/b'], more: 0 })
+  })
+
+  it('a file with no link gives an empty list', () => {
+    expect(linksOf('<p>Priya Raman</p>')).toEqual({ links: [], more: 0 })
+  })
+
+  it('boundaries: lists at most DOCX_MAX_LINKS addresses and says how many more the file has', () => {
+    const many = (n: number) => Array.from({ length: n }, (_, i) => `<a href="https://example.com/${i}">x</a>`).join('')
+    expect(linksOf(many(DOCX_MAX_LINKS))).toMatchObject({ more: 0 })
+    const over = linksOf(many(DOCX_MAX_LINKS + 3))
+    expect(over.links).toHaveLength(DOCX_MAX_LINKS)
+    expect(over.links.at(-1)).toBe(`https://example.com/${DOCX_MAX_LINKS - 1}`)
+    expect(over.more).toBe(3)
+  })
+
+  // The hostile file of SYN-162: the whole page is one link.
+  it('a link that is as large as the page cannot be pressed: it has no address in the frame', () => {
+    const root = clean('<a href="https://evil.example/login" style="position:fixed;inset:0;display:block"><p>Priya Raman</p></a>')
+    expect(root.querySelector('a')?.hasAttribute('href')).toBe(false)
+    expect(root.querySelector('[href]')).toBeNull()
   })
 
   // Hostile cases, one for each way a file could get script or an outside address into the page.
@@ -172,6 +204,18 @@ describe('cleanDocxDom — what the library drew, before it goes into the frame'
     const links = Array.from(root.querySelectorAll('a'))
     expect(links.map((a) => a.textContent)).toEqual(['one', 'two', 'three'])
     for (const a of links) expect(a.hasAttribute('href'), a.textContent ?? '').toBe(false)
+    expect(linksOf('<a href="javascript:alert(1)">one</a><a href="data:text/html,x">two</a><a href="#top">three</a>')).toEqual({ links: [], more: 0 })
+  })
+
+  // The library draws none of these. They are taken out all the same: an `area` is a link with another name, and
+  // the text of a `noscript` is markup for a frame that runs no script.
+  it('an image map and a noscript are taken out whole', () => {
+    const root = clean('<p>kept</p><map name="m"><area href="https://evil.example/" shape="rect" coords="0,0,9,9"></map><noscript><a href="https://evil.example/">x</a></noscript>')
+    expect(root.innerHTML).toBe('<p>kept</p>')
+  })
+
+  it('a link of a drawing is not in the list', () => {
+    expect(linksOf('<svg><a href="https://example.com/portfolio"><text>x</text></a></svg>')).toEqual({ links: [], more: 0 })
   })
 
   it('removes an element that runs or loads something', () => {
@@ -211,16 +255,15 @@ describe('cleanDocxDom — what the library drew, before it goes into the frame'
 
   // What was tested is what is written: the address as `URL` reads it. The text of a file can have a space of
   // a kind (U+00A0) that `trim()` takes off and that the address reader of a browser does not.
-  it('a link that stays has its address as it was tested, with no space of any kind around it', () => {
-    const a = clean('<a href="\u00a0 HTTPS://Example.com/portfolio \u2003">portfolio</a>').querySelector('a')!
-    expect(a.getAttribute('href')).toBe('https://example.com/portfolio')
+  it('an address in the list is as it was tested, with no space of any kind around it', () => {
+    expect(linksOf('<a href="\u00a0 HTTPS://Example.com/portfolio \u2003">portfolio</a>').links).toEqual(['https://example.com/portfolio'])
   })
 
   // `ping` is an address that the browser calls when the link is followed: it would tell a server who followed it.
-  it('a link that stays has its address and no second address that the browser calls', () => {
-    const a = clean('<a href="https://example.com/portfolio" ping="https://evil.example/seen">portfolio</a>').querySelector('a')!
-    expect(a.getAttribute('href')).toBe('https://example.com/portfolio')
-    expect(a.hasAttribute('ping')).toBe(false)
+  it('a link loses a second address that the browser calls, and that address is not in the list', () => {
+    const html = '<a href="https://example.com/portfolio" ping="https://evil.example/seen">portfolio</a>'
+    expect(clean(html).querySelector('a')!.getAttributeNames()).toEqual([])
+    expect(linksOf(html).links).toEqual(['https://example.com/portfolio'])
   })
 
   // The page is written out as HTML. There an attribute of the XLink namespace is "xlink:href", whatever its prefix was.
@@ -248,6 +291,45 @@ describe('cleanDocxDom — what the library drew, before it goes into the frame'
     const root = clean('<table background="https://evil.example/t.png"><tbody><tr><td background="https://evil.example/c.png">x</td></tr></tbody></table>')
     expect(root.innerHTML).not.toContain('evil.example')
     expect(root.querySelector('td')?.textContent).toBe('x')
+  })
+})
+
+// SYN-162: the list shows where an address goes before it is pressed. The text of a link in a file can say
+// anything; the host is what the browser will really open.
+describe('linkParts — what the list beside the preview shows for an address', () => {
+  it('a web address: its host, and the whole address', () => {
+    expect(linkParts('https://example.com/portfolio?x=1')).toEqual({ host: 'example.com', address: 'https://example.com/portfolio?x=1' })
+  })
+
+  it('an email address: the address itself', () => {
+    expect(linkParts('mailto:priya@example.com')).toEqual({ host: 'priya@example.com', address: 'mailto:priya@example.com' })
+  })
+
+  // An email address is shown as the browser holds it, with its percent codes: decoded, letters of another
+  // script and marks that turn the direction of text would make one address read as another.
+  it('hostile: an email address in letters of another script, or with a mark that turns the text, is shown in codes', () => {
+    expect(linkParts('mailto:a@\u0455ynthire.com').host).toBe('a@%D1%95ynthire.com')
+    expect(linkParts('mailto:moc.erihtnys%E2%80%AE@evil.example').host).toBe('moc.erihtnys%E2%80%AE@evil.example')
+  })
+
+  it('invalid input: an email address with a bad percent code does not throw', () => {
+    expect(linkParts('mailto:a%ZZ@example.com').host).toBe('a%ZZ@example.com')
+  })
+
+  it('hostile: a name before "@" does not pass for the host', () => {
+    expect(linkParts('https://synthire.com@evil.example/login').host).toBe('evil.example')
+  })
+
+  it('hostile: a host in letters of another script is shown as the browser sends it', () => {
+    expect(linkParts('https://s\u0443nthire.com/login').host).toMatch(/^xn--/)
+  })
+
+  it('a port is part of the host', () => {
+    expect(linkParts('http://example.com:8080/x').host).toBe('example.com:8080')
+  })
+
+  it('invalid input: something that is no address has no host', () => {
+    expect(linkParts('not an address')).toEqual({ host: '', address: 'not an address' })
   })
 })
 

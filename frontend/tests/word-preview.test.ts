@@ -87,6 +87,20 @@ describe('DocxPreview — the frame of a Word file', () => {
     expect(preview).toMatch(/srcDoc=\{doc\.html\}\s+title=\{title\}/)
   })
 
+  // SYN-162: a link of the file cannot be pressed in the frame. Its address is in a list that the app draws.
+  it('lists the addresses of the file under the pages, each with its host, and opens one in a tab that cannot reach the app', () => {
+    expect(preview).toContain('<details className="tsDocx-links">')
+    expect(preview).toMatch(/const \{ host, address \} = linkParts\(href\);/)
+    expect(preview).toMatch(/<a href=\{href\} target="_blank" rel="noopener noreferrer" title=\{address\}>/)
+    // A file with no link has no row, and a file with more links than the list takes says so.
+    expect(preview).toMatch(/\{doc && doc\.links\.length > 0 && \(/)
+    expect(preview).toMatch(/\{doc\.more > 0 && /)
+  })
+
+  it('the pages get the box without the row of the links', () => {
+    expect(preview).toMatch(/const box = \{ w: outer\.w, h: Math\.max\(0, outer\.h - \(doc && doc\.links\.length > 0 \? LINKS_ROW : 0\)\) \};/)
+  })
+
   it('stops watching its box when it leaves the page', () => {
     expect(preview).toMatch(/seen\.observe\(node\);\s*return \(\) => seen\.disconnect\(\);/)
   })

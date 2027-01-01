@@ -1,8 +1,9 @@
 /**
  * A Word file as a page for a frame (SYN-159). `docx-preview` draws the file as
  * HTML in the browser. The file is a stranger's, so what is drawn is shown in a
- * frame that can do one thing only: open a link in a new tab. Three things keep
- * it so:
+ * frame that can do nothing: it is there to be read. A link of the file cannot
+ * be pressed in it; its address is listed beside the preview (SYN-162). Three
+ * things keep it so:
  *
  * 1. The frame's `sandbox` (DOCX_FRAME_SANDBOX): the page in the frame runs no
  *    script and is not the app's origin, so it cannot read the session.
@@ -10,7 +11,8 @@
  *    loaded from an address — a picture at an address would tell its server who
  *    opened the resume.
  * 3. cleanDocxDom(): no element or attribute of the markup that runs or loads
- *    something, and a link only to a web address or an email address.
+ *    something, and no address on a link. The web and email addresses of the
+ *    links are given back for the list.
  *
  * The three are not equal. The cleaning does not read CSS. A file can put an
  * address into a `style` attribute, into the `fill` or `stroke` of a drawing, or
@@ -43,8 +45,16 @@
  * page did not answer, or the drawing was too slow.
  */
 
-/** A link opens a new tab, and that tab is an ordinary one. Nothing else is allowed. */
-export const DOCX_FRAME_SANDBOX = 'allow-popups allow-popups-to-escape-sandbox'
+/**
+ * Nothing is allowed. Until SYN-162 the frame could open a new tab, so that a
+ * link of the file worked. But a file says how large its link is: one link as
+ * large as the page, and a press on any place of the preview opened an address
+ * that a stranger chose.
+ */
+export const DOCX_FRAME_SANDBOX = ''
+
+/** The most addresses of a file that the list beside the preview shows. A file can have thousands. */
+export const DOCX_MAX_LINKS = 100
 
 const FRAME_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:"
 
@@ -137,10 +147,35 @@ export function safeHref(href: string | null | undefined): string | null {
 const ADDRESS_ATTRS = ['href', 'src', 'srcset', 'action', 'formaction', 'background', 'poster', 'data', 'srcdoc', 'ping']
 const PICTURE_ATTRS = ['src', 'href']
 
-/** Takes out of what the library drew each thing that runs, loads or sends something. Changes `root`. */
-export function cleanDocxDom(root: ParentNode): void {
+/**
+ * What the list beside the preview shows for an address of a file: the host
+ * that the browser will open (an email address for a `mailto:`), and the whole
+ * address. The text of a link in a file can say anything, and a name before
+ * "@" or letters of another script can make an address look like another; the
+ * host as `URL` reads it is the real one (`xn--…` for another script). An email
+ * address is shown as `URL` holds it, not decoded: letters of another script
+ * and marks that turn the direction of text stay percent codes. '' when `href`
+ * is no address.
+ */
+export function linkParts(href: string): { host: string; address: string } {
+  try {
+    const url = new URL(href)
+    return { host: url.protocol === 'mailto:' ? url.pathname : url.host, address: href }
+  } catch {
+    return { host: '', address: href }
+  }
+}
+
+/**
+ * Takes out of what the library drew each thing that runs, loads or sends
+ * something. Changes `root`. Gives the web and email addresses of the links of
+ * the text, each one time, in the order of the file: at most DOCX_MAX_LINKS of
+ * them, and `more`, the number of further ones. No link keeps its address.
+ */
+export function cleanDocxDom(root: ParentNode): { links: string[]; more: number } {
+  const found = new Set<string>()
   // `animate` and `set` write an attribute of a drawing after this has run. A `template` holds markup that this does not see.
-  root.querySelectorAll('script, style, iframe, frame, object, embed, link, meta, base, audio, video, template, animate, set').forEach((el) => el.remove())
+  root.querySelectorAll('script, style, iframe, frame, object, embed, link, meta, base, audio, video, template, animate, set, noscript, map, area').forEach((el) => el.remove())
   for (const el of Array.from(root.querySelectorAll('*'))) {
     const anchor = el.localName === 'a'
     // A link of a drawing (SVG) is not a link of the text: it loses its address like any other element.
@@ -151,23 +186,25 @@ export function cleanDocxDom(root: ParentNode): void {
       const local = lower.slice(lower.lastIndexOf(':') + 1)
       if (lower.startsWith('on')) el.removeAttribute(name)
       else if (isLink && lower === 'href') continue
+      // What made a link open a new tab has no use now, and `target` can name a frame of the app.
+      else if (anchor && (lower === 'target' || lower === 'rel')) el.removeAttribute(name)
       // A picture that is in the page as data stays. Every other address goes.
       else if (ADDRESS_ATTRS.includes(local) && (anchor || !PICTURE_ATTRS.includes(local) || !/^data:image\//i.test(el.getAttribute(name) ?? ''))) el.removeAttribute(name)
     }
     if (!isLink) continue
     const href = safeHref(el.getAttribute('href'))
-    if (!href) { el.removeAttribute('href'); continue }
-    el.setAttribute('href', href)
-    el.setAttribute('target', '_blank')
-    el.setAttribute('rel', 'noopener noreferrer')
+    el.removeAttribute('href')
+    if (href) found.add(href)
   }
+  const all = Array.from(found)
+  return { links: all.slice(0, DOCX_MAX_LINKS), more: Math.max(0, all.length - DOCX_MAX_LINKS) }
 }
 
 /** The whole page for the frame's `srcDoc`. `css` is the text of the file's styles; `body` is clean markup. */
 export function docxFrameDocument(css: string, body: string): string {
   // "<" has no use in a style sheet but as the start of "</style>": written as its CSS escape it stays text.
   const styles = (css + FRAME_CSS).replace(/</g, '\\3c ')
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}"><base target="_blank"><style>${styles}</style></head><body>${body}</body></html>`
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}"><style>${styles}</style></head><body>${body}</body></html>`
 }
 
 /** `595.3pt` or `816px` as px; 0 for anything else. */
@@ -243,7 +280,7 @@ function longestWord(text: string): number {
  * nothing to show: the caller then shows what it showed before there was a
  * preview.
  */
-export async function docxToFrame(file: Blob): Promise<{ html: string; width: number }> {
+export async function docxToFrame(file: Blob): Promise<{ html: string; width: number; links: string[]; more: number }> {
   const [{ renderAsync, defaultOptions }, { default: JSZip }] = await libraries()
   const largest = await checkUnpacked(file, JSZip)
   const body = document.createElement('div')
@@ -282,7 +319,7 @@ export async function docxToFrame(file: Blob): Promise<{ html: string; width: nu
   // The library calls `h` "experimental" (docx-preview is pinned at 0.4.1). A drawing that was not counted is not shown.
   if (!nodes) throw new Error('The Word preview could not count what the library drew.')
   const css = Array.from(styles.querySelectorAll('style')).map((s) => s.textContent).join('\n')
-  cleanDocxDom(body)
+  const { links, more } = cleanDocxDom(body)
   // The text of all the elements as one: the styles of a file can put any two elements on one line.
   if (longestWord(body.textContent as string) > DOCX_MAX_WORD) throw new Error(TOO_LARGE)
   const pages = Array.from(body.querySelectorAll<HTMLElement>('section.docx'))
@@ -296,7 +333,7 @@ export async function docxToFrame(file: Blob): Promise<{ html: string; width: nu
   }
   const html = docxFrameDocument(css, body.innerHTML)
   if (html.length > MAX_PAGE) throw new Error(TOO_LARGE)
-  return { html, width: pagesWidth(pages.map((page) => page.style.width)) + 2 * PAD + SCROLLBAR }
+  return { html, width: pagesWidth(pages.map((page) => page.style.width)) + 2 * PAD + SCROLLBAR, links, more }
 }
 
 /** The store of the browser. null when it cannot be used (it is full): the file is then drawn with no mark. */
@@ -324,7 +361,7 @@ function watchDocxDrawing(id: string): () => boolean {
   }
 }
 
-type Drawn = { html: string; width: number; id: string }
+type Drawn = { html: string; width: number; links: string[]; more: number; id: string }
 
 /** The drawings that run in this page, by the id of the file. */
 const drawings = new Map<string, Promise<Drawn>>()

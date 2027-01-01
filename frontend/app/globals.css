@@ -1308,6 +1308,18 @@ a { color: inherit; text-decoration: none; }
 
 /* A Word file as its pages (DocxPreview). The pages scroll in their frame; this box scrolls sideways when the zoom makes them wider than it. */
 .tsDocx { width: 100%; height: 100%; overflow-x: auto; overflow-y: hidden; }
+/* The addresses of the links of the file (SYN-162): a row of 32 px under the pages (LINKS_ROW in DocxPreview), and a list that opens over them. */
+.tsDocx-links { position: sticky; left: 0; height: 32px; border-top: 1px solid var(--border); background: var(--surface-2); font-size: 12px; }
+.tsDocx-links > summary { height: 31px; line-height: 31px; padding: 0 12px; cursor: pointer; color: var(--text-2); user-select: none; }
+.tsDocx-links > summary:hover { color: var(--text); }
+.tsDocx-linksList { position: absolute; left: 0; right: 0; bottom: 100%; max-height: 240px; overflow: auto; padding: 10px 12px; background: var(--surface); border-top: 1px solid var(--border-strong); box-shadow: 0 -8px 24px rgba(0,0,0,.25); }
+.tsDocx-linksList .small { color: var(--muted); }
+.tsDocx-linksList ul { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.tsDocx-linksList a { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; color: var(--text); text-decoration: none; }
+/* A long host breaks into lines: its end is the part that says where it goes. */
+.tsDocx-linksList a b { overflow-wrap: anywhere; }
+.tsDocx-linksList a:hover b { text-decoration: underline; }
+.tsDocx-linksList a span { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .tsResume {
   margin: 0 auto;
