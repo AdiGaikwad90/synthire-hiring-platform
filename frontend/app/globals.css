@@ -423,6 +423,8 @@ a { color: inherit; text-decoration: none; }
 }
 .tsField-select select::-ms-expand { display: none; }
 .tsField-select select option { background: var(--surface-1); color: var(--text); }
+/* A placeholder that is showing: nothing is chosen yet, so it is not drawn as a value (SYN-164). */
+.tsField-select select[data-empty] { color: var(--muted); }
 .tsField-select select:disabled { cursor: not-allowed; color: var(--muted); }
 .tsField-select-chevron {
   position: absolute;

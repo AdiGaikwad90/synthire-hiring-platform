@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   zonedTimeToUtc,
   pickedInstant,
+  missingPick,
   wallTimeIn,
   formatInZone,
   timeZoneOptions,
@@ -201,5 +202,26 @@ describe('toLocalInput / fromLocalInput — the reschedule field', () => {
 
   it('is null for a zone that does not exist', () => {
     expect(fromLocalInput('2030-06-12T14:00', 'Mars/Olympus')).toBeNull()
+  })
+})
+
+// SYN-164: the schedule form said "Pick a day and an hour." also when the day
+// was picked, and nothing beside "Schedule" said why the button was off.
+describe('missingPick', () => {
+  it('names the hour when only the day is picked', () => {
+    expect(missingPick(25, null)).toBe('Pick an hour.')
+  })
+
+  it('names the day when only the hour is picked', () => {
+    expect(missingPick(null, 10)).toBe('Pick a day.')
+  })
+
+  it('names both when neither is picked', () => {
+    expect(missingPick(null, null)).toBe('Pick a day and an hour.')
+  })
+
+  it('is null when both are picked, also for hour 0 and day 1', () => {
+    expect(missingPick(25, 10)).toBeNull()
+    expect(missingPick(1, 0)).toBeNull()
   })
 })

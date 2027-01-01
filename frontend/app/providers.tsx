@@ -35,7 +35,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
         <ReportingUser />
         <ToastProvider>{children}</ToastProvider>
       </AuthProvider>
-      <ReactQueryDevtools initialIsOpen={false} />
+      {/* Top left: at the bottom right it covered the confirm button of a side dialog (SYN-164). Local app only. */}
+      <ReactQueryDevtools initialIsOpen={false} buttonPosition="top-left" />
     </QueryClientProvider>
   )
 }

@@ -190,3 +190,15 @@ export function pickedInstant(
   try { return zonedTimeToUtc({ year: pick.year, month: pick.month, day: pick.day, hour: pick.hour, minute: pick.minute }, timeZone) }
   catch { return null }
 }
+
+/**
+ * What the schedule form still needs before it has a time: the day, the hour
+ * or both — null when both are picked. One text for the line under the time
+ * boxes and for the line beside "Schedule" (SYN-164).
+ */
+export function missingPick(day: number | null, hour: number | null): string | null {
+  if (day == null && hour == null) return 'Pick a day and an hour.'
+  if (day == null) return 'Pick a day.'
+  if (hour == null) return 'Pick an hour.'
+  return null
+}

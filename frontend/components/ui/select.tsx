@@ -27,7 +27,8 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
     <label className={`tsField ${error ? "tsField-error" : ""} ${className}`}>
       {label && <span className="tsField-label">{label}</span>}
       <span className="tsField-input tsField-select">
-        <select ref={ref} value={value ?? ""} {...rest}>
+        {/* A placeholder that is showing is not a value: the style sheet mutes it (SYN-164). */}
+        <select ref={ref} value={value ?? ""} data-empty={placeholder && (value ?? "") === "" ? "" : undefined} {...rest}>
           {placeholder && (
             <option value="" disabled>
               {placeholder}

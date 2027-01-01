@@ -148,3 +148,23 @@ describe('SYN-103 — the dashboard does not say "Welcome back" to a first visit
     expect(read('components/(recruiter)/Dashboard.tsx')).not.toMatch(/Welcome back/)
   })
 })
+
+// SYN-164: an empty dropdown drew its placeholder ("Hour") in the colour of a
+// chosen value, so the schedule form looked filled with no hour picked.
+describe('an empty dropdown looks empty', () => {
+  const select = read('components/ui/select.tsx')
+  const css = read('app/globals.css')
+  const modal = read('components/(recruiter)/ScheduleModal.tsx')
+
+  it('Select marks a placeholder that is showing, and the style sheet mutes it', () => {
+    expect(select).toMatch(/data-empty=\{placeholder && \(value \?\? ""\) === "" \? "" : undefined\}/)
+    expect(css).toMatch(/\.tsField-select select\[data-empty\]\s*\{\s*color: var\(--muted\);/)
+  })
+
+  it('the hour of the schedule form asks to be picked, and the footer gives the reason', () => {
+    expect(modal).toContain('placeholder="Pick hour"')
+    expect(modal).not.toContain('placeholder="Hour"')
+    expect(modal).toMatch(/id="schedule-blocker"/)
+    expect(modal).toMatch(/aria-describedby=\{blocker \? "schedule-blocker" : undefined\}/)
+  })
+})

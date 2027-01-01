@@ -10,7 +10,7 @@ import { apiErrorMessage } from "@/lib/api";
 import { monthName } from "@/lib/utils";
 import { roundPickerState } from "@/lib/rounds";
 import Link from "next/link";
-import { browserTimeZone, formatInZone, pickedInstant, preferredZone, sameZone, timeZoneOptions, wallTimeIn } from "@/lib/timezones";
+import { browserTimeZone, formatInZone, missingPick, pickedInstant, preferredZone, sameZone, timeZoneOptions, wallTimeIn } from "@/lib/timezones";
 import { candidateDisplay, UNKNOWN_CANDIDATE } from "@/lib/candidate-display";
 import { INVITATION_MESSAGE_MAX, standardInvitationMessage } from "@/lib/invitation";
 
@@ -88,6 +88,10 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
   );
   // No instant until a day and an hour are picked (SYN-109).
   const isPast = !!instant && instant.getTime() <= Date.now();
+  // Why "Schedule" is off, in words: shown under the time boxes and beside the
+  // button, which is out of view of step 3 from step 4 on (SYN-164).
+  const pastText = `That time has already passed${!sameZone(tz, viewerZone) ? ` in ${tz}` : ''}. Pick a later day or time.`;
+  const blocker = !instant ? (missingPick(date, hour) ?? 'Pick a day and an hour.') : isPast ? pastText : null;
   const zoneOptions = React.useMemo(() => timeZoneOptions(viewerZone), [viewerZone]);
 
   return (
@@ -100,11 +104,22 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
       subtitle={<>Round, interviewers, and time for <b style={{ color: "var(--text)" }}>{displayName}</b></>}
       footer={
         <>
+          {blocker && (
+            <span
+              id="schedule-blocker"
+              className="small"
+              // Two lines are 34 px, the height of the buttons: the footer keeps its height when the text wraps.
+              style={{ flex: 1, minWidth: 0, alignSelf: "center", lineHeight: "17px", color: isPast ? "var(--danger)" : "var(--muted)" }}
+            >
+              {blocker}
+            </span>
+          )}
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button
             variant="primary"
             icon={<Icon.Send size={13} />}
             disabled={!instant || isPast || scheduling}
+            aria-describedby={blocker ? "schedule-blocker" : undefined}
             onClick={() => {
               // Re-check at click time: the form may have sat open past the slot.
               if (!instant || instant.getTime() <= Date.now()) {
@@ -257,7 +272,7 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
             <Select
               value={hour == null ? '' : String(hour)}
               onChange={e => setHour(+e.target.value)}
-              placeholder="Hour"
+              placeholder="Pick hour"
               aria-label="Hour"
               options={Array.from({ length: 10 }, (_, i) => i + 9).map(h => ({
                 value: String(h),
@@ -282,11 +297,11 @@ export function ScheduleModal({ c, candidateId, jobId, onClose }: ScheduleModalP
           </div>
           {!instant ? (
             <div className="small" style={{ color: "var(--muted)", marginTop: 8 }}>
-              Pick a day and an hour.
+              {blocker}
             </div>
           ) : isPast ? (
             <div className="small" role="alert" style={{ color: "var(--danger)", marginTop: 8 }}>
-              That time has already passed{!sameZone(tz, viewerZone) ? ` in ${tz}` : ''}. Pick a later day or time.
+              {pastText}
             </div>
           ) : (
             <div className="small" style={{ color: "var(--muted)", marginTop: 8, display: "grid", gap: 2 }}>

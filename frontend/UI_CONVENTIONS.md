@@ -42,7 +42,7 @@ here rather than in a screen file.
 | `Button` | Any action with a label | a raw `<button>` |
 | `IconButton` | Icon-only action (`icon` + required `label`) | `<button className="tsIconBtn">` |
 | `Input`, `Textarea` | Text entry. `Textarea` with `maxLength` shows the count and stops typing at the limit. With `limit` it shows the same count and lets the text go over: use it, with `error` and the form's submit off, for a field that code can fill with a longer text — the browser does not apply `maxLength` to a value set by code, and cuts a paste without a word (SYN-119) | raw `<input>` / `<textarea>` |
-| `Select` | **Every dropdown** | a native `<select>` |
+| `Select` | **Every dropdown**. A `placeholder` that is showing is drawn in the muted colour (`data-empty` on the `<select>`): nothing is chosen yet, so it must not look like a value (SYN-164) | a native `<select>` |
 | `Checkbox`, `Toggle` | Boolean input | raw `<input type=checkbox">` |
 | `Slider` | Numeric range (scoring importance) | raw `<input type="range">` |
 | `Card` | Any surface/panel | a bare `<div>` with a border |
@@ -126,7 +126,7 @@ screen readers**. If you are typing `tsIconBtn`, you want `IconButton`.
     ├── sentry.ts             # parseSentryDsn(), scrubUrl(), the server envelope — shared by both reporters (pure, tested)
     ├── report-browser.ts     # browser errors to Sentry: initErrorReporting(), reportError(), setReportingUser() (filters tested)
     ├── report-server.ts      # reportServerError(): the forwarder's and the middleware's errors to Sentry (tested)
-    ├── timezones.ts          # wall time in a chosen zone ↔ instant, zone picker options, datetime-local values (pure, tested)
+    ├── timezones.ts          # wall time in a chosen zone ↔ instant, zone picker options, datetime-local values, missingPick(): what the schedule form still needs (pure, tested)
     └── icons.tsx             # the icon set
 ```
 
@@ -307,7 +307,13 @@ interview's emails use, never the browser's (the Reschedule dialog, SYN-110).
 schedule form reads its picks with `pickedInstant()`, which is null until a day
 and an hour are both picked, and "Schedule" stays disabled until then. It used
 to open on 2 PM with a day chosen, so one untouched click booked an interview
-and emailed the candidate (SYN-109).
+and emailed the candidate (SYN-109). **A button that is off says why, beside
+itself:** `missingPick(day, hour)` gives the one text ("Pick an hour.", "Pick a
+day.", "Pick a day and an hour.") that the form shows under the time boxes and
+in the footer beside "Schedule" (`#schedule-blocker`, which the button names in
+`aria-describedby`); for a time that has passed both show that text. The line in
+the footer has a line height of 17 px, so two lines are as high as the buttons
+(SYN-164).
 
 **A preview of an email shows only what will be sent.** In the schedule form the
 recruiter edits one thing, the message (`standardInvitationMessage()` and
